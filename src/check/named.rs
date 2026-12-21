@@ -2,18 +2,17 @@ use super::*;
 use crate::extension::literal;
 
 impl Check<'_> {
-    pub(super) fn constructor(
+    pub(super) fn named_arguments(
         &mut self,
-        receiver: Expr<'_>,
-        method: &str,
+        origin: Expr<'_>,
+        target: &str,
         args: &[Expr<'_>],
     ) -> Option<Ty> {
-        let pkg = receiver.text();
-        if receiver.kind() != "bareword" || self.idx.contains_key(&format!("{pkg}::{method}")) {
+        if self.idx.contains_key(target) {
             return None;
         }
-        let ctor = self.idx.get(&format!("#factory:{pkg}::{method}"))?;
-        let Record(fields) = &ctor.sig.args[0] else {
+        let binding = self.idx.get(&format!("#named:{target}"))?;
+        let Record(fields) = &binding.sig.args[0] else {
             return None;
         };
         self.body.uncertain = true;
@@ -29,33 +28,30 @@ impl Check<'_> {
             };
             let got = self.expr(*value);
             if let Some((want, _)) = fields.get(key) {
-                self.check_arg(*value, want, &got, &format!("{pkg} attribute {key}"));
+                self.check_arg(*value, want, &got, &format!("{target} argument {key}"));
             } else {
                 self.out.emit(
                     pair[0].span(),
                     "Unchecked",
-                    format!("unknown constructor key {key}"),
+                    format!("unknown named argument {key}"),
                 )
             }
             seen.insert(key);
         }
         if dynamic {
-            self.out.emit(
-                receiver.span(),
-                "Unchecked",
-                "dynamic constructor arguments",
-            );
+            self.out
+                .emit(origin.span(), "Unchecked", "dynamic named arguments");
         } else {
             for (key, (_, optional)) in fields {
                 if !optional && !seen.contains(key.as_str()) {
                     self.out.emit(
-                        receiver.span(),
+                        origin.span(),
                         "MissingField",
-                        format!("{pkg} requires {key}"),
+                        format!("{target} requires {key}"),
                     );
                 }
             }
         }
-        Some(ctor.sig.ret.clone())
+        Some(binding.sig.ret.clone())
     }
 }

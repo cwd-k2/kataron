@@ -62,13 +62,20 @@ impl Check<'_> {
             return Int;
         }
         let mut unmatched = false;
+        let mut variadic = false;
+        let mut inferred = None;
+        let mut retry = None;
         let mut args = vec![];
         let resolved = if method {
             let Some(receiver) = n.field("invocant") else {
                 return Unknown;
             };
-            if let Some(t) = self.constructor(receiver, name, &nodes) {
-                return t;
+            if receiver.kind() == "bareword" {
+                if let Some(t) =
+                    self.named_arguments(receiver, &qualify(receiver.text(), name), &nodes)
+                {
+                    return t;
+                }
             }
             let recv = self.expr(receiver);
             let pkg = match (receiver.kind(), receiver.text(), &recv) {
@@ -83,6 +90,7 @@ impl Check<'_> {
                     if let Some(key) = n.field("method") {
                         self.symbol(key, Fn(Box::new(f.sig.clone())), f.def.clone(), false)
                     }
+                    variadic = f.variadic;
                     (f.minimum, f.sig.clone())
                 })
         } else if n.kind() == "coderef_call_expression" {
@@ -102,31 +110,35 @@ impl Check<'_> {
                 .get(name)
                 .cloned()
                 .unwrap_or_else(|| qualify(&self.pkg, name));
+            if let Some(t) = self.named_arguments(n, &qualified, &nodes) {
+                return t;
+            }
             // Explicit source contracts take precedence over external models.
-            let model = if local.as_ref().is_some_and(|f| f.annotated) {
-                None
-            } else {
-                self.rules.call(&qualified, &nodes)
-            };
-            let chosen = match model {
-                Some(Ok(sig)) => Some((sig.args.len(), sig.clone())),
-                Some(Err(())) => {
-                    unmatched = true;
-                    None
+            variadic = local.as_ref().is_some_and(|f| f.variadic);
+            let mut chosen = local.as_ref().map(|f| (f.minimum, f.sig.clone()));
+            if !local.as_ref().is_some_and(|f| f.annotated) {
+                match self.rules.call(&qualified, &nodes, None, self.names) {
+                    Ok(model) => {
+                        if model.modeled {
+                            variadic = false;
+                            chosen = model.signature.map(|sig| (sig.args.len(), sig));
+                            inferred = model.result;
+                            unmatched = chosen.is_none() && inferred.is_none();
+                        }
+                        if self.rules.typed_calls() {
+                            retry = Some(qualified);
+                        }
+                    }
+                    Err(e) => {
+                        self.out.emit(n.span(), "InvalidDerivation", e);
+                        return Unknown;
+                    }
                 }
-                None => local.as_ref().map(|f| (f.minimum, f.sig.clone())),
-            };
-            if let (Some((_, sig)), Some(key)) = (&chosen, n.field("function")) {
-                let def = local.map(|f| f.def).unwrap_or_else(|| Location {
-                    file: self.path.into(),
-                    span: key.span(),
-                });
-                self.symbol(key, Fn(Box::new(sig.clone())), def, false);
             }
             chosen
         };
         let mut spread = false;
-        for x in nodes {
+        for &x in &nodes {
             if matches!(x.kind(), "array" | "hash") && name != "scalar" {
                 self.expr(x);
                 spread = true;
@@ -157,6 +169,46 @@ impl Check<'_> {
             }
             args.push((x, actual));
         }
+        let mut resolved = resolved;
+        if let Some(key) = retry {
+            match self.rules.call(&key, &nodes, Some(&args), self.names) {
+                Ok(model) if model.modeled => {
+                    variadic = false;
+                    inferred = model.result;
+                    resolved = model.signature.map(|s| (s.args.len(), s));
+                    unmatched = inferred.is_none() && resolved.is_none();
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    self.out.emit(n.span(), "InvalidDerivation", e);
+                    return Unknown;
+                }
+            }
+        }
+        if !method && n.kind() != "coderef_call_expression" {
+            // Publish the final type after rules that depend on argument types.
+            let signature = resolved.as_ref().map(|(_, s)| s.clone()).or_else(|| {
+                inferred.clone().map(|ret| crate::types::Sig {
+                    vars: vec![],
+                    args: args.iter().map(|(_, t)| t.clone()).collect(),
+                    ret,
+                    effects: None,
+                })
+            });
+            if let (Some(mut sig), Some(key)) = (signature, n.field("function")) {
+                if let Some(t) = &inferred {
+                    sig.ret = t.clone()
+                }
+                let def = self
+                    .lookup(name)
+                    .map(|f| f.def)
+                    .unwrap_or_else(|| Location {
+                        file: self.path.into(),
+                        span: key.span(),
+                    });
+                self.symbol(key, Fn(Box::new(sig)), def, false)
+            }
+        }
         if let Some((min, sig)) = resolved {
             if let Some(effects) = &sig.effects {
                 self.body.effects.extend(effects.iter().cloned())
@@ -171,7 +223,7 @@ impl Check<'_> {
                 );
                 return sig.ret.subst(&Bindings::new());
             }
-            if args.len() < min || args.len() > sig.args.len() {
+            if args.len() < min || (!variadic && args.len() > sig.args.len()) {
                 self.out.emit(
                     n.span(),
                     "ArityMismatch",
@@ -195,7 +247,15 @@ impl Check<'_> {
                     &format!("argument {} of {name}", i + 1),
                 )
             }
+            if let Some(t) = inferred {
+                self.expect(n, &applied.ret, &t, "derived result");
+                return t;
+            }
             return applied.ret;
+        }
+        if let Some(t) = inferred {
+            self.body.uncertain = true;
+            return t;
         }
         if unmatched {
             return self.unresolved(n, &args, format!("no rule matches the arguments of {name}"));

@@ -11,6 +11,7 @@ sub import ($class, @opts) {
     my %opts = map { $_ => 1 } @opts;
     die "Typist: unknown option $_\n" for grep { $_ ne '-check' && $_ ne '-runtime' } @opts;
     if ($opts{'-check'}) {
+        die "Typist: -check requires the initial compilation\n" unless ${^GLOBAL_PHASE} eq 'START';
         $files{$file} = 1;
         if (!$installed++) {
             eval q{ CHECK { Typist::_check() } 1 } or die $@;
@@ -72,6 +73,7 @@ sub import ($class, @opts) {
 }
 
 sub _check () {
+    Typist::Rules::_freeze() if defined &Typist::Rules::_freeze;
     my @paths = sort keys %{ { %files, %dependencies } };
     die "Typist: -check needs saved files\n" if grep { !-f $_ } @paths;
     my $exe = $ENV{TYPIST_CHECK_BIN} // 'typist-check';

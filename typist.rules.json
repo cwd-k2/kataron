@@ -1,66 +1,53 @@
 {
-   "rules" : [
-      {
-         "access_key" : "is",
-         "constructor" : "new",
-         "kind" : "field",
-         "module" : "Moo",
-         "name" : "has",
-         "read" : "ro",
-         "required_key" : "required",
-         "type_key" : "isa",
-         "wrapper" : "moo_isa",
-         "write" : "rw"
-      },
-      {
-         "access_key" : "is",
-         "constructor" : "new",
-         "kind" : "field",
-         "literals" : {
-            "Int" : "Int",
-            "Num" : "Num",
-            "Str" : "Str"
-         },
-         "module" : "Mouse",
-         "name" : "has",
-         "read" : "ro",
-         "required_key" : "required",
-         "type_key" : "isa",
-         "wrapper" : "mouse_isa",
-         "write" : "rw"
-      },
-      {
-         "kind" : "type",
-         "module" : "Local::Settings",
-         "name" : "Count",
-         "type" : "Int"
-      },
-      {
-         "kind" : "call",
-         "module" : "Local::Settings",
-         "name" : "setting",
-         "signature" : "Str -> Str ![]",
-         "when" : [
-            0,
-            "host"
-         ]
-      },
-      {
-         "kind" : "call",
-         "module" : "Local::Settings",
-         "name" : "setting",
-         "signature" : "Str -> Count ![]",
-         "when" : [
-            0,
-            "port"
-         ]
-      },
-      {
-         "kind" : "call",
-         "module" : "Local::Settings",
-         "name" : "first",
-         "signature" : "<T> ArrayRef[T] -> T? ![]"
-      }
-   ],
-   "version" : 1
+  "version": 2,
+  "goals": [["leaf",["array",["array","Int"]],"Int"],["path","source","index"]],
+  "rules": [
+    {"body":[["slot","?class","?name","?type","ro/0"]],"head":["define","?name",[["named","?class"]],["maybe","?type"],"1","0"],"name":"accessor/ro/0"},
+    {"body":[["slot","?class","?name","?type","ro/1"]],"head":["define","?name",[["named","?class"]],"?type","1","0"],"name":"accessor/ro/1"},
+    {"body":[["slot","?class","?name","?type","ro/absent"]],"head":["define","?name",[["named","?class"]],["maybe","?type"],"1","0"],"name":"accessor/ro/absent"},
+    {"body":[["slot","?class","?name","?type","rw/0"]],"head":["define","?name",[["named","?class"],"?type"],["maybe","?type"],"1","0"],"name":"accessor/rw/0"},
+    {"body":[["slot","?class","?name","?type","rw/1"]],"head":["define","?name",[["named","?class"],"?type"],"?type","1","0"],"name":"accessor/rw/1"},
+    {"body":[["slot","?class","?name","?type","rw/absent"]],"head":["define","?name",[["named","?class"],"?type"],["maybe","?type"],"1","0"],"name":"accessor/rw/absent"},
+    {"body":[["scalar_type","?x"]],"head":["leaf","?x","?x"],"name":"base"},
+    {"body":[["call","Local::Settings::setting"],["literal","0","host"]],"head":["signature","Local::Settings","Str -> Str ![]"],"name":"case/Local::Settings::setting/0/host"},
+    {"body":[["call","Local::Settings::setting"],["literal","0","port"]],"head":["signature","Local::Settings","Str -> Count ![]"],"name":"case/Local::Settings::setting/0/port"},
+    {"body":[["slot","?class","?name","?type","ro/0"]],"head":["parameter","new","?name","?type","optional",["named","?class"],"0"],"name":"constructor/ro/0"},
+    {"body":[["slot","?class","?name","?type","ro/1"]],"head":["parameter","new","?name","?type","required",["named","?class"],"0"],"name":"constructor/ro/1"},
+    {"body":[["slot","?class","?name","?type","ro/absent"]],"head":["parameter","new","?name","?type","optional",["named","?class"],"0"],"name":"constructor/ro/absent"},
+    {"body":[["slot","?class","?name","?type","rw/0"]],"head":["parameter","new","?name","?type","optional",["named","?class"],"0"],"name":"constructor/rw/0"},
+    {"body":[["slot","?class","?name","?type","rw/1"]],"head":["parameter","new","?name","?type","required",["named","?class"],"0"],"name":"constructor/rw/1"},
+    {"body":[["slot","?class","?name","?type","rw/absent"]],"head":["parameter","new","?name","?type","optional",["named","?class"],"0"],"name":"constructor/rw/absent"},
+    {"body":[["call","Local::Settings::first"]],"head":["fallback","Local::Settings","<T> ArrayRef[T] -> T? ![]"],"name":"default/Local::Settings::first"},
+    {"body":[["need",["array","?x"]]],"head":["need","?x"],"name":"descend"},
+    {"body":[["edge","?x","?y"]],"head":["path","?x","?y"],"name":"direct"},
+    {"body":[["path","?x","?y"],["edge","?y","?z"]],"head":["path","?x","?z"],"name":"extend"},
+    {"body":[],"head":["framework","Moo","moo_isa"],"name":"moo"},
+    {"body":[],"head":["framework","Mouse","mouse_isa"],"name":"mouse"},
+    {"body":[["candidate","?class","?name","Mouse","?wrap",["str","Int"],"?id"]],"head":["slot","?class","?name","Int","?id"],"name":"mouse/Int"},
+    {"body":[["candidate","?class","?name","Mouse","?wrap",["str","Num"],"?id"]],"head":["slot","?class","?name","Num","?id"],"name":"mouse/Num"},
+    {"body":[["candidate","?class","?name","Mouse","?wrap",["str","Str"],"?id"]],"head":["slot","?class","?name","Str","?id"],"name":"mouse/Str"},
+    {"body":[],"head":["need",["array",["array","Int"]]],"name":"nested example"},
+    {"body":[["call","Local::Nested::first_leaf"],["arity","1"],["type","0","?shape"],["leaf","?shape","?t"]],"head":["result",["maybe","?t"]],"name":"nullable leaf"},
+    {"body":[["declaration","?class","has"],["use","?module"],["framework","?module","?wrapper"],["arg","0",["str","?name"]]],"head":["attribute","?class","?name","?module","?wrapper"],"name":"object declaration"},
+    {"body":[["attribute","?class","?name","?module","?wrapper"]],"head":["recognize"],"name":"object syntax"},
+    {"body":[["attribute","?class","?name","?module","?wrapper"],["pairs","1",[["is",["str","ro"]],["isa","?constraint"],["required",["number","0"]]]]],"head":["candidate","?class","?name","?module","?wrapper","?constraint","ro/0"],"name":"options/ro/0"},
+    {"body":[["attribute","?class","?name","?module","?wrapper"],["pairs","1",[["is",["str","ro"]],["isa","?constraint"],["required",["number","1"]]]]],"head":["candidate","?class","?name","?module","?wrapper","?constraint","ro/1"],"name":"options/ro/1"},
+    {"body":[["attribute","?class","?name","?module","?wrapper"],["pairs","1",[["is",["str","ro"]],["isa","?constraint"]]]],"head":["candidate","?class","?name","?module","?wrapper","?constraint","ro/absent"],"name":"options/ro/absent"},
+    {"body":[["attribute","?class","?name","?module","?wrapper"],["pairs","1",[["is",["str","rw"]],["isa","?constraint"],["required",["number","0"]]]]],"head":["candidate","?class","?name","?module","?wrapper","?constraint","rw/0"],"name":"options/rw/0"},
+    {"body":[["attribute","?class","?name","?module","?wrapper"],["pairs","1",[["is",["str","rw"]],["isa","?constraint"],["required",["number","1"]]]]],"head":["candidate","?class","?name","?module","?wrapper","?constraint","rw/1"],"name":"options/rw/1"},
+    {"body":[["attribute","?class","?name","?module","?wrapper"],["pairs","1",[["is",["str","rw"]],["isa","?constraint"]]]],"head":["candidate","?class","?name","?module","?wrapper","?constraint","rw/absent"],"name":"options/rw/absent"},
+    {"body":[],"head":["edge","source","tree"],"name":"parse produces tree"},
+    {"body":[["call","Local::Nested::first_leaf"]],"head":["recognize"],"name":"recognize first_leaf"},
+    {"body":[["call","Local::Settings::first"]],"head":["recognize"],"name":"recognize/Local::Settings::first"},
+    {"body":[["call","Local::Settings::setting"]],"head":["recognize"],"name":"recognize/Local::Settings::setting"},
+    {"body":[["call","Local::Nested::first_leaf"],["type","0","?shape"]],"head":["need","?shape"],"name":"request shape"},
+    {"body":[],"head":["edge","tree","index"],"name":"resolve produces index"},
+    {"body":[],"head":["scalar_type","Bool"],"name":"scalar/Bool"},
+    {"body":[],"head":["scalar_type","Int"],"name":"scalar/Int"},
+    {"body":[],"head":["scalar_type","Num"],"name":"scalar/Num"},
+    {"body":[],"head":["scalar_type","Str"],"name":"scalar/Str"},
+    {"body":[["need",["array","?x"]],["leaf","?x","?y"]],"head":["leaf",["array","?x"],"?y"],"name":"step"},
+    {"body":[],"head":["alias","Local::Settings","Count","Int"],"name":"type/Local::Settings/Count"},
+    {"body":[["candidate","?class","?name","?module","?wrap",["apply","?wrap",["str","?type"]],"?id"]],"head":["slot","?class","?name","?type","?id"],"name":"wrapped constraint"}
+  ]
 }

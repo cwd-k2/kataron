@@ -57,7 +57,7 @@ Use `assert_subtype` as a direct statement of a top-level BEGIN with two literal
 
 `assert_subtype 'Port' => 'Int'` succeeds. Reversing it produces UnprovenSubtype. No new subtype edges are added by a claim. The rules are reflexivity, Never as bottom, Any as top, Int below Num, elimination of a refinement to its declared base, and introduction and elimination of finite unions. A claim about an unknown name, a dynamic expression or a type outside this fragment is an error. The check does not use the gradual checker's Unchecked outcome as evidence.
 
-This is a decision procedure for a small set of typing judgments. It does not establish that a Perl predicate matches its specification, that construction succeeds, or that two different predicates imply each other. It does not verify a whole Perl program. A possible future proof interface would let external tools produce a derivation over named rules with explicit premises, checked independently against a versioned statement. A plugin's boolean result cannot discharge a static obligation.
+This is a decision procedure for a small set of typing judgments. It does not establish that a Perl predicate matches its specification, that construction succeeds, or that two different predicates imply each other. It does not verify a whole Perl program. The [project proof interface](rules.md#proofs-and-trust) checks derivations over a user-defined theory. Its conclusions cannot discharge a scalar subtype obligation.
 
 ## Object systems
 
@@ -86,7 +86,7 @@ say $service->port;
 
 The static adapter recognizes literal top-level has declarations with ro or rw, the matching adapter call and an optional required flag of 0 or 1. Native Mouse Int, Num and Str names are also recognized as approximations. A missing optional attribute makes its reader nullable. The setter still takes the declared type. The checker handles direct class constructors with named pairs and resolves the resulting object's accessors. It checks missing required fields and rejects writes to ro accessors. Unknown keys and opaque options are reported as Unchecked. Builders, defaults, inheritance, role composition, coercions and custom constructors require separate modeling.
 
-For another framework, import `predicate` from Typist::Adapter. Calling `predicate('Port')` returns a boolean validator scoped to the calling package. A reusable wrapper can forward its caller with `predicate($expr, scalar caller)`. This adds runtime validation. Use [field_rule or call_rule](rules.md) to describe a corresponding static API.
+For another framework, import `predicate` from Typist::Adapter. Calling `predicate('Port')` returns a boolean validator scoped to the calling package. A reusable wrapper can forward its caller with `predicate($expr, scalar caller)`. This adds runtime validation. Use [declaration or call clauses](rules.md#source-interface) to describe the static API.
 
 ## Run the examples
 

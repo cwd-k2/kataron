@@ -10,6 +10,7 @@ pub(crate) struct Function {
     pub def: Location,
     pub sig: Sig,
     pub minimum: usize,
+    pub variadic: bool,
     pub annotated: bool,
     pub explicit_effects: bool,
 }
@@ -144,6 +145,7 @@ pub(crate) fn collect<'a>(
                         file: path.into(),
                         span: pair[0].span(),
                     },
+                    variadic: false,
                     minimum: params.len(),
                     annotated: true,
                     explicit_effects: true,
@@ -181,6 +183,7 @@ pub(crate) fn collect<'a>(
                 Ok(sig) => {
                     idx.entry(id).or_insert(Function {
                         def,
+                        variadic: false,
                         minimum: sig.args.len(),
                         sig,
                         annotated: true,
@@ -231,6 +234,7 @@ pub(crate) fn collect<'a>(
                         Function {
                             def,
                             sig,
+                            variadic: false,
                             minimum: 1,
                             annotated: true,
                             explicit_effects: false,
@@ -255,6 +259,7 @@ pub(crate) fn collect<'a>(
                     format!("{id}::coerce"),
                     Function {
                         def: def.clone(),
+                        variadic: false,
                         minimum: 1,
                         annotated: true,
                         explicit_effects: true,
@@ -270,6 +275,7 @@ pub(crate) fn collect<'a>(
                     id,
                     Function {
                         def,
+                        variadic: false,
                         minimum: 1,
                         annotated: true,
                         explicit_effects: true,
@@ -339,6 +345,8 @@ pub(crate) fn collect<'a>(
                     explicit_effects: sig.effects.is_some(),
                     sig,
                     minimum,
+                    variadic: ps.last().is_some_and(|p| p.kind() == "slurpy_parameter")
+                        && ann.is_none(),
                     annotated: ann.is_some(),
                 },
             )

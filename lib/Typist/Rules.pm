@@ -6,7 +6,7 @@ use JSON::PP ();
 use File::Basename qw(dirname);
 use File::Temp ();
 
-our @EXPORT_OK = qw(field_rule call_rule type_rule include_source write_rules rules_json);
+our @EXPORT_OK = qw(fact rule goal call_rule type_rule include_source write_rules rules_json);
 sub import ($class, @names) {
     my $pkg = caller;
     if (@names && $names[0] eq '-adapter') {
@@ -18,41 +18,69 @@ sub import ($class, @names) {
     $class->export_to_level(1, $class, @names);
 }
 
-my @rules;
-my %seen;
-sub _add ($kind, $module, $name, $options) {
-    die "Typist: invalid rule target\n"
-        unless $module =~ /\A[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*\z/a
-            && $name =~ /\A[A-Za-z_]\w*\z/a;
-    die "Typist: reserved rule key\n" if grep { exists $options->{$_} } qw(kind module name);
-    my $rule = { kind => $kind, module => $module, name => $name, %$options };
-    # Freeze nested values now, including maps reused by a Perl generator.
-    my $codec = JSON::PP->new->canonical;
-    my $data = $codec->encode($rule);
-    push @rules, $codec->decode($data) unless $seen{$data}++;
+my (%rules, %goals);
+my $frozen;
+# A late require still executes its BEGIN and UNITCHECK. Leave the initial
+# analysis snapshot intact and allow the runtime module to load normally.
+sub _collecting () {
+    return 0 if ${^GLOBAL_PHASE} =~ /\A(?:INIT|RUN|END|DESTRUCT)\z/;
+    die "Typist: rule collection ended before CHECK\n"
+        if $frozen || ${^GLOBAL_PHASE} ne 'START';
+    return 1;
 }
-
-sub field_rule ($module, $name, %options) {
-    _add('field', $module, $name, \%options);
+sub _copy ($x) {
+    # The portable language has exactly two term shapes. Copy mutable input now.
+    return [map { _copy($_) } @$x] if ref($x) eq 'ARRAY';
+    die "Typist: expected a string or list term\n" if !defined($x) || ref($x);
+    return "$x";
 }
-
+sub rule ($name, $head, @body) {
+    return 0 unless _collecting();
+    die "Typist: expected a name and nonempty judgments\n"
+        if !defined($name) || !length($name) || grep { ref($_) ne 'ARRAY' || !@$_ } ($head, @body);
+    my $clause = { name => "$name", head => _copy($head), body => _copy(\@body) };
+    my $json = JSON::PP->new->canonical;
+    die "Typist: conflicting rule $name\n"
+        if exists($rules{$name}) && $json->encode($rules{$name}) ne $json->encode($clause);
+    $rules{$name} = $clause;
+    return 1;
+}
+sub fact ($name, $head) { rule($name, $head) }
+sub goal ($head) {
+    return 0 unless _collecting();
+    my $term = _copy($head);
+    $goals{JSON::PP->new->encode($term)} = $term;
+    return 1;
+}
 sub call_rule ($module, $name, $signature, %options) {
     die "Typist: unknown call rule option\n" for grep { $_ ne 'when' } keys %options;
-    _add('call', $module, $name, {signature => $signature, %options});
+    my $key = "$module\::$name";
+    my $call = ['call', $key];
+    rule "recognize/$key", ['recognize'], $call;
+    if (my $when = $options{when}) {
+        die "Typist: invalid literal condition\n"
+            unless ref($when) eq 'ARRAY' && @$when == 2 && $when->[0] =~ /\A[0-9]+\z/;
+        rule "case/$key/$$when[0]/$$when[1]", ['signature', $module, $signature],
+            $call, ['literal', @$when];
+    } else {
+        rule "default/$key", ['fallback', $module, $signature], $call;
+    }
 }
-
 sub type_rule ($module, $name, $type) {
-    _add('type', $module, $name, {type => $type});
+    fact "type/$module/$name", ['alias', $module, $name, $type];
 }
 
 # An adapter can include the file using it in a later -check invocation.
-sub include_source ($file) { Typist::_dependency($file) }
+sub include_source ($file) { Typist::_dependency($file) if _collecting() }
 
 sub rules_json () {
-    return JSON::PP->new->utf8->canonical->pretty->encode({ version => 1, rules => \@rules });
+    my $json = JSON::PP->new->utf8->canonical;
+    my $rows = join ",\n", map { "    " . $json->encode($_) } @rules{sort keys %rules};
+    my $targets = $json->encode([@goals{sort keys %goals}]);
+    return qq({\n  "version": 2,\n  "goals": $targets,\n  "rules": [\n$rows\n  ]\n}\n);
 }
-
-sub _registered () { scalar @rules }
+sub _freeze () { $frozen = 1 }
+sub _registered () { scalar(keys %rules) || scalar(keys %goals) }
 
 # Updating the project manifest is only done by an explicit build step.
 sub write_rules ($path = 'typist.rules.json') {

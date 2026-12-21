@@ -215,7 +215,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
         (
             2,
             Some(
-                r#"{"version":1,"rules":[{"kind":"call","module":"Local::Settings","name":"setting","signature":"Str -> Str"}]}"#,
+                r#"{"version":2,"rules":[{"name":"setting","head":["signature","Local::Settings","Str -> Str"],"body":[["call","Local::Settings::setting"]]}]}"#,
             ),
             "TypeMismatch",
         ),
@@ -271,4 +271,51 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
     assert!(child.wait().unwrap().success());
     assert!(!dir.join("executed").exists());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
+    let temp = std::env::temp_dir().join(format!("typist-recursive-{}", std::process::id()));
+    fs::create_dir_all(&temp).unwrap();
+    fs::write(
+        temp.join("typist.rules.json"),
+        include_bytes!("../typist.rules.json"),
+    )
+    .unwrap();
+    let root = Url::from_directory_path(&temp).unwrap().to_string();
+    let uri = Url::from_file_path(temp.join("live.pl"))
+        .unwrap()
+        .to_string();
+    let src = "my $x :Sig(Int?)=Local::Nested::first_leaf([[1]]);";
+    let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":36}}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        hover(2),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":src.replace("1","'abc'")}]}}),
+        hover(3),
+        json!({"id":4,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let result = |id: usize| {
+        replies.iter().find(|v| v["id"] == id).unwrap()["result"]["contents"]["value"]
+            .as_str()
+            .unwrap()
+    };
+    assert!(result(2).contains("-> Int | Undef"), "{replies:?}");
+    assert!(result(3).contains("-> Str | Undef"), "{replies:?}");
+    let issues = |version: usize| {
+        &replies
+            .iter()
+            .find(|v| v["params"]["uri"] == uri && v["params"]["version"] == version)
+            .unwrap()["params"]["diagnostics"]
+    };
+    assert_eq!(issues(1), &json!([]));
+    assert_eq!(issues(2)[0]["code"], "TypeMismatch");
+    fs::remove_dir_all(temp).unwrap();
 }

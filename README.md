@@ -23,7 +23,7 @@ This is the breaking development branch. [Migration notes](docs/migration.md) de
 
 ## User-defined inference
 
-Write [analysis rules in Perl](docs/rules.md) using Typist::Rules. See the project-owned [object adapters](example/extension/Local/Objects.pm) and [schema-based call rules](example/extension/Local/Rules.pm). Run `perl -Ilib typist.rules.pl` to regenerate the checked-in project manifest after changing either provider. The CLI and LSP consume the same data without running Perl.
+Define facts, recursive rules and proof goals in [Perl](docs/rules.md). The examples implement [nested array inference](example/extension/Local/Nested.pm), [object declarations](example/extension/Local/Objects.pm) and [schema-based call rules](example/extension/Local/Rules.pm). Regenerate the v2 manifest with `perl -Ilib typist.rules.pl` after changing a provider. The CLI and LSP use the same data without executing Perl. See [compilation and inference phases](docs/phases.md).
 
 ## Build and run
 
@@ -44,6 +44,7 @@ The examples print `0`, `8080` and then `user 42`, `no user`. Install both tools
 | `use Typist -runtime` | Adds named subroutine contracts and checked scalar stores. |
 | `use Typist -check` | Runs typist-check once at CHECK for saved files that opted in. A failed check stops execution. |
 | `typist-check --json FILE` | Reports diagnostics, including unresolved checks. Pass additional files or a directory for cross-file resolution. |
+| `typist-check --prove` | Emits derivations for closed project goals. Replay them with `typist-check --verify proof.json`. |
 | `typist-lsp` | Serves editors over standard input and output. Loads the workspace lib directory and overlays open buffers. |
 
 ## Test

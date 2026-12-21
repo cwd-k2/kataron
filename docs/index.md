@@ -24,7 +24,7 @@ Run `typist-check file.pl` to check source. No BEGIN block in the project is exe
 - `use Typist -check;` checks files that opt in during the current compilation. Set TYPIST_CHECK_BIN to a specific executable to run an uninstalled build. Source must be present on disk. Dynamic declarations cannot be recovered from running code.
 - `use Typist -runtime;` checks the supplied arguments of named subs, their consumed results, and assignments to annotated scalars. Both options can be combined. A void-context call does not inspect a discarded result.
 
-The [rule provider guide](rules.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization.
+The [rule provider guide](rules.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](phases.md) for staging and [proofs](rules.md#proofs-and-trust) for `--prove` and `--verify`.
 
 ## Editor
 

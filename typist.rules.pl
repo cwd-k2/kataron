@@ -3,5 +3,7 @@ use lib 'example/extension';
 use Typist::Rules qw(write_rules);
 use Local::Objects ();
 use Local::Rules ();
+use Local::Reach ();
+use Local::Nested ();
 
 write_rules($ARGV[0] // 'typist.rules.json');

@@ -1,13 +1,22 @@
-//! Data-only rules shared by file analysis, the command line and the editor.
-mod fields;
+//! The rule engine is independent of its source-language bindings.
+mod calls;
+mod logic;
+mod project;
 use crate::{
     extension, signature,
     syntax::Expr,
-    types::{Bindings, Sig, Ty},
+    types::{Bindings, Ty},
 };
-pub(crate) use fields::project;
-use serde::Deserialize;
-use std::{collections::BTreeMap, fs, io::Read, path::Path};
+pub use logic::{Clause, Row, Step, Term};
+use logic::{Database, Program, Result};
+pub(crate) use project::project;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::Read,
+    path::Path,
+};
 
 pub const MANIFEST: &str = "typist.rules.json";
 const LIMIT: u64 = 1_048_576;
@@ -16,68 +25,47 @@ const LIMIT: u64 = 1_048_576;
 #[serde(deny_unknown_fields)]
 struct Manifest {
     version: u32,
-    rules: Vec<Rule>,
-}
-
-#[derive(Deserialize, Debug, PartialEq, Eq, Clone)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum Rule {
-    Type {
-        module: String,
-        name: String,
-        r#type: String,
-    },
-    Call {
-        module: String,
-        name: String,
-        signature: String,
-        when: Option<(usize, String)>,
-    },
-    Field(Field),
-}
-
-#[derive(Deserialize, Debug, PartialEq, Eq, Clone)]
-#[serde(deny_unknown_fields)]
-struct Field {
-    module: String,
-    name: String,
-    constructor: String,
-    type_key: String,
-    wrapper: Option<String>,
+    rules: Vec<Clause>,
     #[serde(default)]
-    literals: BTreeMap<String, String>,
-    access_key: String,
-    read: String,
-    write: String,
-    required_key: String,
+    goals: Vec<Row>,
 }
 
-#[derive(Default, Clone)]
-struct Cases {
-    default: Option<Sig>,
-    argument: Option<usize>,
-    by_literal: BTreeMap<String, Sig>,
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Proof {
+    pub goal: Row,
+    pub steps: Vec<Step>,
 }
+
 #[derive(Default, Clone)]
 pub struct Rules {
+    program: Program,
+    base: Database,
     types: BTreeMap<String, Bindings>,
-    calls: BTreeMap<String, Cases>,
-    fields: BTreeMap<String, BTreeMap<String, Field>>,
+    goals: BTreeSet<Row>,
+    needs: BTreeSet<String>,
+    offsets: BTreeSet<usize>,
 }
-
 fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
-fn qualified(s: &str) -> bool {
-    s.split("::").all(identifier)
-}
-
 impl Rules {
-    pub fn load(path: &Path) -> Result<Self, String> {
+    pub fn load(path: &Path) -> Result<Self> {
         Self::from_files(&[path])
     }
-    pub fn from_files(paths: &[&Path]) -> Result<Self, String> {
+    pub fn from_files(paths: &[&Path]) -> Result<Self> {
+        Self::from_paths(paths)?.saturate()
+    }
+    pub fn verify_files(paths: &[&Path], proofs: &[Proof]) -> Result<()> {
+        // No invocation of the solver. Only the supplied derivations are replayed.
+        let theory = Self::from_paths(paths)?;
+        if theory.goals.is_empty() {
+            return Err("no proof goals in the supplied theory".into());
+        }
+        theory.verify(proofs)
+    }
+    fn from_paths(paths: &[&Path]) -> Result<Self> {
         let mut sources = vec![];
         let mut total = 0;
         for path in paths {
@@ -97,10 +85,13 @@ impl Rules {
             }
             sources.push(bytes);
         }
-        Self::parse(sources.iter().map(Vec::as_slice))
+        Self::compile(sources.iter().map(Vec::as_slice))
     }
-    pub fn parse<'a>(sources: impl IntoIterator<Item = &'a [u8]>) -> Result<Self, String> {
-        let mut raw = vec![];
+    pub fn parse<'a>(sources: impl IntoIterator<Item = &'a [u8]>) -> Result<Self> {
+        Self::compile(sources)?.saturate()
+    }
+    fn compile<'a>(sources: impl IntoIterator<Item = &'a [u8]>) -> Result<Self> {
+        let mut result = Self::default();
         let mut size = 0;
         for bytes in sources {
             size += bytes.len();
@@ -109,79 +100,123 @@ impl Rules {
             }
             let manifest: Manifest =
                 serde_json::from_slice(bytes).map_err(|e| format!("invalid rule manifest: {e}"))?;
-            if manifest.version != 1 {
-                return Err(format!("unsupported rule version {}", manifest.version));
+            if manifest.version != 2 {
+                return Err("expected v2 rules, regenerate the manifest with Perl".into());
             }
-            raw.extend(manifest.rules);
-        }
-        let mut result = Self::default();
-        // Compile aliases before signatures regardless of registration order.
-        for rule in &raw {
-            let (module, name) = match rule {
-                Rule::Type { module, name, .. } | Rule::Call { module, name, .. } => (module, name),
-                Rule::Field(r) => (&r.module, &r.name),
-            };
-            if !qualified(module) || !identifier(name) {
-                return Err(format!("invalid rule target {module}::{name}"));
-            }
-            if let Rule::Type { r#type: expr, .. } = rule {
-                let ty = signature::value(expr, &Bindings::new())?;
-                if !extension::valid_name(name) || ty == Ty::Void {
-                    return Err(format!("invalid type rule {name}"));
+            for c in manifest.rules {
+                c.validate()?;
+                if matches!(
+                    c.head[0].text()?,
+                    "declaration" | "use" | "arg" | "pairs" | "call" | "literal" | "type" | "arity"
+                ) {
+                    return Err("cannot assert a source observation".into());
                 }
-                let prev = result
-                    .types
-                    .entry(module.clone())
-                    .or_default()
-                    .insert(name.clone(), ty.clone());
-                if prev.is_some_and(|x| x != ty) {
-                    return Err(format!("conflicting type rule {module}::{name}"));
+                let expected = match c.head[0].text()? {
+                    "result" | "reject" => Some(1),
+                    "signature" | "fallback" => Some(2),
+                    "alias" => Some(3),
+                    "define" => Some(5),
+                    "parameter" => Some(6),
+                    "recognize" => Some(0),
+                    _ => None,
+                };
+                if expected.is_some_and(|n| n + 1 != c.head.len()) {
+                    return Err(format!("invalid conclusion arity in {}", c.name));
                 }
-            }
-        }
-        let empty = Bindings::new();
-        for rule in raw {
-            match rule {
-                Rule::Type { .. } => {}
-                Rule::Call {
-                    module,
-                    name,
-                    signature,
-                    when,
-                } => {
-                    let key = format!("{module}::{name}");
-                    let sig = signature::signature(
-                        &signature,
-                        result.types.get(&module).unwrap_or(&empty),
-                    )
-                    .map_err(|e| format!("{key}: {e}"))?;
-                    let cases = result.calls.entry(key.clone()).or_default();
-                    let prev = if let Some((i, value)) = when {
-                        if i >= sig.args.len() || cases.argument.is_some_and(|idx| idx != i) {
-                            return Err(format!("invalid discriminator for {key}"));
-                        }
-                        cases.argument = Some(i);
-                        cases.by_literal.insert(value, sig.clone())
-                    } else {
-                        cases.default.replace(sig.clone())
-                    };
-                    if prev.is_some_and(|s| s != sig) {
-                        return Err(format!("conflicting call rule {key}"));
+                for input in &c.body {
+                    if input[0].text()? == "pairs" {
+                        let offset = input
+                            .get(1)
+                            .ok_or("missing pairs offset")?
+                            .text()?
+                            .parse::<usize>()
+                            .map_err(|_| "expected a fixed pairs offset")?;
+                        result.offsets.insert(offset);
                     }
+                    result.needs.insert(input[0].text()?.into());
                 }
-                Rule::Field(r) => {
-                    r.validate()?;
-                    let entries = result.fields.entry(r.module.clone()).or_default();
-                    if entries
-                        .insert(r.name.clone(), r.clone())
-                        .is_some_and(|old| old != r)
-                    {
-                        return Err(format!("conflicting field rule {}::{}", r.module, r.name));
+                if let Some(old) = result.program.get(&c.name) {
+                    if old != &c {
+                        return Err(format!("conflicting rule {}", c.name));
                     }
+                } else {
+                    result.program.insert(c.name.clone(), c);
                 }
+            }
+            for goal in manifest.goals {
+                logic::ground(&goal)?;
+                result.goals.insert(goal);
             }
         }
         Ok(result)
+    }
+    fn saturate(self) -> Result<Self> {
+        let mut result = self;
+        result.base.solve(&result.program, vec![])?;
+        result.base.validate(&result.program, &BTreeSet::new())?;
+        for goal in &result.goals {
+            result.base.require(goal)?;
+        }
+        for row in result.base.rows("alias") {
+            let [module, name, expr] = row else {
+                return Err("expected alias(module, name, type)".into());
+            };
+            let name = name.text()?;
+            let ty = signature::value(expr.text()?, &Bindings::new())?;
+            if !extension::valid_name(name) || ty == Ty::Void {
+                return Err(format!("invalid type rule {name}"));
+            }
+            if result
+                .types
+                .entry(module.text()?.into())
+                .or_default()
+                .insert(name.into(), ty)
+                .is_some()
+            {
+                return Err(format!("conflicting type rule {name}"));
+            }
+        }
+        Ok(result)
+    }
+    pub fn proofs(&self) -> Result<Vec<Proof>> {
+        let mut proofs = Vec::new();
+        let mut remaining = 16 * 1024 * 1024 - 3; // brackets and final newline
+        for goal in &self.goals {
+            let proof = Proof {
+                goal: goal.clone(),
+                steps: self.base.proof(goal)?,
+            };
+            // Each goal has a standalone certificate. Bound duplication when
+            // many goals share the same large derivation.
+            let bytes = serde_json::to_vec(&proof).map_err(|e| e.to_string())?.len();
+            remaining = usize::checked_sub(remaining, bytes + usize::from(!proofs.is_empty()))
+                .ok_or("proof export exceeds 16 MiB")?;
+            proofs.push(proof);
+        }
+        self.verify(&proofs)?;
+        Ok(proofs)
+    }
+    pub fn verify(&self, proofs: &[Proof]) -> Result<()> {
+        let mut pending = self.goals.clone();
+        for p in proofs {
+            if !pending.remove(&p.goal) {
+                return Err("unexpected or duplicate goal".into());
+            }
+            logic::replay(&self.program, &BTreeSet::new(), &p.steps, &p.goal)?;
+        }
+        if !pending.is_empty() {
+            return Err("missing proof".into());
+        }
+        Ok(())
+    }
+    fn evaluate(&self, inputs: Vec<Row>) -> Result<Database> {
+        let mut db = self.base.clone();
+        let facts = inputs.iter().cloned().collect::<BTreeSet<_>>();
+        db.solve(&self.program, inputs)?;
+        // The checker consumes only answers supported by a derivation from
+        // the current observations. Local facts cannot prove a global goal.
+        db.validate(&self.program, &facts)?;
+        Ok(db)
     }
     pub(crate) fn imports(&self, root: Expr<'_>, names: &mut Bindings, out: &mut crate::Report) {
         for n in root
@@ -207,22 +242,5 @@ impl Rules {
                 }
             }
         }
-    }
-    pub(crate) fn call(&self, key: &str, args: &[Expr<'_>]) -> Option<Result<&Sig, ()>> {
-        let cases = self.calls.get(key)?;
-        let selected = cases.argument.and_then(|i| {
-            if args
-                .iter()
-                .take(i + 1)
-                .any(|arg| matches!(arg.kind(), "array" | "hash" | "list_expression"))
-            {
-                return None;
-            }
-            args.get(i)
-                .copied()
-                .and_then(extension::literal)
-                .and_then(|k| cases.by_literal.get(k))
-        });
-        Some(selected.or(cases.default.as_ref()).ok_or(()))
     }
 }

@@ -29,8 +29,13 @@ fn no_implicit_framework_and_third_party_field_syntax() {
     );
     assert!(codes(&w).contains(&"Unchecked"));
     let mut snapshot = w.snapshot();
-    let data = json!({"version":1,"rules":[{"module":"My::Record","kind":"field","name":"column","constructor":"build",
-        "type_key":"kind","access_key":"mode","required_key":"needed","read":"fixed","write":"open","literals":{"whole":"Int"}}]});
+    let data = json!({"version":2,"rules":[
+        {"name":"syntax","head":["entry","?p","?key"],"body":[
+            ["use","My::Record"],["declaration","?p","column"],["arg","0",["str","?key"]],
+            ["pairs","1",[["kind",["str","whole"]],["mode",["str","open"]],["needed",["number","1"]]]]]},
+        {"name":"binding","head":["define","?key",[["named","?p"],"Int"],"Int","1","0"],"body":[["entry","?p","?key"]]},
+        {"name":"parameter","head":["parameter","build","?key","Int","required",["named","?p"],"0"],"body":[["entry","?p","?key"]]}
+    ]});
     w.set_rules(rules(&data.to_string()));
     assert!(!snapshot.update(&w, "Model.pm"));
     assert!(codes(&w).is_empty(), "{:?}", w.analyze());
@@ -79,14 +84,15 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
     assert_eq!(codes(&w), ["TypeMismatch"]);
     let src = include_bytes!("../typist.rules.json").as_slice();
     assert!(Rules::parse([src, src]).is_ok());
-    let other=br#"{"version":1,"rules":[{"kind":"type","module":"Local::Settings","name":"Count","type":"Str"}]}"#;
+    let other=br#"{"version":2,"rules":[{"name":"conflict","head":["alias","Local::Settings","Count","Str"],"body":[]}]}"#;
     assert!(Rules::parse([src, other]).is_err());
     for invalid in [
         r#"{"version":42,"rules":[]}"#,
-        r#"{"version":1,"rules":[{"kind":"run","script":"die"}]}"#,
-        r#"{"version":1,"rules":[{"kind":"call","module":"A","name":"f","signature":"-> Int","when":[0,"v"]}]}"#,
-        r#"{"version":1,"rules":[{"kind":"call","module":"A","name":"f","signature":"-> Int","extra":"oops"}]}"#,
-        r#"{"version":1,"rules":[{"kind":"type","module":"A","name":"Int","type":"Str"}]}"#,
+        r#"{"version":1,"rules":[]}"#,
+        r#"{"version":2,"rules":[{"kind":"run","script":"die"}]}"#,
+        r#"{"version":2,"rules":[{"name":"bad","head":["result"],"body":[]}]}"#,
+        r#"{"version":2,"rules":[{"name":"bad","head":["x"],"body":[],"extra":"oops"}]}"#,
+        r#"{"version":2,"rules":[{"name":"bad","head":["alias","A","Int","Str"],"body":[]}]}"#,
     ] {
         assert!(Rules::parse([invalid.as_bytes()]).is_err(), "{invalid}");
     }
@@ -171,11 +177,13 @@ fn user_adapter_registers_consumer_source_during_compilation() {
         r#"
 package Schema;
 use v5.40;
-use Typist::Rules -adapter, qw(field_rule);
-BEGIN {
-    field_rule 'Schema', 'column',
-        constructor => 'build', type_key => 'kind', literals => {whole => 'Int'},
-        access_key => 'mode', read => 'fixed', write => 'open', required_key => 'needed';
+use Typist::Rules -adapter, qw(rule);
+UNITCHECK {
+    rule 'column type', [column_type => 'whole', 'Int'], [use => 'Schema'];
+    rule 'add argument', [parameter => 'build','?key','?t','required',[named => '?p'],0],
+        [declaration => '?p','column'], [arg => 0, [str => '?key']],
+        [pairs => 1, [[kind => [str => '?raw']], [mode => [str => 'open']], [needed => [number => 1]]]],
+        [column_type => '?raw','?t'];
 }
 1;
 "#,

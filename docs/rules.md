@@ -1,123 +1,117 @@
 # Writing analysis rules in Perl
 
-Perl can compute signatures and describe generated APIs during compilation. Typist checks the resulting data against the current source, including unsaved editor buffers. The rule author supplies the semantics of each framework. The same analyzer handles every rule set.
+`Typist::Rules` exports three primitives. `fact` gives a named assumption, `rule` gives a conclusion followed by its premises, and `goal` requests a derivation of a closed judgment. Perl generates the theory. The CLI and LSP apply it as data. See [compilation and inference phases](phases.md).
 
-## A complete example
-
-Create `lib/Local/Rules.pm` in a consuming project.
+## A complete theory
 
 ```perl
-package Local::Rules;
 use v5.40;
-use Typist::Rules qw(type_rule call_rule);
+use Typist::Rules qw(fact rule goal write_rules);
 
 BEGIN {
-    type_rule 'Local::Settings', Count => 'Int';
-    my %schema = (port => 'Count', host => 'Str');
-    for my $key (sort keys %schema) {
-        call_rule 'Local::Settings', 'setting', "Str -> $schema{$key} ![]",
-            when => [0, $key];
-    }
-    call_rule 'Local::Settings', 'first', '<T> ArrayRef[T] -> T? ![]';
+    fact 'input', [edge => 'source', 'tree'];
+    fact 'output', [edge => 'tree', 'index'];
+    rule 'direct', [path => '?x', '?y'], [edge => '?x', '?y'];
+    rule 'extend', [path => '?x', '?z'],
+        [path => '?x', '?y'], [edge => '?y', '?z'];
 }
-1;
-```
-
-The following consumer assumes a module exporting setting and first. It gets two different result types from one function and infers an element type from a call argument.
-
-```perl
-use v5.40;
-use Typist -check;
-use Local::Rules ();
-use Local::Settings qw(setting first);
-
-my $port :Sig(Int) = setting('port');
-my $host :Sig(Str) = setting('host');
-my $backup :Sig(Int?) = first([8080, 8081]);
-```
-
-Changing the first annotation to Str reports TypeMismatch. A dynamic key produces Unchecked unless a fallback signature was registered. The editor also uses the selected signature for hover and signature help.
-
-## Registration and distribution
-
-1. During compilation, load the rule modules with `use`. The project's Perl code can use loops, functions or a schema reader to construct rules. Register them during BEGIN or import. For a saved application using `-check`, Typist passes a temporary snapshot of the registrations to the CLI at CHECK. This also works with `perl -c`.
-2. For standalone CLI and editor use, create a small build script called `typist.rules.pl` at the project root. Include all rule providers there.
-
-```perl
-use v5.40;
-use Typist::Rules qw(write_rules);
-use Local::Rules ();
+UNITCHECK { goal [path => 'source', 'index'] }
 write_rules();
 ```
 
-3. Run `perl -Ilib typist.rules.pl` after changing rules. The script atomically replaces `typist.rules.json`. Commit the generated file or regenerate it during the project build. The checker and editor never run this script. As with any Perl build step, only run code you trust.
+Save as `typist.rules.pl` in a separate project and run `perl -Ilib typist.rules.pl` with Typist installed. The two edges justify a direct path and an extension. Removing the second edge leaves the goal unproved. The checker has no built-in knowledge of paths.
 
-| Consumer | Rule source |
+A judgment is a nonempty list beginning with a fixed relation name. Terms are strings or nested lists. Perl converts numbers to strings. In patterns a string starting with a question mark followed by more characters is a variable, scoped to one clause. Repetition requires structural equality. Every conclusion variable must occur in a premise. Facts and goals must be ground. Names are global across providers, so prefix reusable rules and private relations. Identical clauses with the same name coalesce. Conflicting definitions fail.
+
+The engine derives consequences of positive Horn clauses until no new judgment is found. Conjunction is a list of premises. Multiple clauses can produce the same conclusion. A recursive cycle without a seed proves nothing. Absence of evidence does not imply falsity. Arbitrary Perl computation is available while building clauses. During analysis the portable operations are matching, joining premises, constructing terms, recursion and deduplication. There is no negation, cut or arbitrary executable callback in the manifest.
+
+## Recursive type inference
+
+The provider in `example/extension/Local/Nested.pm` restricts recursive construction to shapes demanded by the input. Its central rules are as follows.
+
+```perl
+BEGIN {
+    fact "scalar/$_", [scalar_type => $_] for qw(Int Str Num Bool);
+    rule 'descend', [need => '?x'], [need => [array => '?x']];
+    rule 'base', [leaf => '?x', '?x'], [scalar_type => '?x'];
+    rule 'step', [leaf => [array => '?x'], '?y'],
+        [need => [array => '?x']], [leaf => '?x', '?y'];
+}
+UNITCHECK {
+    my $call = [call => 'Local::Nested::first_leaf'];
+    rule 'recognize first_leaf', ['recognize'], $call;
+    rule 'request shape', [need => '?shape'], $call, [type => 0, '?shape'];
+    rule 'nullable leaf', [result => [maybe => '?t']],
+        $call, [arity => 1], [type => 0, '?shape'], [leaf => '?shape', '?t'];
+}
+```
+
+The provider defines the meaning of `leaf`. Its final clause connects that relation to a function result. It infers `Int?` for `[[42]]` and `Str?` for `[[['ok']]]`. The question mark accounts for empty arrays. Omitting the demand premise from step would generate deeper arrays forever.
+
+## Source interface
+
+Each local analysis starts from the closed theory and observations for just one site. Observation names are reserved and cannot appear in rule heads. All positions are zero-based. The table uses schematic names for terms.
+
+| Observation | Meaning |
 | --- | --- |
-| typist-check | Current directory's typist.rules.json plus any repeatable `--rules FILE`. Use `--no-project-rules` to disable automatic loading. |
-| use Typist -check | Same CLI behavior plus the current compilation's registered rules. No implicit writes to the project. |
-| typist-lsp | The initialized workspace root's typist.rules.json. VS Code watches this file. Other clients can send workspace/didChangeWatchedFiles or restart the server. |
+| `[declaration, package, function]`, `[use, module]` | Top-level call and preceding use statements in this package segment |
+| `[arg, index, value]` | Declaration argument represented by `[str, text]`, `[number, text]`, `[apply, function, ...]` or `[opaque, kind]` |
+| `[pairs, offset, pairs]` | Exact suffix of unique literal keys, sorted into a list of key/value pairs. Offset must be constant in the premise. |
+| `[call, qualified_name]`, `[arity, count]`, `[literal, index, text]` | Named function call, fixed argument count and literal strings |
+| `[type, index, term]` | Synthesized argument type. Unknown, Void and Never are omitted. List expansion suppresses positional observations. |
 
-A source edit triggers ordinary incremental checking. A manifest replacement invalidates the entire analysis snapshot, including open buffers. Removal clears the rules. The server publishes InvalidRules for invalid input and clears the previous model. The CLI returns status 2 on an invalid manifest. Registration in one process cannot silently change the rules in an unrelated editor session.
+| Conclusion | Meaning |
+| --- | --- |
+| `[alias, module, name, expression]` | Closed type alias for signatures and explicit qw imports |
+| `[define, name, types, return, minimum, origin]` | Bind a function in the current package. Types is a list including the receiver for methods. Origin identifies the source argument for navigation. |
+| `[parameter, function, key, type, mode, return, origin]` | Add a required or optional named argument to a function or class call |
+| `[signature, module, expression]`, `[fallback, module, expression]` | Select a signature in the module's type environment. A matching signature takes priority over the fallback. |
+| `[result, term]` | Supply the result type. If a signature applies, check compatibility. |
+| `[recognize]`, `[reject, message]` | Mark an unmatched case Unchecked or explicitly reject the site |
+
+Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New source observations or effects on the checker require changes to the Rust interface. Project relations can be defined freely.
+
+`type_rule` and `call_rule` are Perl shorthand for clauses. For example, `call_rule 'Local::Settings', 'setting', 'Str -> Int ![]', when => [0, 'port']` selects a signature by literal key. Omitting the condition gives a fallback. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
 
 ## Framework adapters
 
-The following complete provider models two frameworks using one declaration shape. Its module name, declaration name, constructor, keys, modes and recognized constraint wrappers are all user choices.
+The project provider in `example/extension/Local/Objects.pm` declares framework and wrapper names as facts. Perl loops generate exact option patterns. Separate clauses derive accessors and constructor arguments. The Rust engine never interprets framework names or attribute options. A different DSL can produce a named argument without any accessor.
 
 ```perl
-package Local::Objects;
-use v5.40;
-use Typist::Rules -adapter, qw(field_rule);
-
-BEGIN {
-    my %common = (
-        constructor  => 'new',
-        type_key     => 'isa',
-        access_key   => 'is',
-        read         => 'ro',
-        write        => 'rw',
-        required_key => 'required',
-    );
-    field_rule 'Moo', 'has', %common, wrapper => 'moo_isa';
-    field_rule 'Mouse', 'has', %common, wrapper => 'mouse_isa',
-        literals => { map { $_ => $_ } qw(Int Num Str) };
+use Typist::Rules -adapter, qw(rule);
+UNITCHECK {
+    rule 'schema/count', [parameter => 'build', '?key', 'Int', 'required', [named => '?p'], 0],
+        [use => 'Schema'], [declaration => '?p', 'column'],
+        [arg => 0, [str => '?key']], [pairs => 1, [[kind => [str => 'whole']]]];
 }
-1;
 ```
 
-Add `use Local::Objects ();` to the build script. Classes can load `use Local::Objects;` to participate in a consumer's compile-time check. The optional -adapter installs an import method that adds the importing file to the check set. If the provider needs its own import method, omit -adapter and call `include_source((caller)[1])` inside that method. Import include_source from Typist::Rules first. The framework itself still implements runtime behavior. See [runtime adapters](extensions.md#object-systems).
+Here `column count => (kind => 'whole')` in a consumer of Schema describes a required Int argument to build. The optional `-adapter` installs an import method to include the consumer file in a saved check. For a custom import, export `include_source` and call `include_source((caller)[1])` there. See [runtime adapters](extensions.md#object-systems) for value validation.
 
-A project using different vocabulary can express its own declaration.
-
-```perl
-field_rule 'Schema', 'column',
-    constructor  => 'build',
-    type_key     => 'kind',
-    literals     => { whole => 'Int', text => 'Str' },
-    access_key   => 'mode',
-    read         => 'fixed',
-    write        => 'open',
-    required_key => 'needed';
-```
-
-After `use Schema;`, a literal declaration such as `column count => (mode => 'open', kind => 'whole', needed => 1);` gives a class a checked `build(count => ...)` constructor and an Int reader/writer. A different class using an unrelated module keeps its own interpretation of column.
-
-## Version 1 semantics
-
-- `type_rule Module, Name => 'Type'` declares a static alias for that module's signatures and explicit qw imports. The right side is a closed type expression using core types. Use Typist::Library for runtime aliases or predicates.
-- `call_rule Module, Function => 'Signature'` matches qualified calls and qw imports. A `when => [index, string]` condition selects a signature by a zero-based literal string argument. All cases of a target share one index. An unconditional declaration provides the fallback. Explicit source signatures have priority. Generic binding, result substitution, arity and effect checking use the ordinary checker.
-- `field_rule` matches a top-level call following a matching use in the current package. The first argument names a field. Remaining pairs supply a literal access mode, a type constraint and an optional 0 or 1 required flag. A wrapper takes one literal type expression. The literals map translates known framework names. At least one of the two is required. Opaque declarations remain Unchecked.
-- A manifest is a JSON object with version 1 and an array named rules. Each entry carries kind, module and name, together with the corresponding options. Identical declarations can occur in multiple sources. Conflicting declarations for the same target and case are errors. The input budget across files is 1 MiB.
-- Rules describe trusted external APIs. A false declaration can produce incorrect results. Registration does not prove a predicate, authorize a new subtype axiom, validate a method implementation or install runtime checks. Version 1 accepts data for these three rule families. A genuinely new inference operation still requires a checker change.
-
-## Reproduce this checkout
+## Proofs and trust
 
 ```sh
 cargo build --locked
 perl -Ilib typist.rules.pl
+target/debug/typist-check --prove > proof.json
+target/debug/typist-check --verify proof.json
 target/debug/typist-check --strict example
-TYPIST_CHECK_BIN=target/debug/typist-check perl -Ilib -Iexample/extension example/extension/settings.pl
-cargo test --locked --test rules --test tools
 ```
 
-The example providers live under example/extension/Local. Only the object runtime example requires Moo and Mouse. See [Perl compilation phases](https://perldoc.perl.org/perlmod#BEGIN,-UNITCHECK,-CHECK,-INIT-and-END) and [watched files in LSP](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#workspace_didChangeWatchedFiles).
+In this checkout the goals cover reachability and a nested array. Normal checking also requires all declared goals. Each JSON certificate has a goal and an ordered list of steps. Each step contains its judgment, a rule name and zero-based premise indices into earlier steps. Facts have an empty list of premises. The last judgment must equal the goal.
+
+Replay loads the supplied theory and reconstructs each substitution from cited premises without searching for a proof. It rejects forward references, fabricated inputs, incorrect conclusions and missing or duplicated goals. A finite witness can verify even if unrelated recursive clauses exhaust the search budget. Source-dependent conclusions are replayed internally with the current observations. The CLI exports closed goals only.
+
+A certificate establishes derivability under the supplied axioms and clauses. A project can assert a false axiom. Review the theory and provider as trusted inputs. Replay shares term matching and substitution code with search. Neither the kernel nor the Perl implementation has been mechanically verified. This interface cannot prove arbitrary Perl behavior or add edges to the separate [scalar subtype procedure](extensions.md). See also [Soufflé provenance](https://www.souffle-lang.com/provenance).
+
+## Distribution and limits
+
+Version 2 JSON contains `version`, `rules` and optional `goals`. Each rule has `name`, `head` and `body`. Build scripts load providers with `use` and call `write_rules()` to atomically replace typist.rules.json. Regenerate after editing providers. Only run trusted scripts.
+
+| Consumer | Input |
+| --- | --- |
+| typist-check | Current directory's typist.rules.json plus repeatable `--rules FILE`. Pass `--no-project-rules` to suppress automatic loading. |
+| use Typist -check | The same sources plus a temporary snapshot of the compilation's registrations. No project writes. |
+| typist-lsp | Workspace root's typist.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
+
+Replacement invalidates the workspace including open buffers. Removal clears the model. Invalid manifests produce InvalidRules in the editor and exit status 2 in the CLI. The combined manifest limit is 1 MiB. Each solve allows 4,096 rows and 100,000 rule and join checks. Each clause has at most 16 premises. Judgments allow 32 entries including the relation, nesting depth 24 and 8,192 total nodes plus string bytes. Exceeding a limit is an error. Proof files for replay are limited to 16 MiB.

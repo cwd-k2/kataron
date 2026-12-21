@@ -29,3 +29,7 @@ The CLI parses literal declarations in each file. It cannot evaluate generated s
 ## Moving from built-in object recognition
 
 Moo and Mouse declarations now need a [project rule provider](rules.md#framework-adapters). Add the provider to the build script and regenerate typist.rules.json at the project root. Existing runtime adapters remain usable. Without matching rules the static checker reports the calls as Unchecked.
+
+## Rule manifests v2
+
+Regenerate version 1 manifests with `perl -Ilib typist.rules.pl`. Existing type_rule and call_rule helpers generate clauses. Replace field_rule with [ordinary clauses](rules.md#framework-adapters) over declaration observations. Move registration to BEGIN, UNITCHECK or an import during initial compilation. CHECK closes the registry. Rebuild a stale project manifest before combining it with live registrations. See [phase ordering](phases.md).
