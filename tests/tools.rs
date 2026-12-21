@@ -123,3 +123,42 @@ fn perl_check_is_explicit_and_propagates_errors() {
     }
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn unsaved_library_and_accessor_are_shared_by_the_server() {
+    let temp = std::env::temp_dir().join(format!("typist-adapter-{}", std::process::id()));
+    let url = |file: &str| Url::from_file_path(temp.join(file)).unwrap().to_string();
+    let lib = url("NetworkTypes.pm");
+    let class = url("Endpoint.pm");
+    let app = url("app.pl");
+    let types = include_str!("../example/extension/NetworkTypes.pm");
+    let src = "use NetworkTypes qw(Port); my $e=Endpoint->new(port=>Port(80));\nmy $n :Sig(Int)=$e->port;";
+    let open = |uri: &str, text: &str| json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"perl","version":1,"text":text}}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        open(&lib, types),
+        open(&class, include_str!("../example/extension/Endpoint.pm")),
+        open(&app, src),
+        json!({"id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":app},"position":{"line":1,"character":21}}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":lib,"version":2},"contentChanges":[{"text":types.replace("'Int'","'Str'")}]}}),
+        json!({"id":3,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for msg in &mut messages {
+        msg["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let ds: Vec<_> = replies
+        .iter()
+        .filter(|r| r["params"]["uri"] == app)
+        .map(|r| &r["params"]["diagnostics"])
+        .collect();
+    assert_eq!(ds.len(), 2);
+    assert_eq!(ds[0], &json!([]));
+    assert_eq!(ds[1][0]["code"], "TypeMismatch");
+    assert_eq!(
+        replies.iter().find(|r| r["id"] == 2).unwrap()["result"]["uri"],
+        class
+    );
+}

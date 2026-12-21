@@ -1,6 +1,9 @@
 //! Semantic analysis shared by typist-check and typist-lsp.
 mod check;
+mod extension;
 mod index;
+mod objects;
+mod obligation;
 pub mod signature;
 mod syntax;
 pub mod types;

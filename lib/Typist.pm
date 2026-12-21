@@ -1,7 +1,9 @@
 package Typist;
 use v5.40;
 our $VERSION = '0.200';
-my %files;
+my (%files, %dependencies);
+sub _dependency ($file) { $dependencies{$file} = 1 }
+
 my $installed;
 
 sub import ($class, @opts) {
@@ -17,7 +19,8 @@ sub import ($class, @opts) {
     my $runtime = $opts{'-runtime'};
     require Typist::Runtime if $runtime;
     no strict 'refs';
-    my $types = {};
+    require Typist::Registry;
+    my $types = Typist::Registry::types($pkg);
     for my $kind (qw(CODE SCALAR)) {
         my $hook = $pkg . '::MODIFY_' . $kind . '_ATTRIBUTES';
         my $previous = *{$hook}{CODE};
@@ -33,7 +36,14 @@ sub import ($class, @opts) {
         };
     }
     *{"$pkg\::typedef"} = sub ($name, $expr) {
-        $types->{$name} = Typist::Runtime::type($types,$expr) if $runtime;
+        Typist::Registry::alias($pkg, $name, $expr);
+    };
+    *{"$pkg\::refine"} = sub ($name, $expr, $predicate) {
+        Typist::Registry::refine($pkg, $name, $expr, $predicate);
+    };
+    *{"$pkg\::assert_subtype"} = sub ($from, $to) {
+        die "Typist: assert_subtype requires use Typist -check and BEGIN\n"
+            unless $opts{'-check'} && ${^GLOBAL_PHASE} eq 'START';
     };
     *{"$pkg\::declare"} = sub ($name, $expr) { };
     *{"$pkg\::datatype"} = sub ($name,@pairs) {
@@ -62,7 +72,7 @@ sub import ($class, @opts) {
 }
 
 sub _check () {
-    my @paths = sort keys %files;
+    my @paths = sort keys %{ { %files, %dependencies } };
     die "Typist: -check needs saved files\n" if grep { !-f $_ } @paths;
     my $exe = $ENV{TYPIST_CHECK_BIN} // 'typist-check';
     system { $exe } $exe, '--', @paths;

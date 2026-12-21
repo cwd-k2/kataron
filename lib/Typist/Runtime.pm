@@ -46,6 +46,11 @@ sub type ($names,$s) {
 
 sub matches ($t,$v,$vars) {
     my ($tag,$inner) = @$t;
+    if ($tag eq 'refined') {
+        return 0 unless matches($inner, $v, $vars);
+        my $copy = $v;
+        return !!$t->[2]->($copy);
+    }
     return 1 if $tag eq 'Any';
     return !defined $v if $tag eq 'Undef';
     if ($tag eq 'var') {
@@ -86,7 +91,8 @@ sub matches ($t,$v,$vars) {
 }
 
 sub check ($t,$v,$vars,$where) {
-    die "Typist: $where expected $t->[0]\n" unless matches($t,$v,$vars);
+    my $label = $t->[0] eq 'refined' ? $t->[3] : $t->[0];
+    die "Typist: $where expected $label\n" unless matches($t,$v,$vars);
 }
 
 sub attach ($names,$pkg,$ref,$kind,$sig) {

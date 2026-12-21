@@ -17,6 +17,7 @@ pub enum Ty {
     Bool,
     Var(String),
     Named(String),
+    Refined(String, Box<Ty>),
     Array(Box<Ty>),
     Hash(Box<Ty>),
     Record(Fields),
@@ -124,6 +125,7 @@ impl Ty {
                         _ => Error,
                     })
             }
+            (_, Refined(_, base)) => self.accepts(base),
             // Shared mutable locations permit reads AND writes.
             (Array(a), Array(b)) | (Hash(a), Hash(b)) => a.accepts(b).and(b.accepts(a)),
             (Record(a), Record(b)) => a.iter().fold(Ok, |v, (k, (t, optional))| {
@@ -213,7 +215,7 @@ fn rendered<T: fmt::Display>(xs: &[T], sep: &str) -> String {
 impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Named(n) | Var(n) => write!(f, "{n}"),
+            Named(n) | Var(n) | Refined(n, _) => write!(f, "{n}"),
             Array(t) => write!(f, "ArrayRef[{t}]"),
             Hash(t) => write!(f, "HashRef[{t}]"),
             Record(fs) => write!(

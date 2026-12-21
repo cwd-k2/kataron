@@ -66,6 +66,11 @@ impl Check<'_> {
             let Some(receiver) = n.field("invocant") else {
                 return Unknown;
             };
+            if name == "new" {
+                if let Some(t) = self.constructor(receiver, &nodes) {
+                    return t;
+                }
+            }
             let recv = self.expr(receiver);
             let pkg = match (receiver.kind(), receiver.text(), &recv) {
                 ("bareword", s, _) => Some(s.to_owned()),

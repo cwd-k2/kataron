@@ -1,5 +1,5 @@
 use crate::{
-    Document, Reports, check,
+    Document, Reports, check, extension,
     index::{self, Index},
 };
 use std::{
@@ -52,12 +52,16 @@ impl Workspace {
         self.snapshot().reports
     }
     pub fn snapshot(&self) -> Snapshot {
+        let libraries = extension::exports(&self.docs);
         let mut idx = Index::new();
         let mut reports = Reports::new();
         let mut types = BTreeMap::new();
         for (path, doc) in &self.docs {
             let out = reports.entry(path.clone()).or_default();
-            types.insert(path, index::collect(path, doc.root(), &mut idx, out));
+            types.insert(
+                path,
+                index::collect(path, doc.root(), &mut idx, out, &libraries),
+            );
         }
         let declared = idx.clone();
         // Resolve forward calls without relying on file order. Cycles stay unchecked.
@@ -89,6 +93,13 @@ impl Workspace {
             out.issues.dedup();
         }
         Snapshot {
+            library_files: self
+                .docs
+                .iter()
+                .filter(|(_, d)| extension::library(d.root()).is_some())
+                .map(|(p, _)| p.clone())
+                .collect(),
+            libraries,
             declared,
             resolved: idx,
             reports,
@@ -100,6 +111,8 @@ impl Workspace {
 /// Body edits that change neither can reuse every other file's diagnostics.
 #[derive(Default)]
 pub struct Snapshot {
+    library_files: std::collections::BTreeSet<String>,
+    libraries: extension::Libraries,
     declared: Index,
     resolved: Index,
     pub reports: Reports,
@@ -114,9 +127,19 @@ impl Snapshot {
                 .any(|r| r.issues.iter().any(|d| d.code == "DuplicateDefinition"))
         {
             let doc = &ws.docs[changed];
+            if extension::library(doc.root()).is_some() || self.library_files.contains(changed) {
+                *self = ws.snapshot();
+                return false;
+            }
             let mut report = crate::Report::default();
             let mut local = Index::new();
-            let names = index::collect(changed, doc.root(), &mut local, &mut report);
+            let names = index::collect(
+                changed,
+                doc.root(),
+                &mut local,
+                &mut report,
+                &self.libraries,
+            );
             let old: Index = self
                 .declared
                 .iter()

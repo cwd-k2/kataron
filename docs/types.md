@@ -67,6 +67,10 @@ sub describe :Sig(Lookup -> Str) ($result) {
 
 A typedef expands to its underlying type. A newtype has a unique identity and a checked constructor. The generated coerce function extracts the payload. A datatype has a fixed set of tags with zero or one payload each. A record can bundle multiple fields. Each match arm must occur once and bind the appropriate payload count. Use a typed helper for an external dependency or `BEGIN { declare read_port => '-> Int? ![IO]' }` for a static declaration.
 
+## Refined scalars
+
+`refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 }` declares a checked subset of Int. The result of `Port(443)` retains its scalar representation. See [extensions](extensions.md) for libraries, subtype claims, object systems and the limits of predicate checking.
+
 ## Runtime boundary
 
 The runtime checks observable Perl values. Perl scalars can retain numeric and string representations, so the runtime accepts numeric strings as numbers and defined non-reference scalars as strings. Bool uses Perl's boolean flag. A generic binding compares observable categories per call. Callback contracts check for a code reference. Container checks inspect the value at the boundary. Later mutation through an alias is not intercepted. The Rust checker retains distinctions such as literal syntax that runtime values can lose.

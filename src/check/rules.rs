@@ -1,4 +1,18 @@
-use crate::types::{Ty, Ty::*};
+use crate::types::{Ty, Ty::*, Verdict};
+
+fn integral(t: &Ty) -> bool {
+    Int.accepts(t) == Verdict::Ok
+}
+
+pub(super) fn negate(t: Ty) -> Ty {
+    match t {
+        Refined(..) if integral(&t) => Int,
+        Refined(..) if Num.accepts(&t) == Verdict::Ok => Num,
+        Refined(..) => Unknown,
+        Union(ts) => ts.into_iter().map(negate).fold(Never, Ty::join),
+        _ => t,
+    }
+}
 
 pub(super) fn binary(op: &str, a: Ty, b: Ty) -> Ty {
     match op {
@@ -17,14 +31,14 @@ pub(super) fn binary(op: &str, a: Ty, b: Ty) -> Ty {
         "&&" | "and" => a.join(b),
         "/" | "**" => Num,
         "+" | "-" | "*" | "%" => {
-            if a == Int && b == Int {
+            if integral(&a) && integral(&b) {
                 Int
             } else {
                 Num
             }
         }
         "<=>" => {
-            if a == Int && b == Int {
+            if integral(&a) && integral(&b) {
                 Int
             } else {
                 Int.nullable()

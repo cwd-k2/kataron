@@ -1,5 +1,5 @@
 use crate::{
-    Location, Report, signature,
+    Location, Report, extension, signature,
     syntax::Expr,
     types::{Bindings, Sig, Ty::*},
 };
@@ -27,27 +27,33 @@ pub(crate) fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
         .unwrap_or_default()
 }
 pub(crate) fn named_type<'a>(node: Expr<'a>) -> Option<(&'a str, Expr<'a>, &'a str)> {
-    if !matches!(node.get("function"), "typedef" | "newtype" | "declare") {
+    if !matches!(
+        node.get("function"),
+        "typedef" | "newtype" | "declare" | "refine"
+    ) {
         return None;
     }
     let pair = node.field("arguments")?.list();
-    let [key, value] = pair.as_slice() else {
-        return None;
+    let (key, value) = match pair.as_slice() {
+        [k, v] if node.get("function") != "refine" => (k, v),
+        [k, v, pred]
+            if node.get("function") == "refine"
+                && matches!(
+                    pred.kind(),
+                    "anonymous_subroutine_expression" | "refgen_expression"
+                ) =>
+        {
+            (k, v)
+        }
+        _ => return None,
     };
-    let text = value.text();
-    if !matches!(
-        value.kind(),
-        "string_literal" | "interpolated_string_literal"
-    ) || text.len() < 2
-    {
-        return None;
-    }
-    Some((node.get("function"), *key, &text[1..text.len() - 1]))
+    extension::literal(*key)?;
+    Some((node.get("function"), *key, extension::literal(*value)?))
 }
 pub(crate) fn is_definition(n: Expr<'_>) -> bool {
     matches!(
         n.get("function"),
-        "datatype" | "newtype" | "typedef" | "declare"
+        "datatype" | "newtype" | "typedef" | "declare" | "refine" | "assert_subtype"
     )
 }
 pub(crate) fn declarations<'a>(root: Expr<'a>) -> Vec<(&'a str, Expr<'a>)> {
@@ -80,12 +86,23 @@ pub(crate) fn declarations<'a>(root: Expr<'a>) -> Vec<(&'a str, Expr<'a>)> {
     }
     out
 }
-pub(crate) fn collect(path: &str, root: Expr<'_>, idx: &mut Index, out: &mut Report) -> Bindings {
+pub(crate) fn collect(
+    path: &str,
+    root: Expr<'_>,
+    idx: &mut Index,
+    out: &mut Report,
+    libs: &extension::Libraries,
+) -> Bindings {
     root.report_errors(out);
     let items = declarations(root);
-    let mut names = Bindings::new();
+    crate::obligation::check_claim_positions(root, out);
+    let mut names = extension::imports(root, libs, out);
     for &(pkg, n) in &items {
         if !is_definition(n) {
+            continue;
+        }
+        if n.get("function") == "assert_subtype" {
+            crate::obligation::claim(n, &names, out);
             continue;
         }
         if n.get("function") == "datatype" {
@@ -167,7 +184,60 @@ pub(crate) fn collect(path: &str, root: Expr<'_>, idx: &mut Index, out: &mut Rep
             }
             continue;
         }
+        if !extension::valid_name(name) || names.contains_key(name) {
+            out.emit(
+                key.span(),
+                "InvalidType",
+                format!("invalid or duplicate type {name}"),
+            );
+            continue;
+        }
         match signature::value(raw, &names) {
+            Ok(base) if kind == "refine" => {
+                if !matches!(base, Int | Num | Bool | Str | Refined(..)) {
+                    out.emit(n.span(), "InvalidType", "refine requires a scalar base");
+                    continue;
+                }
+                // The constructor checks every predicate up to the primitive base.
+                let mut input = &base;
+                let mut depth = 1;
+                while let Refined(_, parent) = input {
+                    input = parent;
+                    depth += 1;
+                }
+                if depth > 48 {
+                    out.emit(n.span(), "InvalidType", "refinement nesting limit");
+                    continue;
+                }
+                let input = input.clone();
+                let ret = Refined(id.clone(), Box::new(base));
+                names.insert(name.into(), ret.clone());
+                let sig = Sig {
+                    vars: vec![],
+                    args: vec![input],
+                    ret,
+                    effects: None,
+                };
+                if idx
+                    .insert(
+                        id.clone(),
+                        Function {
+                            def,
+                            sig,
+                            minimum: 1,
+                            annotated: true,
+                            explicit_effects: false,
+                        },
+                    )
+                    .is_some()
+                {
+                    out.emit(
+                        key.span(),
+                        "DuplicateDefinition",
+                        format!("duplicate constructor {id}"),
+                    );
+                }
+            }
             Ok(t) if kind == "typedef" => {
                 names.insert(name.into(), t);
             }
@@ -208,6 +278,7 @@ pub(crate) fn collect(path: &str, root: Expr<'_>, idx: &mut Index, out: &mut Rep
             Err(e) => out.emit(n.span(), "InvalidType", e),
         }
     }
+    crate::objects::collect(path, root, &names, idx, out);
     for (pkg, n) in items {
         let Some(name) = n.field("name") else {
             continue;

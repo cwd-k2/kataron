@@ -92,7 +92,8 @@ impl Check<'_> {
                 let t = first().map_or(Unknown, |e| self.expr(e));
                 match n.get("operator") {
                     "!" | "not" => Bool,
-                    "+" | "-" => t,
+                    "+" => t,
+                    "-" => rules::negate(t),
                     _ => Unknown,
                 }
             }

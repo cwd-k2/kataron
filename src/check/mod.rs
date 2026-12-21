@@ -1,4 +1,5 @@
 mod call;
+mod constructor;
 mod expr;
 mod flow;
 mod patterns;
@@ -57,13 +58,16 @@ pub(crate) fn file(
         out,
         depth: 0,
     };
+    let mut object_package = false;
     for n in root.children() {
         match n.kind() {
             "package_statement" => {
+                object_package = false;
                 c.pkg = n.get("name").into();
                 c.imports.clear();
             }
             "use_statement" => {
+                object_package |= crate::objects::framework(n);
                 if let Some(q) = n.child("quoted_word_list") {
                     for f in q.get("content").split_whitespace() {
                         c.imports.insert(f.into(), qualify(n.get("module"), f));
@@ -127,7 +131,10 @@ pub(crate) fn file(
                 c.env = env;
             }
             "phaser_statement" | "use_version_statement" | "pod" | "comment" => {}
-            "expression_statement" if n.first().is_some_and(index::is_definition) => {}
+            "expression_statement"
+                if n.first().is_some_and(|x| {
+                    index::is_definition(x) || (object_package && x.get("function") == "has")
+                }) => {}
             _ => {
                 c.expr(n);
             }

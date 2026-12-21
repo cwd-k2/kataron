@@ -17,6 +17,10 @@ my $bad = port_or_default("http");   # TypeMismatch at "http"
 
 This is the breaking development branch. [Migration notes](docs/migration.md) describe the supported language and the changes from the Perl-only implementation.
 
+## Type libraries and objects
+
+[Extensions](docs/extensions.md) shows how to share checked scalar types, check subtype claims during compilation and reuse constraints with Moo and Mouse. See the [working examples](example/extension). Both frameworks are optional.
+
 ## Build and run
 
 Use Perl 5.40 or newer, Cargo with Rust 1.85 or newer, and a C compiler for the Perl grammar.
