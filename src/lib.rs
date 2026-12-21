@@ -1,0 +1,53 @@
+//! Semantic analysis shared by typist-check and typist-lsp.
+mod check;
+mod index;
+pub mod signature;
+mod syntax;
+pub mod types;
+pub mod workspace;
+use std::{collections::BTreeMap, ops::Range};
+pub use syntax::Document;
+use types::Ty;
+pub use workspace::Workspace;
+pub type Span = Range<usize>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Location {
+    pub file: String,
+    pub span: Span,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Symbol {
+    pub name: String,
+    pub ty: Ty,
+    pub span: Span,
+    pub def: Location,
+    pub declaration: bool,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Diagnostic {
+    pub span: Span,
+    pub code: &'static str,
+    pub message: String,
+}
+#[derive(Default, Debug)]
+pub struct Report {
+    pub issues: Vec<Diagnostic>,
+    pub symbols: Vec<Symbol>,
+    pub expressions: Vec<(Span, Ty)>,
+}
+impl Report {
+    pub fn at(&self, pos: usize) -> Option<&Symbol> {
+        self.symbols
+            .iter()
+            .filter(|s| s.span.start <= pos && pos <= s.span.end)
+            .min_by_key(|s| (s.span.end == pos, s.span.len()))
+    }
+    pub(crate) fn emit(&mut self, span: Span, code: &'static str, msg: impl Into<String>) {
+        self.issues.push(Diagnostic {
+            span,
+            code,
+            message: msg.into(),
+        })
+    }
+}
+pub type Reports = BTreeMap<String, Report>;

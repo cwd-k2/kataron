@@ -1,61 +1,33 @@
 # Typist
 
-**A pure Perl type system for Perl 5.40+.**
+Start with a contract at a function boundary. Perl's signature supplies parameter names and defaults. The attribute supplies types in the same order.
 
-Typist brings static type checking to Perl without source filters or external preprocessors. Annotate your code with `:sig()` attributes, and Typist catches type errors at compile time, in your editor, and optionally at runtime.
-
-```typist
+```perl
 use v5.40;
 use Typist;
 
-BEGIN {
-    struct Person => (
-        name => 'Str',
-        age  => 'Int',
-        optional(email => 'Str'),
-    );
+sub greet :Sig(Str? -> Str) ($name = undef) {
+    "Hello, " . ($name // "guest")
 }
 
-sub greet :sig((Person) -> Str) ($person) {
-    "Hello, " . $person->name . "!";
-}
-
-my $alice = Person(name => "Alice", age => 30);
-say greet($alice);   # Hello, Alice!
+say greet();
+say greet("0");
 ```
 
-!!! warning "Not on CPAN"
-    There is an unrelated module named `Typist` on CPAN — it is **not** this project. This Typist is distributed exclusively via its [GitHub repository](https://github.com/cwd-k2/typist).
+Run `typist-check file.pl` to check source. No BEGIN block in the project is executed by the CLI or the editor. Running Perl itself, including `perl -c`, can execute compile-time code.
 
-## What Typist Offers
+## Commands
 
-**Static-first architecture.** Errors are caught during the CHECK phase and via the LSP server — before your program runs. Runtime enforcement is opt-in for when you need it.
+- `typist-check` scans lib, or the current directory if there is no lib. Pass files, directories or `--root DIR` to specify the analysis set. Directories include .pl, .pm and .t files. Symlinks within them, hidden directories, build products and local dependencies are skipped.
+- `--verbose` includes unverified expressions. `--strict` makes each such diagnostic an error. Exit status 0 means no reported errors, 1 means diagnostics failed the check, 2 means a usage or I/O failure.
+- `--json` emits a single object with files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
+- `use Typist -check;` checks files that opt in during the current compilation. Set TYPIST_CHECK_BIN to a specific executable to run an uninstalled build. Source must be present on disk. Dynamic declarations cannot be recovered from running code.
+- `use Typist -runtime;` checks the supplied arguments of named subs, their consumed results, and assignments to annotated scalars. Both options can be combined. A void-context call does not inspect a discarded result.
 
-**Zero runtime overhead by default.** `use Typist;` adds no performance cost to your running program. Type annotations are checked statically and then get out of the way.
+## Editor
 
-**Gradual adoption.** You don't have to annotate everything at once. Typist checks what you annotate and leaves the rest alone. Start with module boundaries and work inward.
+Configure a Perl language client to run `typist-lsp` over stdio. The VS Code extension accepts an absolute executable path in `typist.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help and inlay hints.
 
-**Rich type system.** Generics with bounded quantification, algebraic data types with pattern matching, type classes with multi-dispatch, algebraic effects with row polymorphism — all in standard Perl.
+Renames cover resolved symbols. Review the edit before applying it. Dynamic names, quoted import lists and interpolation can require separate edits. Completion and signature help are lexical suggestions. The client should reopen the workspace after external changes to closed dependencies.
 
-## Feature Overview
-
-| Feature | Description |
-|---------|-------------|
-| [Type Annotations](guide/type-annotations.md) | `:sig()` on variables and functions |
-| [Structs](guide/struct.md) | Nominal, immutable, blessed record types |
-| [ADTs & Pattern Matching](guide/adt.md) | Tagged unions with exhaustive `match` |
-| [Generics](guide/generics.md) | Parametric polymorphism with bounds and constraints |
-| [Type Classes](guide/typeclass.md) | Ad-hoc polymorphism with instance dispatch |
-| [Algebraic Effects](guide/effects.md) | Tracked side effects with scoped handlers |
-| [Effect Protocols](guide/effect-protocols.md) | State machine verification for effect operations |
-| [Gradual Typing](guide/gradual-typing.md) | Incremental adoption — annotate at your own pace |
-| [Type Narrowing](advanced/narrowing.md) | Control-flow-sensitive type refinement |
-| [LSP Server](tooling/lsp.md) | Hover, completion, diagnostics, go-to-definition, and more |
-
-## Quick Links
-
-- **[Getting Started](getting-started/index.md)** — Install and write your first typed program
-- **[Guide](guide/index.md)** — Learn the type system from the ground up
-- **[Cookbook](cookbook/index.md)** — Patterns and recipes for real projects
-- **[Reference](reference/index.md)** — Complete type syntax and diagnostics
-- **[Internals](internal/index.md)** — Architecture, static analysis pipeline, conventions (for contributors)
+See the [type system](types.md) for data types and contracts and the [migration notes](migration.md) for known limits.

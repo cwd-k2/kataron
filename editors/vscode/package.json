@@ -13,30 +13,22 @@
   "engines": {
     "vscode": "^1.75.0"
   },
-  "categories": ["Programming Languages"],
-  "activationEvents": ["onLanguage:perl"],
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:perl"
+  ],
   "main": "./out/extension.js",
   "contributes": {
-    "languages": [
-      {
-        "id": "typist",
-        "aliases": ["Typist"]
-      }
-    ],
-    "grammars": [
-      {
-        "language": "typist",
-        "scopeName": "source.typist",
-        "path": "./syntaxes/typist-hover.tmLanguage.json"
-      }
-    ],
     "configuration": {
       "title": "Typist",
       "properties": {
         "typist.server.path": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Path to `typist-lsp`. If empty, looks for `local/bin/typist-lsp` in the workspace, then `$PATH`."
+          "markdownDescription": "Absolute path to the native `typist-lsp` executable. Defaults to `PATH`.",
+          "scope": "machine"
         }
       }
     }
@@ -53,5 +45,10 @@
     "@types/vscode": "^1.75.0",
     "esbuild": "^0.25.0",
     "@vscode/vsce": "^3.0.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
   }
 }

@@ -1,0 +1,149 @@
+use crate::{
+    Document, Reports, check,
+    index::{self, Index},
+};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+#[derive(Default)]
+pub struct Workspace {
+    pub docs: BTreeMap<String, Document>,
+}
+impl Workspace {
+    pub fn insert(&mut self, path: &str, text: String) {
+        self.docs.insert(path.into(), Document::new(text));
+    }
+    pub fn load(&mut self, path: &Path) -> io::Result<()> {
+        let path = path.canonicalize()?;
+        if path.is_dir() {
+            for entry in fs::read_dir(path)? {
+                let entry = entry?;
+                let p = entry.path();
+                if entry.file_type()?.is_symlink()
+                    || entry.file_name().to_string_lossy().starts_with('.')
+                {
+                    continue;
+                }
+                if p.is_dir() {
+                    if !matches!(
+                        entry.file_name().to_str(),
+                        Some("target" | "node_modules" | "local" | "blib" | "vendor")
+                    ) {
+                        self.load(&p)?
+                    }
+                } else if matches!(
+                    p.extension().and_then(|s| s.to_str()),
+                    Some("pl" | "pm" | "t")
+                ) && p.is_file()
+                {
+                    self.load(&p)?
+                }
+            }
+        } else {
+            let text = fs::read_to_string(&path)?;
+            self.insert(&path.to_string_lossy(), text)
+        }
+        Ok(())
+    }
+    pub fn analyze(&self) -> Reports {
+        self.snapshot().reports
+    }
+    pub fn snapshot(&self) -> Snapshot {
+        let mut idx = Index::new();
+        let mut reports = Reports::new();
+        let mut types = BTreeMap::new();
+        for (path, doc) in &self.docs {
+            let out = reports.entry(path.clone()).or_default();
+            types.insert(path, index::collect(path, doc.root(), &mut idx, out));
+        }
+        let declared = idx.clone();
+        // Resolve forward calls without relying on file order. Cycles stay unchecked.
+        for _ in 0..=idx.len().min(12) {
+            let mut changed = false;
+            for (path, doc) in &self.docs {
+                let updates = check::file(
+                    path,
+                    doc.root(),
+                    &types[path],
+                    &idx,
+                    &mut Default::default(),
+                );
+                for (k, v) in updates {
+                    if idx.get(&k) != Some(&v) {
+                        idx.insert(k, v);
+                        changed = true
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        for (path, doc) in &self.docs {
+            let out = reports.get_mut(path).unwrap();
+            check::file(path, doc.root(), &types[path], &idx, out);
+            out.issues.sort_by_key(|d| d.span.start);
+            out.issues.dedup();
+        }
+        Snapshot {
+            declared,
+            resolved: idx,
+            reports,
+        }
+    }
+}
+
+/// Immutable declarations and inferred exports are different invalidation keys.
+/// Body edits that change neither can reuse every other file's diagnostics.
+#[derive(Default)]
+pub struct Snapshot {
+    declared: Index,
+    resolved: Index,
+    pub reports: Reports,
+}
+impl Snapshot {
+    pub fn update(&mut self, ws: &Workspace, changed: &str) -> bool {
+        if self.reports.contains_key(changed)
+            && ws.docs.contains_key(changed)
+            && !self
+                .reports
+                .values()
+                .any(|r| r.issues.iter().any(|d| d.code == "DuplicateDefinition"))
+        {
+            let doc = &ws.docs[changed];
+            let mut report = crate::Report::default();
+            let mut local = Index::new();
+            let names = index::collect(changed, doc.root(), &mut local, &mut report);
+            let old: Index = self
+                .declared
+                .iter()
+                .filter(|(_, f)| f.def.file == changed)
+                .map(|(k, f)| (k.clone(), f.clone()))
+                .collect();
+            if old == local {
+                let updates = check::file(changed, doc.root(), &names, &self.resolved, &mut report);
+                if updates
+                    .iter()
+                    .all(|(name, f)| self.resolved.get(name) == Some(f))
+                {
+                    report.issues.sort_by_key(|d| d.span.start);
+                    report.issues.dedup();
+                    self.reports.insert(changed.into(), report);
+                    return true;
+                }
+            }
+        }
+        *self = ws.snapshot();
+        false
+    }
+}
+pub fn default_root() -> PathBuf {
+    if Path::new("lib").is_dir() {
+        "lib".into()
+    } else {
+        ".".into()
+    }
+}

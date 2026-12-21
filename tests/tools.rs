@@ -1,0 +1,125 @@
+use lsp_server::Message;
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    process::{Command, Stdio},
+};
+use url::Url;
+
+fn serve(messages: &[Value]) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_typist-lsp"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for m in messages {
+        let text = m.to_string();
+        write!(input, "Content-Length: {}\r\n\r\n{}", text.len(), text).unwrap();
+    }
+    drop(input);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let mut data = out.stdout.as_slice();
+    let mut msgs = vec![];
+    while let Some(msg) = Message::read(&mut data).unwrap() {
+        msgs.push(serde_json::to_value(msg).unwrap())
+    }
+    msgs
+}
+
+#[test]
+fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
+    let temp = std::env::temp_dir().join(format!("typist-e2e-{}", std::process::id()));
+    fs::create_dir_all(&temp).unwrap();
+    let path = temp.join("test.pl");
+    let uri = Url::from_file_path(&path).unwrap().to_string();
+    let prefix = "my $note = '水😀'; port(";
+    let src = format!(
+        "BEGIN {{ die 'must not run' }}\nsub port :Sig(Int -> Int) ($x) {{ $x }}\n{prefix}'bad');\n"
+    );
+    fs::write(&path, &src).unwrap();
+    let check = Command::new(env!("CARGO_BIN_EXE_typist-check"))
+        .arg("--json")
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert_eq!(check.status.code(), Some(1));
+    let cli: Value = serde_json::from_slice(&check.stdout).unwrap();
+    let before = prefix.encode_utf16().count();
+    assert_eq!(cli["errors"], 1, "{cli}");
+    assert_eq!(cli["diagnostics"][0]["column"], before + 1);
+    let pos = json!({"line":2,"character":before-3});
+    let doc = json!({"uri":uri});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        json!({"id":2,"method":"textDocument/hover","params":{"textDocument":doc,"position":pos}}),
+        json!({"id":3,"method":"textDocument/definition","params":{"textDocument":doc,"position":pos}}),
+        json!({"id":4,"method":"textDocument/references","params":{"textDocument":doc,"position":pos,"context":{"includeDeclaration":true}}}),
+        json!({"id":5,"method":"textDocument/rename","params":{"textDocument":doc,"position":pos,"newName":"port2"}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"range":{"start":{"line":2,"character":before},"end":{"line":2,"character":before+5}},"text":"42"}]}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":1},"contentChanges":[{"text":"!"}]}}),
+        json!({"id":6,"method":"textDocument/documentSymbol","params":{"textDocument":doc}}),
+        json!({"id":7,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for msg in &mut messages {
+        msg["jsonrpc"] = json!("2.0")
+    }
+    let replies = serve(&messages);
+    let result = |i: usize| &replies.iter().find(|v| v["id"] == i).unwrap()["result"];
+    let ds: Vec<_> = replies
+        .iter()
+        .filter(|m| m["method"] == "textDocument/publishDiagnostics")
+        .map(|m| &m["params"])
+        .collect();
+    assert_eq!(ds.len(), 2, "{replies:?}");
+    let d = &ds[0]["diagnostics"][0];
+    assert_eq!(d["code"], cli["diagnostics"][0]["code"]);
+    assert_eq!(d["range"]["start"], json!({"line":2,"character":before}));
+    assert_eq!(ds[1]["diagnostics"], json!([]));
+    assert!(
+        result(2)["contents"]["value"]
+            .as_str()
+            .unwrap()
+            .contains("Int -> Int")
+    );
+    assert_eq!(result(3)["range"]["start"]["line"], 1);
+    assert_eq!(result(4).as_array().unwrap().len(), 2);
+    assert_eq!(result(5)["changes"][&uri].as_array().unwrap().len(), 2);
+    assert!(result(6).as_array().unwrap().len() >= 2);
+    assert_eq!(fs::read_to_string(&path).unwrap(), src);
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(temp).unwrap();
+}
+#[test]
+fn perl_check_is_explicit_and_propagates_errors() {
+    let path = std::env::temp_dir().join(format!("typist-check-{}.pl", std::process::id()));
+    for (expr, ok) in [("1", true), ("'bad'", false)] {
+        fs::write(
+            &path,
+            format!("use v5.40; use Typist -check; my $n :Sig(Int) = {expr};\n"),
+        )
+        .unwrap();
+        let out = Command::new("perl")
+            .arg("-Ilib")
+            .arg("-c")
+            .arg(&path)
+            .env("TYPIST_CHECK_BIN", env!("CARGO_BIN_EXE_typist-check"))
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.success(),
+            ok,
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        if !ok {
+            assert!(String::from_utf8_lossy(&out.stdout).contains("TypeMismatch"))
+        }
+    }
+    fs::remove_file(path).unwrap();
+}

@@ -1,0 +1,30 @@
+# Architecture
+
+The Rust library is the only static checker. The Perl distribution uses core modules and runs independently. Static analysis never imports the program it reads.
+
+| Module | Responsibility |
+| --- | --- |
+| src/syntax.rs | Tree-sitter document, typed access to nodes, syntax recovery, byte ranges, UTF-16 and incremental edits |
+| src/signature.rs | Recursive-descent parser for the contents of Sig attributes |
+| src/types.rs | Type representation, unions, subtyping, substitution and three-way verdicts |
+| src/index.rs | Declaration pass for packages, subs, constructors and aliases |
+| src/check/mod.rs | Parameter environments, body results and effect bounds |
+| src/check/expr.rs and rules.rs | Expression traversal, stores, container access and operator results |
+| src/check/flow.rs | Scope, branch refinements, joins, return count and reachability |
+| src/check/call.rs and patterns.rs | Calls, instantiation, callbacks and exhaustiveness |
+| src/workspace.rs | File collection, cross-file resolution, analysis snapshots and invalidation |
+| src/bin | Terminal output, status codes, JSON, stdio server and editor queries |
+| lib/Typist.pm | Import options, attribute handlers, Perl declarations and CHECK bridge |
+| lib/Typist/Runtime.pm and Data.pm | Value validators, subroutine wrappers, scalar stores and tagged values |
+
+## Reanalysis
+
+The initial pass collects declarations before checking bodies. Inferred results and effects are propagated with a bounded iteration. Each edit updates the syntax tree. When file declarations and resolved exports including definition locations are unchanged, only that file's report is replaced. Other changes rebuild the workspace snapshot. Function bodies are the source of return and effect constraints. Symbol locations identify declarations independently of spelling.
+
+The parser adapter currently exposes nodes to the expression walker. Type relations and operator rules do not depend on Tree-sitter. The cli and editor share these rules, source ranges and diagnostic codes. A separate execution of Perl to reconstruct an OP tree is unnecessary.
+
+## Validation
+
+Run `mise run test` or the explicit commands in the README. The fixture in t/fixtures records variable types, expressions and expected results independently of the parser. Rust integration tests start both binaries over real process boundaries and exercise CHECK, UTF-16 positions and stale changes. Perl tests cover scalar stores, result count, argument checks and constructor dispatch.
+
+Sources include [Perl context](https://perldoc.perl.org/perldata#Context), [attributes](https://perldoc.perl.org/attributes), [Perl operators](https://perldoc.perl.org/perlop), the [Perl grammar](https://github.com/tree-sitter-perl/tree-sitter-perl) and the [language server protocol](https://microsoft.github.io/language-server-protocol/).
