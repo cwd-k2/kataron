@@ -3,13 +3,13 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pygments-typist"
+name = "pygments-kataron"
 version = "0.1.0"
 requires-python = ">=3.8"
 dependencies = ["pygments"]
 
 [project.entry-points."pygments.lexers"]
-typist = "pygments_typist:TypistLexer"
+kataron = "pygments_kataron:KataronLexer"
 
 [tool.setuptools]
-py-modules = ["pygments_typist"]
+py-modules = ["pygments_kataron"]

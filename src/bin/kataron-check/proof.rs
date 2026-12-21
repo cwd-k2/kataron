@@ -1,11 +1,11 @@
 //! Project replay checks a supplied derivation without saturating the theory.
 //! Source replay first reconstructs the obligations for the current files.
-use serde_json::json;
-use std::path::{Path, PathBuf};
-use typist::{
+use kataron::{
     Workspace,
     rules::{Proof, Rules},
 };
+use serde_json::json;
+use std::path::{Path, PathBuf};
 
 pub enum Action {
     Prove,
@@ -45,7 +45,7 @@ impl Action {
             Self::Verify(path) => ws.verify_sources(&read_proof(path)?)?,
             Self::Prove => ws.analyze(),
         };
-        let mut certificates = typist::Certificates::new();
+        let mut certificates = kataron::Certificates::new();
         let mut count = 0;
         for (path, report) in reports {
             for issue in report.issues {

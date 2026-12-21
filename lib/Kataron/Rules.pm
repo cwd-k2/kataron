@@ -1,7 +1,7 @@
-package Typist::Rules;
+package Kataron::Rules;
 use v5.40;
-use Typist ();
-use Typist::Syntax ();
+use Kataron::Compiler ();
+use Kataron::Syntax ();
 use parent 'Exporter';
 use JSON::PP ();
 use File::Basename qw(dirname);
@@ -13,7 +13,7 @@ sub import ($class, @names) {
     if (@names && $names[0] eq '-adapter') {
         shift @names;
         no strict 'refs';
-        die "Typist: $pkg already defines import\n" if defined &{"$pkg\::import"};
+        die "Kataron: $pkg already defines import\n" if defined &{"$pkg\::import"};
         *{"$pkg\::import"} = sub { include_source((caller)[1]) };
     }
     $class->export_to_level(1, $class, @names);
@@ -25,23 +25,23 @@ my $frozen;
 # analysis snapshot intact and allow the runtime module to load normally.
 sub _collecting () {
     return 0 if ${^GLOBAL_PHASE} =~ /\A(?:INIT|RUN|END|DESTRUCT)\z/;
-    die "Typist: rule collection ended before CHECK\n"
+    die "Kataron: rule collection ended before CHECK\n"
         if $frozen || ${^GLOBAL_PHASE} ne 'START';
     return 1;
 }
 sub _copy ($x) {
     # The portable language has exactly two term shapes. Copy mutable input now.
     return [map { _copy($_) } @$x] if ref($x) eq 'ARRAY';
-    die "Typist: expected a string or list term\n" if !defined($x) || ref($x);
+    die "Kataron: expected a string or list term\n" if !defined($x) || ref($x);
     return "$x";
 }
 sub rule ($name, $head, @body) {
     return 0 unless _collecting();
-    die "Typist: expected a name and nonempty judgments\n"
+    die "Kataron: expected a name and nonempty judgments\n"
         if !defined($name) || !length($name) || grep { ref($_) ne 'ARRAY' || !@$_ } ($head, @body);
     my $clause = { name => "$name", head => _copy($head), body => _copy(\@body) };
     my $json = JSON::PP->new->canonical;
-    die "Typist: conflicting rule $name\n"
+    die "Kataron: conflicting rule $name\n"
         if exists($rules{$name}) && $json->encode($rules{$name}) ne $json->encode($clause);
     $rules{$name} = $clause;
     return 1;
@@ -49,7 +49,7 @@ sub rule ($name, $head, @body) {
 sub fact ($name, $head) { rule($name, $head) }
 sub goal ($head) {
     return 0 unless _collecting();
-    die "Typist: expected a closed judgment\n" unless ref($head) eq 'ARRAY' && @$head;
+    die "Kataron: expected a closed judgment\n" unless ref($head) eq 'ARRAY' && @$head;
     my $term = _copy($head);
     $goals{JSON::PP->new->encode($term)} = $term;
     return 1;
@@ -65,7 +65,7 @@ sub _pattern ($t, $vars) {
     }
     return [$tag, _pattern($inner, $vars)] if $tag eq 'array' || $tag eq 'hash';
     return $tag if $tag =~ /\A(?:Any|Never|Undef|Int|Num|Str|Bool)\z/;
-    die "Typist: use rule for a complex instance pattern\n";
+    die "Kataron: use rule for a complex instance pattern\n";
 }
 sub _row ($pred, $vars) {
     my ($name, @types) = @$pred;
@@ -73,11 +73,11 @@ sub _row ($pred, $vars) {
 }
 sub instance ($text) {
     return 0 unless _collecting();
-    my ($conclusion, @conditions) = Typist::Syntax::instance($text);
+    my ($conclusion, @conditions) = Kataron::Syntax::instance($text);
     my (%bound, %used);
     my $head = _row($conclusion, \%bound);
     my @body = map { _row($_, \%used) } @conditions;
-    die "Typist: instance condition has an unbound parameter\n"
+    die "Kataron: instance condition has an unbound parameter\n"
         if grep { !$bound{$_} } keys %used;
     return fact("instance $text", $head) if !@body && !keys %bound;
     # Restrict generative recursion to the requested shapes. A request
@@ -90,7 +90,7 @@ sub instance ($text) {
 }
 
 # An adapter can include the file using it in a later -check invocation.
-sub include_source ($file) { Typist::_dependency($file) if _collecting() }
+sub include_source ($file) { Kataron::Compiler::include_source($file) if _collecting() }
 
 sub rules_json () {
     my $json = JSON::PP->new->utf8->canonical;
@@ -102,11 +102,11 @@ sub _freeze () { $frozen = 1 }
 sub _registered () { scalar(keys %rules) || scalar(keys %goals) }
 
 # Updating the project manifest is only done by an explicit build step.
-sub write_rules ($path = 'typist.rules.json') {
+sub write_rules ($path = 'kataron.rules.json') {
     my $file = File::Temp->new(DIR => dirname($path), UNLINK => 1);
     binmode $file;
-    print {$file} rules_json() or die "Typist: cannot write $path: $!";
-    close $file or die "Typist: cannot close $path: $!";
-    rename $file->filename, $path or die "Typist: cannot replace $path: $!";
+    print {$file} rules_json() or die "Kataron: cannot write $path: $!";
+    close $file or die "Kataron: cannot close $path: $!";
+    rename $file->filename, $path or die "Kataron: cannot replace $path: $!";
 }
 1;

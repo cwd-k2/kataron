@@ -1,10 +1,10 @@
+use kataron::Workspace;
 use std::process::Command;
-use typist::Workspace;
 const LIB: &str = include_str!("../example/extension/NetworkTypes.pm");
 fn setup(src: &str) -> Workspace {
     let mut ws = Workspace::default();
     ws.set_rules(
-        typist::rules::Rules::parse([include_bytes!("../typist.rules.json").as_slice()]).unwrap(),
+        kataron::rules::Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap(),
     );
     ws.insert("a.pl", src.into());
     ws.insert("NetworkTypes.pm", LIB.into());
@@ -28,7 +28,7 @@ fn refinement_is_opaque_and_nominal() {
         f(Port(80)); f(SystemPort(22)); f(80); f(OtherPort(80)); Port('bad');
         my $n :T(Int) = Port(0);"#,
     );
-    ws.insert("Other.pm","package Other; use Typist::Library; BEGIN { refine OtherPort => 'Int', sub { die 'not executed' }; }".into());
+    ws.insert("Other.pm","package Other; use Kataron::Library; BEGIN { refine OtherPort => 'Int', sub { die 'not executed' }; }".into());
     assert_eq!(codes(&ws), ["TypeMismatch", "TypeMismatch", "TypeMismatch"]);
 }
 #[test]
@@ -124,13 +124,13 @@ fn native_mouse_optional_and_dynamic_moo() {
 }
 #[test]
 fn real_perl_compile_checks_claims_in_imported_libraries() {
-    let path = std::env::temp_dir().join(format!("typist-claim-{}.pl", std::process::id()));
+    let path = std::env::temp_dir().join(format!("kataron-claim-{}.pl", std::process::id()));
     for (from, to, ok) in [("Port", "Int", true), ("Int", "Port", false)] {
-        std::fs::write(&path,format!("use v5.40; use Typist -check; use NetworkTypes qw(Port); BEGIN {{ prove '{from} <: {to}' }}")).unwrap();
+        std::fs::write(&path,format!("use v5.40; use Kataron -check; use NetworkTypes qw(Port); BEGIN {{ prove '{from} <: {to}' }}")).unwrap();
         let out = Command::new("perl")
             .args(["-Ilib", "-Iexample/extension", "-c"])
             .arg(&path)
-            .env("TYPIST_CHECK_BIN", env!("CARGO_BIN_EXE_typist-check"))
+            .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
             .output()
             .unwrap();
         assert_eq!(out.status.success(), ok, "{out:?}");

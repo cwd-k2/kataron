@@ -1,6 +1,6 @@
 package Local::Rules;
 use v5.40;
-use Typist::Rules qw(fact rule);
+use Kataron::Rules qw(fact rule);
 
 BEGIN {
     my $module = 'Local::Settings';
@@ -12,7 +12,7 @@ BEGIN {
         rule "settings/$key", [signature => $module, "Str -> $schema{$key} ![]"],
             $setting, [literal => 0, $key];
     }
-    rule 'settings/first', [signature => $module, '<T> [T] -> T? ![]'],
+    rule 'settings/first', [signature => $module, '[t] -> t? ![]'],
         [call => 'Local::Settings::first'];
 }
 1;

@@ -10,7 +10,7 @@ use crate::{
     Location, Report, Symbol,
     index::{self, Index, qualify},
     syntax::Expr,
-    types::{Bindings, Ty, Ty::*, Verdict},
+    types::{Bindings, Names, Ty, Ty::*, Verdict},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,7 +32,8 @@ struct Check<'a> {
     path: &'a str,
     pkg: String,
     idx: &'a Index,
-    names: &'a Bindings,
+    names: &'a Names,
+    params: Vec<String>,
     rules: &'a crate::rules::Rules,
     imports: BTreeMap<String, String>,
     env: Env,
@@ -56,6 +57,7 @@ pub(crate) fn file(
         pkg: "main".into(),
         idx,
         names: &scope.names,
+        params: vec![],
         rules: scope.rules,
         imports: BTreeMap::new(),
         env: Env::new(),
@@ -79,14 +81,19 @@ pub(crate) fn file(
                 }
             }
             "subroutine_declaration_statement" => {
-                let (Some(name), Some(block)) = (n.field("name"), n.field("body")) else {
+                let Some(name) = n.field("name") else {
                     continue;
                 };
                 let id = qualify(&c.pkg, name.text());
                 let Some(mut f) = idx.get(&id).cloned() else {
                     continue;
                 };
+                let Some(block) = n.field("body") else {
+                    c.symbol(name, Fn(Box::new(f.sig)), f.def, true);
+                    continue;
+                };
                 c.given = f.sig.requires.clone();
+                c.params = f.sig.vars.clone();
                 let env = c.env.clone();
                 let old = std::mem::take(&mut c.body);
                 if f.annotated {
@@ -133,6 +140,7 @@ pub(crate) fn file(
                 c.symbol(name, Fn(Box::new(f.sig.clone())), f.def.clone(), true);
                 updates.insert(id, f);
                 c.given.clear();
+                c.params.clear();
                 c.body = old;
                 c.env = env;
             }

@@ -5,7 +5,7 @@ use crate::{
     rules::Rules,
     signature,
     syntax::Expr,
-    types::{Bindings, Judgment, Verdict},
+    types::{Judgment, Names, Verdict},
 };
 
 // Fail closed if an assertion was hidden in control flow that the declaration
@@ -50,7 +50,7 @@ pub(crate) fn check_claim_positions(root: Expr<'_>, out: &mut Report) {
     }
 }
 
-pub(crate) fn claim(n: Expr<'_>, names: &Bindings, out: &mut Report) {
+pub(crate) fn claim(n: Expr<'_>, names: &Names, out: &mut Report) {
     let args = n.field("arguments").map(Expr::list).unwrap_or_default();
     let [arg] = args.as_slice() else {
         out.emit(

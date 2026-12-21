@@ -1,13 +1,14 @@
-package Typist::Syntax;
+package Kataron::Syntax;
 use v5.40;
+use Kataron::Template ();
 
-# Runtime projection of src/signature.rs. Both parsers run the shared grammar
+# Runtime projection of src/signature/. Both parsers run the shared grammar
 # fixtures. A callback keeps its CODE tag after the entire signature parses.
 my %primitive = map { $_ => 1 } qw(Int Num Str Bool Undef Any Never Void);
 
 sub _parser ($names, $text) {
     my @tokens = $text =~ /(<:|->|[A-Za-z_][A-Za-z0-9_]*|\S)/g;
-    return bless { names => {%$names}, tokens => \@tokens, i => 0, depth => 0 }, __PACKAGE__;
+    return bless { names => {%$names}, vars => {}, binding => 0, tokens => \@tokens, i => 0, depth => 0 }, __PACKAGE__;
 }
 sub _peek ($p) { $p->{tokens}[$p->{i}] // '' }
 sub _eat ($p, $token) {
@@ -16,37 +17,48 @@ sub _eat ($p, $token) {
     return 1;
 }
 sub _need ($p, $token) {
-    die "Typist: expected $token near " . $p->_peek . "\n" unless $p->_eat($token);
+    die "Kataron: expected $token near " . $p->_peek . "\n" unless $p->_eat($token);
 }
 sub _end ($p) {
-    die "Typist: unexpected " . $p->_peek . "\n" if length $p->_peek;
+    die "Kataron: unexpected " . $p->_peek . "\n" if length $p->_peek;
 }
 sub _name ($p) {
     my $n = $p->_peek;
-    die "Typist: expected a name\n" unless $n =~ /\A[A-Za-z_]/;
+    die "Kataron: expected a name\n" unless $n =~ /\A[A-Za-z_]/;
     ++$p->{i};
     return $n;
 }
-sub value ($names, $text) {
+sub value ($names, $text, $params = []) {
     my $p = _parser($names, $text);
+    $p->{vars} = {map { $_ => 1 } @$params};
     my $t = $p->_type;
     $p->_end;
     return $t;
 }
-sub _parameters ($p) {
-    if ($p->_eat('<')) {
-        do {
-            my $n = $p->_name;
-            die "Typist: invalid type parameter $n\n"
-                if $n !~ /\A[A-Z]/ || $primitive{$n} || exists $p->{names}{$n};
-            $p->{names}{$n} = ['var', $n];
-        } while $p->_eat(',');
-        $p->_need('>');
+sub _variable ($name) { $name =~ /\A[a-z]/ && $name ne 'where' }
+
+sub header ($text, @words) {
+    if (@words) {
+        die "Kataron: expected type parameters\n" if grep { !/\A[a-z][a-zA-Z0-9_]*\z/ } @words;
+        $text .= '(' . join(',', @words) . ')';
     }
+    my $p = _parser({}, $text);
+    my $name = $p->_name;
+    my (@params, %seen);
+    if ($p->_eat('(')) {
+        do {
+            my $v = $p->_name;
+            die "Kataron: invalid type parameter $v\n" unless _variable($v) && !$seen{$v}++;
+            push @params, $v;
+        } while $p->_eat(',');
+        $p->_need(')');
+    }
+    $p->_end;
+    return ($name, \@params);
 }
 sub _predicate ($p) {
     my $name = $p->_name;
-    die "Typist: expected an uppercase predicate name\n" unless $name =~ /\A[A-Z]/;
+    die "Kataron: expected an uppercase predicate name\n" unless $name =~ /\A[A-Z]/;
     $p->_need('(');
     my @args;
     do { push @args, $p->_type } while $p->_eat(',');
@@ -62,14 +74,15 @@ sub _requirement ($p) {
         return $p->_predicate if $predicate;
     }
     my $left = $p->_type;
-    die "Typist: expected a type parameter on the left of a bound\n" unless $left->[0] eq 'var';
+    die "Kataron: expected a type parameter on the left of a bound\n" unless $left->[0] eq 'var';
     $p->_need('<:');
     return ['<:', $left, $p->_type];
 }
 sub instance ($text) {
     my $p = _parser({}, $text);
-    $p->_parameters;
+    $p->{binding} = 1;
     my @rows = ($p->_predicate);
+    $p->{binding} = 0;
     if ($p->_eat('where')) {
         do { push @rows, $p->_predicate } while $p->_eat(',');
     }
@@ -78,7 +91,7 @@ sub instance ($text) {
 }
 sub signature ($names, $text) {
     my $p = _parser($names, $text);
-    $p->_parameters;
+    $p->{binding} = 1;
     my ($args, $ret) = $p->_function;
     if ($p->_eat('where')) {
         # Constraints are discharged statically. No user predicate is called.
@@ -87,11 +100,11 @@ sub signature ($names, $text) {
             my $start = $p->{i};
             $p->_requirement;
             my $key = join ' ', @{$p->{tokens}}[$start .. $p->{i}-1];
-            die "Typist: duplicate requirement $key\n" if $seen{$key}++;
+            die "Kataron: duplicate requirement $key\n" if $seen{$key}++;
         } while $p->_eat(',');
     }
     $p->_end;
-    return ($args, $ret);
+    return ($args, $ret, [keys $p->{vars}->%*]);
 }
 sub _function ($p, @args) {
     if (!$p->_eat('->')) {
@@ -99,6 +112,7 @@ sub _function ($p, @args) {
         do { push @args, $p->_type } while $p->_eat(',');
         $p->_need('->');
     }
+    $p->{binding} = 0 unless $p->{depth};
     my $ret = $p->_type(1);
     if ($p->_eat('!')) {
         $p->_need('[');
@@ -110,12 +124,12 @@ sub _function ($p, @args) {
     return (\@args, $ret);
 }
 sub _type ($p, $return = 0) {
-    die "Typist: type nesting limit\n" if ++$p->{depth} > 48;
+    die "Kataron: type nesting limit\n" if ++$p->{depth} > 48;
     my @members;
     do {
         my $t = $p->_primary;
         if ($t->[0] eq 'Void') {
-            die "Typist: Void is only a return contract\n"
+            die "Kataron: Void is only a return contract\n"
                 unless $return && !@members && $p->_peek ne '|' && $p->_peek ne '?';
         }
         $t = ['union', $t, ['Undef']] if $p->_eat('?');
@@ -156,7 +170,7 @@ sub _primary ($p) {
         my %fields;
         do {
             my $key = $p->_name;
-            die "Typist: duplicate field $key\n" if exists $fields{$key};
+            die "Kataron: duplicate field $key\n" if exists $fields{$key};
             my $optional = $p->_eat('?');
             $p->_need(':');
             $fields{$key} = [$optional, $p->_type];
@@ -166,6 +180,17 @@ sub _primary ($p) {
     }
     my $n = $p->_name;
     return [$n] if $primitive{$n};
-    return $p->{names}{$n} // die "Typist: unknown type $n\n";
+    if (_variable($n)) {
+        die "Kataron: unbound type variable $n\n" unless $p->{binding} || $p->{vars}{$n};
+        $p->{vars}{$n} = 1;
+        return ['var', $n];
+    }
+    my $def = $p->{names}{$n} // die "Kataron: unknown type $n\n";
+    return $def unless $def->[0] eq 'generic';
+    $p->_need('(');
+    my @args;
+    do { push @args, $p->_type } while $p->_eat(',');
+    $p->_need(')');
+    return Kataron::Template::apply($def, \@args);
 }
 1;

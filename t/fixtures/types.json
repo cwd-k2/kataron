@@ -6,23 +6,26 @@
     "(-> Void ![IO])", "(Int, (Str -> Bool) -> [Bool])?", "Never", "Any"
   ],
   "signatures": [
-    "<A> A -> Num where A <: Num", "<A> A -> Str ![] where Printable(A)",
-    "<A, B> A, B -> B where A <: B, Pair(A, [B])",
-    "-> Int", "Int? -> Int", "Int, Int -> Int", "<A> [A] -> A?",
-    "<A, B> A, (A -> B) -> B", "({Int} -> [Str]), {Int} -> [Str]",
+    "a -> Num where a <: Num", "a -> Str ![] where Printable(a)",
+    "a, b -> b where a <: b, Pair(a, [b])",
+    "key, {key: value} -> value", "a, (a -> b) -> b where Show(b)", "a -> (a -> a)",
+    "-> Int", "Int? -> Int", "Int, Int -> Int", "[a] -> a?",
+    "a, (a -> b) -> b", "({Int} -> [Str]), {Int} -> [Str]",
     "Str -> Void ![IO]", "-> Never ![]", "(Str | Int)? -> [Num?]"
   ],
   "bad_values": [
-    "Void", "Void?", "Void | Str", "Int | Void", "Unknown", "ArrayRef[Int]",
+    "a", "[(a -> a)]", "{field: value}", "Void", "Void?", "Void | Str", "Int | Void", "Unknown", "ArrayRef[Int]",
     "HashRef[Int]", "[]", "[Void]", "Int??", "()", "(Int, Str)", "Int -> Int",
     "[(Int -> Missing)]", "{x => Str}", "{x: Void}", "{Void}", "{x: Str, x?: Int}",
     "{x?:}", "{a: Int,}", "Int!", "([Int})", "(Void -> Int)", "[Int] extra"
   ],
   "bad_signatures": [
-    "<A> A -> Str where unknown(A)", "<A> A -> Int where A <: Void",
-    "<A> A -> A where Printable(A), Printable(A)", "Int -> Str where Int <: Num",
-    "-> Int where", "<A> A -> Str where Show()", "<A> A -> Str where Show(B)",
+    "a -> Str where unknown(a)", "a -> Int where a <: Void",
+    "a -> a where Printable(a), Printable(a)", "Int -> Str where Int <: Num",
+    "-> Int where", "a -> Str where Show()", "a -> Str where Show(B)",
     "Int", "T -> T", "->", "(Int, Str) -> Int", "Void -> Str",
+    "<A> A -> A", "a -> b", "-> a", "a -> (a -> b)", "a -> a where Show(b)",
+    "a -> a where a <: b", "where -> where", "{a: Int} -> a", "Int -> str",
     "<A, A> A -> A", "<Int> Int -> Int", "<a> a -> a", "<> -> Bool",
     "Int -> Str ![IO,]", "-> Str ![a b]", "-> Str !IO", "-> (Int -> )"
   ]

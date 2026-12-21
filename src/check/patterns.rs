@@ -37,7 +37,12 @@ impl Check<'_> {
             return Unknown;
         }
         let value = self.expr(args[0]);
-        let prefix = format!("#{value}::");
+        let (family, arguments) = match &value {
+            Data(name, args) => (name.as_str(), args.as_slice()),
+            Named(name) => (name.as_str(), &[][..]),
+            _ => ("", &[][..]),
+        };
+        let prefix = format!("#{family}::");
         let mut missing = self
             .idx
             .keys()
@@ -68,7 +73,15 @@ impl Check<'_> {
                     .emit(pair[1].span(), "InvalidArm", "expected a subroutine");
                 continue;
             }
-            if let Fn(sig) = self.closure(pair[1], &constructor.sig.args) {
+            let bindings = constructor
+                .sig
+                .vars
+                .iter()
+                .cloned()
+                .zip(arguments.iter().map(|a| a.clone().unwrap_or(Never)))
+                .collect();
+            let payload = constructor.sig.subst(&bindings).args;
+            if let Fn(sig) = self.closure(pair[1], &payload) {
                 if sig.args.len() != constructor.minimum {
                     self.out.emit(
                         pair[1].span(),

@@ -1,5 +1,5 @@
 use v5.40;
-use Typist -check;
+use Kataron -check;
 use Local::Rules ();
 use Local::Settings qw(setting first);
 

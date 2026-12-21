@@ -1,4 +1,4 @@
-//! Semantic analysis shared by typist-check and typist-lsp.
+//! Semantic analysis shared by kataron-check and kataron-lsp.
 mod check;
 mod extension;
 mod index;

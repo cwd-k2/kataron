@@ -1,5 +1,5 @@
 use v5.40;
-use Typist -runtime;
+use Kataron -runtime;
 
 BEGIN {
     type Row   => '{id: Int, name?: Str}';
@@ -10,7 +10,7 @@ sub rows :T(-> Table) () {
     [{id => 1}, {id => 2, name => 'Lin'}]
 }
 
-sub apply :T(<A, B> A, (A -> B) -> B) ($x, $f) {
+sub apply :T(a, (a -> b) -> b) ($x, $f) {
     $f->($x)
 }
 

@@ -1,4 +1,4 @@
-"""Pygments lexer for Perl with Typist type system annotations.
+"""Pygments lexer for Perl with Kataron type system annotations.
 
 Extends PerlLexer to highlight:
 - Declaration keywords (type, data, match, ...)
@@ -15,16 +15,16 @@ from pygments.token import (
 )
 
 
-class TypistLexer(PerlLexer):
-    """Perl + Typist type system lexer."""
+class KataronLexer(PerlLexer):
+    """Perl + Kataron type system lexer."""
 
-    name = 'Typist'
+    name = 'Kataron'
     url = 'https://github.com/cwd-k2/typist'
-    aliases = ['typist']
-    filenames = []  # only via explicit ```typist fence
+    aliases = ['kataron']
+    filenames = []  # only via explicit ```kataron fence
 
     DECL_KEYWORDS = frozenset({
-        'type', 'newtype', 'data', 'refine', 'match', 'declare',
+        'type', 'newtype', 'data', 'refine', 'match',
         'prove', 'instance', 'where', 'fact', 'rule', 'goal',
     })
 
@@ -157,7 +157,7 @@ class TypistLexer(PerlLexer):
             elif g == 'upper':
                 yield idx, _classify_type(s, self.BUILTIN_TYPES), s
             elif g == 'lower':
-                yield idx, Name.Variable.Global, s
+                yield idx, _classify_type(s, self.BUILTIN_TYPES), s
             elif g == 'num':
                 yield idx, Token.Literal.Number.Integer, s
             else:
@@ -191,7 +191,7 @@ def _is_type_string(content):
     content = content.strip()
     if not content:
         return False
-    return content[0].isupper() or content[0] in ('(', '{', '[', '<')
+    return content[0].isalpha() or content[0] in ('(', '{', '[')
 
 
 def _classify_type(val, builtins):
@@ -199,18 +199,20 @@ def _classify_type(val, builtins):
     if val in builtins:
         return Keyword.Type
     if val[:1].isupper():
-        return Name.Variable.Global if len(val) == 1 else Name.Class
+        return Name.Class
+    if val == 'where':
+        return Keyword
     return Name.Variable.Global
 
 
 _TYPE_RE = re.compile(r"""
     (?P<ws>     \s+)                  |
-    (?P<arrow>  ->|=>)                 |
+    (?P<arrow>  ->|=>|<:)                 |
     (?P<bang>   !)                    |
     (?P<dots>   \.\.\.)              |
     (?P<punct>  [(),\[\]<>:+&|{}?])  |
     (?P<upper>  [A-Z][A-Za-z0-9_]*)  |
-    (?P<lower>  [a-z_][a-z0-9_]*)    |
+    (?P<lower>  [a-z_][a-zA-Z0-9_]*)    |
     (?P<num>    \d+)                  |
     (?P<other>  .)
 """, re.VERBOSE)

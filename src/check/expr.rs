@@ -224,12 +224,12 @@ impl Check<'_> {
                 let Some(key) = n.field("key") else {
                     return Unknown;
                 };
-                if !matches!(
+                let literal = matches!(
                     key.kind(),
                     "autoquoted_bareword" | "bareword" | "string_literal"
-                ) && !(key.kind() == "interpolated_string_literal"
-                    && !key.text().contains(['$', '@', '\\']))
-                {
+                ) || key.kind() == "interpolated_string_literal"
+                    && !key.text().contains(['$', '@', '\\']);
+                if !literal {
                     self.expr(key);
                     self.out.emit(key.span(), "Unchecked", "dynamic record key");
                     return Unknown;
@@ -328,8 +328,7 @@ impl Check<'_> {
                 );
                 return None;
             }
-            let map = self.names;
-            match signature::value(ann.get("value"), map) {
+            match signature::scoped_value(ann.get("value"), self.names, &self.params) {
                 Ok(ty) => Some(ty),
                 Err(e) => {
                     self.out.emit(ann.span(), "InvalidType", e);
@@ -356,7 +355,9 @@ impl Check<'_> {
         }
         if let (Some(want), Some(r)) = (&annotation, rhs) {
             self.check_arg(r, want, &t, "initializer");
-            if matches!(want, Array(_) | Record(_) | Hash(_)) || want.accepts(&t) != Verdict::Ok {
+            if matches!(want, Array(_) | Record(_) | Hash(_) | Data(..))
+                || want.accepts(&t) != Verdict::Ok
+            {
                 t = want.clone()
             }
         }

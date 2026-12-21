@@ -8,7 +8,7 @@ use std::{
 use url::Url;
 
 fn serve(messages: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_typist-lsp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-lsp"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -31,7 +31,7 @@ fn serve(messages: &[Value]) -> Vec<Value> {
 
 #[test]
 fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
-    let temp = std::env::temp_dir().join(format!("typist-e2e-{}", std::process::id()));
+    let temp = std::env::temp_dir().join(format!("kataron-e2e-{}", std::process::id()));
     fs::create_dir_all(&temp).unwrap();
     let path = temp.join("test.pl");
     let uri = Url::from_file_path(&path).unwrap().to_string();
@@ -40,7 +40,7 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
         "BEGIN {{ die 'must not run' }}\nsub port :T(Int -> Int) ($x) {{ $x }}\n{prefix}'bad');\n"
     );
     fs::write(&path, &src).unwrap();
-    let check = Command::new(env!("CARGO_BIN_EXE_typist-check"))
+    let check = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
         .arg("--json")
         .arg(&path)
         .output()
@@ -97,18 +97,18 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
 }
 #[test]
 fn perl_check_is_explicit_and_propagates_errors() {
-    let path = std::env::temp_dir().join(format!("typist-check-{}.pl", std::process::id()));
+    let path = std::env::temp_dir().join(format!("kataron-check-{}.pl", std::process::id()));
     for (expr, ok) in [("1", true), ("'bad'", false)] {
         fs::write(
             &path,
-            format!("use v5.40; use Typist -check; my $n :T(Int) = {expr};\n"),
+            format!("use v5.40; use Kataron -check; my $n :T(Int) = {expr};\n"),
         )
         .unwrap();
         let out = Command::new("perl")
             .arg("-Ilib")
             .arg("-c")
             .arg(&path)
-            .env("TYPIST_CHECK_BIN", env!("CARGO_BIN_EXE_typist-check"))
+            .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
             .output()
             .unwrap();
         assert_eq!(
@@ -126,11 +126,11 @@ fn perl_check_is_explicit_and_propagates_errors() {
 
 #[test]
 fn unsaved_library_and_accessor_are_shared_by_the_server() {
-    let temp = std::env::temp_dir().join(format!("typist-adapter-{}", std::process::id()));
+    let temp = std::env::temp_dir().join(format!("kataron-adapter-{}", std::process::id()));
     fs::create_dir_all(&temp).unwrap();
     fs::write(
-        temp.join("typist.rules.json"),
-        include_bytes!("../typist.rules.json"),
+        temp.join("kataron.rules.json"),
+        include_bytes!("../kataron.rules.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&temp).unwrap().to_string();
@@ -174,18 +174,18 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
 
 #[test]
 fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
-    let dir = std::env::temp_dir().join(format!("typist-watch-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("kataron-watch-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let root = Url::from_directory_path(&dir).unwrap().to_string();
     let app = Url::from_file_path(dir.join("app.pl")).unwrap().to_string();
-    let file = dir.join("typist.rules.json");
+    let file = dir.join("kataron.rules.json");
     let model = Url::from_file_path(&file).unwrap().to_string();
     fs::write(
-        dir.join("typist.rules.pl"),
+        dir.join("kataron.rules.pl"),
         "BEGIN { open my $fh,'>', 'executed'; die 'do not execute' }",
     )
     .unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_typist-lsp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-lsp"))
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -212,7 +212,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
     );
     assert_eq!(receive()["params"]["diagnostics"][0]["code"], "Unchecked");
     for (event, data, code) in [
-        (1, Some(include_str!("../typist.rules.json")), ""),
+        (1, Some(include_str!("../kataron.rules.json")), ""),
         (
             2,
             Some(
@@ -276,11 +276,11 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
 
 #[test]
 fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
-    let temp = std::env::temp_dir().join(format!("typist-recursive-{}", std::process::id()));
+    let temp = std::env::temp_dir().join(format!("kataron-recursive-{}", std::process::id()));
     fs::create_dir_all(&temp).unwrap();
     fs::write(
-        temp.join("typist.rules.json"),
-        include_bytes!("../typist.rules.json"),
+        temp.join("kataron.rules.json"),
+        include_bytes!("../kataron.rules.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&temp).unwrap().to_string();
@@ -326,7 +326,7 @@ fn hover_explains_a_constraint_and_removes_a_stale_derivation() {
     let uri = Url::from_file_path(std::env::temp_dir().join("proof-live.pl"))
         .unwrap()
         .to_string();
-    let src = "sub f :T(<A> A -> Num where A <: Num) ($x) { $x }\nf(1);";
+    let src = "sub f :T(a -> Num where a <: Num) ($x) { $x }\nf(1);";
     let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":1,"character":0}}});
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
@@ -347,10 +347,45 @@ fn hover_explains_a_constraint_and_removes_a_stale_derivation() {
             .as_str()
             .unwrap()
     };
-    assert!(result(2).contains("where A <: Num"));
+    assert!(result(2).contains("a -> Num ![] where a <: Num"));
     assert!(result(2).contains("Int <: Num  [integer]"), "{replies:?}");
     assert!(!result(3).contains("[integer]"));
     assert!(replies.iter().any(
         |m| m["params"]["version"] == 2 && m["params"]["diagnostics"][0]["code"] == "Unproven"
     ));
+}
+
+#[test]
+fn editor_rechecks_implicit_parameters_and_type_applications() {
+    let uri = Url::from_file_path(std::env::temp_dir().join("families.pl"))
+        .unwrap()
+        .to_string();
+    let source = "BEGIN { data qw(Result a e) => Ok => 'a', Err => 'e'; }\nsub wrap :T(a -> Result(a, Str)) ($x) { Ok($x) }\nmy $r :T(Result(Int, Str))=wrap(42);";
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":source,"languageId":"perl"}}}),
+        json!({"id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":1,"character":5}}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":source.replace("wrap(42)","wrap('wrong')")}]}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":3},"contentChanges":[{"text":source.replace("Result(a, Str)","Result(b, Str)")}]}}),
+        json!({"id":3,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let details = replies.iter().find(|v| v["id"] == 2).unwrap()["result"]["contents"]["value"]
+        .as_str()
+        .unwrap();
+    assert!(details.contains("a -> main::Result(a, Str)"), "{details}");
+    let issues = |version: usize| {
+        &replies
+            .iter()
+            .find(|v| v["params"]["version"] == version)
+            .unwrap()["params"]["diagnostics"]
+    };
+    assert_eq!(issues(1), &json!([]));
+    assert_eq!(issues(2)[0]["code"], "TypeMismatch");
+    assert_eq!(issues(3)[0]["code"], "InvalidSignature");
 }

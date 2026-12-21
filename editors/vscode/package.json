@@ -1,7 +1,7 @@
 {
-  "name": "typist",
-  "displayName": "Typist",
-  "description": "Typist — a static type system for Perl 5",
+  "name": "kataron",
+  "displayName": "Kataron",
+  "description": "Kataron — a static type system for Perl 5",
   "version": "0.0.1",
   "publisher": "cwd-k2",
   "license": "MIT",
@@ -22,12 +22,12 @@
   "main": "./out/extension.js",
   "contributes": {
     "configuration": {
-      "title": "Typist",
+      "title": "Kataron",
       "properties": {
-        "typist.server.path": {
+        "kataron.server.path": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Absolute path to the native `typist-lsp` executable. Defaults to `PATH`.",
+          "markdownDescription": "Absolute path to the native `kataron-lsp` executable. Defaults to `PATH`.",
           "scope": "machine"
         }
       }

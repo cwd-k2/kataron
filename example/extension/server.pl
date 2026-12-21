@@ -1,5 +1,5 @@
 use v5.40;
-use Typist -check, -runtime;
+use Kataron -check, -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
 
 BEGIN {

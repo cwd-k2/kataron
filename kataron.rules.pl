@@ -1,10 +1,10 @@
 use v5.40;
 use lib 'example/extension';
-use Typist::Rules qw(write_rules);
+use Kataron::Rules qw(write_rules);
 use Local::Objects ();
 use Local::Rules ();
 use Local::Reach ();
 use Local::Nested ();
 use Local::Printable ();
 
-write_rules($ARGV[0] // 'typist.rules.json');
+write_rules($ARGV[0] // 'kataron.rules.json');

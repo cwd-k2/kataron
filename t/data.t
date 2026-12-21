@@ -1,6 +1,6 @@
 use v5.40;
 use Test::More;
-use Typist -runtime;
+use Kataron -runtime;
 BEGIN {
     data Lookup => Found => 'Int', Missing => '()';
 }

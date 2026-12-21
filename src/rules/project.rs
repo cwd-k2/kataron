@@ -6,7 +6,7 @@ use crate::{
     extension::literal,
     index::{Function, Index},
     syntax::Expr,
-    types::{Bindings, Fields, Sig, Ty, Ty::*},
+    types::{Fields, Names, Sig, Ty, Ty::*},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -86,7 +86,7 @@ fn apply(
     path: &str,
     pkg: &str,
     args: &[Expr<'_>],
-    names: &Bindings,
+    names: &Names,
     idx: &mut Index,
     params: &mut NamedParams,
 ) -> Result<bool> {
@@ -184,7 +184,7 @@ pub(crate) fn project(
     rules: &Rules,
     path: &str,
     root: Expr<'_>,
-    names: &Bindings,
+    names: &Names,
     idx: &mut Index,
     out: &mut Report,
 ) -> BTreeSet<usize> {

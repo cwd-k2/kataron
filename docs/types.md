@@ -4,7 +4,7 @@ Start by annotating the boundary that matters. An ordinary lexical can keep its 
 
 ```perl
 use v5.40;
-use Typist;
+use Kataron;
 
 sub port_or_default :T(Int? -> Int) ($port = undef) {
     $port // 8080
@@ -57,23 +57,23 @@ These cases describe fresh literals. An optional key and a required nullable key
 | C2 | `sub add :T(Int, Int -> Int) ($a, $b)` | Parameter types followed by the result. `:T(-> Str)` takes no arguments. Include an ordinary method's invocant explicitly. |
 | C3 | `:T(Int? -> Int) ($n = undef)` | The type admits undef. Perl's default makes the argument omissible. Removing the default keeps it required. |
 | C4 | `(Int -> Str)` | Callback value. For a scalar use `my $f :T((Int -> Str))`. The outer parentheses delimit the attribute. |
-| C5 | `<A, B> A, (A -> B) -> B` | Explicit, outermost type parameters. A fresh instantiation is made per call. |
+| C5 | `a, (a -> b) -> b` | Implicitly quantified input variables. A fresh instantiation is made per call. |
 | C6 | `![]`, `![IO, Exn]` | Upper bound on tracked effects. Omit the bound for inference. |
 
 ```perl
-sub apply :T(<A, B> A, (A -> B) -> B) ($x, $f) { $f->($x) }
+sub apply :T(a, (a -> b) -> b) ($x, $f) { $f->($x) }
 my $n = apply(2, sub ($x) { $x + 1 });
 ```
 
-The first argument sets A to Int. The callback is checked with an Int parameter. Its result sets B to Int. The generic function body has to work for arbitrary A and B. The example in `example/types.pl` also covers literal checking and alias expansion.
+The first argument sets a to Int. The callback is checked with an Int parameter. Its result sets b to Int. The generic function body has to work for arbitrary a and b. The example in `example/types.pl` also covers literal checking and alias expansion.
 
 ### C7. Constrained polymorphism
 
-`<A> A -> Num where A <: Num` binds a parameter with a numeric upper bound. `<A> A -> Str where Printable(A)` requires evidence for a project predicate. See [constraints and proofs](constraints.md).
+`a -> Num where a <: Num` binds a parameter with a numeric upper bound. `a -> Str where Printable(a)` requires evidence for a project predicate. See [constraints and proofs](constraints.md).
 
 ## D. Names and data
 
-Declare types as direct statements in a top-level BEGIN before use. The following helpers are Perl subs installed in the importing package. Keep their names free in that package.
+Put type definitions directly in a top-level BEGIN before use. A forward declaration is a Perl sub declaration at package level. See the [keyword index](keywords.md).
 
 | ID | Form | What it adds |
 | --- | --- | --- |
@@ -82,11 +82,13 @@ Declare types as direct statements in a top-level BEGIN before use. The followin
 | D3 | `newtype UserId => 'Int'` | Nominal wrapper with a checked constructor and `UserId::unwrap($id)`. |
 | D4 | `data Lookup => Found => 'UserId', Missing => '()'` | Closed set of tagged constructors. Each carries zero or one value. Use a record to bundle fields. |
 | D5 | `match($value, Found => sub ($id) { ... }, Missing => sub { ... })` | Exhaustive elimination. Each arm occurs once with the corresponding payload count. |
-| D6 | `declare read_port => '-> Int? ![IO]'` | Trusted static signature for an external function. No runtime implementation is generated. |
+| D6 | `sub read_port :T(-> Int? ![IO]);` | Trusted forward declaration outside BEGIN. No body is installed. |
+| D7 | `type qw(Box a) => '{value: a}'` | Transparent [type family](generics.md), applied as `Box(Int)`. |
+| D8 | `data qw(Result a e) => Ok => 'a', Err => 'e'` | Tagged family, applied as `Result(Int, Str)`. |
 
 ```perl
 use v5.40;
-use Typist -runtime;
+use Kataron -runtime;
 
 BEGIN {
     newtype UserId => 'Int';
@@ -111,7 +113,7 @@ A union suffices when only the set of possible values matters. Use tagged data w
 | E2 | Control flow | Narrow with defined and truth tests, join live branches and track subsequent stores. |
 | E3 | `prove 'Port <: Num'`, `prove 'Printable(Int)'` | Discharge a structural or project proposition during static checking. |
 | E4 | `instance`, `fact`, `rule`, `goal` | Define predicate instances or a project theory and require derivations relative to it. |
-| E5 | `Typist::Library`, `Typist::Adapter` | Share aliases and refinements, expose runtime predicates and object constraints. |
+| E5 | `Kataron::Library`, `Kataron::Adapter` | Share aliases and refinements, expose runtime predicates and object constraints. |
 | E6 | `-check`, `-runtime` | Run the analyzer at CHECK, or install value validators. Can be combined. |
 
 See [typing rules](typing.md), [extensions](extensions.md), [project inference](rules.md) and [phase ordering](phases.md).

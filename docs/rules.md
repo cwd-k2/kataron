@@ -1,12 +1,12 @@
 # Writing analysis rules in Perl
 
-`Typist::Rules` exports three primitives. `fact` gives a named assumption, `rule` gives a conclusion followed by its premises, and `goal` requests a derivation of a closed judgment. The [instance helper](constraints.md#from-instances-to-clauses) compiles type predicates to these clauses. Perl generates the theory. The CLI and LSP apply it as data. See [compilation and inference phases](phases.md).
+`Kataron::Rules` exports three primitives. `fact` gives a named assumption, `rule` gives a conclusion followed by its premises, and `goal` requests a derivation of a closed judgment. The [instance helper](constraints.md#from-instances-to-clauses) compiles type predicates to these clauses. Perl generates the theory. The CLI and LSP apply it as data. See [compilation and inference phases](phases.md).
 
 ## A complete theory
 
 ```perl
 use v5.40;
-use Typist::Rules qw(fact rule goal write_rules);
+use Kataron::Rules qw(fact rule goal write_rules);
 
 BEGIN {
     fact 'input', [edge => 'source', 'tree'];
@@ -19,7 +19,7 @@ UNITCHECK { goal [path => 'source', 'index'] }
 write_rules();
 ```
 
-Save as `typist.rules.pl` in a separate project and run `perl -Ilib typist.rules.pl` with Typist installed. The two edges justify a direct path and an extension. Removing the second edge leaves the goal unproved. The checker has no built-in knowledge of paths.
+Save as `kataron.rules.pl` in a separate project and run `perl -Ilib kataron.rules.pl` with Kataron installed. The two edges justify a direct path and an extension. Removing the second edge leaves the goal unproved. The checker has no built-in knowledge of paths.
 
 A judgment is a nonempty list beginning with a fixed relation name. Terms are strings or nested lists. Perl converts numbers to strings. In patterns a string starting with a question mark followed by more characters is a variable, scoped to one clause. Repetition requires structural equality. Every conclusion variable must occur in a premise. Facts and goals must be ground. Names are global across providers, so prefix reusable rules and private relations. Identical clauses with the same name coalesce. Conflicting definitions fail.
 
@@ -69,7 +69,7 @@ Each local analysis starts from the closed theory and observations for just one 
 | `[result, term]` | Supply the result type. If a signature applies, check compatibility. |
 | `[recognize]`, `[reject, message]` | Mark an unmatched case Unchecked or explicitly reject the site |
 
-Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New source observations or effects on the checker require changes to the Rust interface. Project relations can be defined freely.
+Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New source observations or effects on the checker require changes to the Rust interface. Project relations can be defined freely.
 
 Express static aliases with `fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `rule 'port', [signature => 'Settings', 'Str -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
 
@@ -78,7 +78,7 @@ Express static aliases with `fact 'count', [alias => 'Settings', 'Count', 'Int']
 The project provider in `example/extension/Local/Objects.pm` declares framework and wrapper names as facts. Perl loops generate exact option patterns. Separate clauses derive accessors and constructor arguments. The Rust engine never interprets framework names or attribute options. A different DSL can produce a named argument without any accessor.
 
 ```perl
-use Typist::Rules -adapter, qw(rule);
+use Kataron::Rules -adapter, qw(rule);
 UNITCHECK {
     rule 'schema/count', [parameter => 'build', '?key', 'Int', 'required', [named => '?p'], 0],
         [use => 'Schema'], [declaration => '?p', 'column'],
@@ -92,10 +92,10 @@ Here `column count => (kind => 'whole')` in a consumer of Schema describes a req
 
 ```sh
 cargo build --locked
-perl -Ilib typist.rules.pl
-target/debug/typist-check --prove > proof.json
-target/debug/typist-check --verify proof.json
-target/debug/typist-check --strict example
+perl -Ilib kataron.rules.pl
+target/debug/kataron-check --prove > proof.json
+target/debug/kataron-check --verify proof.json
+target/debug/kataron-check --strict example
 ```
 
 In this checkout the goals cover reachability and a nested array. Normal checking also requires all declared goals. Each JSON certificate has a goal and an ordered list of steps. Each step contains its judgment, a rule name and zero-based premise indices into earlier steps. Facts have an empty list of premises. The last judgment must equal the goal.
@@ -106,12 +106,12 @@ A certificate establishes derivability under the supplied axioms and clauses. A 
 
 ## Distribution and limits
 
-Version 2 JSON contains `version`, `rules` and optional `goals`. Each rule has `name`, `head` and `body`. Build scripts load providers with `use` and call `write_rules()` to atomically replace typist.rules.json. Regenerate after editing providers. Only run trusted scripts.
+Version 2 JSON contains `version`, `rules` and optional `goals`. Each rule has `name`, `head` and `body`. Build scripts load providers with `use` and call `write_rules()` to atomically replace kataron.rules.json. Regenerate after editing providers. Only run trusted scripts.
 
 | Consumer | Input |
 | --- | --- |
-| typist-check | Current directory's typist.rules.json plus repeatable `--rules FILE`. Pass `--no-project-rules` to suppress automatic loading. |
-| use Typist -check | The same sources plus a temporary snapshot of the compilation's registrations. No project writes. |
-| typist-lsp | Workspace root's typist.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
+| kataron-check | Current directory's kataron.rules.json plus repeatable `--rules FILE`. Pass `--no-project-rules` to suppress automatic loading. |
+| use Kataron -check | The same sources plus a temporary snapshot of the compilation's registrations. No project writes. |
+| kataron-lsp | Workspace root's kataron.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
 
 Replacement invalidates the workspace including open buffers. Removal clears the model. Invalid manifests produce InvalidRules in the editor and exit status 2 in the CLI. The combined manifest limit is 1 MiB. Each solve allows 4,096 rows and 100,000 rule and join checks. Each clause has at most 16 premises. Judgments allow 32 entries including the relation, nesting depth 24 and 8,192 total nodes plus string bytes. Exceeding a limit is an error. Proof files for replay are limited to 16 MiB.

@@ -1,0 +1,99 @@
+//! Register the family once and a polymorphic signature per constructor.
+use super::*;
+pub(super) fn collect(
+    path: &str,
+    pkg: &str,
+    n: Expr<'_>,
+    names: &mut Names,
+    idx: &mut Index,
+    out: &mut Report,
+) {
+    let args = n.field("arguments").map(Expr::list).unwrap_or_default();
+    if args.len() < 3 || args.len() % 2 == 0 {
+        out.emit(
+            n.span(),
+            "InvalidType",
+            "data needs a name and constructor pairs",
+        );
+        return;
+    }
+    let (name, params) = match header(args[0], names) {
+        Ok(pair) => pair,
+        Err(e) => {
+            out.emit(args[0].span(), "InvalidType", e);
+            return;
+        }
+    };
+    let id = qualify(pkg, &name);
+    let ty = if params.is_empty() {
+        Named(id.clone())
+    } else {
+        Data(
+            id.clone(),
+            params.iter().map(|v| Some(Var(v.clone()))).collect(),
+        )
+    };
+    names.insert(
+        name.clone(),
+        Definition {
+            params: params.clone(),
+            body: ty.clone(),
+        },
+    );
+    for pair in args[1..].chunks_exact(2) {
+        let tag = pair[0].text().trim_matches(['\'', '"']);
+        if !tag.starts_with(|c: char| c.is_ascii_uppercase())
+            || !tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            out.emit(pair[0].span(), "InvalidType", "invalid constructor name");
+            continue;
+        }
+        let raw = pair[1].text().trim_matches(['\'', '"']);
+        let payload = if raw == "()" {
+            vec![]
+        } else {
+            match signature::scoped_value(raw, names, &params) {
+                Ok(t) => vec![t],
+                Err(e) => {
+                    out.emit(pair[1].span(), "InvalidType", e);
+                    continue;
+                }
+            }
+        };
+        // Parameters absent from this variant are unconstrained, not Unknown.
+        let mut ret = ty.clone();
+        if let Data(_, slots) = &mut ret {
+            for (param, slot) in params.iter().zip(slots) {
+                if !payload.iter().any(|t| t.mentions(param)) {
+                    *slot = None;
+                }
+            }
+        }
+        let constructor = Function {
+            def: Location {
+                file: path.into(),
+                span: pair[0].span(),
+            },
+            variadic: false,
+            minimum: payload.len(),
+            annotated: true,
+            explicit_effects: true,
+            sig: Sig {
+                requires: vec![],
+                vars: params.clone(),
+                args: payload,
+                ret,
+                effects: Some(Default::default()),
+            },
+        };
+        let id = qualify(pkg, tag);
+        if idx.insert(id.clone(), constructor.clone()).is_some() {
+            out.emit(
+                pair[0].span(),
+                "DuplicateDefinition",
+                format!("duplicate constructor {tag}"),
+            )
+        }
+        idx.insert(format!("#{}::{tag}", qualify(pkg, &name)), constructor);
+    }
+}

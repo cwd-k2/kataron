@@ -1,32 +1,19 @@
+mod function;
 // Attribute bodies have their own grammar, independent of Perl tokenization.
-use crate::types::{Bindings, Fields, Judgment, Sig, Ty, Ty::*};
+use crate::types::{Fields, Judgment, Names, Sig, Ty, Ty::*};
 use std::collections::BTreeSet;
 type Parse<T> = Result<T, String>;
 struct Parser<'a> {
     s: &'a str,
     vars: Vec<String>,
-    names: &'a Bindings,
+    binding: bool,
+    names: &'a Names,
     depth: u8,
 }
-pub fn signature(s: &str, names: &Bindings) -> Parse<Sig> {
+pub fn signature(s: &str, names: &Names) -> Parse<Sig> {
     let mut p = Parser::new(s, names);
-    if p.eat("<") {
-        loop {
-            let name = p.name()?;
-            if !name.starts_with(|c: char| c.is_ascii_uppercase())
-                || p.vars.contains(&name)
-                || p.names.contains_key(&name)
-                || primitive(&name).is_some()
-            {
-                return Err(format!("invalid type parameter {name}"));
-            }
-            p.vars.push(name);
-            if p.eat(">") {
-                break;
-            }
-            p.need(",")?;
-        }
-    }
+    // A callback inside an input shares the outer signature's binders.
+    p.binding = true;
     let mut sig = p.function(vec![])?;
     if !p.s.trim().is_empty() {
         if p.name()? != "where" {
@@ -49,17 +36,22 @@ pub fn signature(s: &str, names: &Bindings) -> Parse<Sig> {
         }
     }
     p.end()?;
+    p.vars.sort();
     sig.vars = p.vars;
     Ok(sig)
 }
-pub fn judgment(s: &str, names: &Bindings) -> Parse<Judgment> {
+pub fn judgment(s: &str, names: &Names) -> Parse<Judgment> {
     let mut p = Parser::new(s, names);
     let goal = p.judgment()?;
     p.end()?;
     Ok(goal)
 }
-pub fn value(s: &str, names: &Bindings) -> Parse<Ty> {
+pub fn value(s: &str, names: &Names) -> Parse<Ty> {
+    scoped_value(s, names, &[])
+}
+pub(crate) fn scoped_value(s: &str, names: &Names, vars: &[String]) -> Parse<Ty> {
     let mut p = Parser::new(s, names);
+    p.vars = vars.to_vec();
     let t = p.ty()?;
     p.end()?;
     if t == Void {
@@ -81,11 +73,12 @@ fn primitive(n: &str) -> Option<Ty> {
     })
 }
 impl<'a> Parser<'a> {
-    fn new(s: &'a str, names: &'a Bindings) -> Self {
+    fn new(s: &'a str, names: &'a Names) -> Self {
         Self {
             s,
             vars: vec![],
             names,
+            binding: false,
             depth: 0,
         }
     }
@@ -126,67 +119,6 @@ impl<'a> Parser<'a> {
         let v = self.s[..n].to_owned();
         self.s = &self.s[n..];
         Ok(v)
-    }
-    fn judgment(&mut self) -> Parse<Judgment> {
-        let start = self.s;
-        if let Ok(name) = self.name() {
-            if self.eat("(") {
-                if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
-                    return Err("predicate names must start with an uppercase letter".into());
-                }
-                let mut args = vec![self.value_type()?];
-                while self.eat(",") {
-                    args.push(self.value_type()?);
-                }
-                self.need(")")?;
-                return Ok(Judgment::Predicate(name, args));
-            }
-        }
-        self.s = start;
-        let left = self.value_type()?;
-        self.need("<:")?;
-        Ok(Judgment::Subtype(left, self.value_type()?))
-    }
-    fn function(&mut self, mut args: Vec<Ty>) -> Parse<Sig> {
-        if !self.eat("->") {
-            if !args.is_empty() {
-                self.need(",")?;
-            }
-            loop {
-                let t = self.ty()?;
-                if t == Void {
-                    return Err("Void is only a return contract".into());
-                }
-                args.push(t);
-                if self.eat("->") {
-                    break;
-                }
-                self.need(",")?
-            }
-        }
-        let ret = self.ty()?;
-        let mut effects = None;
-        if self.eat("!") {
-            self.need("[")?;
-            let mut es = BTreeSet::new();
-            if !self.eat("]") {
-                loop {
-                    es.insert(self.name()?);
-                    if self.eat("]") {
-                        break;
-                    }
-                    self.need(",")?
-                }
-            }
-            effects = Some(es)
-        }
-        Ok(Sig {
-            requires: vec![],
-            vars: vec![],
-            args,
-            ret,
-            effects,
-        })
     }
     fn ty(&mut self) -> Parse<Ty> {
         if self.depth >= 48 {
@@ -266,12 +198,40 @@ impl<'a> Parser<'a> {
             self.brace()?
         } else {
             let n = self.name()?;
-            if self.vars.contains(&n) {
+            if variable(&n) {
+                if !self.vars.contains(&n) {
+                    if !self.binding {
+                        return Err(format!("unbound type variable {n}"));
+                    }
+                    self.vars.push(n.clone());
+                }
                 Var(n)
+            } else if let Some(t) = primitive(&n) {
+                t
             } else {
-                primitive(&n)
-                    .or_else(|| self.names.get(&n).cloned())
-                    .ok_or_else(|| format!("unknown type {n}"))?
+                let def = self
+                    .names
+                    .get(&n)
+                    .ok_or_else(|| format!("unknown type {n}"))?;
+                if def.params.is_empty() {
+                    def.body.clone()
+                } else {
+                    self.need("(")?;
+                    let mut args = vec![self.value_type()?];
+                    while self.eat(",") {
+                        args.push(self.value_type()?);
+                    }
+                    self.need(")")?;
+                    if args.len() != def.params.len() {
+                        return Err(format!(
+                            "{n} expects {} type arguments, got {}",
+                            def.params.len(),
+                            args.len()
+                        ));
+                    }
+                    let map = def.params.iter().cloned().zip(args).collect();
+                    def.instantiate(&map)?
+                }
             }
         };
         if self.eat("?") {
@@ -283,4 +243,32 @@ impl<'a> Parser<'a> {
             Ok(t)
         }
     }
+}
+
+/// Only a definition head can introduce parameters for a type body.
+pub(crate) fn header(s: &str, names: &Names) -> Parse<(String, Vec<String>)> {
+    let mut p = Parser::new(s, names);
+    let name = p.name()?;
+    if !crate::extension::valid_name(&name) || names.contains_key(&name) {
+        return Err(format!("invalid or duplicate type {name}"));
+    }
+    let mut params = vec![];
+    if p.eat("(") {
+        loop {
+            let v = p.name()?;
+            if !variable(&v) || params.contains(&v) {
+                return Err(format!("invalid type parameter {v}"));
+            }
+            params.push(v);
+            if p.eat(")") {
+                break;
+            }
+            p.need(",")?;
+        }
+    }
+    p.end()?;
+    Ok((name, params))
+}
+fn variable(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_lowercase()) && name != "where"
 }

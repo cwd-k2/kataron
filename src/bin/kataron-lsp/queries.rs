@@ -1,5 +1,5 @@
 use super::*;
-use typist::{Symbol, types::Ty};
+use kataron::{Symbol, types::Ty};
 fn kind(s: &Symbol) -> u8 {
     if matches!(s.ty, Ty::Fn(_)) { 12 } else { 13 }
 }

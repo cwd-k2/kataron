@@ -1,6 +1,6 @@
 use v5.40;
 use Test::More;
-use Typist -runtime;
+use Kataron -runtime;
 
 BEGIN {
     type Port => 'Int';
@@ -9,7 +9,7 @@ BEGIN {
 sub port :T(Port? -> Port) ($p=undef) { $p // 80 }
 sub two :T(-> Int) () { return (1,2) }
 sub wrong :T(-> Int) () { "x" }
-sub identity :T(<T> T -> T) ($x) { $x }
+sub identity :T(t -> t) ($x) { $x }
 sub record :T({a?: [Int]} -> Str) ($q) { 'ok' }
 sub get_id :T(UserId -> Int) ($id) { UserId::unwrap($id) }
 sub context :T(-> Str) () { wantarray ? "list" : "scalar" }

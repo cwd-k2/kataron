@@ -88,6 +88,16 @@ impl Solver<'_> {
             (Array(x), Array(y)) | (Hash(x), Hash(y)) => {
                 ("invariance", premise(self, x, y).and(premise(self, y, x)))
             }
+            (Data(n, xs), Data(m, ys)) if n == m && xs.len() == ys.len() => (
+                "variant",
+                xs.iter().zip(ys).fold(Ok, |v, (x, y)| {
+                    v.and(match (x, y) {
+                        (None, _) => Ok,
+                        (Some(x), Some(y)) => premise(self, x, y).and(premise(self, y, x)),
+                        _ => Error,
+                    })
+                }),
+            ),
             (Record(xs), Record(ys)) => (
                 "record",
                 ys.iter().fold(Ok, |v, (key, (y, optional))| {

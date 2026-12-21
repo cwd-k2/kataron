@@ -1,4 +1,4 @@
-# Extending Typist
+# Extending Kataron
 
 A library can add checked scalar types without changing the Rust checker. Perl owns the predicate. Source analysis sees its base, its name and the fact that successful construction preserves the value.
 
@@ -9,7 +9,7 @@ Save this as `lib/NetworkTypes.pm`.
 ```perl
 package NetworkTypes;
 use v5.40;
-use Typist::Library;
+use Kataron::Library;
 
 BEGIN {
     refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 };
@@ -19,11 +19,11 @@ BEGIN {
 1;
 ```
 
-A library uses one package per file. Keep it self-contained. Use literal type names, literal base expressions and a sub or a named code reference. Import only the names the consumer needs. The same declarations can be local to a package using `use Typist`.
+A library uses one package per file. Keep it self-contained. Use literal type names, literal base expressions and a sub or a named code reference. Import only the names the consumer needs. The same declarations can be local to a package using `use Kataron`.
 
 ```perl
 use v5.40;
-use Typist -check, -runtime;
+use Kataron -check, -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
 
 BEGIN {
@@ -64,14 +64,14 @@ package Endpoint;
 use v5.40;
 use Moo;
 use Local::Objects;
-use Typist::Adapter qw(moo_isa);
+use Kataron::Adapter qw(moo_isa);
 use NetworkTypes qw(Port);
 
 has port => (is => 'rw', isa => moo_isa('Port'), required => 1);
 1;
 ```
 
-For Mouse, use `use Mouse`, import `mouse_isa` and pass `isa => mouse_isa('Port')`. Moo gets a callback that throws on failure. Mouse gets a Mouse::Meta::TypeConstraint object with a boolean check. Neither framework is required for ordinary Typist users.
+For Mouse, use `use Mouse`, import `mouse_isa` and pass `isa => mouse_isa('Port')`. Moo gets a callback that throws on failure. Mouse gets a Mouse::Meta::TypeConstraint object with a boolean check. Neither framework is required for ordinary Kataron users.
 
 ```perl
 my $endpoint = Endpoint->new(port => Port(443));
@@ -82,15 +82,15 @@ say $service->port;
 
 The static adapter recognizes literal top-level has declarations with ro or rw, the matching adapter call and an optional required flag of 0 or 1. Native Mouse Int, Num and Str names are also recognized as approximations. A missing optional attribute makes its reader nullable. The setter still takes the declared type. The checker handles direct class constructors with named pairs and resolves the resulting object's accessors. It checks missing required fields and rejects writes to ro accessors. Unknown keys and opaque options are reported as Unchecked. Builders, defaults, inheritance, role composition, coercions and custom constructors require separate modeling.
 
-For another framework, import `predicate` from Typist::Adapter. Calling `predicate('Port')` returns a boolean validator scoped to the calling package. A reusable wrapper can forward its caller with `predicate($expr, scalar caller)`. This adds runtime validation. Use [declaration or call clauses](rules.md#source-interface) to describe the static API.
+For another framework, import `predicate` from Kataron::Adapter. Calling `predicate('Port')` returns a boolean validator scoped to the calling package. A reusable wrapper can forward its caller with `predicate($expr, scalar caller)`. This adds runtime validation. Use [declaration or call clauses](rules.md#source-interface) to describe the static API.
 
 ## Run the examples
 
 From the checkout, after `cargo build --locked`, run these commands.
 
 ```sh
-target/debug/typist-check --strict example/extension
-TYPIST_CHECK_BIN=target/debug/typist-check perl -Ilib -Iexample/extension example/extension/server.pl
+target/debug/kataron-check --strict example/extension
+KATARON_CHECK_BIN=target/debug/kataron-check perl -Ilib -Iexample/extension example/extension/server.pl
 prove -lv t/extensions.t t/objects.t
 ```
 

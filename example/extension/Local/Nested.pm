@@ -1,6 +1,6 @@
 package Local::Nested;
 use v5.40;
-use Typist::Rules qw(fact rule goal);
+use Kataron::Rules qw(fact rule goal);
 
 # A demand limits recursive type construction to input shapes we actually need.
 BEGIN {

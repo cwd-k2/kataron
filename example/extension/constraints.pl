@@ -1,5 +1,5 @@
 use v5.40;
-use Typist -check, -runtime;
+use Kataron -check, -runtime;
 use Local::Printable ();
 
 BEGIN {
@@ -7,15 +7,15 @@ BEGIN {
     prove '(Num -> Int) <: (Int -> Num)';
 }
 
-sub twice :T(<A> A -> Num where A <: Num) ($x) {
+sub twice :T(a -> Num where a <: Num) ($x) {
     $x + $x
 }
 
-sub display :T(<A> A -> Str where Printable(A)) ($x) {
+sub display :T(a -> Str where Printable(a)) ($x) {
     "value: $x"
 }
 
-sub label :T(<A> A -> Str where Printable(A)) ($x) {
+sub label :T(a -> Str where Printable(a)) ($x) {
     display($x)
 }
 

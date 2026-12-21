@@ -10,19 +10,20 @@ run = [
   "cargo fmt --check",
   "cargo test --locked",
   "prove -l t",
-  "cargo run --locked --bin typist-check -- --strict example",
+  "cargo run --locked --bin kataron-check -- --strict example",
   "perl -Ilib example/ports.pl",
   "perl -Ilib example/result.pl",
+  "perl -Ilib example/generics.pl",
 ]
 
 [tasks.rules]
-run = "perl -Ilib typist.rules.pl"
+run = "perl -Ilib kataron.rules.pl"
 
 [tasks.check]
-run = "cargo run --locked --bin typist-check --"
+run = "cargo run --locked --bin kataron-check --"
 
 [tasks.lsp]
-run = "cargo run --quiet --locked --bin typist-lsp"
+run = "cargo run --quiet --locked --bin kataron-lsp"
 
 [tasks.editor]
 dir = "editors/vscode"

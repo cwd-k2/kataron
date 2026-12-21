@@ -1,12 +1,12 @@
+use kataron::{Workspace, rules::Rules};
 use serde_json::json;
 use std::{fs, path::Path, process::Command};
-use typist::{Workspace, rules::Rules};
 
 fn rules(data: &str) -> Rules {
     Rules::parse([data.as_bytes()]).unwrap()
 }
 fn project() -> Rules {
-    rules(include_str!("../typist.rules.json"))
+    rules(include_str!("../kataron.rules.json"))
 }
 fn codes(w: &Workspace) -> Vec<&'static str> {
     w.analyze()
@@ -82,7 +82,7 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
     w.set_rules(project());
     w.insert("a.pl","package Local::Settings; sub setting :T(Str -> Str) ($key) {'x'} my $x :T(Int)=setting('port');".into());
     assert_eq!(codes(&w), ["TypeMismatch"]);
-    let src = include_bytes!("../typist.rules.json").as_slice();
+    let src = include_bytes!("../kataron.rules.json").as_slice();
     assert!(Rules::parse([src, src]).is_ok());
     let other=br#"{"version":2,"rules":[{"name":"conflict","head":["alias","Local::Settings","Count","Str"],"body":[]}]}"#;
     assert!(Rules::parse([src, other]).is_err());
@@ -100,29 +100,29 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
 
 #[test]
 fn perl_generates_manifest_and_passes_live_rules_to_check() {
-    let dir = std::env::temp_dir().join(format!("typist-model-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("kataron-model-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let manifest = dir.join("manual.json");
     let p = Command::new("perl")
-        .args(["-Ilib", "typist.rules.pl"])
+        .args(["-Ilib", "kataron.rules.pl"])
         .arg(&manifest)
         .output()
         .unwrap();
     assert!(p.status.success(), "{p:?}");
     assert_eq!(
         fs::read(&manifest).unwrap(),
-        include_bytes!("../typist.rules.json")
+        include_bytes!("../kataron.rules.json")
     );
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("lib");
-    let cli = env!("CARGO_BIN_EXE_typist-check");
+    let cli = env!("CARGO_BIN_EXE_kataron-check");
     let script = dir.join("app.pl");
     for (actual, ok) in [("Int", true), ("Str", false)] {
         fs::write(
             &script,
             format!(
                 r#"use v5.40;
-use Typist -check;
-use Typist::Rules qw(rule);
+use Kataron -check;
+use Kataron::Rules qw(rule);
 BEGIN {{
     my %schema = (port => 'Int');
     for my $key (keys %schema) {{
@@ -141,7 +141,7 @@ my $n :T({actual}) = Local::Settings::setting('port');
             .arg(&lib)
             .arg("-c")
             .arg(&script)
-            .env("TYPIST_CHECK_BIN", cli)
+            .env("KATARON_CHECK_BIN", cli)
             .output()
             .unwrap();
         assert_eq!(live.status.success(), ok, "{live:?}");
@@ -157,9 +157,9 @@ my $n :T({actual}) = Local::Settings::setting('port');
         if !ok {
             assert!(String::from_utf8_lossy(&live.stdout).contains("TypeMismatch"))
         }
-        assert!(!dir.join("typist.rules.json").exists());
+        assert!(!dir.join("kataron.rules.json").exists());
     }
-    fs::write(dir.join("typist.rules.json"), "{}").unwrap();
+    fs::write(dir.join("kataron.rules.json"), "{}").unwrap();
     let status = Command::new(cli)
         .current_dir(&dir)
         .arg(&script)
@@ -171,14 +171,14 @@ my $n :T({actual}) = Local::Settings::setting('port');
 
 #[test]
 fn user_adapter_registers_consumer_source_during_compilation() {
-    let dir = std::env::temp_dir().join(format!("typist-provider-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("kataron-provider-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("Schema.pm"),
         r#"
 package Schema;
 use v5.40;
-use Typist::Rules -adapter, qw(rule);
+use Kataron::Rules -adapter, qw(rule);
 UNITCHECK {
     rule 'column type', [column_type => 'whole', 'Int'], [use => 'Schema'];
     rule 'add argument', [parameter => 'build','?key','?t','required',[named => '?p'],0],
@@ -205,7 +205,7 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
     for (arg, ok) in [("count=>2", true), ("count=>'bad'", false)] {
         fs::write(
             dir.join("main.pl"),
-            format!("use v5.40; use Typist -check; use Model; my $m = Model->build({arg});"),
+            format!("use v5.40; use Kataron -check; use Model; my $m = Model->build({arg});"),
         )
         .unwrap();
         let status = Command::new("perl")
@@ -213,7 +213,7 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
             .arg("-I")
             .arg(&lib)
             .args(["-I.", "-c", "main.pl"])
-            .env("TYPIST_CHECK_BIN", env!("CARGO_BIN_EXE_typist-check"))
+            .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
             .output()
             .unwrap();
         assert_eq!(status.status.success(), ok, "{status:?}");

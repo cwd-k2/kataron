@@ -1,0 +1,173 @@
+mod display;
+mod instantiate;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
+pub type Fields = BTreeMap<String, (Ty, bool)>;
+pub type Bindings = BTreeMap<String, Ty>;
+/// Definitions in scope are distinct from per-call substitutions.
+pub type Names = BTreeMap<String, Definition>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Definition {
+    pub params: Vec<String>,
+    pub body: Ty,
+}
+impl From<Ty> for Definition {
+    fn from(body: Ty) -> Self {
+        Self {
+            params: vec![],
+            body,
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ty {
+    Unknown,
+    Any,
+    Never,
+    Void,
+    Undef,
+    Int,
+    Num,
+    Str,
+    Bool,
+    Var(String),
+    Named(String),
+    /// A vacant slot is a parameter absent from this constructor's payload.
+    Data(String, Vec<Option<Ty>>),
+    Refined(String, Box<Ty>),
+    Array(Box<Ty>),
+    Hash(Box<Ty>),
+    Record(Fields),
+    Union(Vec<Ty>),
+    Fn(Box<Sig>),
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Judgment {
+    Subtype(Ty, Ty),
+    Predicate(String, Vec<Ty>),
+}
+impl Judgment {
+    fn subst(&self, m: &Bindings) -> Self {
+        match self {
+            Self::Subtype(a, b) => Self::Subtype(a.subst(m), b.subst(m)),
+            Self::Predicate(n, ts) => {
+                Self::Predicate(n.clone(), ts.iter().map(|t| t.subst(m)).collect())
+            }
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sig {
+    pub requires: Vec<Judgment>,
+    pub vars: Vec<String>,
+    pub args: Vec<Ty>,
+    pub ret: Ty,
+    pub effects: Option<BTreeSet<String>>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Ok,
+    Unchecked,
+    Error,
+}
+use Ty::*;
+impl Verdict {
+    pub fn and(self, other: Self) -> Self {
+        use Verdict::*;
+        match (self, other) {
+            (Error, _) | (_, Error) => Error,
+            (Unchecked, _) | (_, Unchecked) => Unchecked,
+            _ => Ok,
+        }
+    }
+}
+impl Ty {
+    pub fn array(self) -> Self {
+        Array(Box::new(self))
+    }
+    pub fn nullable(self) -> Self {
+        self.join(Undef)
+    }
+    pub fn defined(&self) -> Self {
+        match self {
+            Undef => Never,
+            Union(xs) => xs
+                .iter()
+                .filter(|t| **t != Undef)
+                .cloned()
+                .fold(Never, Self::join),
+            _ => self.clone(),
+        }
+    }
+    pub fn join(self, other: Self) -> Self {
+        if self == other || other == Never {
+            return self;
+        }
+        if self == Never {
+            return other;
+        }
+        if self == Unknown || other == Unknown {
+            return Unknown;
+        }
+        if self == Any || other == Any {
+            return Any;
+        }
+        // Branches producing different tags can jointly determine the family.
+        // Two occupied slots must agree because a payload can be mutable.
+        if let (Data(n, xs), Data(m, ys)) = (&self, &other) {
+            if n == m
+                && xs.len() == ys.len()
+                && xs
+                    .iter()
+                    .zip(ys)
+                    .all(|(x, y)| x.is_none() || y.is_none() || x == y)
+            {
+                return Data(
+                    n.clone(),
+                    xs.iter()
+                        .zip(ys)
+                        .map(|(x, y)| x.clone().or_else(|| y.clone()))
+                        .collect(),
+                );
+            }
+        }
+        let mut v = match self {
+            Union(xs) => xs,
+            t => vec![t],
+        };
+        for t in match other {
+            Union(xs) => xs,
+            t => vec![t],
+        } {
+            if v.contains(&t) || t == Int && v.contains(&Num) {
+                continue;
+            }
+            if t == Num {
+                v.retain(|i| *i != Int)
+            }
+            v.push(t)
+        }
+        v.sort_by_key(|a| (*a == Undef, a.to_string()));
+        if v.len() == 1 {
+            v.pop().unwrap()
+        } else {
+            Union(v)
+        }
+    }
+    pub fn accepts(&self, actual: &Self) -> Verdict {
+        crate::subtype::check(actual, self, &[], None)
+    }
+    pub(crate) fn uncertain(&self) -> bool {
+        match self {
+            Unknown => true,
+            Array(t) | Hash(t) | Refined(_, t) => t.uncertain(),
+            Data(_, args) => args.iter().flatten().any(Self::uncertain),
+            Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
+            Union(ts) => ts.iter().any(Self::uncertain),
+            Fn(s) => s.args.iter().any(Self::uncertain) || s.ret.uncertain(),
+            _ => false,
+        }
+    }
+}

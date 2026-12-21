@@ -1,12 +1,12 @@
 mod queries;
-use lsp_server::{Connection, Message, Notification, Response};
-use serde_json::{Value as Json, json};
-use std::{collections::BTreeMap, error::Error, fs};
-use typist::{
+use kataron::{
     Document, Span, Workspace,
     rules::{MANIFEST, Rules},
     workspace::Snapshot,
 };
+use lsp_server::{Connection, Message, Notification, Response};
+use serde_json::{Value as Json, json};
+use std::{collections::BTreeMap, error::Error, fs};
 use url::Url;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[derive(Default)]
@@ -50,7 +50,7 @@ impl Server {
         let rules = loaded.unwrap_or_else(|message| {
             let pos = json!({"line":0,"character":0});
             diagnostics.push(
-                json!({"source":"typist","code":"InvalidRules","severity":1,"message":message,
+                json!({"source":"kataron","code":"InvalidRules","severity":1,"message":message,
                 "range":{"start":pos,"end":pos}}),
             );
             Rules::default()
@@ -135,7 +135,7 @@ impl Server {
             }
             let doc = &self.ws.docs[file];
             let issues=self.analysis.reports[file].issues.iter().map(|d|json!({
-                "source":"typist","code":d.code,"message":d.message,"severity":if d.code=="Unchecked"{4}else{1},"range":range(doc,&d.span)
+                "source":"kataron","code":d.code,"message":d.message,"severity":if d.code=="Unchecked"{4}else{1},"range":range(doc,&d.span)
             })).collect::<Vec<_>>();
             c.sender.send(
                 Notification::new(
@@ -161,7 +161,7 @@ fn main() -> Result<()> {
         let lib = std::path::Path::new(&root).join("lib");
         if lib.is_dir() {
             if let Err(e) = server.ws.load(&lib) {
-                eprintln!("typist-lsp: {e}")
+                eprintln!("kataron-lsp: {e}")
             }
         }
     }

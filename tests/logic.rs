@@ -1,12 +1,12 @@
-use serde_json::{Value, json};
-use std::{fs, process::Command};
-use typist::{
+use kataron::{
     Workspace,
     rules::{Rules, Term},
 };
+use serde_json::{Value, json};
+use std::{fs, process::Command};
 
 fn project() -> Rules {
-    Rules::parse([include_bytes!("../typist.rules.json").as_slice()]).unwrap()
+    Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap()
 }
 fn theory(rules: Value, goals: Value) -> Result<Rules, String> {
     let s = json!({"version":2,"rules":rules,"goals":goals}).to_string();
@@ -103,8 +103,8 @@ fn disagreement_is_reported_and_claims_stay_separate() {
 
 #[test]
 fn proof_cli_replays_without_running_search() {
-    let exe = env!("CARGO_BIN_EXE_typist-check");
-    let dir = std::env::temp_dir().join(format!("typist-replay-{}", std::process::id()));
+    let exe = env!("CARGO_BIN_EXE_kataron-check");
+    let dir = std::env::temp_dir().join(format!("kataron-replay-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let cert = dir.join("cert.json");
     let out = Command::new(exe).arg("--prove").output().unwrap();
@@ -129,7 +129,7 @@ fn proof_cli_replays_without_running_search() {
         {"name":"seed","head":["p","a"],"body":[]},
         {"name":"grow","head":["p",["s","?x"]],"body":[["p","?x"]]}
     ]});
-    fs::write(dir.join("typist.rules.json"), theory.to_string()).unwrap();
+    fs::write(dir.join("kataron.rules.json"), theory.to_string()).unwrap();
     fs::write(
         &cert,
         json!([{"goal":["p","a"],"steps":[

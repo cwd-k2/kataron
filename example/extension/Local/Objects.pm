@@ -1,6 +1,6 @@
 package Local::Objects;
 use v5.40;
-use Typist::Rules -adapter, qw(rule fact);
+use Kataron::Rules -adapter, qw(rule fact);
 
 BEGIN {
     fact 'moo',   [framework => 'Moo',   'moo_isa'];

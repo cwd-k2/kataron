@@ -4,12 +4,21 @@ use crate::{
     extension::literal,
     signature,
     syntax::Expr,
-    types::{Bindings, Sig, Ty, Ty::*},
+    types::{Names, Sig, Ty, Ty::*},
 };
 pub(super) fn encode(t: &Ty) -> Term {
     match t {
         Array(x) => List(vec!["array".into(), encode(x)]),
         Hash(x) => List(vec!["hash".into(), encode(x)]),
+        Data(n, args) => List(
+            std::iter::once("data".into())
+                .chain(std::iter::once(n.as_str().into()))
+                .chain(
+                    args.iter()
+                        .map(|arg| arg.as_ref().map_or_else(|| "_".into(), encode)),
+                )
+                .collect(),
+        ),
         Named(n) => List(vec!["named".into(), n.as_str().into()]),
         Refined(n, x) => List(vec!["refined".into(), n.as_str().into(), encode(x)]),
         Union(ts) => List(
@@ -32,7 +41,7 @@ pub(super) fn encode(t: &Ty) -> Term {
         _ => Atom(t.to_string()),
     }
 }
-pub(super) fn decode(t: &Term, names: &Bindings) -> Result<Ty> {
+pub(super) fn decode(t: &Term, names: &Names) -> Result<Ty> {
     match t {
         Atom(s) => signature::value(s, names),
         List(ts) => match ts.as_slice() {
@@ -63,7 +72,7 @@ impl Rules {
         key: &str,
         args: &[Expr<'_>],
         typed: Option<&[(Expr<'_>, Ty)]>,
-        names: &Bindings,
+        names: &Names,
     ) -> Result<Model> {
         let mut model = Model {
             signature: None,
@@ -109,7 +118,7 @@ impl Rules {
             let [m, s] = row else {
                 return Err("bad signature conclusion".into());
             };
-            let empty = Bindings::new();
+            let empty = Names::new();
             let sig = signature::signature(s.text()?, self.types.get(m.text()?).unwrap_or(&empty))?;
             if model.signature.replace(sig).is_some() {
                 return Err("ambiguous signature".into());

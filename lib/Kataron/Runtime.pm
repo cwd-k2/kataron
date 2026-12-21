@@ -1,11 +1,11 @@
-package Typist::Runtime;
+package Kataron::Runtime;
 use v5.40;
 use Scalar::Util qw(blessed looks_like_number);
 use B ();
 no warnings "experimental::builtin";
 
-use Typist::Syntax ();
-sub type ($names, $s) { Typist::Syntax::value($names, $s) }
+use Kataron::Syntax ();
+sub type ($names, $s) { Kataron::Syntax::value($names, $s) }
 
 sub matches ($t,$v,$vars) {
     my ($tag,$inner) = @$t;
@@ -30,6 +30,7 @@ sub matches ($t,$v,$vars) {
     }
     return 0 unless defined $v;
     return (blessed($v)//'') eq $inner if $tag eq 'named';
+    return Kataron::Data::accepts($inner,$t->[2],$v,$vars) if $tag eq 'data';
     return ref($v) eq 'CODE' if $tag eq 'CODE';
     if ($tag eq 'record') {
         return 0 unless ref($v) eq 'HASH';
@@ -55,23 +56,29 @@ sub matches ($t,$v,$vars) {
 
 sub check ($t,$v,$vars,$where) {
     my $label = $t->[0] eq 'refined' ? $t->[3] : $t->[0];
-    die "Typist: $where expected $label\n" unless matches($t,$v,$vars);
+    die "Kataron: $where expected $label\n" unless matches($t,$v,$vars);
 }
 
+our ($parameters, $current);
 sub attach ($names,$pkg,$ref,$kind,$sig) {
     if ($kind eq 'SCALAR') {
-        tie $$ref, 'Typist::Runtime::Scalar', type($names,$sig);
+        my $type = Kataron::Syntax::value($names,$sig,$parameters // []);
+        tie $$ref, 'Kataron::Runtime::Scalar', $type, $current // {};
         return;
     }
     my $name = B::svref_2object($ref)->GV->NAME;
-    die "Typist: -runtime requires named functions\n" if $name eq '__ANON__';
-    my ($args, $ret) = Typist::Syntax::signature($names, $sig);
+    die "Kataron: -runtime requires named functions\n" if $name eq '__ANON__';
+    my ($args, $ret, $params) = Kataron::Syntax::signature($names, $sig);
+    # A Perl forward declaration carries a static contract but no callable body.
+    return if ref(B::svref_2object($ref)->ROOT) eq 'B::NULL';
     my $full = "$pkg\::$name";
     no strict 'refs';
     no warnings 'redefine';
     *{$full} = sub {
         my %bindings;
-        die "Typist: too many arguments to $full\n" if @_ > @$args;
+        local $parameters = $params;
+        local $current = \%bindings;
+        die "Kataron: too many arguments to $full\n" if @_ > @$args;
         for my $i (0..$#_) {
             check($args->[$i],$_[$i],\%bindings,"$full argument ".($i+1));
         }
@@ -80,7 +87,7 @@ sub attach ($names,$pkg,$ref,$kind,$sig) {
         if (wantarray) {
             my @values = $ref->(@_);
             return () if $ret->[0] eq 'Void';
-            die "Typist: $full expected one result\n" unless @values==1;
+            die "Kataron: $full expected one result\n" unless @values==1;
             check($ret,$values[0],\%bindings,"$full return");
             return @values;
         }
@@ -91,11 +98,11 @@ sub attach ($names,$pkg,$ref,$kind,$sig) {
     };
 }
 
-package Typist::Runtime::Scalar;
-sub TIESCALAR ($class,$type) { bless {type=>$type},$class }
+package Kataron::Runtime::Scalar;
+sub TIESCALAR ($class,$type,$vars) { bless {type=>$type, vars=>$vars},$class }
 sub FETCH ($self) { $self->{value} }
 sub STORE ($self,$value) {
-    Typist::Runtime::check($self->{type},$value,{},'assignment');
+    Kataron::Runtime::check($self->{type},$value,$self->{vars},'assignment');
     $self->{value}=$value;
 }
 1;

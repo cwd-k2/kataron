@@ -1,0 +1,119 @@
+//! Instantiation uses a fresh substitution for each call.
+use super::*;
+impl Ty {
+    pub fn bind(&self, actual: &Self, map: &mut Bindings) {
+        match (self, actual) {
+            (Var(v), _) if *actual != Unknown => {
+                map.entry(v.clone()).or_insert_with(|| actual.clone());
+            }
+            (Array(a), Array(b)) | (Hash(a), Hash(b)) => a.bind(b, map),
+            (Data(n, xs), Data(m, ys)) if n == m => {
+                for (x, y) in xs.iter().zip(ys) {
+                    if let (Some(a), Some(b)) = (x, y) {
+                        a.bind(b, map)
+                    }
+                }
+            }
+            (Record(a), Record(b)) => {
+                for (k, (t, _)) in a {
+                    if let Some((u, _)) = b.get(k) {
+                        t.bind(u, map)
+                    }
+                }
+            }
+            (Union(xs), _) if *actual != Undef => {
+                for x in xs {
+                    if *x != Undef {
+                        x.bind(&actual.defined(), map)
+                    }
+                }
+            }
+            (Fn(a), Fn(b)) => {
+                for (x, y) in a.args.iter().zip(&b.args) {
+                    x.bind(y, map)
+                }
+                a.ret.bind(&b.ret, map)
+            }
+            _ => {}
+        }
+    }
+    pub fn subst(&self, map: &Bindings) -> Self {
+        match self {
+            Var(v) => map.get(v).cloned().unwrap_or(Unknown),
+            Data(n, args) => Data(
+                n.clone(),
+                args.iter()
+                    .map(|arg| arg.as_ref().map(|t| t.subst(map)))
+                    .collect(),
+            ),
+            Array(t) => t.subst(map).array(),
+            Hash(t) => Hash(Box::new(t.subst(map))),
+            Union(xs) => xs.iter().map(|x| x.subst(map)).fold(Never, Self::join),
+            Record(fs) => Record(
+                fs.iter()
+                    .map(|(k, (t, o))| (k.clone(), (t.subst(map), *o)))
+                    .collect(),
+            ),
+            Fn(s) => Fn(Box::new(s.subst(map))),
+            _ => self.clone(),
+        }
+    }
+}
+impl Sig {
+    pub fn subst(&self, m: &Bindings) -> Self {
+        Self {
+            requires: self.requires.iter().map(|j| j.subst(m)).collect(),
+            vars: vec![],
+            args: self.args.iter().map(|t| t.subst(m)).collect(),
+            ret: self.ret.subst(m),
+            effects: self.effects.clone(),
+        }
+    }
+}
+
+impl Ty {
+    pub(crate) fn mentions(&self, name: &str) -> bool {
+        match self {
+            Var(n) => n == name,
+            Array(t) | Hash(t) => t.mentions(name),
+            Fn(sig) => sig.args.iter().any(|t| t.mentions(name)) || sig.ret.mentions(name),
+            Data(_, args) => args.iter().flatten().any(|t| t.mentions(name)),
+            Union(ts) => ts.iter().any(|t| t.mentions(name)),
+            Record(fs) => fs.values().any(|(t, _)| t.mentions(name)),
+            _ => false,
+        }
+    }
+}
+
+// Bound expansion before cloning actual arguments. A short chain of aliases
+// that repeats a parameter twice at each step can otherwise grow exponentially.
+impl Definition {
+    pub(crate) fn instantiate(&self, map: &Bindings) -> Result<Ty, String> {
+        let mut remaining = 16_384;
+        if !self.body.fits(map, 0, &mut remaining) {
+            return Err("type expansion limit".into());
+        }
+        Ok(self.body.subst(map))
+    }
+}
+
+impl Ty {
+    fn fits(&self, map: &Bindings, depth: u8, remaining: &mut usize) -> bool {
+        if *remaining == 0 || depth >= 96 {
+            return false;
+        }
+        *remaining -= 1;
+        let mut child = |t: &Ty| t.fits(map, depth + 1, remaining);
+        match self {
+            Var(n) => map
+                .get(n)
+                .is_none_or(|t| t.fits(&Bindings::new(), depth, remaining)),
+            Array(t) | Hash(t) | Refined(_, t) => child(t),
+            Fn(sig) => sig.args.iter().all(&mut child) && child(&sig.ret),
+            Data(_, args) => args.iter().flatten().all(child),
+            Union(ts) => ts.iter().all(child),
+            Record(fs) => fs.values().all(|(t, _)| child(t)),
+            _ => true,
+        }
+    }
+}

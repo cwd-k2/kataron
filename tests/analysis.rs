@@ -1,5 +1,5 @@
-use typist::{Workspace, types::Ty};
-fn report(s: &str) -> typist::Report {
+use kataron::{Workspace, types::Ty};
+fn report(s: &str) -> kataron::Report {
     let mut ws = Workspace::default();
     ws.insert("a", s.into());
     ws.analyze().remove("a").unwrap()
@@ -35,7 +35,7 @@ fn shared_operators() {
 }
 #[test]
 fn nullable_and_arity() {
-    let s = r#"use Typist; sub port :T(Int? -> Int) ($n){ $n // 80 } port(0); port(undef); port("no"); port();"#;
+    let s = r#"use Kataron; sub port :T(Int? -> Int) ($n){ $n // 80 } port(0); port(undef); port("no"); port();"#;
     assert_eq!(
         codes(s),
         ["TypeMismatch", "ArityMismatch"],
@@ -58,10 +58,10 @@ fn explicit_and_implicit() {
 #[test]
 fn generic() {
     assert_eq!(
-        codes("sub id :T(<T> T -> T) ($x){ $x } my $a :T(Str) = id(4); my $b :T(Str)=id('hello');"),
+        codes("sub id :T(t -> t) ($x){ $x } my $a :T(Str) = id(4); my $b :T(Str)=id('hello');"),
         ["TypeMismatch"]
     );
-    assert_eq!(codes("sub bad :T(<T> T -> T) ($x){1}"), ["TypeMismatch"]);
+    assert_eq!(codes("sub bad :T(t -> t) ($x){1}"), ["TypeMismatch"]);
 }
 #[test]
 fn arrays() {
@@ -152,7 +152,7 @@ fn invalid_signature() {
 }
 #[test]
 fn editing() {
-    let mut d = typist::Document::new("あ😀\r\nxyz".into());
+    let mut d = kataron::Document::new("あ😀\r\nxyz".into());
     assert_eq!(d.offset(0, 3), Some(7));
     assert_eq!(d.offset(0, 2), None);
     assert_eq!(d.position(10), (1, 1));

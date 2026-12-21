@@ -5,7 +5,7 @@ mod project;
 use crate::{
     extension, signature,
     syntax::Expr,
-    types::{Bindings, Judgment, Ty},
+    types::{Judgment, Names, Ty},
 };
 pub use logic::{Clause, Row, Step, Term};
 use logic::{Database, Program, Result};
@@ -18,7 +18,7 @@ use std::{
     path::Path,
 };
 
-pub const MANIFEST: &str = "typist.rules.json";
+pub const MANIFEST: &str = "kataron.rules.json";
 const LIMIT: u64 = 1_048_576;
 
 #[derive(Deserialize)]
@@ -41,7 +41,7 @@ pub struct Proof {
 pub struct Rules {
     program: Program,
     base: Database,
-    types: BTreeMap<String, Bindings>,
+    types: BTreeMap<String, Names>,
     goals: BTreeSet<Row>,
     needs: BTreeSet<String>,
     offsets: BTreeSet<usize>,
@@ -170,7 +170,7 @@ impl Rules {
                 return Err("expected alias(module, name, type)".into());
             };
             let name = name.text()?;
-            let ty = signature::value(expr.text()?, &Bindings::new())?;
+            let ty = signature::value(expr.text()?, &Names::new())?;
             if !extension::valid_name(name) || ty == Ty::Void {
                 return Err(format!("invalid type rule {name}"));
             }
@@ -178,7 +178,7 @@ impl Rules {
                 .types
                 .entry(module.text()?.into())
                 .or_default()
-                .insert(name.into(), ty)
+                .insert(name.into(), ty.into())
                 .is_some()
             {
                 return Err(format!("conflicting type rule {name}"));
@@ -265,7 +265,7 @@ impl Rules {
         db.validate(&self.program, &facts)?;
         Ok(db)
     }
-    pub(crate) fn imports(&self, root: Expr<'_>, names: &mut Bindings, out: &mut crate::Report) {
+    pub(crate) fn imports(&self, root: Expr<'_>, names: &mut Names, out: &mut crate::Report) {
         for n in root
             .children()
             .into_iter()

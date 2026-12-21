@@ -4,7 +4,7 @@ A provider computes a theory once per build. Inference applies that theory to ma
 
 ## Where Perl runs
 
-| Event | Available information | Typist operation |
+| Event | Available information | Kataron operation |
 | --- | --- | --- |
 | BEGIN during initial compilation | Already compiled code, schemas, constants | Compute and register facts and clauses. Copy terms on registration. |
 | UNITCHECK during initial compilation | The completed compilation unit | Finish local rule generation and declare closed goals. Other units may still register premises. |
@@ -14,7 +14,7 @@ A provider computes a theory once per build. Inference applies that theory to ma
 | RUN | Values, effects, dynamic loads | Execute the application and any runtime contracts. A build script may write the collected theory to disk here. |
 | END | Program termination | No static work. |
 
-For `use Unit`, Unit's UNITCHECK precedes its import into the caller. Code in Unit cannot rely on that import when generating rules in UNITCHECK. Defer cross-unit dependencies to a clause. CHECK blocks run in reverse registration order. There is no requirement to register the Typist check last. The first `use Typist -check` installs a single hook. Other CHECK blocks can run before or after that hook.
+For `use Unit`, Unit's UNITCHECK precedes its import into the caller. Code in Unit cannot rely on that import when generating rules in UNITCHECK. Defer cross-unit dependencies to a clause. CHECK blocks run in reverse registration order. There is no requirement to register the Kataron check last. The first `use Kataron -check` installs a single hook. Other CHECK blocks can run before or after that hook.
 
 `perl -c` runs the initial compilation through CHECK. It can execute arbitrary provider and application code during compilation. Use the standalone checker or LSP for source inspection without executing Perl. A late require or string eval can execute new BEGIN and UNITCHECK blocks with `${^GLOBAL_PHASE}` equal to RUN. In that case registration returns false, the original snapshot stays frozen and requesting a new `-check` fails. The initial check makes no claim about code produced only at runtime.
 

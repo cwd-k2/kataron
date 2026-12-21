@@ -1,10 +1,10 @@
+use kataron::{Certificates, Workspace, rules::Rules};
 use serde_json::json;
 use std::{fs, process::Command};
-use typist::{Certificates, Workspace, rules::Rules};
 
 fn workspace(s: &str) -> Workspace {
     let mut w = Workspace::default();
-    w.set_rules(Rules::parse([include_bytes!("../typist.rules.json").as_slice()]).unwrap());
+    w.set_rules(Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap());
     w.insert("app.pl", s.into());
     w
 }
@@ -38,28 +38,28 @@ fn structural_propositions_use_the_assignment_relation() {
 }
 #[test]
 fn local_bounds_are_rigid_transitive_and_scoped() {
-    let s = r#"sub inc :T(<A> A -> Int where A <: Int) ($x){ $x+1 }
-        sub pass :T(<A, B> A, B -> Int where A <: B, B <: Int) ($x,$y){ inc($x) }
+    let s = r#"sub inc :T(a -> Int where a <: Int) ($x){ $x+1 }
+        sub pass :T(a, b -> Int where a <: b, b <: Int) ($x,$y){ inc($x) }
         pass(1,2); inc('bad');"#;
     assert_eq!(codes(s), ["Unproven"]);
     assert_eq!(
-        codes("sub cyclic :T(<A,B> A,B -> Num where A <: B, B <: A) ($x,$y){$x}"),
+        codes("sub cyclic :T(a,b -> Num where a <: b, b <: a) ($x,$y){$x}"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("sub f :T(<A> A -> A where A <: Num) ($x){1}"),
+        codes("sub f :T(a -> a where a <: Num) ($x){1}"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("sub f :T(<A> A -> A where A <: Num) ($x){$x} f($missing);"),
+        codes("sub f :T(a -> a where a <: Num) ($x){$x} f($missing);"),
         ["Unproven"]
     );
 }
 #[test]
 fn recursive_instances_cannot_leak_between_calls_or_functions() {
-    let s = r#"sub show :T(<A> A -> Str where Printable(A)) ($a){'ok'}
-        sub yes :T(<A> A -> Str where Printable(A)) ($a){ show([$a]) }
-        sub no :T(<A> A -> Str) ($a){ show($a) }
+    let s = r#"sub show :T(a -> Str where Printable(a)) ($a){'ok'}
+        sub yes :T(a -> Str where Printable(a)) ($a){ show([$a]) }
+        sub no :T(a -> Str) ($a){ show($a) }
         show([[1]]); show([1.2]); show($missing);"#;
     let mut w = workspace(s);
     let mut snap = w.snapshot();
@@ -106,8 +106,8 @@ fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
     assert!(!valid(&fabricated));
     // Preserve byte offsets while changing the available premise.
     let changed = workspace(&s.replace(
-        "Str where Printable(A)) ($x) {\n    display",
-        "Str where Different(A)) ($x) {\n    display",
+        "Str where Printable(a)) ($x) {\n    display",
+        "Str where Different(a)) ($x) {\n    display",
     ));
     assert!(
         !changed.verify_sources(&original).unwrap()["app.pl"]
@@ -118,7 +118,7 @@ fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
 #[test]
 fn project_and_source_queries_use_the_same_horn_proof() {
     let mut manifest: serde_json::Value =
-        serde_json::from_str(include_str!("../typist.rules.json")).unwrap();
+        serde_json::from_str(include_str!("../kataron.rules.json")).unwrap();
     manifest["goals"] = json!([["Printable", ["array", ["array", "Int"]]]]);
     let rules = Rules::parse([manifest.to_string().as_bytes()]).unwrap();
     let proof = rules.proofs().unwrap();
@@ -130,11 +130,11 @@ fn project_and_source_queries_use_the_same_horn_proof() {
 }
 #[test]
 fn source_cli_proofs_and_live_check_match_without_a_saved_manifest() {
-    let exe = env!("CARGO_BIN_EXE_typist-check");
+    let exe = env!("CARGO_BIN_EXE_kataron-check");
     let src = "example/extension/constraints.pl";
     let out = Command::new(exe).args(["--prove", src]).output().unwrap();
     assert!(out.status.success(), "{out:?}");
-    let file = std::env::temp_dir().join(format!("typist-source-{}.json", std::process::id()));
+    let file = std::env::temp_dir().join(format!("kataron-source-{}.json", std::process::id()));
     fs::write(&file, out.stdout).unwrap();
     let run = || {
         Command::new(exe)
@@ -157,7 +157,7 @@ fn source_cli_proofs_and_live_check_match_without_a_saved_manifest() {
         .arg(root.join("example/extension"))
         .arg("-c")
         .arg(root.join(src))
-        .env("TYPIST_CHECK_BIN", exe)
+        .env("KATARON_CHECK_BIN", exe)
         .output()
         .unwrap();
     assert!(run.status.success(), "{run:?}");

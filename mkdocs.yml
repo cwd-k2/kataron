@@ -1,15 +1,24 @@
-site_name: Typist
-site_description: Type contracts for Perl
+site_name: Kataron
+site_description: Static typing, contracts and proof obligations for Perl
 repo_url: https://github.com/cwd-k2/typist
 theme:
   name: material
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - search.suggest
 nav:
-  - Typist: index.md
-  - Type notation: types.md
-  - Typing rules: typing.md
-  - Constraints and proofs: constraints.md
-  - Extensions: extensions.md
-  - Analysis rules: rules.md
-  - Compilation and inference: phases.md
-  - Architecture: architecture.md
-  - Migration: migration.md
+  - Getting started: index.md
+  - Language:
+      - Keywords and API: keywords.md
+      - Types: types.md
+      - Generics: generics.md
+      - Constraints and proofs: constraints.md
+  - Usage:
+      - CLI and editor: tools.md
+      - Libraries and objects: extensions.md
+      - Rule providers: rules.md
+  - Implementation:
+      - Typing and grammar: typing.md
+      - Compilation phases: phases.md
+      - Architecture and tests: architecture.md

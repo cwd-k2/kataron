@@ -2,7 +2,7 @@
 
 ## Two directions of information
 
-Synthesis asks which type an expression produces in the current environment. Checking asks whether the expression fits a supplied type. Typist uses both directions. The storage contract of a variable and its current value can differ.
+Synthesis asks which type an expression produces in the current environment. Checking asks whether the expression fits a supplied type. Kataron uses both directions. The storage contract of a variable and its current value can differ.
 
 ```perl
 my $price :T(Num?) = 0;
@@ -45,7 +45,7 @@ In the first line both containers are fresh. Check each integer against Num and 
 
 An annotated function supplies argument types to its body. An unannotated function starts with unknown parameter types. Return and effect information propagates across files by bounded iteration. No global inference of argument types from all callers is assumed.
 
-Polymorphism is explicit and rank one. [Constraints](constraints.md) on the outer signature are assumed in the body and proved at each resolved call. Earlier arguments can determine the parameter types of a later inline callback. The first informative occurrence of a variable fixes its binding. Later uses are checked against it. A callback inside a generic body shares the outer parameters. Their identities are rigid. The checker does not search for a principal solution across overloads or reorder evaluation.
+Kataron [implicitly quantifies](generics.md) the input variables of each outer signature. Polymorphism is rank one. [Constraints](constraints.md) on the outer signature are assumed in the body and proved at each resolved call. Earlier arguments can determine the parameter types of a later inline callback. The first informative occurrence of a variable fixes its binding. Later uses are checked against it. A callback inside a generic body shares the outer parameters. Their identities are rigid. The checker does not search for a principal solution across overloads or reorder evaluation.
 
 The effect set includes IO for say, print and warn, and Exn for die and exit. The latter also produce Never. Signatures can name further effects for modeled calls. An absent bound requests inference, while an explicit empty bound forbids tracked effects. Missing effect information can leave a check unresolved. This analysis does not prove purity, termination or absence of mutation.
 
@@ -53,25 +53,26 @@ The effect set includes IO for say, print and warn, and Exn for die and exit. Th
 
 A scalar use of an array supplies its length. An array reference is one value. A function returning T promises one T in list context. Returning multiple explicit values violates that contract. Unknown list expansion can prevent arity checking. A void-context caller ignores the result of any function. A declared Void result cannot be consumed as a value. The marker `'()'` in a data declaration denotes a constructor without a payload.
 
-The CLI and LSP read source without loading Perl modules. Plain `use Typist` enables annotations and declaration helpers. Explicit constructors check their payloads. Use `-check` to run the CLI at CHECK or `-runtime` to check scalar stores and calls to named subs.
+The CLI and LSP read source without loading Perl modules. Plain `use Kataron` enables annotations and declaration helpers. Explicit constructors check their payloads. Use `-check` to run the CLI at CHECK or `-runtime` to check scalar stores and calls to named subs.
 
 The runtime can observe numeric strings as numbers and defined non-reference scalars as strings. Bool uses Perl's boolean flag. A generic variable tracks observable categories per call. For callbacks the runtime validates a code reference. Container checks occur at the boundary. Later mutation through another alias is outside their scope. See [Perl contexts](https://perldoc.perl.org/perldata#Context) and [subroutine attributes](https://perldoc.perl.org/perlsub#Subroutine-Attributes).
 
 ## Grammar
 
 ```ebnf
-signature = [ "<" names ">" ] function [ "where" condition { "," condition } ]
+signature = function [ "where" condition { "," condition } ]
 condition = parameter "<:" value | predicate
 predicate = name "(" value { "," value } ")"
 claim     = value "<:" value | predicate
 function  = [ value { "," value } ] "->" (value | "Void") [ "!" "[" [ names ] "]" ]
 value     = member { "|" member }
 member    = atom [ "?" ]
-atom      = name | "[" value "]" | "{" value "}" | record
+atom      = name | name "(" value { "," value } ")" | "[" value "]" | "{" value "}" | record
           | "(" value ")" | "(" function ")"
 record    = "{" [ field { "," field } ] "}"
 field     = name [ "?" ] ":" value
 names     = name { "," name }
+parameter = lowercase identifier other than "where"
 ```
 
-Names use ASCII identifiers. Type parameters begin with uppercase letters and cannot shadow primitives or aliases. Application of `?` binds more tightly than union. A colon following the first key selects record syntax inside braces. The empty brace form denotes a record. Nesting is bounded at 48 type levels. Both parsers consume the cases in `t/fixtures/types.json`. Rust also parses the canonical rendering of every valid fixture again.
+Names use ASCII identifiers. Type variables start with lowercase letters. Type and predicate names start with uppercase letters. Application of `?` binds more tightly than union. A colon following the first key selects record syntax inside braces. The empty brace form denotes a record. Source nesting is bounded at 48 type levels. Generic expansion has an additional depth and node budget. Both parsers consume the cases in `t/fixtures/types.json`. Rust also parses the canonical rendering of every valid fixture again.

@@ -1,39 +1,60 @@
-# Typist
+# Getting started
 
-Start with a contract at a function boundary. Perl's signature supplies parameter names and defaults. The attribute supplies types in the same order.
+Kataron adds contracts to ordinary Perl signatures and scalar variables. Start with a boundary whose type matters. Leave local expressions unannotated when their inferred type is enough.
+
+## Check a file
+
+Save this as `demo.pl`.
 
 ```perl
 use v5.40;
-use Typist;
+use Kataron;
 
-sub greet :T(Str? -> Str) ($name = undef) {
-    "Hello, " . ($name // "guest")
+sub port_or_default :T(Int? -> Int) ($port = undef) {
+    $port // 8080
 }
 
-say greet();
-say greet("0");
+say port_or_default(0);
+say port_or_default();
 ```
 
-Run `typist-check file.pl` to check source. No BEGIN block in the project is executed by the CLI or the editor. Running Perl itself, including `perl -c`, can execute compile-time code.
+From a checkout, use Perl 5.40+, Rust 1.85+, Cargo and a C compiler.
 
-## Commands
+```sh
+cargo build --locked
+target/debug/kataron-check --strict demo.pl
+perl -Ilib demo.pl
+```
 
-- `typist-check` scans lib, or the current directory if there is no lib. Pass files, directories or `--root DIR` to specify the analysis set. Directories include .pl, .pm and .t files. Symlinks within them, hidden directories, build products and local dependencies are skipped.
-- `--verbose` includes unverified expressions. `--strict` makes each such diagnostic an error. Exit status 0 means no reported errors, 1 means diagnostics failed the check, 2 means a usage or I/O failure.
-- `--json` emits a single object with files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
-- `use Typist -check;` checks files that opt in during the current compilation. Set TYPIST_CHECK_BIN to a specific executable to run an uninstalled build. Source must be present on disk. Dynamic declarations cannot be recovered from running code.
-- `use Typist -runtime;` checks the supplied arguments of named subs, their consumed results, and assignments to annotated scalars. Both options can be combined. A void-context call does not inspect a discarded result.
+The program prints `0` and `8080`. Try replacing `0` with `'http'`. The checker reports a `TypeMismatch` at the argument. The question mark permits undef. The Perl default permits omitting the argument.
 
-The [rule provider guide](rules.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](phases.md) for staging and [proofs](rules.md#proofs-and-trust) for `--prove` and `--verify`.
+## Choose when to check
 
-## Proofs
+| Entry point | Runs Perl project code? | Behavior |
+| --- | --- | --- |
+| `kataron-check demo.pl` or editor | No | Read source and an optional rule manifest |
+| `use Kataron;` | Yes | Install attributes, declaration helpers and checked constructors |
+| `use Kataron -check;` | Yes | Run the checker once at CHECK on saved files that opted in |
+| `use Kataron -runtime;` | Yes | Check supplied arguments, consumed results and scalar stores |
+| `use Kataron -check, -runtime;` | Yes | Combine both modes |
 
-`typist-check --prove FILE` emits a source certificate. Replay with `typist-check --verify proof.json FILE`. Omitting the source paths selects project goals. See [constraints and proofs](constraints.md).
+Perl can execute BEGIN blocks even under `perl -c`. Use the standalone CLI to inspect source without executing the project. To try `-check` before installation, set `KATARON_CHECK_BIN` to the full path of the built checker.
 
-## Editor
+## Install from source
 
-Configure a Perl language client to run `typist-lsp` over stdio. The VS Code extension accepts an absolute executable path in `typist.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help and inlay hints.
+```sh
+cargo install --locked --path .
+perl Makefile.PL
+make test
+make install
+```
 
-Renames cover resolved symbols. Review the edit before applying it. Dynamic names, quoted import lists and interpolation can require separate edits. Completion and signature help are lexical suggestions. The client should reopen the workspace after external changes to closed dependencies.
+Put Cargo's bin directory on PATH. Run MakeMaker with the Perl interpreter that will load Kataron. The Perl module has no non-core dependencies.
 
-See the [type system](types.md) for data types and contracts and the [migration notes](migration.md) for known limits.
+## Find a reference
+
+- [Keywords and API](keywords.md) lists every import, attribute and declaration helper.
+- [Types](types.md) compares value types, optional fields, callbacks and effects.
+- [Generics](generics.md) explains which names introduce a type variable.
+- [Tools](tools.md) covers diagnostics, CLI flags and editor support.
+- [Constraints and proofs](constraints.md) shows a working proof provider.

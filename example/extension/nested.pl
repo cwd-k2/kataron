@@ -1,5 +1,5 @@
 use v5.40;
-use Typist -check;
+use Kataron -check;
 use Local::Nested ();
 
 my $n :T(Int?) = Local::Nested::first_leaf([[42]]);

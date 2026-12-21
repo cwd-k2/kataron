@@ -1,6 +1,6 @@
 package Local::Reach;
 use v5.40;
-use Typist::Rules qw(fact rule goal);
+use Kataron::Rules qw(fact rule goal);
 
 BEGIN {
     fact 'parse produces tree', [edge => 'source', 'tree'];

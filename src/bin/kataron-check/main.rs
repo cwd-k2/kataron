@@ -1,17 +1,17 @@
 mod proof;
-use proof::Action;
-use serde_json::json;
-use std::{path::PathBuf, process::ExitCode};
-use typist::{
+use kataron::{
     Workspace,
     rules::{MANIFEST, Rules},
     workspace::default_root,
 };
+use proof::Action;
+use serde_json::json;
+use std::{path::PathBuf, process::ExitCode};
 fn main() -> ExitCode {
     match run() {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
-            eprintln!("typist-check: {e}");
+            eprintln!("kataron-check: {e}");
             ExitCode::from(2)
         }
     }
@@ -32,12 +32,12 @@ fn run() -> Result<u8, String> {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "typist-check [--json] [--strict] [--verbose] [--root DIR] [--rules FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR ...]"
+                    "kataron-check [--json] [--strict] [--verbose] [--root DIR] [--rules FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR ...]"
                 );
                 return Ok(0);
             }
             "--version" => {
-                println!("typist-check {}", env!("CARGO_PKG_VERSION"));
+                println!("kataron-check {}", env!("CARGO_PKG_VERSION"));
                 return Ok(0);
             }
             "--" => options = false,

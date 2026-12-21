@@ -1,6 +1,6 @@
 package NetworkTypes;
 use v5.40;
-use Typist::Library;
+use Kataron::Library;
 
 BEGIN {
     refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 };

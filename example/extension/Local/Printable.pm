@@ -1,10 +1,10 @@
 package Local::Printable;
 use v5.40;
-use Typist::Rules qw(instance);
+use Kataron::Rules qw(instance);
 
 BEGIN {
     instance 'Printable(Int)';
     instance 'Printable(Str)';
-    instance '<A> Printable([A]) where Printable(A)';
+    instance 'Printable([a]) where Printable(a)';
 }
 1;

@@ -1,9 +1,9 @@
 use v5.40;
 use Test::More;
 use lib 'example/extension';
-use Typist -runtime;
+use Kataron -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
-use Typist::Adapter qw(predicate);
+use Kataron::Adapter qw(predicate);
 
 sub checked_port :T(Port -> Port) ($p) { $p }
 is Port(65535), 65535, 'upper bound';

@@ -4,17 +4,17 @@ use crate::{
     index::{self, Index},
     signature,
     syntax::Expr,
-    types::Bindings,
+    types::Names,
 };
 use std::collections::BTreeMap;
 
-pub(crate) type Libraries = BTreeMap<String, Bindings>;
+pub(crate) type Libraries = BTreeMap<String, Names>;
 pub(crate) fn library(root: Expr<'_>) -> Option<&str> {
     let mut pkg = "main";
     for n in root.children() {
         match n.kind() {
             "package_statement" => pkg = n.get("name"),
-            "use_statement" if n.get("module") == "Typist::Library" => return Some(pkg),
+            "use_statement" if n.get("module") == "Kataron::Library" => return Some(pkg),
             _ => {}
         }
     }
@@ -42,8 +42,8 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
     }
     libs
 }
-pub(crate) fn imports(root: Expr<'_>, libs: &Libraries, out: &mut Report) -> Bindings {
-    let mut local = Bindings::new();
+pub(crate) fn imports(root: Expr<'_>, libs: &Libraries, out: &mut Report) -> Names {
+    let mut local = Names::new();
     for n in root
         .children()
         .into_iter()
@@ -99,5 +99,5 @@ pub(crate) fn valid_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_uppercase())
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !matches!(name, "ArrayRef" | "HashRef")
-        && signature::value(name, &Bindings::new()).is_err()
+        && signature::value(name, &Names::new()).is_err()
 }
