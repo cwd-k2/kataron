@@ -1,0 +1,21 @@
+{
+  "variables": { "$x": "Int", "$n": "Num" },
+  "cases": [
+    { "expr": "3 / 2",         "type": "Num" },
+    { "expr": "2 ** -1",       "type": "Num" },
+    { "expr": "3 / 2 + 1",     "type": "Num" },
+    { "expr": "3 + 2 / 2",     "type": "Num" },
+    { "expr": "$x /= 2",       "type": "Num" },
+    { "expr": "$x **= 2",      "type": "Num" },
+    { "expr": "1 <=> 2",       "type": "Int" },
+    { "expr": "$x <=> $x",     "type": "Int" },
+    { "expr": "1 + 2 <=> 4",   "type": "Int" },
+    { "expr": "$n <=> 1",      "type": "Int | Undef" },
+    { "expr": "$x <=> $n",     "type": "Int | Undef" },
+    { "expr": "1 / 2 <=> 1",   "type": "Int | Undef" },
+    { "expr": "'a' cmp 'b'",   "type": "Int" },
+    { "expr": "1 + 2",         "type": "Int" },
+    { "expr": "1 < 2",         "type": "Bool" },
+    { "expr": "'a' eq 'b'",    "type": "Bool" }
+  ]
+}

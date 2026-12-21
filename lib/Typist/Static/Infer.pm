@@ -345,6 +345,13 @@ sub infer_expr_with_siblings ($class, $element, $env = undef, $expected = undef)
                         }
                     }
 
+                    # PPI leaves return and assignment expressions flat.
+                    # Let the precedence splitter see the entire chain.
+                    if ($after_rhs && $after_rhs->isa('PPI::Token::Operator')) {
+                        my $chain = _infer_binary_chain($element, $env);
+                        return $chain if defined $chain;
+                    }
+
                     my $result = _infer_binop($op, $element, $rhs, $env);
                     return $result if defined $result;
                 }

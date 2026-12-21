@@ -250,10 +250,10 @@ subtest 'greater or equal → Bool' => sub {
     is $t->name, 'Bool', '$a >= $b → Bool';
 };
 
-subtest 'spaceship → Bool' => sub {
+subtest 'spaceship with unknown operands may encounter NaN' => sub {
     my $t = infer_stmt('$a <=> $b;');
     ok $t, 'inferred';
-    is $t->name, 'Bool', '$a <=> $b → Bool';
+    is $t->name, 'Int | Undef', 'unordered comparison may return undef';
 };
 
 # ── String Comparison ───────────────────────────
@@ -295,10 +295,10 @@ subtest 'string ge → Bool' => sub {
     is $t->name, 'Bool', '$a ge $b → Bool';
 };
 
-subtest 'string cmp → Bool' => sub {
+subtest 'string cmp → Int' => sub {
     my $t = infer_stmt('$a cmp $b;');
     ok $t, 'inferred';
-    is $t->name, 'Bool', '$a cmp $b → Bool';
+    is $t->name, 'Int', '$a cmp $b → Int';
 };
 
 # ── Logical Negation ────────────────────────────

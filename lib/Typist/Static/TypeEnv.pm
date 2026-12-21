@@ -132,8 +132,10 @@ sub _fn_template ($self, $fn) {
     }
 
     my @param_bindings;
-    for my $i (0 .. $#$names) {
-        my $expr = $exprs->[$i] // next;
+    # Method signatures omit the invocant; Perl's parameter list includes it.
+    my $offset = $fn->{is_method} ? 1 : 0;
+    for my $i ($offset .. $#$names) {
+        my $expr = $exprs->[$i - $offset] // next;
         my $type = $self->resolve_type($expr);
         if ($type && $type->is_var && $bound_map{$type->name}) {
             $type = $bound_map{$type->name};

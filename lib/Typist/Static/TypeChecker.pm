@@ -223,21 +223,9 @@ sub check_function_returns :TIMED_ACC(function_checks.returns) ($self, $name) {
         my $val = $entry->{value} // next;
 
         my $ret_env = $self->_env_for_node($ret);
-        my $inferred = $self->_infer_expr_cached($val, $ret_env, $declared);
-        # Also try sibling-aware inference to capture full expressions
-        # (e.g., `return $flag ? "yes" : "no"` where basic only sees $flag).
-        # Prefer sibling result when it reveals a genuinely different type,
-        # but not when it merely widens (e.g., Int→Num from partial env).
-        my $sibling = Typist::Static::Infer->infer_expr_with_siblings($val, $ret_env, $declared);
-        if (defined $sibling) {
-            if (!defined $inferred) {
-                $inferred = $sibling;
-            } elsif (!Typist::Subtype->is_subtype($inferred, $sibling, registry => $self->{type_env}->registry)) {
-                # Sibling type is not a supertype of basic — captures more of
-                # the expression (ternary, defined-or, etc.)
-                $inferred = $sibling;
-            }
-        }
+        # The first token can have a narrower type than the complete
+        # expression (e.g. the integer numerator in "return 3 / 2").
+        my $inferred = Typist::Static::Infer->infer_expr_with_siblings($val, $ret_env, $declared);
         next unless defined $inferred;
         if (contains_any($inferred)) {
             $self->_emit_gradual_hint($name, $val, $inferred, 'return value');
@@ -342,7 +330,7 @@ sub collect_fn_return_types ($self) {
         for my $entry (($fn->{return_values} // [])->@*) {
             my $ret = $entry->{return_word};
             my $val = $entry->{value} // next;
-            my $t = $self->_infer_expr_cached($val, $self->_env_for_node($ret));
+            my $t = Typist::Static::Infer->infer_expr_with_siblings($val, $self->_env_for_node($ret));
             push @types, $t if $t;
         }
 

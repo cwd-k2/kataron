@@ -172,9 +172,17 @@ sub _find_split_point ($children) {
 # Determine result type from operator category and operand types.
 # Operand types may be undef (unknown); result is determined by operator category.
 sub _result_type_for_op ($op, $lt, $rt, $env = undef) {
-    # Comparison → Bool (regardless of operand types)
+    # Three-way comparisons return an ordering. NaN is unordered.
+    return Typist::Type::Atom->new('Int') if $op eq 'cmp';
+    if ($op eq '<=>') {
+        my $int = Typist::Type::Atom->new('Int');
+        my $left  = _numeric_atom($lt, $env);
+        my $right = _numeric_atom($rt, $env);
+        return $int if $left && $right && $left->name eq 'Int' && $right->name eq 'Int';
+        return Typist::Type::Union->new($int, Typist::Type::Atom->new('Undef'));
+    }
     return Typist::Type::Atom->new('Bool')
-        if $op =~ /\A(?:==|!=|<|>|<=|>=|<=>|eq|ne|lt|gt|le|ge|cmp|=~|!~)\z/;
+        if $op =~ /\A(?:==|!=|<|>|<=|>=|eq|ne|lt|gt|le|ge|=~|!~)\z/;
     # Defined-or → strip Undef from LHS, LUB with RHS
     if ($op eq '//') {
         my $stripped = $lt;
@@ -191,33 +199,45 @@ sub _result_type_for_op ($op, $lt, $rt, $env = undef) {
     }
     # Logical → left operand type (undef if left is unknown)
     return $lt if $op =~ /\A(?:&&|\|\||and|or|xor)\z/;
-    # Arithmetic → LUB of numeric atoms, fallback Num
-    if ($op =~ /\A(?:\+|-|\*|\/|%|\*\*)\z/) {
-        my $lw = $lt && $lt->is_literal ? Typist::Type::Atom->new($lt->base_type) : $lt;
-        my $rw = $rt && $rt->is_literal ? Typist::Type::Atom->new($rt->base_type) : $rt;
-        # Resolve type aliases and alias objects (e.g., Alias(Quantity) → Atom(Int))
-        my $registry = $env && $env->{registry};
-        if ($registry) {
-            for my $ref (\$lw, \$rw) {
-                next unless $$ref;
-                my $name = $$ref->name // next;
-                next if $NUMERIC_ATOM{$name};
-                if ($$ref->is_atom || $$ref->is_alias) {
-                    my $res = eval { $registry->lookup_type($name) };
-                    $$ref = $res if $res && $res->is_atom;
-                }
-            }
-        }
-        if ($lw && $rw && $lw->is_atom && $rw->is_atom
-            && $NUMERIC_ATOM{$lw->name} && $NUMERIC_ATOM{$rw->name})
-        {
-            return Typist::Subtype->common_super($lw, $rw);
-        }
+    # Integer operands do not imply an integer quotient or power.
+    return Typist::Type::Atom->new('Num')
+        if $op eq '/' || $op eq '/=' || $op eq '**' || $op eq '**=';
+    if ($op =~ /\A[+*%\-]=?\z/) {
+        my $left  = _numeric_atom($lt, $env);
+        my $right = _numeric_atom($rt, $env);
+        return Typist::Subtype->common_super($left, $right) if $left && $right;
         return Typist::Type::Atom->new('Num');
     }
-    # String → Str
-    return Typist::Type::Atom->new('Str') if $op eq '.' || $op eq 'x';
+    return Typist::Type::Atom->new('Str') if $op eq '.' || $op eq '.=' || $op eq 'x';
     undef;
+}
+
+sub _numeric_atom ($type, $env) {
+    return undef unless $type;
+    $type = Typist::Type::Atom->new($type->base_type) if $type->is_literal;
+    return $type if $type->is_atom && $NUMERIC_ATOM{$type->name};
+    return undef unless $type->is_atom || $type->is_alias;
+    my $registry = $env && $env->{registry} or return undef;
+    my $resolved = eval { $registry->lookup_type($type->name) };
+    return $resolved if $resolved && $resolved->is_atom && $NUMERIC_ATOM{$resolved->name};
+    undef;
+}
+
+# Collect only simple alternating operands and operators. Calls, ternaries
+# and accessor chains have dedicated paths and must not be truncated here.
+sub _infer_binary_chain ($first, $env) {
+    my @nodes = ($first);
+    my $node = $first->snext_sibling;
+    while ($node && $node->isa('PPI::Token::Operator')) {
+        return undef unless exists $OP_PRECEDENCE{$node->content};
+        my $operand = $node->snext_sibling or return undef;
+        return undef unless $operand->isa('PPI::Token::Number')
+            || $operand->isa('PPI::Token::Symbol') || $operand->isa('PPI::Token::Quote');
+        push @nodes, $node, $operand;
+        $node = $operand->snext_sibling;
+    }
+    return undef if $node && !$node->isa('PPI::Token::Structure');
+    return _infer_children_slice(\@nodes, $env);
 }
 
 # Recursively infer a flat children slice by splitting at lowest-precedence op.
@@ -441,84 +461,17 @@ sub _infer_ternary_types ($then_type, $else_type, $env, $expected = undef) {
     Typist::Type::Union->new($then_w, $else_w);
 }
 
-# Infer arithmetic result type from operand types.
-# If both sides are numeric atoms, LUB preserves precision (Int+Int→Int).
-# Falls back to Num when either side is unknown.
-sub _infer_arithmetic ($lhs, $rhs, $env) {
-    my $lt = __PACKAGE__->infer_expr($lhs, $env);
-    my $rt = __PACKAGE__->infer_expr($rhs, $env);
-    # Widen literals to base atom
-    $lt = Typist::Type::Atom->new($lt->base_type) if $lt && $lt->is_literal;
-    $rt = Typist::Type::Atom->new($rt->base_type) if $rt && $rt->is_literal;
-    # Resolve type aliases and alias objects (e.g., Alias(Quantity) → Atom(Int))
-    my $registry = $env && $env->{registry};
-    if ($registry) {
-        for my $ref (\$lt, \$rt) {
-            next unless $$ref;
-            my $name = $$ref->name // next;
-            next if $NUMERIC_ATOM{$name};
-            if ($$ref->is_atom || $$ref->is_alias) {
-                my $res = eval { $registry->lookup_type($name) };
-                $$ref = $res if $res && $res->is_atom;
-            }
-        }
-    }
-    if ($lt && $rt && $lt->is_atom && $rt->is_atom
-        && $NUMERIC_ATOM{$lt->name} && $NUMERIC_ATOM{$rt->name})
-    {
-        return Typist::Subtype->common_super($lt, $rt);
-    }
-    Typist::Type::Atom->new('Num');
-}
-
+# Keep operand traversal here so fixed-result operators don't visit callbacks
+# or nested expressions twice. Both syntax paths use the same result rules.
 sub _infer_binop ($op, $lhs, $rhs, $env) {
-    # Arithmetic → LUB of operand types (Int+Int→Int, Int+Double→Double, etc.)
-    return _infer_arithmetic($lhs, $rhs, $env)
-        if $op =~ /\A(?:\+|-|\*|\/|%|\*\*)\z/;
-
-    # String concatenation / repetition → Str
-    return Typist::Type::Atom->new('Str') if $op eq '.' || $op eq '.=' || $op eq 'x';
-
-    # Compound assignment: +=, -=, *=, /= → LUB
-    return _infer_arithmetic($lhs, $rhs, $env)
-        if $op =~ /\A(?:\+=|-=|\*=|\/=|%=|\*\*=)\z/;
-
-    # Numeric comparison → Bool
-    return Typist::Type::Atom->new('Bool')
-        if $op =~ /\A(?:==|!=|<|>|<=|>=|<=>)\z/;
-
-    # String comparison → Bool
-    return Typist::Type::Atom->new('Bool')
-        if $op =~ /\A(?:eq|ne|lt|gt|le|ge|cmp)\z/;
-
-    # Regex match → Bool
-    return Typist::Type::Atom->new('Bool')
-        if $op eq '=~' || $op eq '!~';
-
-    # Defined-or → strip Undef from LHS, LUB with RHS
-    # ($port // default_port()) where $port: Maybe[Int] → Int
-    if ($op eq '//') {
-        my $lt = __PACKAGE__->infer_expr($lhs, $env);
-        my $rt = __PACKAGE__->infer_expr($rhs, $env);
-        # // evaluates to LHS when defined: strip Undef from Union
-        if ($lt && $lt->is_union) {
-            my @non_undef = grep { !($_->is_atom && $_->name eq 'Undef') } $lt->members;
-            if (@non_undef < scalar($lt->members)) {
-                $lt = @non_undef == 1 ? $non_undef[0] : Typist::Type::Union->new(@non_undef);
-            }
-        }
-        return $lt if $lt && !$rt;
-        return $rt if $rt && !$lt;
-        return Typist::Subtype->common_super($lt, $rt) if $lt && $rt;
-        return undef;
+    my ($lt, $rt);
+    if ($op =~ /\A(?:[+*%\-]=?|<=>|\/\/)\z/) {
+        $lt = __PACKAGE__->infer_expr($lhs, $env);
+        $rt = __PACKAGE__->infer_expr($rhs, $env);
+    } elsif ($op =~ /\A(?:&&|\|\||and|or)\z/) {
+        $lt = __PACKAGE__->infer_expr($lhs, $env);
     }
-
-    # Logical → left operand type
-    if ($op =~ /\A(?:&&|\|\||and|or)\z/) {
-        return __PACKAGE__->infer_expr($lhs, $env);
-    }
-
-    undef;
+    _result_type_for_op($op, $lt, $rt, $env);
 }
 
 1;
