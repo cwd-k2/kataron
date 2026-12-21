@@ -30,7 +30,7 @@ pub(crate) fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
 pub(crate) fn named_type<'a>(node: Expr<'a>) -> Option<(&'a str, Expr<'a>, &'a str)> {
     if !matches!(
         node.get("function"),
-        "typedef" | "newtype" | "declare" | "refine"
+        "type" | "newtype" | "declare" | "refine"
     ) {
         return None;
     }
@@ -54,7 +54,7 @@ pub(crate) fn named_type<'a>(node: Expr<'a>) -> Option<(&'a str, Expr<'a>, &'a s
 pub(crate) fn is_definition(n: Expr<'_>) -> bool {
     matches!(
         n.get("function"),
-        "datatype" | "newtype" | "typedef" | "declare" | "refine" | "assert_subtype"
+        "data" | "newtype" | "type" | "declare" | "refine" | "assert_subtype"
     )
 }
 pub(crate) fn declarations<'a>(root: Expr<'a>) -> Vec<(&'a str, Expr<'a>)> {
@@ -64,7 +64,7 @@ pub(crate) fn declarations<'a>(root: Expr<'a>) -> Vec<(&'a str, Expr<'a>)> {
         match n.kind() {
             "package_statement" => pkg = n.get("name"),
             "subroutine_declaration_statement" => out.push((pkg, n)),
-            "phaser_statement" => {
+            "phaser_statement" if n.text().starts_with("BEGIN") => {
                 if let Some(b) = n.child("block") {
                     for s in b.children() {
                         if let Some(c) = s.first() {
@@ -72,13 +72,6 @@ pub(crate) fn declarations<'a>(root: Expr<'a>) -> Vec<(&'a str, Expr<'a>)> {
                                 out.push((pkg, c))
                             }
                         }
-                    }
-                }
-            }
-            "expression_statement" => {
-                if let Some(c) = n.first() {
-                    if is_definition(c) {
-                        out.push((pkg, c))
                     }
                 }
             }
@@ -113,21 +106,35 @@ pub(crate) fn collect<'a>(
             crate::obligation::claim(n, &names, out);
             continue;
         }
-        if n.get("function") == "datatype" {
+        if n.get("function") == "data" {
             let args = n.field("arguments").map(Expr::list).unwrap_or_default();
             if args.len() < 3 || args.len() % 2 == 0 {
                 out.emit(
                     n.span(),
                     "InvalidType",
-                    "datatype needs a name and constructor pairs",
+                    "data needs a name and constructor pairs",
                 );
                 continue;
             }
             let name = args[0].text().trim_matches(['\'', '"']);
+            if !extension::valid_name(name) || names.contains_key(name) {
+                out.emit(
+                    args[0].span(),
+                    "InvalidType",
+                    format!("invalid or duplicate type {name}"),
+                );
+                continue;
+            }
             let ty = Named(qualify(pkg, name));
             names.insert(name.into(), ty.clone());
             for pair in args[1..].chunks_exact(2) {
                 let tag = pair[0].text().trim_matches(['\'', '"']);
+                if !tag.starts_with(|c: char| c.is_ascii_uppercase())
+                    || !tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    out.emit(pair[0].span(), "InvalidType", "invalid constructor name");
+                    continue;
+                }
                 let raw = pair[1].text().trim_matches(['\'', '"']);
                 let params = if raw == "()" {
                     vec![]
@@ -249,14 +256,14 @@ pub(crate) fn collect<'a>(
                     );
                 }
             }
-            Ok(t) if kind == "typedef" => {
+            Ok(t) if kind == "type" => {
                 names.insert(name.into(), t);
             }
             Ok(t) => {
                 let ret = Named(id.clone());
                 names.insert(name.into(), ret.clone());
                 idx.insert(
-                    format!("{id}::coerce"),
+                    format!("{id}::unwrap"),
                     Function {
                         def: def.clone(),
                         variadic: false,
@@ -301,12 +308,12 @@ pub(crate) fn collect<'a>(
             .iter()
             .filter(|p| p.kind() == "mandatory_parameter")
             .count();
-        let ann = n.annotation();
-        if ann.is_some_and(|a| a.get("name") == "sig") {
+        let ann = n.annotation(out);
+        if ann.is_some_and(|a| a.get("name") != "T") {
             out.emit(
                 ann.unwrap().span(),
                 "InvalidSignature",
-                "use :Sig with the new signature grammar",
+                "replace the old signature with :T(...)",
             );
             continue;
         }

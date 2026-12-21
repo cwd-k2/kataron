@@ -17,7 +17,7 @@
     {"body":[["slot","?class","?name","?type","rw/0"]],"head":["parameter","new","?name","?type","optional",["named","?class"],"0"],"name":"constructor/rw/0"},
     {"body":[["slot","?class","?name","?type","rw/1"]],"head":["parameter","new","?name","?type","required",["named","?class"],"0"],"name":"constructor/rw/1"},
     {"body":[["slot","?class","?name","?type","rw/absent"]],"head":["parameter","new","?name","?type","optional",["named","?class"],"0"],"name":"constructor/rw/absent"},
-    {"body":[["call","Local::Settings::first"]],"head":["fallback","Local::Settings","<T> ArrayRef[T] -> T? ![]"],"name":"default/Local::Settings::first"},
+    {"body":[["call","Local::Settings::first"]],"head":["fallback","Local::Settings","<T> [T] -> T? ![]"],"name":"default/Local::Settings::first"},
     {"body":[["need",["array","?x"]]],"head":["need","?x"],"name":"descend"},
     {"body":[["edge","?x","?y"]],"head":["path","?x","?y"],"name":"direct"},
     {"body":[["path","?x","?y"],["edge","?y","?z"]],"head":["path","?x","?z"],"name":"extend"},

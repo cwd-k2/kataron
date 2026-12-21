@@ -121,11 +121,17 @@ impl<'a> Expr<'a> {
             _ => vec![self],
         }
     }
-    pub fn annotation(self) -> Option<Self> {
-        self.field("attributes")?
+    pub fn annotation(self, out: &mut Report) -> Option<Self> {
+        let mut annotations = self
+            .field("attributes")?
             .children()
             .into_iter()
-            .find(|a| matches!(a.get("name"), "Sig" | "sig"))
+            .filter(|a| matches!(a.get("name"), "T" | "Sig" | "sig"));
+        let first = annotations.next()?;
+        if let Some(other) = annotations.next() {
+            out.emit(other.span(), "InvalidType", "duplicate type attribute");
+        }
+        Some(first)
     }
     pub fn report_errors(self, out: &mut Report) {
         let mut todo = vec![self.node];

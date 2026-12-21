@@ -15,7 +15,7 @@ fn shared_operators() {
         let mut s = String::new();
         for (k, v) in fixture["variables"].as_object().unwrap() {
             s.push_str(&format!(
-                "my {k} :Sig({}) = {}; ",
+                "my {k} :T({}) = {}; ",
                 v.as_str().unwrap(),
                 if v == "Int" { "2" } else { "0.5" }
             ))
@@ -35,7 +35,7 @@ fn shared_operators() {
 }
 #[test]
 fn nullable_and_arity() {
-    let s = r#"use Typist; sub port :Sig(Int? -> Int) ($n){ $n // 80 } port(0); port(undef); port("no"); port();"#;
+    let s = r#"use Typist; sub port :T(Int? -> Int) ($n){ $n // 80 } port(0); port(undef); port("no"); port();"#;
     assert_eq!(
         codes(s),
         ["TypeMismatch", "ArityMismatch"],
@@ -43,45 +43,40 @@ fn nullable_and_arity() {
         report(s)
     );
     assert!(
-        codes(r#"sub port :Sig(Int? -> Int) ($n=undef) {return 80 unless defined $n; $n} port();"#)
+        codes(r#"sub port :T(Int? -> Int) ($n=undef) {return 80 unless defined $n; $n} port();"#)
             .is_empty()
     );
 }
 #[test]
 fn explicit_and_implicit() {
     assert_eq!(
-        codes("sub a :Sig(-> Int) () {3 / 2} sub b :Sig(-> Int) () {return 3 / 2}"),
+        codes("sub a :T(-> Int) () {3 / 2} sub b :T(-> Int) () {return 3 / 2}"),
         ["TypeMismatch", "TypeMismatch"]
     );
-    assert_eq!(
-        codes("sub c :Sig(-> Int) () {return (1,2)}"),
-        ["ResultCount"]
-    );
+    assert_eq!(codes("sub c :T(-> Int) () {return (1,2)}"), ["ResultCount"]);
 }
 #[test]
 fn generic() {
     assert_eq!(
-        codes(
-            "sub id :Sig(<T> T -> T) ($x){ $x } my $a :Sig(Str) = id(4); my $b :Sig(Str)=id('hello');"
-        ),
+        codes("sub id :T(<T> T -> T) ($x){ $x } my $a :T(Str) = id(4); my $b :T(Str)=id('hello');"),
         ["TypeMismatch"]
     );
-    assert_eq!(codes("sub bad :Sig(<T> T -> T) ($x){1}"), ["TypeMismatch"]);
+    assert_eq!(codes("sub bad :T(<T> T -> T) ($x){1}"), ["TypeMismatch"]);
 }
 #[test]
 fn arrays() {
-    let s = "my $x :Sig(ArrayRef[Int])=[1]; my $y :Sig(ArrayRef[Num])=$x; push @$x, 1.5; my $z :Sig(Int)=$x->[42];";
+    let s = "my $x :T([Int])=[1]; my $y :T([Num])=$x; push @$x, 1.5; my $z :T(Int)=$x->[42];";
     assert_eq!(
         codes(s),
         ["TypeMismatch", "TypeMismatch", "TypeMismatch"],
         "{:?}",
         report(s)
     );
-    assert!(codes("my $xs :Sig(ArrayRef[Num])=[1]; my @a=(1,2); my $n :Sig(Int)=@a;").is_empty());
+    assert!(codes("my $xs :T([Num])=[1]; my @a=(1,2); my $n :T(Int)=@a;").is_empty());
 }
 #[test]
 fn records() {
-    let s = "sub f :Sig({port? => Int} -> Int) ($c) { $c->{port} // 80 } f({}); f({port=>'bad'});";
+    let s = "sub f :T({port?: Int} -> Int) ($c) { $c->{port} // 80 } f({}); f({port=>'bad'});";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
 #[test]
@@ -90,7 +85,7 @@ fn packages() {
     w.insert("a.pl", "use Lib qw(f); f('bad'); Lib::f(3);".into());
     w.insert(
         "Lib.pm",
-        "package Lib; sub f :Sig(Int -> Int) ($x){$x}".into(),
+        "package Lib; sub f :T(Int -> Int) ($x){$x}".into(),
     );
     let r = w.analyze();
     assert_eq!(r["a.pl"].issues.len(), 1, "{r:?}");
@@ -103,12 +98,12 @@ fn shadow() {
 }
 #[test]
 fn effects() {
-    let s = "sub a :Sig(-> Void ![]) () {say 'test'} sub b :Sig(-> Void ![IO]) () {say 'test'}";
+    let s = "sub a :T(-> Void ![]) () {say 'test'} sub b :T(-> Void ![IO]) () {say 'test'}";
     assert_eq!(codes(s), ["EffectMismatch"], "{:?}", report(s));
 }
 #[test]
 fn nominal() {
-    let s = "BEGIN { newtype UserId => 'Int'; } sub get :Sig(UserId -> Int) ($id){1} get(3);get(UserId(4));";
+    let s = "BEGIN { newtype UserId => 'Int'; } sub get :T(UserId -> Int) ($id){1} get(3);get(UserId(4));";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
 #[test]
@@ -122,20 +117,19 @@ fn data() {
 }
 #[test]
 fn callbacks() {
-    let s = "sub apply :Sig((Int -> Str), Int -> Str) ($f,$x){ $f->($x) } apply(sub ($n) { 'text' }, 3); apply(sub ($n) { $n }, 3);";
+    let s = "sub apply :T((Int -> Str), Int -> Str) ($f,$x){ $f->($x) } apply(sub ($n) { 'text' }, 3); apply(sub ($n) { $n }, 3);";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
 #[test]
 fn flow() {
-    let s =
-        "sub len :Sig(Str? -> Int) ($s) { if(defined $s) { return length($s) } else {return 0} }";
+    let s = "sub len :T(Str? -> Int) ($s) { if(defined $s) { return length($s) } else {return 0} }";
     assert!(codes(s).is_empty(), "{:?}", report(s));
     assert_eq!(
-        codes("sub x :Sig(Int? -> Int) ($n) {return $n}"),
+        codes("sub x :T(Int? -> Int) ($n) {return $n}"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("sub x :Sig(Int? -> Int) ($n) {if(defined $n) { $n=undef; return $n } return 3}"),
+        codes("sub x :T(Int? -> Int) ($n) {if(defined $n) { $n=undef; return $n } return 3}"),
         ["TypeMismatch"]
     );
 }
@@ -146,11 +140,11 @@ fn invalid_signature() {
         "T -> T",
         "Int ->",
         "Int -> Any garbage",
-        "ArrayRef[Void] -> Str",
+        "[Void] -> Str",
         "Int, -> Int",
     ] {
         assert_eq!(
-            codes(&format!("sub f :Sig({s}) ($x){{ $x }}")),
+            codes(&format!("sub f :T({s}) ($x){{ $x }}")),
             ["InvalidSignature"],
             "{s}"
         );
@@ -167,13 +161,13 @@ fn editing() {
 }
 #[test]
 fn methods() {
-    let s = "package Calc; sub twice :Sig(Any, Int -> Int) ($self,$n) { $n * 2 } Calc->twice('oops'); Calc->twice(3);";
+    let s = "package Calc; sub twice :T(Any, Int -> Int) ($self,$n) { $n * 2 } Calc->twice('oops'); Calc->twice(3);";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
 #[test]
 fn void_is_not_a_value() {
     assert_eq!(
-        codes("sub f :Sig(-> Void) () { say 1 } my $v=f();"),
+        codes("sub f :T(-> Void) () { say 1 } my $v=f();"),
         ["VoidUse"]
     );
 }
@@ -181,18 +175,18 @@ fn void_is_not_a_value() {
 fn tracking_declared_effects() {
     assert_eq!(
         codes(
-            "sub log_it :Sig(Str -> Void ![IO]) ($s) {say $s} sub f :Sig(-> Void ![]) () {log_it('hello')}"
+            "sub log_it :T(Str -> Void ![IO]) ($s) {say $s} sub f :T(-> Void ![]) () {log_it('hello')}"
         ),
         ["EffectMismatch"]
     );
-    assert!(codes("sub f :Sig(Int? -> Int) ($x) {defined $x ? $x + 1 : 1}").is_empty());
+    assert!(codes("sub f :T(Int? -> Int) ($x) {defined $x ? $x + 1 : 1}").is_empty());
 }
 
 #[test]
 fn workspace_reuses_reports_until_exports_change() {
     let mut ws = Workspace::default();
     ws.insert("a", "package A; sub value () {1}".into());
-    ws.insert("b", "my $v :Sig(Int)=A::value();".into());
+    ws.insert("b", "my $v :T(Int)=A::value();".into());
     let mut snapshot = ws.snapshot();
     assert!(snapshot.reports["b"].issues.is_empty());
     ws.insert("a", "package A; sub value () {2}".into());
@@ -217,11 +211,11 @@ fn native_aggregates_and_dynamic_keys() {
 #[test]
 fn edits_recompute_inferred_effects() {
     let mut ws = Workspace::default();
-    ws.insert("a", "sub log_it :Sig(-> Void) () {}".into());
-    ws.insert("b", "sub pure :Sig(-> Void ![]) () { log_it() }".into());
+    ws.insert("a", "sub log_it :T(-> Void) () {}".into());
+    ws.insert("b", "sub pure :T(-> Void ![]) () { log_it() }".into());
     let mut snapshot = ws.snapshot();
     assert!(snapshot.reports["b"].issues.is_empty());
-    ws.insert("a", "sub log_it :Sig(-> Void) () { say 'test' }".into());
+    ws.insert("a", "sub log_it :T(-> Void) () { say 'test' }".into());
     assert!(!snapshot.update(&ws, "a"));
     assert_eq!(snapshot.reports["b"].issues[0].code, "EffectMismatch");
     assert!(snapshot.reports["a"].issues.is_empty());

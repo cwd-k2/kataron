@@ -13,7 +13,11 @@ pub fn signature(s: &str, names: &Bindings) -> Parse<Sig> {
     if p.eat("<") {
         loop {
             let name = p.name()?;
-            if p.vars.contains(&name) || p.names.contains_key(&name) || primitive(&name).is_some() {
+            if !name.starts_with(|c: char| c.is_ascii_uppercase())
+                || p.vars.contains(&name)
+                || p.names.contains_key(&name)
+                || primitive(&name).is_some()
+            {
                 return Err(format!("invalid type parameter {name}"));
             }
             p.vars.push(name);
@@ -23,14 +27,18 @@ pub fn signature(s: &str, names: &Bindings) -> Parse<Sig> {
             p.need(",")?;
         }
     }
-    let sig = p.function()?;
+    let mut sig = p.function(vec![])?;
     p.end()?;
+    sig.vars = p.vars;
     Ok(sig)
 }
 pub fn value(s: &str, names: &Bindings) -> Parse<Ty> {
     let mut p = Parser::new(s, names);
     let t = p.ty()?;
     p.end()?;
+    if t == Void {
+        return Err("Void is only a return contract".into());
+    }
     Ok(t)
 }
 fn primitive(n: &str) -> Option<Ty> {
@@ -84,7 +92,7 @@ impl<'a> Parser<'a> {
         self.s = self.s.trim_start();
         let n = self
             .s
-            .find(|c: char| !c.is_alphanumeric() && c != '_')
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
             .unwrap_or(self.s.len());
         if n == 0 || self.s.as_bytes()[0].is_ascii_digit() {
             return Err("expected a name".into());
@@ -93,9 +101,11 @@ impl<'a> Parser<'a> {
         self.s = &self.s[n..];
         Ok(v)
     }
-    fn function(&mut self) -> Parse<Sig> {
-        let mut args = vec![];
+    fn function(&mut self, mut args: Vec<Ty>) -> Parse<Sig> {
         if !self.eat("->") {
+            if !args.is_empty() {
+                self.need(",")?;
+            }
             loop {
                 let t = self.ty()?;
                 if t == Void {
@@ -125,7 +135,7 @@ impl<'a> Parser<'a> {
             effects = Some(es)
         }
         Ok(Sig {
-            vars: self.vars.clone(),
+            vars: vec![],
             args,
             ret,
             effects,
@@ -147,44 +157,69 @@ impl<'a> Parser<'a> {
         self.depth -= 1;
         Ok(t)
     }
+    fn value_type(&mut self) -> Parse<Ty> {
+        let t = self.ty()?;
+        if t == Void {
+            return Err("Void is only a return contract".into());
+        }
+        Ok(t)
+    }
+    fn brace(&mut self) -> Parse<Ty> {
+        if self.eat("}") {
+            return Ok(Record(Fields::new()));
+        }
+        // A colon after the first (possibly optional) key selects a record.
+        // Otherwise this is a homogeneous map, including {Int?} and {{x: Int}}.
+        let start = self.s;
+        let record = self.name().is_ok() && {
+            self.eat("?");
+            self.eat(":")
+        };
+        self.s = start;
+        if !record {
+            let element = self.value_type()?;
+            self.need("}")?;
+            return Ok(Hash(Box::new(element)));
+        }
+        let mut fields = Fields::new();
+        loop {
+            let k = self.name()?;
+            let optional = self.eat("?");
+            self.need(":")?;
+            let v = self.value_type()?;
+            if fields.insert(k.clone(), (v, optional)).is_some() {
+                return Err(format!("duplicate field {k}"));
+            }
+            if self.eat("}") {
+                return Ok(Record(fields));
+            }
+            self.need(",")?;
+        }
+    }
     fn primary(&mut self) -> Parse<Ty> {
         let t = if self.eat("(") {
-            let t = Fn(Box::new(self.function()?));
+            // Parse the first term once. A lone term groups a union, an
+            // arrow or comma starts a callback with the same leading term.
+            let mut args = vec![];
+            if !self.s.trim_start().starts_with("->") {
+                args.push(self.value_type()?);
+            }
+            let t = if !args.is_empty() && self.s.trim_start().starts_with(')') {
+                args.pop().unwrap()
+            } else {
+                Fn(Box::new(self.function(args)?))
+            };
             self.need(")")?;
             t
+        } else if self.eat("[") {
+            let t = self.value_type()?;
+            self.need("]")?;
+            t.array()
         } else if self.eat("{") {
-            let mut fields = Fields::new();
-            if !self.eat("}") {
-                loop {
-                    let k = self.name()?;
-                    let optional = self.eat("?");
-                    self.need("=>")?;
-                    let v = self.ty()?;
-                    if v == Void || fields.insert(k.clone(), (v, optional)).is_some() {
-                        return Err(format!("invalid field {k}"));
-                    }
-                    if self.eat("}") {
-                        break;
-                    }
-                    self.need(",")?;
-                }
-            }
-            Record(fields)
+            self.brace()?
         } else {
             let n = self.name()?;
-            if n == "ArrayRef" || n == "HashRef" {
-                self.need("[")?;
-                let elem = self.ty()?;
-                self.need("]")?;
-                if elem == Void {
-                    return Err("Void is not a value".into());
-                }
-                if n == "ArrayRef" {
-                    elem.array()
-                } else {
-                    Hash(Box::new(elem))
-                }
-            } else if self.vars.contains(&n) {
+            if self.vars.contains(&n) {
                 Var(n)
             } else {
                 primitive(&n)

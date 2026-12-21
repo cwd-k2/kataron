@@ -1,15 +1,31 @@
-# Migrating from the Perl-only branch
+# Migration
+
+## Compact notation on develop
+
+Update Perl modules, the CLI, the language server and providers together. The public grammar has changed.
+
+| Previous | Current |
+| --- | --- |
+| `:Sig(Int -> Int)` | `:T(Int -> Int)` |
+| `ArrayRef[HashRef[Int]]` | `[{Int}]` |
+| `{id => Int, name? => Str}` | `{id: Int, name?: Str}` |
+| `typedef`, `datatype` | `type`, `data` |
+| `UserId::coerce($id)` | `UserId::unwrap($id)` |
+
+Change type strings inside rules and aliases as well as attributes. Preserve fat commas in Perl values and declaration arguments. Put type declarations directly in BEGIN before use. Regenerate typist.rules.json with `perl -Ilib typist.rules.pl`. The outer manifest format remains v2. See the [notation index](types.md) and [typing rules](typing.md).
+
+## Migrating from the Perl-only branch
 
 This branch deliberately changes the public syntax and toolchain. The [last pre-migration tree](https://github.com/cwd-k2/typist/tree/ee60cb4d1c284026da73af3da751093359d1675e) contains the earlier checker, test suite and design proposal. Keep the old tools paired with old code until a package has migrated.
 
 | Before | Now |
 | --- | --- |
-| `:sig((Int, Int) -> Int)` | `:Sig(Int, Int -> Int)` |
-| `:sig(() -> Int)` | `:Sig(-> Int)` |
-| `:sig(<T>(T) -> T)` | `:Sig(<T> T -> T)` |
+| `:sig((Int, Int) -> Int)` | `:T(Int, Int -> Int)` |
+| `:sig(() -> Int)` | `:T(-> Int)` |
+| `:sig(<T>(T) -> T)` | `:T(<T> T -> T)` |
 | `Maybe[Str]` | `Str?` |
-| `Array[Int]` | `ArrayRef[Int]` |
-| `HashRef[Str, Int]` | `HashRef[Int]` |
+| `Array[Int]` | `[Int]` |
+| `HashRef[Str, Int]` | `{Int}` |
 | Double | Num after reviewing precision constraints |
 | Implicit method receiver | Include the receiver explicitly in the parameter list |
 | Omitted effect bound | Infer tracked effects. Use an explicit empty set to require none. |

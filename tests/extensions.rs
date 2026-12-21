@@ -24,9 +24,9 @@ fn refinement_is_opaque_and_nominal() {
     let mut ws = setup(
         r#"use NetworkTypes qw(Port SystemPort);
         use Other qw(OtherPort);
-        sub f :Sig(Port -> Num) ($p){$p}
+        sub f :T(Port -> Num) ($p){$p}
         f(Port(80)); f(SystemPort(22)); f(80); f(OtherPort(80)); Port('bad');
-        my $n :Sig(Int) = Port(0);"#,
+        my $n :T(Int) = Port(0);"#,
     );
     ws.insert("Other.pm","package Other; use Typist::Library; BEGIN { refine OtherPort => 'Int', sub { die 'not executed' }; }".into());
     assert_eq!(codes(&ws), ["TypeMismatch", "TypeMismatch", "TypeMismatch"]);
@@ -41,7 +41,7 @@ fn closed_obligations_are_not_gradual_compatibility() {
             assert_subtype 'Port' => 'SystemPort';
             assert_subtype 'Int' => 'Port';
             assert_subtype 'MaybePort' => 'Int';
-            assert_subtype 'ArrayRef[Int]' => 'ArrayRef[Int]';
+            assert_subtype '[Int]' => '[Int]';
             assert_subtype 'Unknown' => 'Any';
             assert_subtype 'Int' => $dynamic;
             if (1) { assert_subtype 'Int' => 'Str' }
@@ -62,7 +62,7 @@ fn closed_obligations_are_not_gradual_compatibility() {
 }
 #[test]
 fn library_edits_invalidate_consumers() {
-    let mut ws = setup("use NetworkTypes qw(Port); my $n :Sig(Int) = Port(3);");
+    let mut ws = setup("use NetworkTypes qw(Port); my $n :T(Int) = Port(3);");
     let mut s = ws.snapshot();
     assert!(s.reports["a.pl"].issues.is_empty());
     ws.insert("NetworkTypes.pm", LIB.replace("'Int'", "'Str'"));
@@ -78,13 +78,13 @@ fn classes_check_construction_getters_and_setters() {
         r#"use NetworkTypes qw(Port);
         my $e = Endpoint->new(port => Port(80));
         my $s = Service->new(port => $e->port);
-        my $n :Sig(Int) = $s->port;
+        my $n :T(Int) = $s->port;
         $e->port(Port(443));
         Endpoint->new();
         Endpoint->new(port => 'oops');
         $e->port('bad');
         $s->port(Port(1));
-        my $bad :Sig(Str) = $e->port;"#,
+        my $bad :T(Str) = $e->port;"#,
     );
     ws.insert(
         "Endpoint.pm",
@@ -114,8 +114,7 @@ fn classes_check_construction_getters_and_setters() {
 }
 #[test]
 fn native_mouse_optional_and_dynamic_moo() {
-    let mut ws =
-        setup("my $c = Config->new(); my $s :Sig(Int?)=$c->port; my $n :Sig(Int)=$c->port;");
+    let mut ws = setup("my $c = Config->new(); my $s :T(Int?)=$c->port; my $n :T(Int)=$c->port;");
     ws.insert(
         "C.pm",
         "package Config; use Mouse; has 'port' => (is=>'ro', isa=>'Int');".into(),
@@ -149,7 +148,7 @@ fn real_perl_compile_checks_claims_in_imported_libraries() {
 #[test]
 fn arithmetic_forgets_evidence() {
     let ws = setup(
-        "use NetworkTypes qw(Port); my $p=Port(10); my $n :Sig(Int)=$p+1; my $x :Sig(Port)=$p+1; my $y :Sig(Port)=-$p;",
+        "use NetworkTypes qw(Port); my $p=Port(10); my $n :T(Int)=$p+1; my $x :T(Port)=$p+1; my $y :T(Port)=-$p;",
     );
     assert_eq!(codes(&ws), ["TypeMismatch", "TypeMismatch"]);
 }

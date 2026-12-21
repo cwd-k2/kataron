@@ -1,4 +1,5 @@
 mod call;
+mod expected;
 mod expr;
 mod flow;
 mod named;
@@ -38,6 +39,7 @@ struct Check<'a> {
     body: Body,
     out: &'a mut Report,
     depth: usize,
+    array_items: BTreeMap<usize, Ty>,
 }
 
 pub(crate) fn file(
@@ -59,6 +61,7 @@ pub(crate) fn file(
         body: Body::default(),
         out,
         depth: 0,
+        array_items: BTreeMap::new(),
     };
     for n in root.children() {
         match n.kind() {
@@ -91,7 +94,7 @@ pub(crate) fn file(
                         let ty = f.sig.args.get(i).cloned().unwrap_or(Unknown);
                         if let Some(default) = param.field("default") {
                             let actual = c.expr(default);
-                            c.expect(default, &ty, &actual, "default argument")
+                            c.check_arg(default, &ty, &actual, "default argument")
                         }
                         c.define(var, Some(ty.clone()), ty);
                     }
@@ -131,9 +134,8 @@ pub(crate) fn file(
             }
             "phaser_statement" | "use_version_statement" | "pod" | "comment" => {}
             "expression_statement"
-                if n.first().is_some_and(|x| {
-                    index::is_definition(x) || scope.projected.contains(&x.span().start)
-                }) => {}
+                if n.first()
+                    .is_some_and(|x| scope.projected.contains(&x.span().start)) => {}
             _ => {
                 c.expr(n);
             }

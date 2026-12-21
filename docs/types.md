@@ -1,76 +1,113 @@
-# Type system
+# Type notation
 
-## Values, locations and context
-
-A declaration constrains writes. The current value can be narrower. A condition such as `defined $x` removes Undef on the true branch. A subsequent assignment changes the current type again. A false value may still be defined, so `//` and `||` have different meanings.
+Start by annotating the boundary that matters. An ordinary lexical can keep its inferred type. A stored value that must satisfy a contract on later writes can carry its own annotation. Perl still supplies parameter names, defaults and evaluation context.
 
 ```perl
-sub plus_one :Sig(Int? -> Int) ($n) {
-    return 1 unless defined $n;
-    $n + 1
+use v5.40;
+use Typist;
+
+sub port_or_default :T(Int? -> Int) ($port = undef) {
+    $port // 8080
 }
+
+my $port = port_or_default(0);
+my $ports :T([Int]) = [$port, 443];
 ```
 
-`Int?` means `Int | Undef`. This function requires one argument. Use `($n = undef)` to allow omission. A field marked `key?` can be absent. A field typed `Int?` can contain undef. These are independent properties.
+The attribute has one spelling for a named sub and a lexical scalar. Inside it, brackets describe the shape of a value. A colon separates a field from its type. Outside it, Perl's fat comma supplies data to a constructor or declaration helper. The identifiers below are reference labels, never source syntax.
 
-| Form | Meaning |
-| --- | --- |
-| Int, Num | Int is a subtype of Num. Division and exponentiation produce Num in general. |
-| Bool, Str, Undef | Independent types. A numeric-looking string literal is a Str. |
-| Any | Explicit upper bound for values. It cannot be passed to an Int parameter without refinement. |
-| Never | Control does not return normally. |
-| Void | Contract for discarded results. An explicit return carrying a value is diagnosed. |
-| T? | Union with Undef. Missing array elements and hash values are possible. |
-| ArrayRef[T], HashRef[T] | Mutable references. The key of a Perl hash is a string. |
-| {name => Str, age? => Int} | Record with a required name and optional age. |
-| (Int -> Str) | Callback. Parameter types are contravariant and the result is covariant. |
+## A. Values and control
 
-For a new array literal, `my $a :Sig(ArrayRef[Num]) = [1]` is valid. Passing an existing ArrayRef[Int] to a function that can write any Num would allow insertion of 1.5, so the type parameter is invariant.
+| ID | Form | Contract |
+| --- | --- | --- |
+| A1 | `Int`, `Num` | Integers fit numeric positions. Division and exponentiation generally produce Num. |
+| A2 | `Str`, `Bool` | Text and booleans. A quoted numeric literal is statically a Str. |
+| A3 | `Undef` | One value, undef. |
+| A4 | `Any` | Explicit upper bound for values. A consumer of Int needs more evidence. |
+| A5 | `Never` | No normal return, for instance die. A diverging branch contributes no value to a join. |
+| A6 | `Void` | Result contract only. Discard the result. An explicit return with a value is an error. |
+| A7 | `Unknown`, `Unchecked` | Internal lack of type information and a diagnostic for an unresolved check. Neither is a built-in annotation. |
 
-A scalar use of an array yields its length. An array reference is a single value. A contract returning T expects one T in list context. The checker catches explicit multi-value returns. An argument list containing an array of unknown length is marked Unchecked. Runtime checks preserve the caller's scalar, list or void context.
+## B. Composition
 
-## Functions
+| ID | Form | Meaning |
+| --- | --- | --- |
+| B1 | `Int \| Str`, `(Int \| Str)?` | Alternatives, grouping and nullable values. `T?` abbreviates the union of T and Undef. |
+| B2 | `[Int]` | Mutable array reference. An indexed read has type `Int?`. |
+| B3 | `{Int}` | Mutable hash reference with string keys. A lookup has type `Int?`. |
+| B4 | `{id: Int, name?: Str}` | Record with a required id and an optional name. Other fields can be present. `{}` requires no fields. |
+| B5 | `[Int?]`, `[Int]?`, `{[Int]}` | Nullable elements, nullable reference and map of arrays respectively. |
+
+The position of the question mark determines exactly what can be missing.
+
+| Declaration | Key absent | Key present with undef | Key present with 1 |
+| --- | --- | --- | --- |
+| `{x: Int}` | Error | Error | OK |
+| `{x?: Int}` | OK | Error | OK |
+| `{x: Int?}` | Error | OK | OK |
+| `{x?: Int?}` | OK | OK | OK |
+
+These cases describe fresh literals. An optional key and a required nullable key both yield `Int?` when read. Their writes and construction requirements differ.
+
+## C. Functions
+
+| ID | Form | Meaning |
+| --- | --- | --- |
+| C1 | `my $n :T(Int) = 1` | Constrain scalar writes. Native arrays and hashes do not accept this attribute. |
+| C2 | `sub add :T(Int, Int -> Int) ($a, $b)` | Parameter types followed by the result. `:T(-> Str)` takes no arguments. Include an ordinary method's invocant explicitly. |
+| C3 | `:T(Int? -> Int) ($n = undef)` | The type admits undef. Perl's default makes the argument omissible. Removing the default keeps it required. |
+| C4 | `(Int -> Str)` | Callback value. For a scalar use `my $f :T((Int -> Str))`. The outer parentheses delimit the attribute. |
+| C5 | `<A, B> A, (A -> B) -> B` | Explicit, outermost type parameters. A fresh instantiation is made per call. |
+| C6 | `![]`, `![IO, Exn]` | Upper bound on tracked effects. Omit the bound for inference. |
 
 ```perl
-sub id :Sig(<T> T -> T) ($x) { $x }
-
-sub format_value :Sig((Int -> Str), Int -> Str) ($format, $n) {
-    $format->($n)
-}
-
-sub version :Sig(-> Str) () { "1" }
+sub apply :T(<A, B> A, (A -> B) -> B) ($x, $f) { $f->($x) }
+my $n = apply(2, sub ($x) { $x + 1 });
 ```
 
-Type parameters are explicitly bound and instantiated at each call. A generic body must work for its declared variables. Methods written as ordinary Perl subs include their invocant in the type list, for example `:Sig(Any, Int -> Int)` with `($self, $n)`.
+The first argument sets A to Int. The callback is checked with an Int parameter. Its result sets B to Int. The generic function body has to work for arbitrary A and B. The example in `example/types.pl` also covers literal checking and alias expansion.
 
-The optional effect set is an upper bound. `![IO]` permits tracked input/output. `![]` requires no tracked effects. Omitting it requests inference. The initial rules cover selected builtins such as say, print, warn, die and exit, as well as known calls. Unresolved calls can prevent verification. The effect set does not prove referential transparency.
+## D. Names and data
 
-## Names and data
+Declare types as direct statements in a top-level BEGIN before use. The following helpers are Perl subs installed in the importing package. Keep their names free in that package.
+
+| ID | Form | What it adds |
+| --- | --- | --- |
+| D1 | `type Row => '{id: Int}'` | Transparent alias with the same representation and type identity. |
+| D2 | `refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 }` | Predicate-checked subset. A successful Port construction preserves the scalar. |
+| D3 | `newtype UserId => 'Int'` | Nominal wrapper with a checked constructor and `UserId::unwrap($id)`. |
+| D4 | `data Lookup => Found => 'UserId', Missing => '()'` | Closed set of tagged constructors. Each carries zero or one value. Use a record to bundle fields. |
+| D5 | `match($value, Found => sub ($id) { ... }, Missing => sub { ... })` | Exhaustive elimination. Each arm occurs once with the corresponding payload count. |
+| D6 | `declare read_port => '-> Int? ![IO]'` | Trusted static signature for an external function. No runtime implementation is generated. |
 
 ```perl
 use v5.40;
 use Typist -runtime;
 
 BEGIN {
-    typedef Port => 'Int';
     newtype UserId => 'Int';
-    datatype Lookup => Found => 'UserId', Missing => '()';
+    data Lookup => Found => 'UserId', Missing => '()';
 }
 
-sub describe :Sig(Lookup -> Str) ($result) {
+sub describe :T(Lookup -> Str) ($result) {
     match($result,
-        Found   => sub ($id) { "user " . UserId::coerce($id) },
+        Found   => sub ($id) { "user " . UserId::unwrap($id) },
         Missing => sub { "no user" },
     )
 }
 ```
 
-A typedef expands to its underlying type. A newtype has a unique identity and a checked constructor. The generated coerce function extracts the payload. A datatype has a fixed set of tags with zero or one payload each. A record can bundle multiple fields. Each match arm must occur once and bind the appropriate payload count. Use a typed helper for an external dependency or `BEGIN { declare read_port => '-> Int? ![IO]' }` for a static declaration.
+A union suffices when only the set of possible values matters. Use tagged data when two cases can carry the same representation and the caller must distinguish them. A type alias only names a shape. A refinement requires construction evidence and can be used at its base type. A newtype requires explicit extraction.
 
-## Refined scalars
+## E. Inference and evidence
 
-`refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 }` declares a checked subset of Int. The result of `Port(443)` retains its scalar representation. See [extensions](extensions.md) for libraries, subtype claims, object systems and the limits of predicate checking.
+| ID | Operation | Scope |
+| --- | --- | --- |
+| E1 | Synthesis and checking | Infer expressions, check fresh values against a destination, retain invariant mutable aliases. |
+| E2 | Control flow | Narrow with defined and truth tests, join live branches and track subsequent stores. |
+| E3 | `assert_subtype 'Port' => 'Num'` | Require a derivation in the closed scalar fragment during a saved check. |
+| E4 | `fact`, `rule`, `goal` | Define a project theory and require derivations relative to it. |
+| E5 | `Typist::Library`, `Typist::Adapter` | Share aliases and refinements, expose runtime predicates and object constraints. |
+| E6 | `-check`, `-runtime` | Run the analyzer at CHECK, or install value validators. Can be combined. |
 
-## Runtime boundary
-
-The runtime checks observable Perl values. Perl scalars can retain numeric and string representations, so the runtime accepts numeric strings as numbers and defined non-reference scalars as strings. Bool uses Perl's boolean flag. A generic binding compares observable categories per call. Callback contracts check for a code reference. Container checks inspect the value at the boundary. Later mutation through an alias is not intercepted. The Rust checker retains distinctions such as literal syntax that runtime values can lose.
+See [typing rules](typing.md), [extensions](extensions.md), [project inference](rules.md) and [phase ordering](phases.md).

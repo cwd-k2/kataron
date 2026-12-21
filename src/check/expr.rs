@@ -45,7 +45,7 @@ impl Check<'_> {
                 .map(|x| self.expr(x))
                 .last()
                 .unwrap_or(Undef),
-            "variable_declaration" => self.declare(n, None, Undef),
+            "variable_declaration" => self.declare(n, None),
             "assignment_expression" => self.assign(n),
             "anonymous_array_expression" => self.elements(first()).array(),
             "anonymous_hash_expression" => {
@@ -182,6 +182,7 @@ impl Check<'_> {
                 } else {
                     self.expr(item)
                 };
+                self.array_items.insert(item.span().start, ty.clone());
                 t = t.join(ty)
             }
         }
@@ -262,19 +263,7 @@ impl Check<'_> {
             return Unknown;
         };
         if l.kind() == "variable_declaration" {
-            let t = if l.get("variable").starts_with('@') {
-                self.elements(Some(r)).array()
-            } else {
-                self.expr(r)
-            };
-            if t == Void {
-                self.out
-                    .emit(r.span(), "VoidUse", "cannot store a Void result")
-            }
-            if t == Never {
-                return Never;
-            }
-            return self.declare(l, Some(r), t);
+            return self.declare(l, Some(r));
         }
         let mut t = self.expr(r);
         if t == Never {
@@ -302,7 +291,7 @@ impl Check<'_> {
             )
         }
         if element {
-            self.expect(r, &target, &t, "element assignment")
+            self.check_arg(r, &target, &t, "element assignment")
         } else if let Some(slot) = self.env.get(l.text()).cloned() {
             if let Some(want) = &slot.declared {
                 self.check_arg(r, want, &t, "assignment")
@@ -321,32 +310,30 @@ impl Check<'_> {
         }
         t
     }
-    fn declare(&mut self, l: Expr<'_>, rhs: Option<Expr<'_>>, mut t: Ty) -> Ty {
+    fn declare(&mut self, l: Expr<'_>, rhs: Option<Expr<'_>>) -> Ty {
         let Some(var) = l.field("variable") else {
+            if let Some(r) = rhs {
+                self.expr(r);
+            }
             self.out
                 .emit(l.span(), "Unchecked", "destructuring declaration");
             return Unknown;
         };
-        // Native aggregates start empty. Undef is the initial value of a scalar only.
-        if rhs.is_none() {
-            t = match var.kind() {
-                "hash" => Hash(Box::new(Unknown)),
-                "array" => Unknown.array(),
-                _ => t,
-            };
-        }
-        let annotation = l.annotation().and_then(|ann| {
-            if ann.get("name") == "sig" {
-                self.out.emit(ann.span(), "InvalidType", "use :Sig");
+        let annotation = l.annotation(self.out).and_then(|ann| {
+            if ann.get("name") != "T" {
+                self.out.emit(ann.span(), "InvalidType", "use :T(...)");
+                return None;
+            }
+            if var.kind() != "scalar" {
+                self.out.emit(
+                    ann.span(),
+                    "InvalidType",
+                    ":T requires a scalar or named sub",
+                );
                 return None;
             }
             let map = self.names;
             match signature::value(ann.get("value"), map) {
-                Ok(Void) => {
-                    self.out
-                        .emit(ann.span(), "InvalidType", "Void is a return contract");
-                    None
-                }
                 Ok(ty) => Some(ty),
                 Err(e) => {
                     self.out.emit(ann.span(), "InvalidType", e);
@@ -354,6 +341,23 @@ impl Check<'_> {
                 }
             }
         });
+        let mut t = match (var.kind(), rhs, &annotation) {
+            ("array", Some(r), _) => self.elements(Some(r)).array(),
+            (_, Some(r), Some(Fn(sig))) if r.kind() == "anonymous_subroutine_expression" => {
+                self.closure(r, &sig.args)
+            }
+            (_, Some(r), _) => self.expr(r),
+            ("array", None, _) => Unknown.array(),
+            ("hash", None, _) => Hash(Box::new(Unknown)),
+            _ => Undef,
+        };
+        if t == Never {
+            return Never;
+        }
+        if let Some(r) = rhs.filter(|_| t == Void) {
+            self.out
+                .emit(r.span(), "VoidUse", "cannot store a Void result");
+        }
         if let (Some(want), Some(r)) = (&annotation, rhs) {
             self.check_arg(r, want, &t, "initializer");
             if matches!(want, Array(_) | Record(_) | Hash(_)) || want.accepts(&t) != Verdict::Ok {

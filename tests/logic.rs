@@ -17,9 +17,9 @@ fn theory(rules: Value, goals: Value) -> Result<Rules, String> {
 fn recursion_uses_local_argument_types_and_survives_edits() {
     let mut w = Workspace::default();
     w.set_rules(project());
-    let src = r#"my $x :Sig(Int?)=Local::Nested::first_leaf([[1]]);
-        my $y :Sig(Str?)=Local::Nested::first_leaf([[['hello']]]);
-        my $bad :Sig(Str?)=Local::Nested::first_leaf([1]);"#;
+    let src = r#"my $x :T(Int?)=Local::Nested::first_leaf([[1]]);
+        my $y :T(Str?)=Local::Nested::first_leaf([[['hello']]]);
+        my $bad :T(Str?)=Local::Nested::first_leaf([1]);"#;
     w.insert("app.pl", src.into());
     let mut state = w.snapshot();
     let issues = &state.reports["app.pl"].issues;

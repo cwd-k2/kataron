@@ -1,11 +1,11 @@
 """Pygments lexer for Perl with Typist type system annotations.
 
 Extends PerlLexer to highlight:
-- Declaration keywords (typedef, struct, effect, match, ...)
+- Declaration keywords (type, data, match, ...)
 - Built-in type names (Int, Str, Bool, ...)
 - User-defined type names and constructors (uppercase identifiers)
-- Type expressions inside :sig() annotations (type vars, arrows, effects)
-- Type strings in declarations (struct fields, typedef/newtype targets, etc.)
+- Type expressions inside :T() annotations (type vars, arrows, effects)
+- Type strings in declarations (record fields, type/newtype targets, etc.)
 """
 
 import re
@@ -24,15 +24,12 @@ class TypistLexer(PerlLexer):
     filenames = []  # only via explicit ```typist fence
 
     DECL_KEYWORDS = frozenset({
-        'typedef', 'newtype', 'struct', 'datatype',
-        'effect', 'typeclass', 'instance', 'match', 'handle',
-        'protocol', 'optional', 'declare', 'scoped',
+        'type', 'newtype', 'data', 'refine', 'match', 'declare',
+        'assert_subtype', 'fact', 'rule', 'goal',
     })
 
     BUILTIN_TYPES = frozenset({
-        'Int', 'Str', 'Bool', 'Double', 'Num', 'Any', 'Void',
-        'Never', 'Undef', 'ArrayRef', 'HashRef', 'Maybe',
-        'Array', 'Hash', 'Ref', 'CodeRef', 'Tuple', 'Row',
+        'Int', 'Str', 'Bool', 'Num', 'Any', 'Void', 'Never', 'Undef',
     })
 
     PASSTHROUGH = frozenset({
@@ -51,13 +48,13 @@ class TypistLexer(PerlLexer):
         in_decl = False
 
         for i, (idx, tok, val) in enumerate(tokens):
-            # ── Case 1: PerlLexer merged :sig(...) into one token ──
-            if ':sig(' in val:
+            # ── Case 1: PerlLexer merged :T(...) into one token ──
+            if ':T(' in val:
                 yield from self._split_merged_sig(idx, val)
                 continue
 
-            # ── Case 2: 'sig' as separate token after ':' ──
-            if not in_sig and val == 'sig' and tok in Token.Name:
+            # ── Case 2: 'T' as separate token after ':' ──
+            if not in_sig and val == 'T' and tok in Token.Name:
                 prev = _prev_nonws(tokens, i)
                 if prev is not None and prev[2] == ':':
                     in_sig = True
@@ -65,7 +62,7 @@ class TypistLexer(PerlLexer):
                     yield idx, Name.Decorator, val
                     continue
 
-            # ── Inside :sig() (multi-token path) ──
+            # ── Inside :T() (multi-token path) ──
             if in_sig:
                 sig_depth += val.count('(') - val.count(')')
                 if sig_depth <= 0 and ')' in val:
@@ -104,18 +101,18 @@ class TypistLexer(PerlLexer):
     # ── Merged-token splitter ────────────────────────────
 
     def _split_merged_sig(self, base, val):
-        """Split a PerlLexer token that contains :sig(...) plus trailing code."""
-        sig_pos = val.index(':sig(')
+        """Split a PerlLexer token that contains :T(...) plus trailing code."""
+        sig_pos = val.index(':T(')
 
-        # Anything before :sig (rare, usually empty)
+        # Anything before :T (rare, usually empty)
         if sig_pos > 0:
             yield from _tokenize_code(base, val[:sig_pos])
 
-        # :sig decorator
-        yield base + sig_pos, Name.Decorator, ':sig'
+        # :T decorator
+        yield base + sig_pos, Name.Decorator, ':T'
 
         # Opening paren
-        p = sig_pos + 4
+        p = sig_pos + len(':T')
         yield base + p, Punctuation, '('
         p += 1
 
@@ -142,7 +139,7 @@ class TypistLexer(PerlLexer):
     # ── Type expression tokenizer ────────────────────────
 
     def _tokenize_type_expr(self, base, content):
-        """Tokenize a type expression like (Person, Str) -> Int ![Console]."""
+        """Tokenize a type expression like Person, Str -> Int ![IO]."""
         for m in _TYPE_RE.finditer(content):
             idx = base + m.start()
             s = m.group()
@@ -157,8 +154,6 @@ class TypistLexer(PerlLexer):
                 yield idx, Punctuation, s
             elif g == 'punct':
                 yield idx, Punctuation, s
-            elif g == 'kw':
-                yield idx, Keyword, s
             elif g == 'upper':
                 yield idx, _classify_type(s, self.BUILTIN_TYPES), s
             elif g == 'lower':
@@ -168,7 +163,7 @@ class TypistLexer(PerlLexer):
             else:
                 yield idx, Token.Text, s
 
-    # ── Name classifier (outside :sig) ───────────────────
+    # ── Name classifier (outside :T) ───────────────────
 
     def _classify_name(self, val, tok):
         if val in self.DECL_KEYWORDS:
@@ -196,15 +191,13 @@ def _is_type_string(content):
     content = content.strip()
     if not content:
         return False
-    return content[0].isupper() or content[0] in ('(', '{')
+    return content[0].isupper() or content[0] in ('(', '{', '[', '<')
 
 
 def _classify_type(val, builtins):
     """Classify a name inside a type expression."""
     if val in builtins:
         return Keyword.Type
-    if val == 'forall':
-        return Keyword
     if val[:1].isupper():
         return Name.Variable.Global if len(val) == 1 else Name.Class
     return Name.Variable.Global
@@ -216,7 +209,6 @@ _TYPE_RE = re.compile(r"""
     (?P<bang>   !)                    |
     (?P<dots>   \.\.\.)              |
     (?P<punct>  [(),\[\]<>:+&|{}?])  |
-    (?P<kw>     forall)              |
     (?P<upper>  [A-Z][A-Za-z0-9_]*)  |
     (?P<lower>  [a-z_][a-z0-9_]*)    |
     (?P<num>    \d+)                  |

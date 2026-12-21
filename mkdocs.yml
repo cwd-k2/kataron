@@ -5,7 +5,8 @@ theme:
   name: material
 nav:
   - Typist: index.md
-  - Type system: types.md
+  - Type notation: types.md
+  - Typing rules: typing.md
   - Extensions: extensions.md
   - Analysis rules: rules.md
   - Compilation and inference: phases.md

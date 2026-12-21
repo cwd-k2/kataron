@@ -5,6 +5,7 @@ my (%files, %dependencies);
 sub _dependency ($file) { $dependencies{$file} = 1 }
 
 my $installed;
+my %packages;
 
 sub import ($class, @opts) {
     my ($pkg, $file) = caller;
@@ -17,9 +18,18 @@ sub import ($class, @opts) {
             eval q{ CHECK { Typist::_check() } 1 } or die $@;
         }
     }
-    my $runtime = $opts{'-runtime'};
-    require Typist::Runtime if $runtime;
+    require Typist::Runtime if $opts{'-runtime'};
+    # Command-line -MTypist=-check and a file's own use Typist can target
+    # the same package. Keep one set of hooks and add options monotonically.
+    if (my $active = $packages{$pkg}) {
+        $active->{$_} = 1 for keys %opts;
+        return;
+    }
     no strict 'refs';
+    for my $helper (qw(type refine assert_subtype declare data match newtype)) {
+        die "Typist: $pkg already defines $helper\n" if defined &{"$pkg\::$helper"};
+    }
+    $packages{$pkg} = \%opts;
     require Typist::Registry;
     my $types = Typist::Registry::types($pkg);
     for my $kind (qw(CODE SCALAR)) {
@@ -27,16 +37,17 @@ sub import ($class, @opts) {
         my $previous = *{$hook}{CODE};
         no warnings 'redefine';
         *{$hook} = sub ($target, $ref, @attrs) {
+            die "Typist: duplicate :T attribute\n" if (grep { /\AT\(/ } @attrs) > 1;
             my @rest;
             for my $a (@attrs) {
-                if ($a =~ /\ASig\((.+)\)\z/s) {
-                    Typist::Runtime::attach($types,$target,$ref,$kind,$1) if $runtime;
+                if ($a =~ /\AT\((.+)\)\z/s) {
+                    Typist::Runtime::attach($types,$target,$ref,$kind,$1) if $opts{'-runtime'};
                 } else { push @rest, $a }
             }
             return $previous && @rest ? $previous->($target,$ref,@rest) : @rest;
         };
     }
-    *{"$pkg\::typedef"} = sub ($name, $expr) {
+    *{"$pkg\::type"} = sub ($name, $expr) {
         Typist::Registry::alias($pkg, $name, $expr);
     };
     *{"$pkg\::refine"} = sub ($name, $expr, $predicate) {
@@ -47,7 +58,7 @@ sub import ($class, @opts) {
             unless $opts{'-check'} && ${^GLOBAL_PHASE} eq 'START';
     };
     *{"$pkg\::declare"} = sub ($name, $expr) { };
-    *{"$pkg\::datatype"} = sub ($name,@pairs) {
+    *{"$pkg\::data"} = sub ($name,@pairs) {
         require Typist::Data;
         Typist::Data::install($pkg,$types,$name,@pairs);
     };
@@ -60,13 +71,13 @@ sub import ($class, @opts) {
         require Typist::Runtime;
         my $base = Typist::Runtime::type($types,$expr);
         my $class = "$pkg\::$name";
-        $types->{$name} = ['named',$class];
-        *{$class} = sub ($value) {
+        die "Typist: duplicate extractor $class\::unwrap\n" if defined &{"$class\::unwrap"};
+        Typist::Registry::register_type($pkg, $name, ['named',$class], sub ($value) {
             Typist::Runtime::check($base,$value,{},$class);
             bless \$value,$class;
-        };
-        *{"$class\::coerce"} = sub ($value) {
-            Typist::Runtime::check(['named',$class],$value,{},"$class\::coerce");
+        });
+        *{"$class\::unwrap"} = sub ($value) {
+            Typist::Runtime::check(['named',$class],$value,{},"$class\::unwrap");
             $$value;
         };
     };

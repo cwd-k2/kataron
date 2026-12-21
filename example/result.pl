@@ -3,12 +3,12 @@ use Typist -runtime;
 
 BEGIN {
     newtype UserId => 'Int';
-    datatype Lookup => Found => 'UserId', Missing => '()';
+    data Lookup => Found => 'UserId', Missing => '()';
 }
 
-sub describe :Sig(Lookup -> Str) ($result) {
+sub describe :T(Lookup -> Str) ($result) {
     match($result,
-        Found   => sub ($id) { "user " . UserId::coerce($id) },
+        Found   => sub ($id) { "user " . UserId::unwrap($id) },
         Missing => sub { "no user" },
     )
 }

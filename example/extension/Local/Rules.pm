@@ -10,6 +10,6 @@ BEGIN {
         call_rule 'Local::Settings', 'setting', "Str -> $schema{$key} ![]",
             when => [0, $key];
     }
-    call_rule 'Local::Settings', 'first', '<T> ArrayRef[T] -> T? ![]';
+    call_rule 'Local::Settings', 'first', '<T> [T] -> T? ![]';
 }
 1;

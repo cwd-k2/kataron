@@ -12,30 +12,6 @@ impl Check<'_> {
             .or_else(|| self.idx.get(&format!("{}::{name}", self.pkg)))
             .cloned()
     }
-    // A fresh constructor can acquire the expected element type before it escapes.
-    pub(super) fn check_arg(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
-        match (n.kind(), want, got) {
-            ("anonymous_array_expression", Array(a), Array(b)) => self.expect(n, a, b, context),
-            ("anonymous_hash_expression", Hash(a), Record(fields)) => {
-                for (t, _) in fields.values() {
-                    self.expect(n, a, t, context)
-                }
-            }
-            ("anonymous_hash_expression", Record(expected), Record(fields)) => {
-                for (k, (want, opt)) in expected {
-                    match fields.get(k) {
-                        Some((got, _)) => self.expect(n, want, got, &format!("{context}.{k}")),
-                        None if !opt => {
-                            self.out
-                                .emit(n.span(), "MissingField", format!("missing field {k}"))
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            _ => self.expect(n, want, got, context),
-        }
-    }
     pub(super) fn call(&mut self, n: Expr<'_>) -> Ty {
         let method = n.kind() == "method_call_expression";
         let name = if method {
@@ -56,7 +32,7 @@ impl Check<'_> {
             for x in &nodes[1..] {
                 let t = self.expr(*x);
                 if let Array(elem) = &target {
-                    self.expect(*x, elem, &t, name)
+                    self.check_arg(*x, elem, &t, name)
                 }
             }
             return Int;
@@ -145,15 +121,22 @@ impl Check<'_> {
                 continue;
             }
             let actual = if x.kind() == "anonymous_subroutine_expression" {
-                let sig = resolved
-                    .as_ref()
-                    .and_then(|(_, sig)| sig.args.get(args.len()));
-                let params = if let Some(Fn(s)) = sig {
-                    &s.args[..]
-                } else {
-                    &[]
-                };
-                self.closure(x, params)
+                // A callback sees the bindings learned from earlier arguments.
+                // Its return can bind a further type variable in the final pass.
+                let mut params = vec![];
+                if let Some((_, sig)) = &resolved {
+                    if let Some(Fn(cb)) = sig.args.get(args.len()) {
+                        params = cb.args.clone();
+                        if !sig.vars.is_empty() {
+                            let mut known = Bindings::new();
+                            for ((_, got), want) in args.iter().zip(&sig.args) {
+                                want.bind(got, &mut known);
+                            }
+                            params = params.iter().map(|t| t.subst(&known)).collect();
+                        }
+                    }
+                }
+                self.closure(x, &params)
             } else {
                 self.expr(x)
             };
@@ -234,11 +217,17 @@ impl Check<'_> {
                     ),
                 )
             }
-            let mut bindings = Bindings::new();
-            for ((_, got), want) in args.iter().zip(&sig.args) {
-                want.bind(got, &mut bindings)
-            }
-            let applied = sig.subst(&bindings);
+            // Only the outer signature binds variables. In a callback its
+            // free variables are rigid parameters of the enclosing function.
+            let applied = if sig.vars.is_empty() {
+                sig
+            } else {
+                let mut bindings = Bindings::new();
+                for ((_, got), want) in args.iter().zip(&sig.args) {
+                    want.bind(got, &mut bindings)
+                }
+                sig.subst(&bindings)
+            };
             for (i, ((node, actual), expected)) in args.iter().zip(&applied.args).enumerate() {
                 self.check_arg(
                     *node,

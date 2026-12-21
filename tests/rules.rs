@@ -25,7 +25,7 @@ fn no_implicit_framework_and_third_party_field_syntax() {
     );
     w.insert(
         "x.pl",
-        "my $m=Model->build(count=>1); my $n :Sig(Int)=$m->count; $m->count(2);".into(),
+        "my $m=Model->build(count=>1); my $n :T(Int)=$m->count; $m->count(2);".into(),
     );
     assert!(codes(&w).contains(&"Unchecked"));
     let mut snapshot = w.snapshot();
@@ -58,13 +58,13 @@ fn alias_literal_dispatch_parametric_calls_and_effects() {
     w.insert(
         "a.pl",
         r#"use Local::Settings qw(Count setting first);
-        sub f :Sig(-> Count ![]) () { setting('port') }
-        my $host :Sig(Str) = setting('host');
-        my $port :Sig(Count) = Local::Settings::setting('port');
-        my $a :Sig(Int?)=first([1,2]);
-        my $b :Sig(Str?)=first(['hello']);
-        my $bad :Sig(Str)=setting('port');
-        my $wrong :Sig(Str?)=first([1,2]);
+        sub f :T(-> Count ![]) () { setting('port') }
+        my $host :T(Str) = setting('host');
+        my $port :T(Count) = Local::Settings::setting('port');
+        my $a :T(Int?)=first([1,2]);
+        my $b :T(Str?)=first(['hello']);
+        my $bad :T(Str)=setting('port');
+        my $wrong :T(Str?)=first([1,2]);
         setting($dynamic);
         setting('other');"#
             .into(),
@@ -80,7 +80,7 @@ fn alias_literal_dispatch_parametric_calls_and_effects() {
 fn explicit_contracts_win_and_conflicting_models_fail() {
     let mut w = Workspace::default();
     w.set_rules(project());
-    w.insert("a.pl","package Local::Settings; sub setting :Sig(Str -> Str) ($key) {'x'} my $x :Sig(Int)=setting('port');".into());
+    w.insert("a.pl","package Local::Settings; sub setting :T(Str -> Str) ($key) {'x'} my $x :T(Int)=setting('port');".into());
     assert_eq!(codes(&w), ["TypeMismatch"]);
     let src = include_bytes!("../typist.rules.json").as_slice();
     assert!(Rules::parse([src, src]).is_ok());
@@ -129,7 +129,7 @@ BEGIN {{
         call_rule 'Local::Settings', 'setting', "Str -> $schema{{$key}}", when => [0,$key];
     }}
 }}
-my $n :Sig({actual}) = Local::Settings::setting('port');
+my $n :T({actual}) = Local::Settings::setting('port');
 "#
             ),
         )

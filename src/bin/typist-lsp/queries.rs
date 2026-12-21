@@ -25,7 +25,7 @@ impl Server {
         if m == "textDocument/inlayHint" {
             let start = offset(doc, &p["range"]["start"]).unwrap_or(0);
             let end = offset(doc, &p["range"]["end"]).unwrap_or(doc.text.len());
-            return Ok(Json::Array(decls().filter(|s|s.span.end>=start&&s.span.end<=end&&s.ty!=Ty::Unknown&&!matches!(s.ty,Ty::Fn(_))&&!doc.text[s.span.end..].trim_start().starts_with(":Sig")).map(|s|json!({"position":position(doc,s.span.end),"label":format!(": {}",s.ty),"kind":1})).collect()));
+            return Ok(Json::Array(decls().filter(|s|s.span.end>=start&&s.span.end<=end&&s.ty!=Ty::Unknown&&!matches!(s.ty,Ty::Fn(_))&&!doc.text[s.span.end..].trim_start().starts_with(":T(")).map(|s|json!({"position":position(doc,s.span.end),"label":format!(": {}",s.ty),"kind":1})).collect()));
         }
         let Some(at) = offset(doc, &p["position"]) else {
             return Ok(Json::Null);

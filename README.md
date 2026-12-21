@@ -6,7 +6,7 @@ Perl type contracts with a Rust checker and language server. The Perl module has
 use v5.40;
 use Typist;
 
-sub port_or_default :Sig(Int? -> Int) ($port = undef) {
+sub port_or_default :T(Int? -> Int) ($port = undef) {
     $port // 8080
 }
 
@@ -16,6 +16,10 @@ my $bad = port_or_default("http");   # TypeMismatch at "http"
 ```
 
 This is the breaking development branch. [Migration notes](docs/migration.md) describe the supported language and the changes from the Perl-only implementation.
+
+## Type notation
+
+Use `:T` on a lexical scalar or a named sub. In `[{id: Int, name?: Str}]` the name key may be absent. In `{Int?}` each hash value may be undef. See the [notation index](docs/types.md), [typing rules](docs/typing.md) and [working examples](example/types.pl).
 
 ## Type libraries and objects
 

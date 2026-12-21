@@ -1,13 +1,14 @@
 package Typist::Data;
 use v5.40;
 use Typist::Runtime ();
+use Typist::Registry ();
 use Scalar::Util qw(blessed);
 my %variants;
 
 sub install ($pkg,$types,$name,@pairs) {
-    die "Typist: invalid datatype\n" unless $name =~ /\A[A-Z]\w*\z/ && @pairs && @pairs%2==0;
+    die "Typist: invalid data\n" unless $name =~ /\A[A-Z]\w*\z/ && @pairs && @pairs%2==0;
     my $class = "$pkg\::$name";
-    $types->{$name} = ['named',$class];
+    Typist::Registry::register_type($pkg, $name, ['named',$class]);
     while (@pairs) {
         my ($tag,$expr)=splice @pairs,0,2;
         die "Typist: invalid constructor $tag\n" unless $tag =~ /\A[A-Z]\w*\z/;

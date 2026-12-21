@@ -5,7 +5,7 @@ The Rust library is the only static checker. The Perl distribution uses core mod
 | Module | Responsibility |
 | --- | --- |
 | src/syntax.rs | Tree-sitter document, typed access to nodes, syntax recovery, byte ranges, UTF-16 and incremental edits |
-| src/signature.rs | Recursive-descent parser for the contents of Sig attributes |
+| src/signature.rs and lib/Typist/Syntax.pm | Static and runtime parsers for :T and declaration strings, tested against a common corpus |
 | src/types.rs | Type representation, unions, subtyping, substitution and three-way verdicts |
 | src/index.rs | Declaration pass for packages, subs, constructors and aliases |
 | src/extension.rs | Library exports, explicit imports and literal names |
@@ -18,6 +18,7 @@ The Rust library is the only static checker. The Perl distribution uses core mod
 | src/check/named.rs | Named arguments in function and class calls |
 | src/check/mod.rs | Parameter environments, body results and effect bounds |
 | src/check/expr.rs and rules.rs | Expression traversal, stores, container access and operator results |
+| src/check/expected.rs | Contextual checking of fresh literals and invariant checks for existing references |
 | src/check/flow.rs | Scope, branch refinements, joins, return count and reachability |
 | src/check/call.rs and patterns.rs | Calls, instantiation, callbacks and exhaustiveness |
 | src/workspace.rs | File collection, cross-file resolution, analysis snapshots and invalidation |

@@ -8,8 +8,10 @@ use Typist ();
 sub import ($class) {
     my ($pkg, $file) = caller;
     no strict 'refs';
-    die "Typist: $pkg already defines import\n" if defined &{"$pkg\::import"};
-    *{"$pkg\::typedef"} = sub ($name, $expr) {
+    for my $helper (qw(import type refine)) {
+        die "Typist: $pkg already defines $helper\n" if defined &{"$pkg\::$helper"};
+    }
+    *{"$pkg\::type"} = sub ($name, $expr) {
         Typist::Registry::alias($pkg, $name, $expr);
     };
     *{"$pkg\::refine"} = sub ($name, $expr, $predicate) {

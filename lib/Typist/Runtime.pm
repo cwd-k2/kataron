@@ -4,45 +4,8 @@ use Scalar::Util qw(blessed looks_like_number);
 use B ();
 no warnings "experimental::builtin";
 
-# Split only at the outer delimiter. Type parameters, callback signatures
-# and records can all contain commas or arrows of their own.
-sub parts ($s,$sep) {
-    my (@out,$depth,$from);
-    $depth = $from = 0;
-    for (my $i = 0; $i < length $s; ++$i) {
-        my $c = substr($s,$i,1);
-        ++$depth if $c =~ /[\[\(\{]/;
-        --$depth if $c =~ /[\]\)\}]/;
-        die "Typist: unbalanced type\n" if $depth < 0;
-        next if $depth || substr($s,$i,length $sep) ne $sep;
-        push @out, substr($s,$from,$i-$from);
-        $from = $i + length $sep;
-        $i = $from-1;
-    }
-    die "Typist: unbalanced type\n" if $depth;
-    push @out, substr($s,$from);
-    return map { s/\A\s+|\s+\z//gr } @out;
-}
-
-sub type ($names,$s) {
-    $s =~ s/\A\s+|\s+\z//g;
-    my @members = parts($s,'|');
-    return ['union',map { type($names,$_) } @members] if @members > 1;
-    return ['union',type($names,$1),['Undef']] if $s =~ /\A(.+)\?\z/s;
-    return [$1, type($names,$2)] if $s =~ /\A(ArrayRef|HashRef)\[(.+)\]\z/s;
-    return ['CODE'] if $s =~ /\A\(.*->.*\)\z/s;
-    if ($s =~ /\A\{(.*)\}\z/s) {
-        my $inside=$1;
-        my %fields;
-        for my $f ($inside =~ /\S/ ? parts($inside,',') : ()) {
-            my ($key,$opt,$t) = $f =~ /\A(\w+)(\?)?\s*=>\s*(.+)\z/s or die "Typist: invalid field $f\n";
-            $fields{$key} = [$opt,type($names,$t)];
-        }
-        return ['record',\%fields];
-    }
-    return [$s] if $s =~ /\A(?:Bool|Int|Str|Num|Undef|Any|Never|Void)\z/;
-    return $names->{$s} // die "Typist: unknown type $s\n";
-}
+use Typist::Syntax ();
+sub type ($names, $s) { Typist::Syntax::value($names, $s) }
 
 sub matches ($t,$v,$vars) {
     my ($tag,$inner) = @$t;
@@ -77,9 +40,9 @@ sub matches ($t,$v,$vars) {
         }
         return 1;
     }
-    if ($tag eq 'ArrayRef' || $tag eq 'HashRef') {
-        return 0 unless ref($v) eq ($tag eq 'ArrayRef' ? 'ARRAY' : 'HASH');
-        for ($tag eq 'ArrayRef' ? @$v : values %$v) { return 0 unless matches($inner,$_,$vars) }
+    if ($tag eq 'array' || $tag eq 'hash') {
+        return 0 unless ref($v) eq ($tag eq 'array' ? 'ARRAY' : 'HASH');
+        for ($tag eq 'array' ? @$v : values %$v) { return 0 unless matches($inner,$_,$vars) }
         return 1;
     }
     return 0 if ref $v;
@@ -102,23 +65,15 @@ sub attach ($names,$pkg,$ref,$kind,$sig) {
     }
     my $name = B::svref_2object($ref)->GV->NAME;
     die "Typist: -runtime requires named functions\n" if $name eq '__ANON__';
-    my %scope = %$names;
-    if ($sig =~ s/\A\s*<([^>]+)>\s*//) {
-        $scope{$_}=['var',$_] for parts($1,',');
-    }
-    $sig =~ s/\s*!\[[^\]]*\]\s*\z//;
-    my @arrow = parts($sig,'->');
-    die "Typist: invalid signature $sig\n" unless @arrow==2;
-    my @args = length $arrow[0] ? map { type(\%scope,$_) } parts($arrow[0],',') : ();
-    my $ret = type(\%scope,$arrow[1]);
+    my ($args, $ret) = Typist::Syntax::signature($names, $sig);
     my $full = "$pkg\::$name";
     no strict 'refs';
     no warnings 'redefine';
     *{$full} = sub {
         my %bindings;
-        die "Typist: too many arguments to $full\n" if @_ > @args;
+        die "Typist: too many arguments to $full\n" if @_ > @$args;
         for my $i (0..$#_) {
-            check($args[$i],$_[$i],\%bindings,"$full argument ".($i+1));
+            check($args->[$i],$_[$i],\%bindings,"$full argument ".($i+1));
         }
         # The original Perl signature enforces required/default arguments.
         if (!defined wantarray) { $ref->(@_); return }

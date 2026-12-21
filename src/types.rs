@@ -216,16 +216,24 @@ impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Named(n) | Var(n) | Refined(n, _) => write!(f, "{n}"),
-            Array(t) => write!(f, "ArrayRef[{t}]"),
-            Hash(t) => write!(f, "HashRef[{t}]"),
+            Array(t) => write!(f, "[{t}]"),
+            Hash(t) => write!(f, "{{{t}}}"),
             Record(fs) => write!(
                 f,
                 "{{{}}}",
                 fs.iter()
-                    .map(|(k, (t, o))| format!("{}{} => {}", k, if *o { "?" } else { "" }, t))
+                    .map(|(k, (t, o))| format!("{}{}: {}", k, if *o { "?" } else { "" }, t))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
+            Union(ts) if ts.last() == Some(&Undef) && ts.len() >= 2 => {
+                let present = &ts[..ts.len() - 1];
+                if present.len() == 1 {
+                    write!(f, "{}?", present[0])
+                } else {
+                    write!(f, "({})?", rendered(present, " | "))
+                }
+            }
             Union(ts) => write!(f, "{}", rendered(ts, " | ")),
             Fn(s) => write!(f, "({s})"),
             t => write!(f, "{t:?}"),

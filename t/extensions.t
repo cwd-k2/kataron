@@ -5,7 +5,7 @@ use Typist -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
 use Typist::Adapter qw(predicate);
 
-sub checked_port :Sig(Port -> Port) ($p) { $p }
+sub checked_port :T(Port -> Port) ($p) { $p }
 is Port(65535), 65535, 'upper bound';
 is SystemPort(443), 443, 'unboxed nested refinement';
 for my $n (0, -1, 65536, 'no') {

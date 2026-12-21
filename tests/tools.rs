@@ -37,7 +37,7 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
     let uri = Url::from_file_path(&path).unwrap().to_string();
     let prefix = "my $note = '水😀'; port(";
     let src = format!(
-        "BEGIN {{ die 'must not run' }}\nsub port :Sig(Int -> Int) ($x) {{ $x }}\n{prefix}'bad');\n"
+        "BEGIN {{ die 'must not run' }}\nsub port :T(Int -> Int) ($x) {{ $x }}\n{prefix}'bad');\n"
     );
     fs::write(&path, &src).unwrap();
     let check = Command::new(env!("CARGO_BIN_EXE_typist-check"))
@@ -101,7 +101,7 @@ fn perl_check_is_explicit_and_propagates_errors() {
     for (expr, ok) in [("1", true), ("'bad'", false)] {
         fs::write(
             &path,
-            format!("use v5.40; use Typist -check; my $n :Sig(Int) = {expr};\n"),
+            format!("use v5.40; use Typist -check; my $n :T(Int) = {expr};\n"),
         )
         .unwrap();
         let out = Command::new("perl")
@@ -139,7 +139,8 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
     let class = url("Endpoint.pm");
     let app = url("app.pl");
     let types = include_str!("../example/extension/NetworkTypes.pm");
-    let src = "use NetworkTypes qw(Port); my $e=Endpoint->new(port=>Port(80));\nmy $n :Sig(Int)=$e->port;";
+    let src =
+        "use NetworkTypes qw(Port); my $e=Endpoint->new(port=>Port(80));\nmy $n :T(Int)=$e->port;";
     let open = |uri: &str, text: &str| json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"perl","version":1,"text":text}}});
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
@@ -147,7 +148,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
         open(&lib, types),
         open(&class, include_str!("../example/extension/Endpoint.pm")),
         open(&app, src),
-        json!({"id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":app},"position":{"line":1,"character":21}}}),
+        json!({"id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":app},"position":{"line":1,"character":19}}}),
         json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":lib,"version":2},"contentChanges":[{"text":types.replace("'Int'","'Str'")}]}}),
         json!({"id":3,"method":"shutdown","params":null}),
         json!({"method":"exit","params":null}),
@@ -205,7 +206,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
     send(json!({"method":"initialized","params":{}}));
     assert_eq!(receive()["params"]["uri"], model);
     let text =
-        "my $p :Sig(Int) = Local::Settings::setting('port'); Local::Settings::setting('host');";
+        "my $p :T(Int) = Local::Settings::setting('port'); Local::Settings::setting('host');";
     send(
         json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":app,"version":1,"languageId":"perl","text":text}}}),
     );
@@ -252,7 +253,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
                     .contains("Str -> Int")
             );
             send(
-                json!({"id":4,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":app},"position":{"line":0,"character":46}}}),
+                json!({"id":4,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":app},"position":{"line":0,"character":44}}}),
             );
             assert!(
                 receive()["result"]["signatures"][0]["label"]
@@ -286,7 +287,7 @@ fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
     let uri = Url::from_file_path(temp.join("live.pl"))
         .unwrap()
         .to_string();
-    let src = "my $x :Sig(Int?)=Local::Nested::first_leaf([[1]]);";
+    let src = "my $x :T(Int?)=Local::Nested::first_leaf([[1]]);";
     let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":36}}});
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
@@ -307,8 +308,8 @@ fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
             .as_str()
             .unwrap()
     };
-    assert!(result(2).contains("-> Int | Undef"), "{replies:?}");
-    assert!(result(3).contains("-> Str | Undef"), "{replies:?}");
+    assert!(result(2).contains("-> Int?"), "{replies:?}");
+    assert!(result(3).contains("-> Str?"), "{replies:?}");
     let issues = |version: usize| {
         &replies
             .iter()

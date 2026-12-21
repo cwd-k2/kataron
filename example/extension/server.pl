@@ -7,7 +7,7 @@ BEGIN {
     assert_subtype 'Port' => 'MaybePort';
 }
 
-sub listen_port :Sig(MaybePort -> Port) ($port) {
+sub listen_port :T(MaybePort -> Port) ($port) {
     $port // Port(8080)
 }
 

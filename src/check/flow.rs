@@ -88,7 +88,7 @@ impl Check<'_> {
                     "list result has unknown length; use scalar or an array reference",
                 )
             }
-            Some(n) => self.expect(n, &expected, ty, "return"),
+            Some(n) => self.check_arg(n, &expected, ty, "return"),
         }
     }
     pub(super) fn refine(&mut self, cond: Expr<'_>, truth: bool) {

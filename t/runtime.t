@@ -3,16 +3,16 @@ use Test::More;
 use Typist -runtime;
 
 BEGIN {
-    typedef Port => 'Int';
+    type Port => 'Int';
     newtype UserId => 'Int';
 }
-sub port :Sig(Port? -> Port) ($p=undef) { $p // 80 }
-sub two :Sig(-> Int) () { return (1,2) }
-sub wrong :Sig(-> Int) () { "x" }
-sub identity :Sig(<T> T -> T) ($x) { $x }
-sub record :Sig({a? => ArrayRef[Int]} -> Str) ($q) { 'ok' }
-sub get_id :Sig(UserId -> Int) ($id) { UserId::coerce($id) }
-sub context :Sig(-> Str) () { wantarray ? "list" : "scalar" }
+sub port :T(Port? -> Port) ($p=undef) { $p // 80 }
+sub two :T(-> Int) () { return (1,2) }
+sub wrong :T(-> Int) () { "x" }
+sub identity :T(<T> T -> T) ($x) { $x }
+sub record :T({a?: [Int]} -> Str) ($q) { 'ok' }
+sub get_id :T(UserId -> Int) ($id) { UserId::unwrap($id) }
+sub context :T(-> Str) () { wantarray ? "list" : "scalar" }
 
 is port(0),0;
 is port(),80;
@@ -27,7 +27,7 @@ is record({}),'ok';
 eval {record({a=>['a']})}; like $@, qr/expected record/;
 is get_id(UserId(3)),3;
 eval { get_id(3) };like $@,qr/expected named/;
-my $p :Sig(Int) = 42;
+my $p :T(Int) = 42;
 eval {$p = "error"};like $@,qr/assignment/;
 is $p,42;
 is scalar(context()),"scalar";

@@ -1,11 +1,11 @@
 use v5.40;
 use Typist;
 
-sub port_or_default :Sig(Int? -> Int) ($port = undef) {
+sub port_or_default :T(Int? -> Int) ($port = undef) {
     $port // 8080
 }
 
-sub identity :Sig(<T> T -> T) ($value) { $value }
+sub identity :T(<T> T -> T) ($value) { $value }
 
 my $port = identity(port_or_default(0));
 say $port;

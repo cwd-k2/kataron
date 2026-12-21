@@ -2,9 +2,9 @@ use v5.40;
 use Test::More;
 use Typist -runtime;
 BEGIN {
-    datatype Lookup => Found => 'Int', Missing => '()';
+    data Lookup => Found => 'Int', Missing => '()';
 }
-sub describe :Sig(Lookup -> Str) ($r) {
+sub describe :T(Lookup -> Str) ($r) {
     match($r,Found=>sub ($id) { "id=$id" },Missing=>sub { "missing" })
 }
 is describe(Found(4)),"id=4";

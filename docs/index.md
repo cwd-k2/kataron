@@ -6,7 +6,7 @@ Start with a contract at a function boundary. Perl's signature supplies paramete
 use v5.40;
 use Typist;
 
-sub greet :Sig(Str? -> Str) ($name = undef) {
+sub greet :T(Str? -> Str) ($name = undef) {
     "Hello, " . ($name // "guest")
 }
 

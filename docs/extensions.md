@@ -14,7 +14,7 @@ use Typist::Library;
 BEGIN {
     refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 };
     refine SystemPort => 'Port', sub ($n) { $n < 1024 };
-    typedef MaybePort => 'Port?';
+    type MaybePort => 'Port?';
 }
 1;
 ```
@@ -31,7 +31,7 @@ BEGIN {
     assert_subtype 'Port' => 'MaybePort';
 }
 
-sub listen_port :Sig(MaybePort -> Port) ($port) {
+sub listen_port :T(MaybePort -> Port) ($port) {
     $port // Port(8080)
 }
 
@@ -47,7 +47,7 @@ A refinement accepts Int, Num, Str, Bool or an earlier refinement. A constructor
 | `Port(0)` | Port on normal return | Throws |
 | `SystemPort(443)` | SystemPort, usable as Port, Int and Num | Returns 443 |
 | `Port(80) + 1` | Int | Returns 81 |
-| `typedef MaybePort => 'Port?'` | Transparent alias | No constructor |
+| `type MaybePort => 'Port?'` | Transparent alias | No constructor |
 
 The checked constructor differs from a newtype, which has a separate representation and needs explicit extraction. A refinement models a subset of existing values. Mutable references are excluded because an alias could invalidate the predicate after construction.
 
