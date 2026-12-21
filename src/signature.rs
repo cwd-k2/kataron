@@ -1,5 +1,5 @@
 // Attribute bodies have their own grammar, independent of Perl tokenization.
-use crate::types::{Bindings, Fields, Sig, Ty, Ty::*};
+use crate::types::{Bindings, Fields, Judgment, Sig, Ty, Ty::*};
 use std::collections::BTreeSet;
 type Parse<T> = Result<T, String>;
 struct Parser<'a> {
@@ -28,9 +28,35 @@ pub fn signature(s: &str, names: &Bindings) -> Parse<Sig> {
         }
     }
     let mut sig = p.function(vec![])?;
+    if !p.s.trim().is_empty() {
+        if p.name()? != "where" {
+            return Err("expected where after signature".into());
+        }
+        loop {
+            let goal = p.judgment()?;
+            if let Judgment::Subtype(a, _) = &goal {
+                if !matches!(a, Var(_)) {
+                    return Err("a where bound must start with a type parameter".into());
+                }
+            }
+            if sig.requires.contains(&goal) {
+                return Err(format!("duplicate requirement {goal}"));
+            }
+            sig.requires.push(goal);
+            if !p.eat(",") {
+                break;
+            }
+        }
+    }
     p.end()?;
     sig.vars = p.vars;
     Ok(sig)
+}
+pub fn judgment(s: &str, names: &Bindings) -> Parse<Judgment> {
+    let mut p = Parser::new(s, names);
+    let goal = p.judgment()?;
+    p.end()?;
+    Ok(goal)
 }
 pub fn value(s: &str, names: &Bindings) -> Parse<Ty> {
     let mut p = Parser::new(s, names);
@@ -101,6 +127,26 @@ impl<'a> Parser<'a> {
         self.s = &self.s[n..];
         Ok(v)
     }
+    fn judgment(&mut self) -> Parse<Judgment> {
+        let start = self.s;
+        if let Ok(name) = self.name() {
+            if self.eat("(") {
+                if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
+                    return Err("predicate names must start with an uppercase letter".into());
+                }
+                let mut args = vec![self.value_type()?];
+                while self.eat(",") {
+                    args.push(self.value_type()?);
+                }
+                self.need(")")?;
+                return Ok(Judgment::Predicate(name, args));
+            }
+        }
+        self.s = start;
+        let left = self.value_type()?;
+        self.need("<:")?;
+        Ok(Judgment::Subtype(left, self.value_type()?))
+    }
     fn function(&mut self, mut args: Vec<Ty>) -> Parse<Sig> {
         if !self.eat("->") {
             if !args.is_empty() {
@@ -135,6 +181,7 @@ impl<'a> Parser<'a> {
             effects = Some(es)
         }
         Ok(Sig {
+            requires: vec![],
             vars: vec![],
             args,
             ret,

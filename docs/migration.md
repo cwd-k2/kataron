@@ -1,5 +1,9 @@
 # Migration
 
+## Constraints and proofs
+
+Replace `assert_subtype 'S' => 'T'` with `prove 'S <: T'` inside BEGIN. An unmet condition is now Unproven. Use `where` for a condition that depends on function parameters. Replace type_rule and call_rule with alias facts and signature clauses as shown in [source bindings](rules.md#source-interface). Rebuild manifests and regenerate proof files. The unused --no-color option has been removed.
+
 ## Compact notation on develop
 
 Update Perl modules, the CLI, the language server and providers together. The public grammar has changed.
@@ -48,4 +52,4 @@ Moo and Mouse declarations now need a [project rule provider](rules.md#framework
 
 ## Rule manifests v2
 
-Regenerate version 1 manifests with `perl -Ilib typist.rules.pl`. Existing type_rule and call_rule helpers generate clauses. Replace field_rule with [ordinary clauses](rules.md#framework-adapters) over declaration observations. Move registration to BEGIN, UNITCHECK or an import during initial compilation. CHECK closes the registry. Rebuild a stale project manifest before combining it with live registrations. See [phase ordering](phases.md).
+Regenerate version 1 manifests with `perl -Ilib typist.rules.pl`. Replace field_rule with [ordinary clauses](rules.md#framework-adapters) over declaration observations. Move registration to BEGIN, UNITCHECK or an import during initial compilation. CHECK closes the registry. Rebuild a stale project manifest before combining it with live registrations. See [phase ordering](phases.md).

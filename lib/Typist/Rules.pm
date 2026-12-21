@@ -1,12 +1,13 @@
 package Typist::Rules;
 use v5.40;
 use Typist ();
+use Typist::Syntax ();
 use parent 'Exporter';
 use JSON::PP ();
 use File::Basename qw(dirname);
 use File::Temp ();
 
-our @EXPORT_OK = qw(fact rule goal call_rule type_rule include_source write_rules rules_json);
+our @EXPORT_OK = qw(fact rule goal instance include_source write_rules rules_json);
 sub import ($class, @names) {
     my $pkg = caller;
     if (@names && $names[0] eq '-adapter') {
@@ -48,26 +49,44 @@ sub rule ($name, $head, @body) {
 sub fact ($name, $head) { rule($name, $head) }
 sub goal ($head) {
     return 0 unless _collecting();
+    die "Typist: expected a closed judgment\n" unless ref($head) eq 'ARRAY' && @$head;
     my $term = _copy($head);
     $goals{JSON::PP->new->encode($term)} = $term;
     return 1;
 }
-sub call_rule ($module, $name, $signature, %options) {
-    die "Typist: unknown call rule option\n" for grep { $_ ne 'when' } keys %options;
-    my $key = "$module\::$name";
-    my $call = ['call', $key];
-    rule "recognize/$key", ['recognize'], $call;
-    if (my $when = $options{when}) {
-        die "Typist: invalid literal condition\n"
-            unless ref($when) eq 'ARRAY' && @$when == 2 && $when->[0] =~ /\A[0-9]+\z/;
-        rule "case/$key/$$when[0]/$$when[1]", ['signature', $module, $signature],
-            $call, ['literal', @$when];
-    } else {
-        rule "default/$key", ['fallback', $module, $signature], $call;
+
+# Translate type patterns to the same terms the analyzer observes at a call.
+# Restrict the shorthand to constructors with an unambiguous normal form.
+sub _pattern ($t, $vars) {
+    my ($tag, $inner) = @$t;
+    if ($tag eq 'var') {
+        $vars->{$inner} = 1;
+        return "?$inner";
     }
+    return [$tag, _pattern($inner, $vars)] if $tag eq 'array' || $tag eq 'hash';
+    return $tag if $tag =~ /\A(?:Any|Never|Undef|Int|Num|Str|Bool)\z/;
+    die "Typist: use rule for a complex instance pattern\n";
 }
-sub type_rule ($module, $name, $type) {
-    fact "type/$module/$name", ['alias', $module, $name, $type];
+sub _row ($pred, $vars) {
+    my ($name, @types) = @$pred;
+    return [$name, map { _pattern($_, $vars) } @types];
+}
+sub instance ($text) {
+    return 0 unless _collecting();
+    my ($conclusion, @conditions) = Typist::Syntax::instance($text);
+    my (%bound, %used);
+    my $head = _row($conclusion, \%bound);
+    my @body = map { _row($_, \%used) } @conditions;
+    die "Typist: instance condition has an unbound parameter\n"
+        if grep { !$bound{$_} } keys %used;
+    return fact("instance $text", $head) if !@body && !keys %bound;
+    # Restrict generative recursion to the requested shapes. A request
+    # creates requests for premises, never evidence for those premises.
+    my $want = [want => $head];
+    for my $i (0 .. $#body) {
+        rule "request $i $text", [want => $body[$i]], $want;
+    }
+    return rule "instance $text", $head, $want, @body;
 }
 
 # An adapter can include the file using it in a later -check invocation.

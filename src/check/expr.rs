@@ -93,7 +93,7 @@ impl Check<'_> {
                 match n.get("operator") {
                     "!" | "not" => Bool,
                     "+" => t,
-                    "-" => rules::negate(t),
+                    "-" => rules::negate(t, &self.given),
                     _ => Unknown,
                 }
             }
@@ -160,7 +160,7 @@ impl Check<'_> {
                 }
             }
         }
-        rules::binary(op, a, b)
+        rules::binary(op, a, b, &self.given)
     }
     pub(super) fn array_type(&mut self, n: Expr<'_>) -> Ty {
         if n.text().starts_with("@$") {
@@ -320,10 +320,6 @@ impl Check<'_> {
             return Unknown;
         };
         let annotation = l.annotation(self.out).and_then(|ann| {
-            if ann.get("name") != "T" {
-                self.out.emit(ann.span(), "InvalidType", "use :T(...)");
-                return None;
-            }
             if var.kind() != "scalar" {
                 self.out.emit(
                     ann.span(),

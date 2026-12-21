@@ -3,8 +3,8 @@ use Typist -check, -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
 
 BEGIN {
-    assert_subtype 'SystemPort' => 'Num';
-    assert_subtype 'Port' => 'MaybePort';
+    prove 'SystemPort <: Num';
+    prove 'Port <: MaybePort';
 }
 
 sub listen_port :T(MaybePort -> Port) ($port) {

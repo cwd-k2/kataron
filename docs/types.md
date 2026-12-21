@@ -67,6 +67,10 @@ my $n = apply(2, sub ($x) { $x + 1 });
 
 The first argument sets A to Int. The callback is checked with an Int parameter. Its result sets B to Int. The generic function body has to work for arbitrary A and B. The example in `example/types.pl` also covers literal checking and alias expansion.
 
+### C7. Constrained polymorphism
+
+`<A> A -> Num where A <: Num` binds a parameter with a numeric upper bound. `<A> A -> Str where Printable(A)` requires evidence for a project predicate. See [constraints and proofs](constraints.md).
+
 ## D. Names and data
 
 Declare types as direct statements in a top-level BEGIN before use. The following helpers are Perl subs installed in the importing package. Keep their names free in that package.
@@ -105,8 +109,8 @@ A union suffices when only the set of possible values matters. Use tagged data w
 | --- | --- | --- |
 | E1 | Synthesis and checking | Infer expressions, check fresh values against a destination, retain invariant mutable aliases. |
 | E2 | Control flow | Narrow with defined and truth tests, join live branches and track subsequent stores. |
-| E3 | `assert_subtype 'Port' => 'Num'` | Require a derivation in the closed scalar fragment during a saved check. |
-| E4 | `fact`, `rule`, `goal` | Define a project theory and require derivations relative to it. |
+| E3 | `prove 'Port <: Num'`, `prove 'Printable(Int)'` | Discharge a structural or project proposition during static checking. |
+| E4 | `instance`, `fact`, `rule`, `goal` | Define predicate instances or a project theory and require derivations relative to it. |
 | E5 | `Typist::Library`, `Typist::Adapter` | Share aliases and refinements, expose runtime predicates and object constraints. |
 | E6 | `-check`, `-runtime` | Run the analyzer at CHECK, or install value validators. Can be combined. |
 

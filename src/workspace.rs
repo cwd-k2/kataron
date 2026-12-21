@@ -57,6 +57,15 @@ impl Workspace {
         self.snapshot().reports
     }
     pub fn snapshot(&self) -> Snapshot {
+        self.build(None)
+    }
+    pub fn verify_sources(&self, proofs: &crate::Certificates) -> Result<Reports, String> {
+        if !self.docs.keys().eq(proofs.keys()) {
+            return Err("proofs cover different source files".into());
+        }
+        Ok(self.build(Some(proofs)).reports)
+    }
+    fn build(&self, supplied: Option<&crate::Certificates>) -> Snapshot {
         let libraries = extension::exports(&self.docs, &self.rules);
         let mut idx = Index::new();
         let mut reports = Reports::new();
@@ -94,6 +103,7 @@ impl Workspace {
         for (path, doc) in &self.docs {
             let out = reports.get_mut(path).unwrap();
             check::file(path, doc.root(), &types[path], &idx, out);
+            out.finish(&self.rules, supplied.map(|files| files[path].as_slice()));
             out.issues.sort_by_key(|d| d.span.start);
             out.issues.dedup();
         }
@@ -161,6 +171,7 @@ impl Snapshot {
                     .iter()
                     .all(|(name, f)| self.resolved.get(name) == Some(f))
                 {
+                    report.finish(&self.rules, None);
                     report.issues.sort_by_key(|d| d.span.start);
                     report.issues.dedup();
                     self.reports.insert(changed.into(), report);

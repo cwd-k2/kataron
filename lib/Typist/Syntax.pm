@@ -6,7 +6,7 @@ use v5.40;
 my %primitive = map { $_ => 1 } qw(Int Num Str Bool Undef Any Never Void);
 
 sub _parser ($names, $text) {
-    my @tokens = $text =~ /(->|[A-Za-z_][A-Za-z0-9_]*|\S)/g;
+    my @tokens = $text =~ /(<:|->|[A-Za-z_][A-Za-z0-9_]*|\S)/g;
     return bless { names => {%$names}, tokens => \@tokens, i => 0, depth => 0 }, __PACKAGE__;
 }
 sub _peek ($p) { $p->{tokens}[$p->{i}] // '' }
@@ -33,8 +33,7 @@ sub value ($names, $text) {
     $p->_end;
     return $t;
 }
-sub signature ($names, $text) {
-    my $p = _parser($names, $text);
+sub _parameters ($p) {
     if ($p->_eat('<')) {
         do {
             my $n = $p->_name;
@@ -44,7 +43,53 @@ sub signature ($names, $text) {
         } while $p->_eat(',');
         $p->_need('>');
     }
+}
+sub _predicate ($p) {
+    my $name = $p->_name;
+    die "Typist: expected an uppercase predicate name\n" unless $name =~ /\A[A-Z]/;
+    $p->_need('(');
+    my @args;
+    do { push @args, $p->_type } while $p->_eat(',');
+    $p->_need(')');
+    return [$name, @args];
+}
+sub _requirement ($p) {
+    my $start = $p->{i};
+    if ($p->_peek =~ /\A[A-Z]/) {
+        $p->_name;
+        my $predicate = $p->_peek eq '(';
+        $p->{i} = $start;
+        return $p->_predicate if $predicate;
+    }
+    my $left = $p->_type;
+    die "Typist: expected a type parameter on the left of a bound\n" unless $left->[0] eq 'var';
+    $p->_need('<:');
+    return ['<:', $left, $p->_type];
+}
+sub instance ($text) {
+    my $p = _parser({}, $text);
+    $p->_parameters;
+    my @rows = ($p->_predicate);
+    if ($p->_eat('where')) {
+        do { push @rows, $p->_predicate } while $p->_eat(',');
+    }
+    $p->_end;
+    return @rows;
+}
+sub signature ($names, $text) {
+    my $p = _parser($names, $text);
+    $p->_parameters;
     my ($args, $ret) = $p->_function;
+    if ($p->_eat('where')) {
+        # Constraints are discharged statically. No user predicate is called.
+        my %seen;
+        do {
+            my $start = $p->{i};
+            $p->_requirement;
+            my $key = join ' ', @{$p->{tokens}}[$start .. $p->{i}-1];
+            die "Typist: duplicate requirement $key\n" if $seen{$key}++;
+        } while $p->_eat(',');
+    }
     $p->_end;
     return ($args, $ret);
 }

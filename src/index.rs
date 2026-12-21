@@ -54,7 +54,7 @@ pub(crate) fn named_type<'a>(node: Expr<'a>) -> Option<(&'a str, Expr<'a>, &'a s
 pub(crate) fn is_definition(n: Expr<'_>) -> bool {
     matches!(
         n.get("function"),
-        "data" | "newtype" | "type" | "declare" | "refine" | "assert_subtype"
+        "data" | "newtype" | "type" | "declare" | "refine" | "prove"
     )
 }
 pub(crate) fn declarations<'a>(root: Expr<'a>) -> Vec<(&'a str, Expr<'a>)> {
@@ -102,7 +102,7 @@ pub(crate) fn collect<'a>(
         if !is_definition(n) {
             continue;
         }
-        if n.get("function") == "assert_subtype" {
+        if n.get("function") == "prove" {
             crate::obligation::claim(n, &names, out);
             continue;
         }
@@ -157,6 +157,7 @@ pub(crate) fn collect<'a>(
                     annotated: true,
                     explicit_effects: true,
                     sig: Sig {
+                        requires: vec![],
                         vars: vec![],
                         args: params,
                         ret: ty.clone(),
@@ -230,6 +231,7 @@ pub(crate) fn collect<'a>(
                 let ret = Refined(id.clone(), Box::new(base));
                 names.insert(name.into(), ret.clone());
                 let sig = Sig {
+                    requires: vec![],
                     vars: vec![],
                     args: vec![input],
                     ret,
@@ -271,6 +273,7 @@ pub(crate) fn collect<'a>(
                         annotated: true,
                         explicit_effects: true,
                         sig: Sig {
+                            requires: vec![],
                             vars: vec![],
                             args: vec![ret.clone()],
                             ret: t.clone(),
@@ -287,6 +290,7 @@ pub(crate) fn collect<'a>(
                         annotated: true,
                         explicit_effects: true,
                         sig: Sig {
+                            requires: vec![],
                             vars: vec![],
                             args: vec![t],
                             ret,
@@ -309,14 +313,6 @@ pub(crate) fn collect<'a>(
             .filter(|p| p.kind() == "mandatory_parameter")
             .count();
         let ann = n.annotation(out);
-        if ann.is_some_and(|a| a.get("name") != "T") {
-            out.emit(
-                ann.unwrap().span(),
-                "InvalidSignature",
-                "replace the old signature with :T(...)",
-            );
-            continue;
-        }
         let sig = match ann.map(|a| signature::signature(a.get("value"), &names)) {
             Some(Ok(sig)) => {
                 if ps.len() != sig.args.len() {
@@ -333,6 +329,7 @@ pub(crate) fn collect<'a>(
                 continue;
             }
             None => Sig {
+                requires: vec![],
                 vars: vec![],
                 args: vec![Unknown; ps.len()],
                 ret: Unknown,

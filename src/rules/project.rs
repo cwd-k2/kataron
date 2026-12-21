@@ -72,6 +72,7 @@ fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
         annotated: true,
         explicit_effects: false,
         sig: Sig {
+            requires: vec![],
             args,
             ret,
             vars: vec![],

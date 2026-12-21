@@ -1,0 +1,153 @@
+//! One structural inclusion relation for assignment, bounds and explicit goals.
+//! The optional trace keeps only successful premises, including the selected
+//! branch of a union. A project predicate cannot install an inclusion edge.
+use crate::{
+    rules::{Step, Term},
+    types::{
+        Judgment, Ty,
+        Ty::*,
+        Verdict::{self, *},
+    },
+};
+
+pub(crate) fn check(
+    from: &Ty,
+    to: &Ty,
+    given: &[Judgment],
+    trace: Option<&mut Vec<Step>>,
+) -> Verdict {
+    let mut solver = Solver {
+        trace,
+        fuel: 16_384,
+        active: vec![false; given.len()],
+    };
+    solver.derive(from, to, given, 0)
+}
+
+struct Solver<'a> {
+    trace: Option<&'a mut Vec<Step>>,
+    active: Vec<bool>,
+    fuel: usize,
+}
+impl Solver<'_> {
+    fn len(&self) -> usize {
+        self.trace.as_ref().map_or(0, |s| s.len())
+    }
+    fn step(&mut self, a: &Ty, b: &Ty, rule: &str, premises: Vec<usize>) {
+        if let Some(steps) = &mut self.trace {
+            steps.push(Step {
+                judgment: vec![
+                    "<:".into(),
+                    Term::Atom(a.to_string()),
+                    Term::Atom(b.to_string()),
+                ],
+                rule: Some(rule.into()),
+                premises,
+            });
+        }
+    }
+    fn derive(&mut self, a: &Ty, b: &Ty, given: &[Judgment], depth: usize) -> Verdict {
+        if depth >= 128 || self.fuel == 0 {
+            return Unchecked;
+        }
+        self.fuel -= 1;
+        let start = self.len();
+        let mut premises = vec![];
+        let mut premise = |solver: &mut Self, x: &Ty, y: &Ty| {
+            let result = solver.derive(x, y, given, depth + 1);
+            if result == Ok && solver.trace.is_some() {
+                premises.push(solver.len() - 1);
+            }
+            result
+        };
+        let (rule, result) = match (a, b) {
+            (Never, _) => ("bottom", Ok),
+            (_, Any) => ("top", Ok),
+            (Unknown, _) | (_, Unknown) => return Unchecked,
+            _ if a == b => ("identity", Ok),
+            (Int, Num) => ("integer", Ok),
+            (Union(ts), _) => (
+                "union elimination",
+                ts.iter().fold(Ok, |v, t| v.and(premise(self, t, b))),
+            ),
+            (_, Union(ts)) => {
+                let mut best = Error;
+                for t in ts {
+                    match premise(self, a, t) {
+                        Ok => {
+                            best = Ok;
+                            break;
+                        }
+                        Unchecked => best = Unchecked,
+                        Error => {}
+                    }
+                }
+                ("union introduction", best)
+            }
+            (Refined(_, base), _) => ("refinement", premise(self, base, b)),
+            (Array(x), Array(y)) | (Hash(x), Hash(y)) => {
+                ("invariance", premise(self, x, y).and(premise(self, y, x)))
+            }
+            (Record(xs), Record(ys)) => (
+                "record",
+                ys.iter().fold(Ok, |v, (key, (y, optional))| {
+                    v.and(match xs.get(key) {
+                        Some((x, o)) if o == optional => {
+                            premise(self, x, y).and(premise(self, y, x))
+                        }
+                        None if *optional => Unchecked,
+                        _ => Error,
+                    })
+                }),
+            ),
+            (Fn(x), Fn(y)) if x.args.len() == y.args.len() && x.requires == y.requires => {
+                let effects = match (&x.effects, &y.effects) {
+                    (None, Some(_)) => Unchecked,
+                    (Some(got), Some(max)) if !got.is_subset(max) => Error,
+                    _ => Ok,
+                };
+                let mut v = effects.and(premise(self, &x.ret, &y.ret));
+                for (arg, expected) in x.args.iter().zip(&y.args) {
+                    v = v.and(premise(self, expected, arg));
+                }
+                ("function", v)
+            }
+            _ => ("mismatch", Error),
+        };
+        if result == Ok {
+            self.step(a, b, rule, premises);
+            return Ok;
+        }
+        if let Some(steps) = &mut self.trace {
+            steps.truncate(start);
+        }
+        // Bounds are lexical. A visited edge cannot justify its own premise.
+        if matches!(a, Var(_)) {
+            for (i, j) in given.iter().enumerate() {
+                let Judgment::Subtype(x, upper) = j else {
+                    continue;
+                };
+                if self.active[i] || x != a {
+                    continue;
+                }
+                self.step(x, upper, "assumption", vec![]);
+                if upper == b {
+                    return Ok;
+                }
+                self.active[i] = true;
+                let ok = self.derive(upper, b, given, depth + 1) == Ok;
+                self.active[i] = false;
+                if ok {
+                    if self.trace.is_some() {
+                        self.step(a, b, "transitivity", vec![start, self.len() - 1]);
+                    }
+                    return Ok;
+                }
+                if let Some(steps) = &mut self.trace {
+                    steps.truncate(start);
+                }
+            }
+        }
+        result
+    }
+}

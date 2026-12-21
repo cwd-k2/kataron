@@ -26,6 +26,10 @@ Run `typist-check file.pl` to check source. No BEGIN block in the project is exe
 
 The [rule provider guide](rules.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](phases.md) for staging and [proofs](rules.md#proofs-and-trust) for `--prove` and `--verify`.
 
+## Proofs
+
+`typist-check --prove FILE` emits a source certificate. Replay with `typist-check --verify proof.json FILE`. Omitting the source paths selects project goals. See [constraints and proofs](constraints.md).
+
 ## Editor
 
 Configure a Perl language client to run `typist-lsp` over stdio. The VS Code extension accepts an absolute executable path in `typist.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help and inlay hints.

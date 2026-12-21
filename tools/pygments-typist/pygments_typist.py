@@ -25,7 +25,7 @@ class TypistLexer(PerlLexer):
 
     DECL_KEYWORDS = frozenset({
         'type', 'newtype', 'data', 'refine', 'match', 'declare',
-        'assert_subtype', 'fact', 'rule', 'goal',
+        'prove', 'instance', 'where', 'fact', 'rule', 'goal',
     })
 
     BUILTIN_TYPES = frozenset({

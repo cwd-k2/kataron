@@ -122,11 +122,12 @@ fn perl_generates_manifest_and_passes_live_rules_to_check() {
             format!(
                 r#"use v5.40;
 use Typist -check;
-use Typist::Rules qw(call_rule);
+use Typist::Rules qw(rule);
 BEGIN {{
     my %schema = (port => 'Int');
     for my $key (keys %schema) {{
-        call_rule 'Local::Settings', 'setting', "Str -> $schema{{$key}}", when => [0,$key];
+        rule "setting/$key", [signature => 'Local::Settings', "Str -> $schema{{$key}}"],
+            [call => 'Local::Settings::setting'], [literal => 0, $key];
     }}
 }}
 my $n :T({actual}) = Local::Settings::setting('port');

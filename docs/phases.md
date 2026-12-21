@@ -40,6 +40,10 @@ The CLI, the CHECK subprocess and each LSP workspace share this sequence. The cu
 
 A closure within one context is monotone. Switching documents, refining the input types or replacing a provider can invalidate earlier conclusions. Local facts are discarded between queries. A manifest change rebuilds the full analysis, including unsaved buffers.
 
+### Discharging obligations
+
+Record direct prove statements in the declaration pass and require instantiated where conditions at resolved calls. Discharge the complete set only after return and effect propagation. Each query receives only the enclosing signature assumptions. An incremental edit replaces the affected proof results together with the diagnostics. See [constraints and proofs](constraints.md).
+
 ## Example
 
 For `Local::Nested::first_leaf([[42]])`, the provider creates the recursive clauses at compilation. The checker observes an array of arrays of Int, derives a leaf of Int, and infers `Int?` because an array could be empty. It never calls first_leaf. When Perl executes the saved program the function traverses the actual value and returns 42. Editing the buffer to use strings changes the inferred type without recompiling the provider.

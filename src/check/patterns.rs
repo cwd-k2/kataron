@@ -20,6 +20,7 @@ impl Check<'_> {
         self.env = env;
         let ret = body.returns.into_iter().fold(tail, Ty::join);
         Fn(Box::new(Sig {
+            requires: vec![],
             args,
             vars: vec![],
             ret,

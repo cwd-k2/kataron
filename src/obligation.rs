@@ -1,36 +1,17 @@
+//! Source claims and instantiated function requirements share a proof context.
 use crate::{
-    Report,
+    Evidence, Report, Span,
     extension::literal,
+    rules::Rules,
     signature,
     syntax::Expr,
-    types::{Bindings, Ty, Ty::*},
+    types::{Bindings, Judgment, Verdict},
 };
-
-// Closed scalar inclusion only. Unknown, callbacks and arbitrary predicate
-// implications cannot be discharged by the ordinary gradual compatibility test.
-fn scalar(t: &Ty) -> bool {
-    match t {
-        Int | Num | Bool | Str | Undef | Any | Never => true,
-        Refined(_, base) => scalar(base),
-        Union(ts) => ts.iter().all(scalar),
-        _ => false,
-    }
-}
-fn derives(from: &Ty, to: &Ty) -> bool {
-    match (from, to) {
-        (Never, _) | (_, Any) | (Int, Num) => true,
-        (Union(ts), t) => ts.iter().all(|s| derives(s, t)),
-        (s, Union(ts)) => ts.iter().any(|t| derives(s, t)),
-        (s, t) if s == t => true,
-        (Refined(_, base), t) => derives(base, t),
-        _ => false,
-    }
-}
 
 // Fail closed if an assertion was hidden in control flow that the declaration
 // pass would skip. Only direct statements of a top-level BEGIN are obligations.
 pub(crate) fn check_claim_positions(root: Expr<'_>, out: &mut Report) {
-    if !root.text().contains("assert_subtype") {
+    if !root.text().contains("prove") && !root.text().contains("assert_subtype") {
         return;
     }
     let mut allowed = std::collections::BTreeSet::new();
@@ -41,10 +22,7 @@ pub(crate) fn check_claim_positions(root: Expr<'_>, out: &mut Report) {
     {
         if let Some(block) = phase.child("block") {
             for stmt in block.children() {
-                if let Some(call) = stmt
-                    .first()
-                    .filter(|x| x.get("function") == "assert_subtype")
-                {
+                if let Some(call) = stmt.first().filter(|x| x.get("function") == "prove") {
                     allowed.insert(call.span().start);
                 }
             }
@@ -52,13 +30,20 @@ pub(crate) fn check_claim_positions(root: Expr<'_>, out: &mut Report) {
     }
     let mut todo = vec![root];
     while let Some(node) = todo.pop() {
-        if node.get("function").split("::").last() == Some("assert_subtype")
+        if node.get("function") == "assert_subtype" {
+            out.emit(
+                node.span(),
+                "InvalidClaim",
+                "removed assertion syntax, use prove 'A <: B'",
+            );
+        }
+        if node.get("function").rsplit("::").next() == Some("prove")
             && !allowed.contains(&node.span().start)
         {
             out.emit(
                 node.span(),
                 "InvalidClaim",
-                "assert_subtype must be a direct statement in BEGIN",
+                "prove must be a direct statement in BEGIN",
             );
         }
         todo.extend(node.children());
@@ -67,23 +52,89 @@ pub(crate) fn check_claim_positions(root: Expr<'_>, out: &mut Report) {
 
 pub(crate) fn claim(n: Expr<'_>, names: &Bindings, out: &mut Report) {
     let args = n.field("arguments").map(Expr::list).unwrap_or_default();
-    let read = |x| signature::value(literal(x).ok_or("expected a literal type")?, names);
-    let parsed = match args.as_slice() {
-        [a, b] => read(*a).and_then(|s| read(*b).map(|t| (s, t))),
-        _ => Err("expected two literal types".to_string()),
+    let [arg] = args.as_slice() else {
+        out.emit(
+            n.span(),
+            "InvalidClaim",
+            "prove takes one literal proposition",
+        );
+        return;
     };
-    match parsed {
-        Ok((s, t)) if !scalar(&s) || !scalar(&t) => out.emit(
-            n.span(),
-            "UnsupportedClaim",
-            "only closed scalar types and their unions can be checked",
-        ),
-        Ok((s, t)) if !derives(&s, &t) => out.emit(
-            n.span(),
-            "UnprovenSubtype",
-            format!("cannot derive {s} <: {t}"),
-        ),
+    match literal(*arg)
+        .ok_or_else(|| "expected a literal proposition".to_owned())
+        .and_then(|s| signature::judgment(s, names))
+    {
+        Ok(goal) => out.require(n.span(), &goal, &[]),
         Err(e) => out.emit(n.span(), "InvalidClaim", e),
-        _ => {}
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Obligation {
+    span: Span,
+    goal: Judgment,
+    given: Vec<Judgment>,
+}
+
+impl Report {
+    pub(crate) fn require(&mut self, span: Span, goal: &Judgment, given: &[Judgment]) {
+        self.pending.push(Obligation {
+            span,
+            goal: goal.clone(),
+            given: given.to_vec(),
+        });
+    }
+
+    // Only the final inference pass discharges obligations. Provisional
+    // argument types must not create stale failures or exported witnesses.
+    pub(crate) fn finish(&mut self, rules: &Rules, supplied: Option<&[Evidence]>) {
+        let pending = std::mem::take(&mut self.pending);
+        if supplied.is_some_and(|xs| xs.len() != pending.len()) {
+            self.emit(0..0, "InvalidProof", "wrong number of source proofs");
+            return;
+        }
+        for (i, request) in pending.into_iter().enumerate() {
+            match request.solve(rules, supplied.map(|xs| &xs[i])) {
+                Ok(e) => self.evidence.push(e),
+                Err(e) => self.emit(
+                    request.span,
+                    if supplied.is_some() {
+                        "InvalidProof"
+                    } else {
+                        "Unproven"
+                    },
+                    format!("{}: {e}", request.goal),
+                ),
+            }
+        }
+    }
+}
+impl Obligation {
+    fn solve(&self, rules: &Rules, proof: Option<&Evidence>) -> Result<Evidence, String> {
+        let goal = self.goal.to_string();
+        if proof.is_some_and(|p| p.goal != goal || p.span != self.span) {
+            return Err("wrong source position or proposition".into());
+        }
+        let steps = match &self.goal {
+            Judgment::Subtype(a, b) if !a.uncertain() && !b.uncertain() => {
+                let mut trace = vec![];
+                if crate::subtype::check(a, b, &self.given, Some(&mut trace)) != Verdict::Ok {
+                    return Err("no structural derivation".into());
+                }
+                if proof.is_some_and(|p| p.steps != trace) {
+                    return Err("incorrect structural proof".into());
+                }
+                trace
+            }
+            Judgment::Predicate(name, args) if !args.iter().any(|t| t.uncertain()) => {
+                rules.witness(name, args, &self.given, proof.map(|p| p.steps.as_slice()))?
+            }
+            _ => return Err("missing type evidence".into()),
+        };
+        Ok(Evidence {
+            span: self.span.clone(),
+            goal,
+            steps,
+        })
     }
 }

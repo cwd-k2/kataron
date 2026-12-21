@@ -1,6 +1,6 @@
 # Writing analysis rules in Perl
 
-`Typist::Rules` exports three primitives. `fact` gives a named assumption, `rule` gives a conclusion followed by its premises, and `goal` requests a derivation of a closed judgment. Perl generates the theory. The CLI and LSP apply it as data. See [compilation and inference phases](phases.md).
+`Typist::Rules` exports three primitives. `fact` gives a named assumption, `rule` gives a conclusion followed by its premises, and `goal` requests a derivation of a closed judgment. The [instance helper](constraints.md#from-instances-to-clauses) compiles type predicates to these clauses. Perl generates the theory. The CLI and LSP apply it as data. See [compilation and inference phases](phases.md).
 
 ## A complete theory
 
@@ -71,7 +71,7 @@ Each local analysis starts from the closed theory and observations for just one 
 
 Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New source observations or effects on the checker require changes to the Rust interface. Project relations can be defined freely.
 
-`type_rule` and `call_rule` are Perl shorthand for clauses. For example, `call_rule 'Local::Settings', 'setting', 'Str -> Int ![]', when => [0, 'port']` selects a signature by literal key. Omitting the condition gives a fallback. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
+Express static aliases with `fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `rule 'port', [signature => 'Settings', 'Str -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
 
 ## Framework adapters
 
@@ -100,9 +100,9 @@ target/debug/typist-check --strict example
 
 In this checkout the goals cover reachability and a nested array. Normal checking also requires all declared goals. Each JSON certificate has a goal and an ordered list of steps. Each step contains its judgment, a rule name and zero-based premise indices into earlier steps. Facts have an empty list of premises. The last judgment must equal the goal.
 
-Replay loads the supplied theory and reconstructs each substitution from cited premises without searching for a proof. It rejects forward references, fabricated inputs, incorrect conclusions and missing or duplicated goals. A finite witness can verify even if unrelated recursive clauses exhaust the search budget. Source-dependent conclusions are replayed internally with the current observations. The CLI exports closed goals only.
+Replay loads the supplied theory and reconstructs each substitution from cited premises without searching for a proof. It rejects forward references, fabricated inputs, incorrect conclusions and missing or duplicated goals. A finite witness can verify even if unrelated recursive clauses exhaust the search budget. Source-dependent conclusions are replayed internally with the current observations. Passing source paths selects [source proofs](constraints.md#checking-certificates). Uppercase project queries also receive a local `[want, goal]` input during generation and replay.
 
-A certificate establishes derivability under the supplied axioms and clauses. A project can assert a false axiom. Review the theory and provider as trusted inputs. Replay shares term matching and substitution code with search. Neither the kernel nor the Perl implementation has been mechanically verified. This interface cannot prove arbitrary Perl behavior or add edges to the separate [scalar subtype procedure](extensions.md). See also [Soufflé provenance](https://www.souffle-lang.com/provenance).
+A certificate establishes derivability under the supplied axioms and clauses. A project can assert a false axiom. Review the theory and provider as trusted inputs. Replay shares term matching and substitution code with search. Neither the kernel nor the Perl implementation has been mechanically verified. This interface cannot prove arbitrary Perl behavior or add edges to [structural subtyping](constraints.md). See also [Soufflé provenance](https://www.souffle-lang.com/provenance).
 
 ## Distribution and limits
 

@@ -25,7 +25,31 @@ pub enum Ty {
     Fn(Box<Sig>),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Judgment {
+    Subtype(Ty, Ty),
+    Predicate(String, Vec<Ty>),
+}
+impl Judgment {
+    fn subst(&self, m: &Bindings) -> Self {
+        match self {
+            Self::Subtype(a, b) => Self::Subtype(a.subst(m), b.subst(m)),
+            Self::Predicate(n, ts) => {
+                Self::Predicate(n.clone(), ts.iter().map(|t| t.subst(m)).collect())
+            }
+        }
+    }
+}
+impl fmt::Display for Judgment {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Subtype(a, b) => write!(f, "{a} <: {b}"),
+            Self::Predicate(name, ts) => write!(f, "{name}({})", rendered(ts, ", ")),
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sig {
+    pub requires: Vec<Judgment>,
     pub vars: Vec<String>,
     pub args: Vec<Ty>,
     pub ret: Ty,
@@ -103,52 +127,16 @@ impl Ty {
         }
     }
     pub fn accepts(&self, actual: &Self) -> Verdict {
-        use Verdict::*;
-        if *actual == Never || *self == Any {
-            return Ok;
-        }
-        if *actual == Unknown || *self == Unknown {
-            return Unchecked;
-        }
-        if self == actual {
-            return Ok;
-        }
-        match (self, actual) {
-            (Num, Int) => Ok,
-            (_, Union(ts)) => ts.iter().fold(Ok, |v, t| v.and(self.accepts(t))),
-            (Union(ts), _) => {
-                ts.iter()
-                    .map(|t| t.accepts(actual))
-                    .fold(Error, |v, w| match (v, w) {
-                        (Ok, _) | (_, Ok) => Ok,
-                        (Unchecked, _) | (_, Unchecked) => Unchecked,
-                        _ => Error,
-                    })
-            }
-            (_, Refined(_, base)) => self.accepts(base),
-            // Shared mutable locations permit reads AND writes.
-            (Array(a), Array(b)) | (Hash(a), Hash(b)) => a.accepts(b).and(b.accepts(a)),
-            (Record(a), Record(b)) => a.iter().fold(Ok, |v, (k, (t, optional))| {
-                v.and(match b.get(k) {
-                    Some((u, o)) if o == optional => t.accepts(u).and(u.accepts(t)),
-                    None if *optional => Unchecked,
-                    _ => Error,
-                })
-            }),
-            (Fn(a), Fn(b)) if a.args.len() == b.args.len() => {
-                let effects = match (&a.effects, &b.effects) {
-                    (Some(_), None) => Unchecked,
-                    (Some(max), Some(got)) if !got.is_subset(max) => Error,
-                    _ => Ok,
-                };
-                a.args
-                    .iter()
-                    .zip(&b.args)
-                    .fold(effects.and(a.ret.accepts(&b.ret)), |v, (x, y)| {
-                        v.and(y.accepts(x))
-                    })
-            }
-            _ => Error,
+        crate::subtype::check(actual, self, &[], None)
+    }
+    pub(crate) fn uncertain(&self) -> bool {
+        match self {
+            Unknown => true,
+            Array(t) | Hash(t) | Refined(_, t) => t.uncertain(),
+            Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
+            Union(ts) => ts.iter().any(Self::uncertain),
+            Fn(s) => s.args.iter().any(Self::uncertain) || s.ret.uncertain(),
+            _ => false,
         }
     }
     pub fn bind(&self, actual: &Self, map: &mut Bindings) {
@@ -199,6 +187,7 @@ impl Ty {
 impl Sig {
     pub fn subst(&self, m: &Bindings) -> Self {
         Self {
+            requires: self.requires.iter().map(|j| j.subst(m)).collect(),
             vars: vec![],
             args: self.args.iter().map(|t| t.subst(m)).collect(),
             ret: self.ret.subst(m),
@@ -255,6 +244,9 @@ impl fmt::Display for Sig {
                 " ![{}]",
                 e.iter().cloned().collect::<Vec<_>>().join(", ")
             )?
+        }
+        if !self.requires.is_empty() {
+            write!(f, " where {}", rendered(&self.requires, ", "))?;
         }
         Ok(())
     }

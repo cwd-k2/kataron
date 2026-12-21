@@ -5,7 +5,7 @@ mod project;
 use crate::{
     extension, signature,
     syntax::Expr,
-    types::{Bindings, Ty},
+    types::{Bindings, Judgment, Ty},
 };
 pub use logic::{Clause, Row, Step, Term};
 use logic::{Database, Program, Result};
@@ -105,6 +105,9 @@ impl Rules {
             }
             for c in manifest.rules {
                 c.validate()?;
+                if c.head[0].text()? == "<:" {
+                    return Err("structural subtyping is reserved".into());
+                }
                 if matches!(
                     c.head[0].text()?,
                     "declaration" | "use" | "arg" | "pairs" | "call" | "literal" | "type" | "arity"
@@ -145,6 +148,9 @@ impl Rules {
             }
             for goal in manifest.goals {
                 logic::ground(&goal)?;
+                if goal[0].text()? == "<:" {
+                    return Err("use prove for structural subtyping".into());
+                }
                 result.goals.insert(goal);
             }
         }
@@ -155,7 +161,9 @@ impl Rules {
         result.base.solve(&result.program, vec![])?;
         result.base.validate(&result.program, &BTreeSet::new())?;
         for goal in &result.goals {
-            result.base.require(goal)?;
+            if !result.base.contains(goal) {
+                result.query(goal, vec![], None)?;
+            }
         }
         for row in result.base.rows("alias") {
             let [module, name, expr] = row else {
@@ -184,7 +192,7 @@ impl Rules {
         for goal in &self.goals {
             let proof = Proof {
                 goal: goal.clone(),
-                steps: self.base.proof(goal)?,
+                steps: self.query(goal, vec![], None)?,
             };
             // Each goal has a standalone certificate. Bound duplication when
             // many goals share the same large derivation.
@@ -202,12 +210,51 @@ impl Rules {
             if !pending.remove(&p.goal) {
                 return Err("unexpected or duplicate goal".into());
             }
-            logic::replay(&self.program, &BTreeSet::new(), &p.steps, &p.goal)?;
+            self.query(&p.goal, vec![], Some(&p.steps))?;
         }
         if !pending.is_empty() {
             return Err("missing proof".into());
         }
         Ok(())
+    }
+    /// One fresh query per predicate. Only the declared assumptions and
+    /// demand enter this context, never facts from an unrelated call.
+    pub(crate) fn witness(
+        &self,
+        name: &str,
+        args: &[Ty],
+        given: &[Judgment],
+        proof: Option<&[Step]>,
+    ) -> Result<Vec<Step>> {
+        let row = |n: &str, ts: &[Ty]| {
+            std::iter::once(Term::from(n))
+                .chain(ts.iter().map(calls::encode))
+                .collect::<Row>()
+        };
+        let goal = row(name, args);
+        let mut inputs = vec![];
+        for j in given {
+            if let Judgment::Predicate(n, ts) = j {
+                inputs.push(row(n, ts));
+            }
+        }
+        self.query(&goal, inputs, proof)
+    }
+    fn query(&self, goal: &Row, mut inputs: Vec<Row>, proof: Option<&[Step]>) -> Result<Vec<Step>> {
+        if goal[0]
+            .text()?
+            .starts_with(|c: char| c.is_ascii_uppercase())
+        {
+            inputs.push(vec!["want".into(), Term::List(goal.clone())]);
+        }
+        if let Some(steps) = proof {
+            logic::replay(&self.program, &inputs.into_iter().collect(), steps, goal)?;
+            Ok(steps.to_vec())
+        } else if self.base.contains(goal) || inputs.is_empty() {
+            self.base.proof(goal)
+        } else {
+            self.evaluate(inputs)?.proof(goal)
+        }
     }
     fn evaluate(&self, inputs: Vec<Row>) -> Result<Database> {
         let mut db = self.base.clone();

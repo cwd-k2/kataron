@@ -215,7 +215,10 @@ impl Database {
         }
         Ok(())
     }
-    pub fn require(&self, goal: &Row) -> Result<usize> {
+    pub fn contains(&self, goal: &Row) -> bool {
+        self.known.contains_key(goal)
+    }
+    fn require(&self, goal: &Row) -> Result<usize> {
         self.known
             .get(goal)
             .copied()

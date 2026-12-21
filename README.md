@@ -25,6 +25,19 @@ Use `:T` on a lexical scalar or a named sub. In `[{id: Int, name?: Str}]` the na
 
 [Extensions](docs/extensions.md) shows how to share checked scalar types, check subtype claims during compilation and reuse constraints with Moo and Mouse. See the [working examples](example/extension). Both frameworks are optional.
 
+## Constraints and proofs
+
+```perl
+use v5.40;
+use Typist -check;
+
+BEGIN { prove 'Int <: Num' }
+sub twice :T(<A> A -> Num where A <: Num) ($x) { $x + $x }
+say twice(21);
+```
+
+A requirement is a local assumption in the body and a proof obligation at a call. [Constraints and proofs](docs/constraints.md) covers structural inclusion, [user-defined predicates](example/extension/Local/Printable.pm) and [source certificates](example/extension/constraints.pl).
+
 ## User-defined inference
 
 Define facts, recursive rules and proof goals in [Perl](docs/rules.md). The examples implement [nested array inference](example/extension/Local/Nested.pm), [object declarations](example/extension/Local/Objects.pm) and [schema-based call rules](example/extension/Local/Rules.pm). Regenerate the v2 manifest with `perl -Ilib typist.rules.pl` after changing a provider. The CLI and LSP use the same data without executing Perl. See [compilation and inference phases](docs/phases.md).
@@ -48,7 +61,7 @@ The examples print `0`, `8080` and then `user 42`, `no user`. Install both tools
 | `use Typist -runtime` | Adds named subroutine contracts and checked scalar stores. |
 | `use Typist -check` | Runs typist-check once at CHECK for saved files that opted in. A failed check stops execution. |
 | `typist-check --json FILE` | Reports diagnostics, including unresolved checks. Pass additional files or a directory for cross-file resolution. |
-| `typist-check --prove` | Emits derivations for closed project goals. Replay them with `typist-check --verify proof.json`. |
+| `typist-check --prove` | Pass source paths for prove and where obligations, or omit paths for manifest goals. Replay with `typist-check --verify proof.json` and the same paths. |
 | `typist-lsp` | Serves editors over standard input and output. Loads the workspace lib directory and overlays open buffers. |
 
 ## Test

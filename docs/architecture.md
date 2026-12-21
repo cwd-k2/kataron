@@ -9,7 +9,8 @@ The Rust library is the only static checker. The Perl distribution uses core mod
 | src/types.rs | Type representation, unions, subtyping, substitution and three-way verdicts |
 | src/index.rs | Declaration pass for packages, subs, constructors and aliases |
 | src/extension.rs | Library exports, explicit imports and literal names |
-| src/obligation.rs | Closed scalar inclusion checks independent of gradual compatibility |
+| src/subtype.rs | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
+| src/obligation.rs | Source propositions, obligation collection and discharge after inference stabilizes |
 | lib/Typist/Rules.pm | Compile-time registration, adapter source tracking and JSON export |
 | src/rules/mod.rs | Manifest validation, project closure, aliases and proof obligations |
 | src/rules/logic.rs | First-order terms, positive clauses, bounded search and derivation replay |
@@ -22,7 +23,8 @@ The Rust library is the only static checker. The Perl distribution uses core mod
 | src/check/flow.rs | Scope, branch refinements, joins, return count and reachability |
 | src/check/call.rs and patterns.rs | Calls, instantiation, callbacks and exhaustiveness |
 | src/workspace.rs | File collection, cross-file resolution, analysis snapshots and invalidation |
-| src/bin | Terminal output, status codes, JSON, stdio server and editor queries |
+| src/bin/typist-check | Terminal diagnostics, project and source proof modes |
+| src/bin/typist-lsp | Document updates and editor queries including proof hover |
 | lib/Typist.pm | Import options, attribute handlers, Perl declarations and CHECK bridge |
 | lib/Typist/Registry.pm and Library.pm | Per-package definitions, checked constructors and compile-time imports |
 | lib/Typist/Adapter.pm | Boolean predicates, throwing Moo validators and Mouse constraints |

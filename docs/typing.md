@@ -45,7 +45,7 @@ In the first line both containers are fresh. Check each integer against Num and 
 
 An annotated function supplies argument types to its body. An unannotated function starts with unknown parameter types. Return and effect information propagates across files by bounded iteration. No global inference of argument types from all callers is assumed.
 
-Polymorphism is explicit and rank one. Earlier arguments can determine the parameter types of a later inline callback. The first informative occurrence of a variable fixes its binding. Later uses are checked against it. A callback inside a generic body shares the outer parameters. Their identities are rigid. The checker does not search for a principal solution across overloads or reorder evaluation.
+Polymorphism is explicit and rank one. [Constraints](constraints.md) on the outer signature are assumed in the body and proved at each resolved call. Earlier arguments can determine the parameter types of a later inline callback. The first informative occurrence of a variable fixes its binding. Later uses are checked against it. A callback inside a generic body shares the outer parameters. Their identities are rigid. The checker does not search for a principal solution across overloads or reorder evaluation.
 
 The effect set includes IO for say, print and warn, and Exn for die and exit. The latter also produce Never. Signatures can name further effects for modeled calls. An absent bound requests inference, while an explicit empty bound forbids tracked effects. Missing effect information can leave a check unresolved. This analysis does not prove purity, termination or absence of mutation.
 
@@ -60,7 +60,10 @@ The runtime can observe numeric strings as numbers and defined non-reference sca
 ## Grammar
 
 ```ebnf
-signature = [ "<" names ">" ] function
+signature = [ "<" names ">" ] function [ "where" condition { "," condition } ]
+condition = parameter "<:" value | predicate
+predicate = name "(" value { "," value } ")"
+claim     = value "<:" value | predicate
 function  = [ value { "," value } ] "->" (value | "Void") [ "!" "[" [ names ] "]" ]
 value     = member { "|" member }
 member    = atom [ "?" ]

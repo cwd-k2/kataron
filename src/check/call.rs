@@ -172,6 +172,7 @@ impl Check<'_> {
             // Publish the final type after rules that depend on argument types.
             let signature = resolved.as_ref().map(|(_, s)| s.clone()).or_else(|| {
                 inferred.clone().map(|ret| crate::types::Sig {
+                    requires: vec![],
                     vars: vec![],
                     args: args.iter().map(|(_, t)| t.clone()).collect(),
                     ret,
@@ -199,6 +200,13 @@ impl Check<'_> {
                 self.body.uncertain = true
             }
             if spread {
+                if !sig.requires.is_empty() {
+                    self.out.emit(
+                        n.span(),
+                        "Unproven",
+                        "list expansion prevents proving call requirements",
+                    );
+                }
                 self.out.emit(
                     n.span(),
                     "Unchecked",
@@ -228,6 +236,9 @@ impl Check<'_> {
                 }
                 sig.subst(&bindings)
             };
+            for goal in &applied.requires {
+                self.out.require(n.span(), goal, &self.given);
+            }
             for (i, ((node, actual), expected)) in args.iter().zip(&applied.args).enumerate() {
                 self.check_arg(
                     *node,

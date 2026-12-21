@@ -6,6 +6,8 @@
     "(-> Void ![IO])", "(Int, (Str -> Bool) -> [Bool])?", "Never", "Any"
   ],
   "signatures": [
+    "<A> A -> Num where A <: Num", "<A> A -> Str ![] where Printable(A)",
+    "<A, B> A, B -> B where A <: B, Pair(A, [B])",
     "-> Int", "Int? -> Int", "Int, Int -> Int", "<A> [A] -> A?",
     "<A, B> A, (A -> B) -> B", "({Int} -> [Str]), {Int} -> [Str]",
     "Str -> Void ![IO]", "-> Never ![]", "(Str | Int)? -> [Num?]"
@@ -17,6 +19,9 @@
     "{x?:}", "{a: Int,}", "Int!", "([Int})", "(Void -> Int)", "[Int] extra"
   ],
   "bad_signatures": [
+    "<A> A -> Str where unknown(A)", "<A> A -> Int where A <: Void",
+    "<A> A -> A where Printable(A), Printable(A)", "Int -> Str where Int <: Num",
+    "-> Int where", "<A> A -> Str where Show()", "<A> A -> Str where Show(B)",
     "Int", "T -> T", "->", "(Int, Str) -> Int", "Void -> Str",
     "<A, A> A -> A", "<Int> Int -> Int", "<a> a -> a", "<> -> Bool",
     "Int -> Str ![IO,]", "-> Str ![a b]", "-> Str !IO", "-> (Int -> )"

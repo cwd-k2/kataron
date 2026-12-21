@@ -32,28 +32,27 @@ fn refinement_is_opaque_and_nominal() {
     assert_eq!(codes(&ws), ["TypeMismatch", "TypeMismatch", "TypeMismatch"]);
 }
 #[test]
-fn closed_obligations_are_not_gradual_compatibility() {
+fn source_obligations_require_positive_evidence() {
     let ws = setup(
         r#"use NetworkTypes qw(Port SystemPort MaybePort);
         BEGIN {
-            assert_subtype 'SystemPort' => 'Num';
-            assert_subtype 'MaybePort' => 'Num?';
-            assert_subtype 'Port' => 'SystemPort';
-            assert_subtype 'Int' => 'Port';
-            assert_subtype 'MaybePort' => 'Int';
-            assert_subtype '[Int]' => '[Int]';
-            assert_subtype 'Unknown' => 'Any';
-            assert_subtype 'Int' => $dynamic;
-            if (1) { assert_subtype 'Int' => 'Str' }
+            prove 'SystemPort <: Num';
+            prove 'MaybePort <: Num?';
+            prove 'Port <: SystemPort';
+            prove 'Int <: Port';
+            prove 'MaybePort <: Int';
+            prove '[Int] <: [Int]';
+            prove 'Unknown <: Any';
+            prove $dynamic;
+            if (1) { prove 'Int <: Str' }
         }"#,
     );
     assert_eq!(
         codes(&ws),
         [
-            "UnprovenSubtype",
-            "UnprovenSubtype",
-            "UnprovenSubtype",
-            "UnsupportedClaim",
+            "Unproven",
+            "Unproven",
+            "Unproven",
             "InvalidClaim",
             "InvalidClaim",
             "InvalidClaim"
@@ -127,7 +126,7 @@ fn native_mouse_optional_and_dynamic_moo() {
 fn real_perl_compile_checks_claims_in_imported_libraries() {
     let path = std::env::temp_dir().join(format!("typist-claim-{}.pl", std::process::id()));
     for (from, to, ok) in [("Port", "Int", true), ("Int", "Port", false)] {
-        std::fs::write(&path,format!("use v5.40; use Typist -check; use NetworkTypes qw(Port); BEGIN {{ assert_subtype '{from}' => '{to}' }}")).unwrap();
+        std::fs::write(&path,format!("use v5.40; use Typist -check; use NetworkTypes qw(Port); BEGIN {{ prove '{from} <: {to}' }}")).unwrap();
         let out = Command::new("perl")
             .args(["-Ilib", "-Iexample/extension", "-c"])
             .arg(&path)
@@ -137,7 +136,7 @@ fn real_perl_compile_checks_claims_in_imported_libraries() {
         assert_eq!(out.status.success(), ok, "{out:?}");
         if !ok {
             assert!(
-                String::from_utf8_lossy(&out.stdout).contains("UnprovenSubtype"),
+                String::from_utf8_lossy(&out.stdout).contains("Unproven"),
                 "{out:?}"
             );
         }

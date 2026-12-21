@@ -27,8 +27,8 @@ use Typist -check, -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
 
 BEGIN {
-    assert_subtype 'SystemPort' => 'Num';
-    assert_subtype 'Port' => 'MaybePort';
+    prove 'SystemPort <: Num';
+    prove 'Port <: MaybePort';
 }
 
 sub listen_port :T(MaybePort -> Port) ($port) {
@@ -53,11 +53,7 @@ The checked constructor differs from a newtype, which has a separate representat
 
 ## Check a claim
 
-Use `assert_subtype` as a direct statement of a top-level BEGIN with two literal types. When compiling under Perl, use `use Typist -check` and a saved source file. Perl registers the types during compilation and invokes the CLI at CHECK. The CLI and editor read declarations and never execute the library. Include both the library and consumer in the analysis set. The editor indexes the workspace lib directory and open buffers.
-
-`assert_subtype 'Port' => 'Int'` succeeds. Reversing it produces UnprovenSubtype. No new subtype edges are added by a claim. The rules are reflexivity, Never as bottom, Any as top, Int below Num, elimination of a refinement to its declared base, and introduction and elimination of finite unions. A claim about an unknown name, a dynamic expression or a type outside this fragment is an error. The check does not use the gradual checker's Unchecked outcome as evidence.
-
-This is a decision procedure for a small set of typing judgments. It does not establish that a Perl predicate matches its specification, that construction succeeds, or that two different predicates imply each other. It does not verify a whole Perl program. The [project proof interface](rules.md#proofs-and-trust) checks derivations over a user-defined theory. Its conclusions cannot discharge a scalar subtype obligation.
+Write `prove 'Port <: Int'` directly in a top-level BEGIN. Reversing the proposition produces Unproven. Include the declaring library when checking a consumer. A declaration records the refinement base. The checker does not execute predicates or infer implications between them. The [same proof interface](constraints.md) supports composite types, effects and user-defined predicates.
 
 ## Object systems
 

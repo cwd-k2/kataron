@@ -5,5 +5,6 @@ use Local::Objects ();
 use Local::Rules ();
 use Local::Reach ();
 use Local::Nested ();
+use Local::Printable ();
 
 write_rules($ARGV[0] // 'typist.rules.json');

@@ -1,20 +1,23 @@
-use crate::types::{Ty, Ty::*, Verdict};
+use crate::types::{Judgment, Ty, Ty::*, Verdict};
 
-fn integral(t: &Ty) -> bool {
-    Int.accepts(t) == Verdict::Ok
+fn integral(t: &Ty, given: &[Judgment]) -> bool {
+    crate::subtype::check(t, &Int, given, None) == Verdict::Ok
 }
 
-pub(super) fn negate(t: Ty) -> Ty {
+pub(super) fn negate(t: Ty, given: &[Judgment]) -> Ty {
     match t {
-        Refined(..) if integral(&t) => Int,
-        Refined(..) if Num.accepts(&t) == Verdict::Ok => Num,
-        Refined(..) => Unknown,
-        Union(ts) => ts.into_iter().map(negate).fold(Never, Ty::join),
+        Refined(..) | Var(_) if integral(&t, given) => Int,
+        Refined(..) | Var(_) if crate::subtype::check(&t, &Num, given, None) == Verdict::Ok => Num,
+        Refined(..) | Var(_) => Unknown,
+        Union(ts) => ts
+            .into_iter()
+            .map(|t| negate(t, given))
+            .fold(Never, Ty::join),
         _ => t,
     }
 }
 
-pub(super) fn binary(op: &str, a: Ty, b: Ty) -> Ty {
+pub(super) fn binary(op: &str, a: Ty, b: Ty, given: &[Judgment]) -> Ty {
     match op {
         "//" => {
             if a == Undef {
@@ -31,14 +34,14 @@ pub(super) fn binary(op: &str, a: Ty, b: Ty) -> Ty {
         "&&" | "and" => a.join(b),
         "/" | "**" => Num,
         "+" | "-" | "*" | "%" => {
-            if integral(&a) && integral(&b) {
+            if integral(&a, given) && integral(&b, given) {
                 Int
             } else {
                 Num
             }
         }
         "<=>" => {
-            if integral(&a) && integral(&b) {
+            if integral(&a, given) && integral(&b, given) {
                 Int
             } else {
                 Int.nullable()

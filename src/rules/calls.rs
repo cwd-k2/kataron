@@ -6,7 +6,7 @@ use crate::{
     syntax::Expr,
     types::{Bindings, Sig, Ty, Ty::*},
 };
-fn encode(t: &Ty) -> Term {
+pub(super) fn encode(t: &Ty) -> Term {
     match t {
         Array(x) => List(vec!["array".into(), encode(x)]),
         Hash(x) => List(vec!["hash".into(), encode(x)]),

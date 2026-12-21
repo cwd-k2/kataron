@@ -320,3 +320,37 @@ fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
     assert_eq!(issues(2)[0]["code"], "TypeMismatch");
     fs::remove_dir_all(temp).unwrap();
 }
+
+#[test]
+fn hover_explains_a_constraint_and_removes_a_stale_derivation() {
+    let uri = Url::from_file_path(std::env::temp_dir().join("proof-live.pl"))
+        .unwrap()
+        .to_string();
+    let src = "sub f :T(<A> A -> Num where A <: Num) ($x) { $x }\nf(1);";
+    let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":1,"character":0}}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        hover(2),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":src.replace("f(1)","f('wrong')")}]}}),
+        hover(3),
+        json!({"id":4,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let result = |id: usize| {
+        replies.iter().find(|v| v["id"] == id).unwrap()["result"]["contents"]["value"]
+            .as_str()
+            .unwrap()
+    };
+    assert!(result(2).contains("where A <: Num"));
+    assert!(result(2).contains("Int <: Num  [integer]"), "{replies:?}");
+    assert!(!result(3).contains("[integer]"));
+    assert!(replies.iter().any(
+        |m| m["params"]["version"] == 2 && m["params"]["diagnostics"][0]["code"] == "Unproven"
+    ));
+}

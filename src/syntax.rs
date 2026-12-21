@@ -122,16 +122,24 @@ impl<'a> Expr<'a> {
         }
     }
     pub fn annotation(self, out: &mut Report) -> Option<Self> {
-        let mut annotations = self
-            .field("attributes")?
-            .children()
-            .into_iter()
-            .filter(|a| matches!(a.get("name"), "T" | "Sig" | "sig"));
-        let first = annotations.next()?;
-        if let Some(other) = annotations.next() {
-            out.emit(other.span(), "InvalidType", "duplicate type attribute");
+        let mut annotation = None;
+        for attr in self.field("attributes")?.children() {
+            match attr.get("name") {
+                "T" if annotation.is_none() => annotation = Some(attr),
+                "T" => out.emit(attr.span(), "InvalidType", "duplicate type attribute"),
+                "Sig" | "sig" => out.emit(
+                    attr.span(),
+                    if self.kind() == "variable_declaration" {
+                        "InvalidType"
+                    } else {
+                        "InvalidSignature"
+                    },
+                    "removed type attribute, use :T(...)",
+                ),
+                _ => {}
+            }
         }
-        Some(first)
+        annotation
     }
     pub fn report_errors(self, out: &mut Report) {
         let mut todo = vec![self.node];

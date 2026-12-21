@@ -1,3 +1,5 @@
+mod proof;
+use proof::Action;
 use serde_json::json;
 use std::{path::PathBuf, process::ExitCode};
 use typist::{
@@ -19,8 +21,7 @@ fn run() -> Result<u8, String> {
     let mut paths = vec![];
     let mut rule_paths = Vec::<PathBuf>::new();
     let mut project_rules = true;
-    let mut prove = false;
-    let mut verify: Option<PathBuf> = None;
+    let mut action = None;
     let mut argv = std::env::args().skip(1);
     let mut options = true;
     while let Some(arg) = argv.next() {
@@ -40,14 +41,20 @@ fn run() -> Result<u8, String> {
                 return Ok(0);
             }
             "--" => options = false,
-            "--prove" => prove = true,
-            "--verify" => verify = Some(argv.next().ok_or("--verify needs a proof file")?.into()),
+            "--prove" | "--verify" if action.is_some() => {
+                return Err("choose one proof action".into());
+            }
+            "--prove" => action = Some(Action::Prove),
+            "--verify" => {
+                action = Some(Action::Verify(
+                    argv.next().ok_or("--verify needs a proof file")?.into(),
+                ))
+            }
             "--strict" => strict = true,
             "--rules" => rule_paths.push(argv.next().ok_or("--rules needs a manifest")?.into()),
             "--no-project-rules" => project_rules = false,
             "--json" => json = true,
             "--verbose" => verbose = true,
-            "--no-color" => {}
             "--root" => paths.push(PathBuf::from(
                 argv.next().ok_or("--root needs a directory")?,
             )),
@@ -62,39 +69,19 @@ fn run() -> Result<u8, String> {
         rule_paths.push(manifest)
     }
     let paths_ref = rule_paths.iter().map(|p| p.as_path()).collect::<Vec<_>>();
-    if (prove || verify.is_some()) && (!paths.is_empty() || (prove && verify.is_some())) {
-        return Err("choose proof generation, proof replay or source checking".into());
-    }
-    if let Some(path) = verify {
-        let meta = path.metadata().map_err(|e| e.to_string())?;
-        if !meta.is_file() || meta.len() > 16 * 1024 * 1024 {
-            return Err("expected proof file up to 16 MiB".into());
-        }
-        let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        let proofs: Vec<typist::rules::Proof> =
-            serde_json::from_reader(std::io::BufReader::new(f)).map_err(|e| e.to_string())?;
-        Rules::verify_files(&paths_ref, &proofs)?;
-        println!("{}", json!({"verified":proofs.len()}));
-        return Ok(0);
+    if let Some(request) = action.as_ref().filter(|_| paths.is_empty()) {
+        return request.project(&paths_ref);
     }
     let rules = Rules::from_files(&paths_ref)?;
-    if prove {
-        let proofs = rules.proofs()?;
-        if proofs.is_empty() {
-            return Err("no proof goals in the supplied theory".into());
-        }
-        println!(
-            "{}",
-            serde_json::to_string(&proofs).map_err(|e| e.to_string())?
-        );
-        return Ok(0);
-    }
     if paths.is_empty() {
         paths.push(default_root())
     }
     ws.set_rules(rules);
     for p in paths {
         ws.load(&p).map_err(|e| format!("{}: {e}", p.display()))?
+    }
+    if let Some(request) = action {
+        return request.sources(&ws, strict);
     }
     let mut errors = 0;
     let mut unchecked = 0;

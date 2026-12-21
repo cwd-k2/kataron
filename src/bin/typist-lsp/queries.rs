@@ -67,12 +67,44 @@ impl Server {
             }
             return Ok(Json::Null);
         }
+        if m == "textDocument/hover" {
+            let symbol = r.at(at);
+            let mut lines = vec![];
+            if let Some(s) = symbol {
+                lines.push(format!("{}: {}", s.name, s.ty));
+            }
+            // For nested calls use only the innermost obligation at the cursor.
+            let proof = r
+                .evidence
+                .iter()
+                .filter(|e| e.span.contains(&at))
+                .min_by_key(|e| e.span.len());
+            if let Some(first) = proof {
+                for e in r.evidence.iter().filter(|e| e.span == first.span) {
+                    let reason = e
+                        .steps
+                        .last()
+                        .and_then(|s| s.rule.as_deref())
+                        .unwrap_or("assumption");
+                    lines.push(format!("{}  [{}]", e.goal, reason));
+                }
+            }
+            if lines.is_empty() {
+                return Ok(Json::Null);
+            }
+            let span = symbol
+                .map(|s| &s.span)
+                .or_else(|| proof.map(|e| &e.span))
+                .unwrap();
+            return Ok(
+                json!({"contents":{"kind":"plaintext","value":lines.join("\n")},"range":range(doc,span)}),
+            );
+        }
         let Some(s) = r.at(at) else {
             return Ok(Json::Null);
         };
         // A rule can supply a signature even when no source definition exists.
-        if !s.declaration && s.def.file == file && s.def.span == s.span && m != "textDocument/hover"
-        {
+        if !s.declaration && s.def.file == file && s.def.span == s.span {
             return Ok(Json::Null);
         }
         let uses = || {
@@ -84,7 +116,6 @@ impl Server {
             })
         };
         Ok(match m{
-            "textDocument/hover"=>json!({"contents":{"kind":"plaintext","value":format!("{}: {}",s.name,s.ty)},"range":range(doc,&s.span)}),
             "textDocument/definition"=>json!({"uri":uri(&s.def.file),"range":range(&self.ws.docs[&s.def.file],&s.def.span)}),
             "textDocument/references"=>Json::Array(uses().filter(|(_,u)|!u.declaration||p["context"]["includeDeclaration"]==true).map(|(file,u)|json!({"uri":uri(file),"range":range(&self.ws.docs[file],&u.span)})).collect()),
             "textDocument/rename"=>{

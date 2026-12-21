@@ -7,6 +7,7 @@ nav:
   - Typist: index.md
   - Type notation: types.md
   - Typing rules: typing.md
+  - Constraints and proofs: constraints.md
   - Extensions: extensions.md
   - Analysis rules: rules.md
   - Compilation and inference: phases.md

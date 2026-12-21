@@ -40,6 +40,7 @@ struct Check<'a> {
     out: &'a mut Report,
     depth: usize,
     array_items: BTreeMap<usize, Ty>,
+    given: Vec<crate::types::Judgment>,
 }
 
 pub(crate) fn file(
@@ -62,6 +63,7 @@ pub(crate) fn file(
         out,
         depth: 0,
         array_items: BTreeMap::new(),
+        given: vec![],
     };
     for n in root.children() {
         match n.kind() {
@@ -84,6 +86,7 @@ pub(crate) fn file(
                 let Some(mut f) = idx.get(&id).cloned() else {
                     continue;
                 };
+                c.given = f.sig.requires.clone();
                 let env = c.env.clone();
                 let old = std::mem::take(&mut c.body);
                 if f.annotated {
@@ -129,6 +132,7 @@ pub(crate) fn file(
                 }
                 c.symbol(name, Fn(Box::new(f.sig.clone())), f.def.clone(), true);
                 updates.insert(id, f);
+                c.given.clear();
                 c.body = old;
                 c.env = env;
             }
@@ -177,7 +181,7 @@ impl Check<'_> {
         }
     }
     fn expect(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
-        match want.accepts(got) {
+        match crate::subtype::check(got, want, &self.given, None) {
             Verdict::Ok => {}
             Verdict::Error => self.out.emit(
                 n.span(),

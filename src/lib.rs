@@ -5,6 +5,7 @@ mod index;
 mod obligation;
 pub mod rules;
 pub mod signature;
+mod subtype;
 mod syntax;
 pub mod types;
 pub mod workspace;
@@ -34,6 +35,8 @@ pub struct Diagnostic {
 }
 #[derive(Default, Debug)]
 pub struct Report {
+    pending: Vec<obligation::Obligation>,
+    pub evidence: Vec<Evidence>,
     pub issues: Vec<Diagnostic>,
     pub symbols: Vec<Symbol>,
     pub expressions: Vec<(Span, Ty)>,
@@ -54,3 +57,14 @@ impl Report {
     }
 }
 pub type Reports = BTreeMap<String, Report>;
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Evidence {
+    pub span: Span,
+    pub goal: String,
+    pub steps: Vec<rules::Step>,
+}
+
+/// Ordered by source path, then by the checker's stable obligation order.
+pub type Certificates = BTreeMap<String, Vec<Evidence>>;

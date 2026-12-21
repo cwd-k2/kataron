@@ -26,7 +26,7 @@ sub import ($class, @opts) {
         return;
     }
     no strict 'refs';
-    for my $helper (qw(type refine assert_subtype declare data match newtype)) {
+    for my $helper (qw(type refine prove declare data match newtype)) {
         die "Typist: $pkg already defines $helper\n" if defined &{"$pkg\::$helper"};
     }
     $packages{$pkg} = \%opts;
@@ -53,8 +53,8 @@ sub import ($class, @opts) {
     *{"$pkg\::refine"} = sub ($name, $expr, $predicate) {
         Typist::Registry::refine($pkg, $name, $expr, $predicate);
     };
-    *{"$pkg\::assert_subtype"} = sub ($from, $to) {
-        die "Typist: assert_subtype requires use Typist -check and BEGIN\n"
+    *{"$pkg\::prove"} = sub ($proposition) {
+        die "Typist: prove requires use Typist -check and BEGIN\n"
             unless $opts{'-check'} && ${^GLOBAL_PHASE} eq 'START';
     };
     *{"$pkg\::declare"} = sub ($name, $expr) { };
