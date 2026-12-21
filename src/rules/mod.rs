@@ -45,6 +45,7 @@ pub struct Rules {
     goals: BTreeSet<Row>,
     needs: BTreeSet<String>,
     offsets: BTreeSet<usize>,
+    emits: bool,
 }
 fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -110,11 +111,32 @@ impl Rules {
                 }
                 if matches!(
                     c.head[0].text()?,
-                    "declaration" | "use" | "arg" | "pairs" | "call" | "literal" | "type" | "arity"
+                    "callback_effect"
+                        | "callback_row"
+                        | "declaration"
+                        | "use"
+                        | "arg"
+                        | "pairs"
+                        | "call"
+                        | "literal"
+                        | "type"
+                        | "arity"
                 ) {
                     return Err("cannot assert a source observation".into());
                 }
                 let expected = match c.head[0].text()? {
+                    "emits" => {
+                        result.emits = true;
+                        Some(1)
+                    }
+                    "effect" => {
+                        if !c.body.is_empty()
+                            || !matches!(c.head.get(1),Some(Term::Atom(s)) if identifier(s) && s.starts_with(|c:char|c.is_ascii_uppercase()))
+                        {
+                            return Err("effect requires one uppercase label in a fact".into());
+                        }
+                        Some(1)
+                    }
                     "result" | "reject" => Some(1),
                     "signature" | "fallback" => Some(2),
                     "alias" => Some(3),

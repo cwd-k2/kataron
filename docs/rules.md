@@ -58,6 +58,7 @@ Each local analysis starts from the closed theory and observations for just one 
 | `[arg, index, value]` | Declaration argument represented by `[str, text]`, `[number, text]`, `[apply, function, ...]` or `[opaque, kind]` |
 | `[pairs, offset, pairs]` | Exact suffix of unique literal keys, sorted into a list of key/value pairs. Offset must be constant in the premise. |
 | `[call, qualified_name]`, `[arity, count]`, `[literal, index, text]` | Named function call, fixed argument count and literal strings |
+| `[callback_effect, index, label]`, `[callback_row, index, term]` | Known callback labels and the complete symbolic row. Omitted for unknown effects. |
 | `[type, index, term]` | Synthesized argument type. Unknown, Void and Never are omitted. List expansion suppresses positional observations. |
 
 | Conclusion | Meaning |
@@ -67,9 +68,10 @@ Each local analysis starts from the closed theory and observations for just one 
 | `[parameter, function, key, type, mode, return, origin]` | Add a required or optional named argument to a function or class call |
 | `[signature, module, expression]`, `[fallback, module, expression]` | Select a signature in the module's type environment. A matching signature takes priority over the fallback. |
 | `[result, term]` | Supply the result type. If a signature applies, check compatibility. |
+| `[effect, label]`, `[emits, label]` | Declare an effect by fact and add a [call effect](effects.md#model-a-call-in-perl) by derivation. |
 | `[recognize]`, `[reject, message]` | Mark an unmatched case Unchecked or explicitly reject the site |
 
-Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New source observations or effects on the checker require changes to the Rust interface. Project relations can be defined freely.
+Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New effect labels and their inference rules use the existing interface. New kinds of source observation require changes in Rust. Project relations can be defined freely.
 
 Express static aliases with `fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `rule 'port', [signature => 'Settings', 'Str -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
 

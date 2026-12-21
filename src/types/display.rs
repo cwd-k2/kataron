@@ -18,11 +18,16 @@ impl fmt::Display for Ty {
             Named(n) | Var(n) | Refined(n, _) => write!(f, "{n}"),
             Array(t) => write!(f, "[{t}]"),
             Hash(t) => write!(f, "{{{t}}}"),
-            Record(fs) => write!(
+            EffectSet(row) => write!(f, "{row}"),
+            Open(fs, _) | Record(fs) => write!(
                 f,
                 "{{{}}}",
                 fs.iter()
                     .map(|(k, (t, o))| format!("{}{}: {}", k, if *o { "?" } else { "" }, t))
+                    .chain(match self {
+                        Open(_, r) => Some(format!("..{r}")),
+                        _ => None,
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -47,11 +52,7 @@ impl fmt::Display for Sig {
         }
         write!(f, "-> {}", self.ret)?;
         if let Some(e) = &self.effects {
-            write!(
-                f,
-                " ![{}]",
-                e.iter().cloned().collect::<Vec<_>>().join(", ")
-            )?
+            write!(f, " {e}")?
         }
         if !self.requires.is_empty() {
             write!(f, " where {}", rendered(&self.requires, ", "))?;
@@ -62,6 +63,8 @@ impl fmt::Display for Sig {
 impl fmt::Display for Judgment {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            Self::Effects(Some(a), Some(b)) => write!(f, "{a} <: {b}"),
+            Self::Effects(..) => write!(f, "unknown effect bound"),
             Self::Subtype(a, b) => write!(f, "{a} <: {b}"),
             Self::Predicate(name, ts) => write!(f, "{name}({})", rendered(ts, ", ")),
         }

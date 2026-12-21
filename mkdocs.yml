@@ -13,6 +13,7 @@ nav:
       - Keywords and API: keywords.md
       - Types: types.md
       - Generics: generics.md
+      - Effect polymorphism: effects.md
       - Constraints and proofs: constraints.md
   - Usage:
       - CLI and editor: tools.md

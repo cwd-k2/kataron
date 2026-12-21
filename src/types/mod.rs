@@ -1,4 +1,6 @@
 mod display;
+mod effects;
+pub use effects::Effects;
 mod instantiate;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -40,6 +42,9 @@ pub enum Ty {
     Array(Box<Ty>),
     Hash(Box<Ty>),
     Record(Fields),
+    Open(Fields, String),
+    /// Only legal as a predicate argument or a substitution.
+    EffectSet(Effects),
     Union(Vec<Ty>),
     Fn(Box<Sig>),
 }
@@ -47,10 +52,15 @@ pub enum Ty {
 pub enum Judgment {
     Subtype(Ty, Ty),
     Predicate(String, Vec<Ty>),
+    Effects(Option<Effects>, Option<Effects>),
 }
 impl Judgment {
     fn subst(&self, m: &Bindings) -> Self {
         match self {
+            Self::Effects(a, b) => Self::Effects(
+                a.as_ref().and_then(|s| s.subst(m)),
+                b.as_ref().and_then(|s| s.subst(m)),
+            ),
             Self::Subtype(a, b) => Self::Subtype(a.subst(m), b.subst(m)),
             Self::Predicate(n, ts) => {
                 Self::Predicate(n.clone(), ts.iter().map(|t| t.subst(m)).collect())
@@ -64,7 +74,7 @@ pub struct Sig {
     pub vars: Vec<String>,
     pub args: Vec<Ty>,
     pub ret: Ty,
-    pub effects: Option<BTreeSet<String>>,
+    pub effects: Option<Effects>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -164,7 +174,7 @@ impl Ty {
             Unknown => true,
             Array(t) | Hash(t) | Refined(_, t) => t.uncertain(),
             Data(_, args) => args.iter().flatten().any(Self::uncertain),
-            Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
+            Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
             Union(ts) => ts.iter().any(Self::uncertain),
             Fn(s) => s.args.iter().any(Self::uncertain) || s.ret.uncertain(),
             _ => false,

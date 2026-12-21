@@ -37,7 +37,18 @@ pub(super) fn encode(t: &Ty) -> Term {
                 }))
                 .collect(),
         ),
-        Fn(_) | Var(_) => List(vec!["opaque".into(), Atom(t.to_string())]),
+        EffectSet(e) => List(vec![
+            "effects".into(),
+            List(
+                e.labels
+                    .iter()
+                    .cloned()
+                    .map(Atom)
+                    .chain(e.vars.iter().map(|v| Atom(format!("..{v}"))))
+                    .collect(),
+            ),
+        ]),
+        Open(..) | Fn(_) | Var(_) => List(vec!["opaque".into(), Atom(t.to_string())]),
         _ => Atom(t.to_string()),
     }
 }
@@ -66,6 +77,8 @@ pub(crate) struct Model {
 impl Rules {
     pub(crate) fn typed_calls(&self) -> bool {
         self.needs.contains("type")
+            || self.needs.contains("callback_effect")
+            || self.needs.contains("callback_row")
     }
     pub(crate) fn call(
         &self,
@@ -79,31 +92,20 @@ impl Rules {
             result: None,
             modeled: false,
         };
-        if !["call", "literal", "type", "arity"]
-            .iter()
-            .any(|k| self.needs.contains(*k))
+        if ![
+            "call",
+            "literal",
+            "type",
+            "arity",
+            "callback_effect",
+            "callback_row",
+        ]
+        .iter()
+        .any(|k| self.needs.contains(*k))
         {
             return Ok(model);
         }
-        let mut input = vec![vec!["call".into(), key.into()]];
-        if !args
-            .iter()
-            .any(|a| matches!(a.kind(), "array" | "hash" | "list_expression"))
-        {
-            input.push(vec!["arity".into(), Atom(args.len().to_string())]);
-            for (i, &arg) in args.iter().enumerate() {
-                if let Some(s) = literal(arg) {
-                    input.push(vec!["literal".into(), Atom(i.to_string()), s.into()])
-                }
-            }
-            if let Some(typed) = typed {
-                for (i, (_, t)) in typed.iter().enumerate() {
-                    if !matches!(t, Unknown | Void | Never) {
-                        input.push(vec!["type".into(), Atom(i.to_string()), encode(t)])
-                    }
-                }
-            }
-        }
+        let input = observations(key, args, typed);
         let db = self.evaluate(input)?;
         if let Some([msg]) = db.rows("reject").next() {
             return Err(msg.text()?.into());
@@ -136,5 +138,72 @@ impl Rules {
             || model.result.is_some()
             || model.signature.is_some();
         Ok(model)
+    }
+}
+
+fn observations(key: &str, args: &[Expr<'_>], typed: Option<&[(Expr<'_>, Ty)]>) -> Vec<super::Row> {
+    let mut input = vec![vec!["call".into(), key.into()]];
+    if !args
+        .iter()
+        .any(|a| matches!(a.kind(), "array" | "hash" | "list_expression"))
+    {
+        input.push(vec!["arity".into(), Atom(args.len().to_string())]);
+        for (i, &arg) in args.iter().enumerate() {
+            if let Some(s) = literal(arg) {
+                input.push(vec!["literal".into(), Atom(i.to_string()), s.into()])
+            }
+        }
+        if let Some(typed) = typed {
+            for (i, (_, t)) in typed.iter().enumerate() {
+                if let Fn(sig) = t {
+                    if let Some(row) = &sig.effects {
+                        input.push(vec![
+                            "callback_row".into(),
+                            Atom(i.to_string()),
+                            encode(&EffectSet(row.clone())),
+                        ]);
+                        for label in &row.labels {
+                            input.push(vec![
+                                "callback_effect".into(),
+                                Atom(i.to_string()),
+                                Atom(label.clone()),
+                            ]);
+                        }
+                    }
+                }
+                if !matches!(t, Unknown | Void | Never) {
+                    input.push(vec!["type".into(), Atom(i.to_string()), encode(t)])
+                }
+            }
+        }
+    }
+
+    input
+}
+
+impl Rules {
+    /// Additive effects have their own interface. A provider cannot erase
+    /// effects already established by a signature or a Perl primitive.
+    pub(crate) fn emissions(
+        &self,
+        key: &str,
+        args: &[Expr<'_>],
+        typed: &[(Expr<'_>, Ty)],
+    ) -> Result<Vec<(String, Vec<super::Step>)>> {
+        if !self.emits {
+            return Ok(vec![]);
+        }
+        let db = self.evaluate(observations(key, args, Some(typed)))?;
+        let mut result = vec![];
+        for row in db.rows("emits") {
+            let label = row[0].text()?;
+            let declaration = vec!["effect".into(), label.into()];
+            if !matches!(label, "IO" | "Exn") && !self.base.contains(&declaration) {
+                return Err(format!("undeclared emitted effect {label}"));
+            }
+            let proof = db.proof(&vec!["emits".into(), label.into()])?;
+            result.push((label.to_owned(), proof));
+        }
+        Ok(result)
     }
 }

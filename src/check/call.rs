@@ -41,6 +41,7 @@ impl Check<'_> {
         let mut variadic = false;
         let mut inferred = None;
         let mut retry = None;
+        let mut effect_key = None;
         let mut args = vec![];
         let resolved = if method {
             let Some(receiver) = n.field("invocant") else {
@@ -60,6 +61,7 @@ impl Check<'_> {
                 (_, _, Named(n)) => Some(n.clone()),
                 _ => None,
             };
+            effect_key = pkg.as_ref().map(|pkg| qualify(pkg, name));
             args.push((receiver, recv));
             pkg.and_then(|pkg| self.idx.get(&qualify(&pkg, name)))
                 .map(|f| {
@@ -71,10 +73,16 @@ impl Check<'_> {
                 })
         } else if n.kind() == "coderef_call_expression" {
             if let Some(var) = n.first() {
-                if let Fn(sig) = self.expr(var) {
-                    Some((sig.args.len(), *sig))
-                } else {
-                    None
+                let callee = self.expr(var);
+                match callee {
+                    Fn(sig) => Some((sig.args.len(), *sig)),
+                    Var(_) => self.given.iter().find_map(|j| match j {
+                        crate::types::Judgment::Subtype(left, Fn(sig)) if *left == callee => {
+                            Some((sig.args.len(), *sig.clone()))
+                        }
+                        _ => None,
+                    }),
+                    _ => None,
                 }
             } else {
                 None
@@ -89,6 +97,7 @@ impl Check<'_> {
             if let Some(t) = self.named_arguments(n, &qualified, &nodes) {
                 return t;
             }
+            effect_key = Some(qualified.clone());
             // Explicit source contracts take precedence over external models.
             variadic = local.as_ref().is_some_and(|f| f.variadic);
             let mut chosen = local.as_ref().map(|f| (f.minimum, f.sig.clone()));
@@ -152,6 +161,28 @@ impl Check<'_> {
             }
             args.push((x, actual));
         }
+        let mut extra = Effects::default();
+        if let Some(key) = effect_key {
+            match self
+                .rules
+                .emissions(&key, &nodes, &args[usize::from(method)..])
+            {
+                Ok(rows) => {
+                    for (label, steps) in rows {
+                        extra.labels.insert(label.clone());
+                        self.out.evidence.push(crate::Evidence {
+                            span: n.span(),
+                            goal: format!("{key} emits {label}"),
+                            steps,
+                        });
+                    }
+                }
+                Err(e) => {
+                    self.body.uncertain = true;
+                    self.out.emit(n.span(), "InvalidDerivation", e);
+                }
+            }
+        }
         let mut resolved = resolved;
         if let Some(key) = retry {
             match self.rules.call(&key, &nodes, Some(&args), self.names) {
@@ -166,6 +197,17 @@ impl Check<'_> {
                     self.out.emit(n.span(), "InvalidDerivation", e);
                     return Unknown;
                 }
+            }
+        }
+        if !extra.is_empty() {
+            if let Some((_, sig)) = &mut resolved {
+                if let Some(es) = &mut sig.effects {
+                    es.extend(&extra);
+                } else {
+                    self.observe(n, name, &extra);
+                }
+            } else {
+                self.observe(n, name, &extra);
             }
         }
         if !method && n.kind() != "coderef_call_expression" {
@@ -194,12 +236,8 @@ impl Check<'_> {
             }
         }
         if let Some((min, sig)) = resolved {
-            if let Some(effects) = &sig.effects {
-                self.body.effects.extend(effects.iter().cloned())
-            } else {
-                self.body.uncertain = true
-            }
             if spread {
+                self.body.uncertain = true;
                 if !sig.requires.is_empty() {
                     self.out.emit(
                         n.span(),
@@ -234,8 +272,30 @@ impl Check<'_> {
                 for ((_, got), want) in args.iter().zip(&sig.args) {
                     want.bind(got, &mut bindings)
                 }
-                sig.subst(&bindings)
+                for key in &sig.vars {
+                    if (key.starts_with("..") || key.starts_with('!'))
+                        && matches!(bindings.get(key), None | Some(Unknown))
+                    {
+                        self.out.emit(
+                            n.span(),
+                            if key.starts_with("..") {
+                                "RowMismatch"
+                            } else {
+                                "Unproven"
+                            },
+                            format!("cannot infer {key}"),
+                        );
+                    }
+                }
+                let applied = sig.subst(&bindings);
+                self.effect_application(n, name, &sig, &bindings, &applied);
+                applied
             };
+            if let Some(effects) = &applied.effects {
+                self.observe(n, if name.is_empty() { "callback" } else { name }, effects);
+            } else {
+                self.body.uncertain = true;
+            }
             for goal in &applied.requires {
                 self.out.require(n.span(), goal, &self.given);
             }
@@ -276,11 +336,11 @@ impl Check<'_> {
             "uc" | "lc" | "join" | "sprintf" | "ref" => Str,
             "scalar" => args.into_iter().last().map_or(Undef, |(_, v)| v),
             "die" | "exit" => {
-                self.body.effects.insert("Exn".into());
+                self.observe(n, name, &Effects::label("Exn"));
                 Never
             }
             "say" | "print" | "warn" => {
-                self.body.effects.insert("IO".into());
+                self.observe(n, name, &Effects::label("IO"));
                 Bool
             }
             "wantarray" => Bool.nullable(),

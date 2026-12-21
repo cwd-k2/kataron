@@ -48,20 +48,9 @@ impl Check<'_> {
             "variable_declaration" => self.declare(n, None),
             "assignment_expression" => self.assign(n),
             "anonymous_array_expression" => self.elements(first()).array(),
-            "anonymous_hash_expression" => {
-                let mut fields = crate::types::Fields::new();
-                let items = first().map_or_else(Vec::new, Expr::list);
-                for kv in items.chunks_exact(2) {
-                    let t = self.expr(kv[1]);
-                    if !matches!(
-                        kv[0].kind(),
-                        "autoquoted_bareword" | "string_literal" | "interpolated_string_literal"
-                    ) {
-                        return Unknown;
-                    }
-                    fields.insert(kv[0].text().trim_matches(['\'', '"']).into(), (t, false));
-                }
-                Record(fields)
+            "anonymous_hash_expression" => self.record(first().map_or_else(Vec::new, Expr::list)),
+            "refgen_expression" if first().is_some_and(|x| x.kind() == "hash") => {
+                self.read(first().unwrap())
             }
             "hash_element_expression" | "array_element_expression" => self.element(n, false),
             "binary_expression"
@@ -188,6 +177,29 @@ impl Check<'_> {
         }
         t
     }
+    // A literal hash and a reference to a lexical hash expose the same
+    // known fields. Still visit every expression when a key is dynamic.
+    fn record(&mut self, items: Vec<Expr<'_>>) -> Ty {
+        let mut fields = crate::types::Fields::new();
+        let mut known = items.len() % 2 == 0;
+        for pair in items.chunks(2) {
+            let key = crate::extension::literal(pair[0]);
+            if key.is_none() {
+                self.expr(pair[0]);
+                known = false;
+            }
+            if let Some(value) = pair.get(1) {
+                let t = self.expr(*value);
+                if matches!(value.kind(), "array" | "hash" | "list_expression") {
+                    known = false;
+                }
+                if let Some(k) = key {
+                    fields.insert(k.to_owned(), (t, false));
+                }
+            }
+        }
+        if known { Record(fields) } else { Unknown }
+    }
     fn element(&mut self, n: Expr<'_>, write: bool) -> Ty {
         let Some(base) = n.first() else {
             return Unknown;
@@ -220,7 +232,7 @@ impl Check<'_> {
                     t.nullable()
                 }
             }
-            Record(fs) => {
+            Open(fs, _) | Record(fs) => {
                 let Some(key) = n.field("key") else {
                     return Unknown;
                 };
@@ -297,7 +309,8 @@ impl Check<'_> {
                 self.check_arg(r, want, &t, "assignment")
             }
             let next = if let Some(want) = slot.declared {
-                if want.accepts(&t) != Verdict::Ok || matches!(want, Array(_) | Hash(_) | Record(_))
+                if want.accepts(&t) != Verdict::Ok
+                    || matches!(want, Array(_) | Hash(_) | Record(_) | Open(..))
                 {
                     want
                 } else {
@@ -337,6 +350,7 @@ impl Check<'_> {
             }
         });
         let mut t = match (var.kind(), rhs, &annotation) {
+            ("hash", Some(r), _) if r.kind() == "parenthesized_expression" => self.record(r.list()),
             ("array", Some(r), _) => self.elements(Some(r)).array(),
             (_, Some(r), Some(Fn(sig))) if r.kind() == "anonymous_subroutine_expression" => {
                 self.closure(r, &sig.args)
@@ -355,7 +369,7 @@ impl Check<'_> {
         }
         if let (Some(want), Some(r)) = (&annotation, rhs) {
             self.check_arg(r, want, &t, "initializer");
-            if matches!(want, Array(_) | Record(_) | Hash(_) | Data(..))
+            if matches!(want, Array(_) | Record(_) | Open(..) | Hash(_) | Data(..))
                 || want.accepts(&t) != Verdict::Ok
             {
                 t = want.clone()

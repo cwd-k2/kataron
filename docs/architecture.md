@@ -9,6 +9,8 @@ The Rust library is the only static checker. The Perl distribution uses core mod
 | src/types/ | Value types, definitions, unions and three-way verdicts. instantiate.rs handles substitution and display.rs handles rendering |
 | src/index/ | Package and function indexing. declarations.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
 | src/extension.rs | Library exports, explicit imports and literal names |
+| src/types/effects.rs | Symbolic rows, substitution, union and inclusion under assumptions |
+| src/check/effects.rs | Body traces, effect propagation and call instantiation evidence |
 | src/subtype.rs | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
 | src/obligation.rs | Source propositions, obligation collection and discharge after inference stabilizes |
 | lib/Kataron/Rules.pm | Compile-time registration, adapter source tracking and JSON export |

@@ -98,7 +98,8 @@ impl Solver<'_> {
                     })
                 }),
             ),
-            (Record(xs), Record(ys)) => (
+            (Open(_, r), Open(_, s)) if r != s => ("row mismatch", Error),
+            (Open(xs, _), Open(ys, _)) | (Open(xs, _) | Record(xs), Record(ys)) => (
                 "record",
                 ys.iter().fold(Ok, |v, (key, (y, optional))| {
                     v.and(match xs.get(key) {
@@ -111,14 +112,29 @@ impl Solver<'_> {
                 }),
             ),
             (Fn(x), Fn(y)) if x.args.len() == y.args.len() && x.requires == y.requires => {
-                let effects = match (&x.effects, &y.effects) {
-                    (None, Some(_)) => Unchecked,
-                    (Some(got), Some(max)) if !got.is_subset(max) => Error,
-                    _ => Ok,
-                };
-                let mut v = effects.and(premise(self, &x.ret, &y.ret));
+                let mut v = premise(self, &x.ret, &y.ret);
                 for (arg, expected) in x.args.iter().zip(&y.args) {
                     v = v.and(premise(self, expected, arg));
+                }
+                if let Some(max) = &y.effects {
+                    if let Some(got) = &x.effects {
+                        if let Some(mut proof) = got.inclusion(max, given) {
+                            if let Some(trace) = &mut self.trace {
+                                let offset = trace.len();
+                                for step in &mut proof {
+                                    for i in &mut step.premises {
+                                        *i += offset;
+                                    }
+                                }
+                                trace.extend(proof);
+                                premises.push(trace.len() - 1);
+                            }
+                        } else {
+                            v = Error;
+                        }
+                    } else {
+                        v = v.and(Unchecked);
+                    }
                 }
                 ("function", v)
             }

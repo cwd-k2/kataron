@@ -1,4 +1,5 @@
 mod call;
+mod effects;
 mod expected;
 mod expr;
 mod flow;
@@ -10,7 +11,7 @@ use crate::{
     Location, Report, Symbol,
     index::{self, Index, qualify},
     syntax::Expr,
-    types::{Bindings, Names, Ty, Ty::*, Verdict},
+    types::{Bindings, Effects, Names, Ty, Ty::*, Verdict},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,7 +26,8 @@ type Env = BTreeMap<String, Slot>;
 struct Body {
     expected: Option<Ty>,
     returns: Vec<Ty>,
-    effects: BTreeSet<String>,
+    effects: Effects,
+    sources: Vec<crate::rules::Step>,
     uncertain: bool,
 }
 struct Check<'a> {
@@ -113,29 +115,10 @@ pub(crate) fn file(
                 if !f.annotated {
                     f.sig.ret = c.body.returns.iter().cloned().fold(tail, Ty::join);
                 }
-                if let Some(bound) = f.sig.effects.as_ref().filter(|_| f.explicit_effects) {
-                    let missing = c
-                        .body
-                        .effects
-                        .difference(bound)
-                        .cloned()
-                        .collect::<Vec<_>>();
-                    if !missing.is_empty() {
-                        c.out.emit(
-                            name.span(),
-                            "EffectMismatch",
-                            format!("undeclared effects: {}", missing.join(", ")),
-                        )
-                    }
-                    if c.body.uncertain {
-                        c.out.emit(
-                            name.span(),
-                            "Unchecked",
-                            "cannot establish the effect bound",
-                        )
-                    }
-                } else {
-                    f.sig.effects = (!c.body.uncertain).then(|| c.body.effects.clone())
+                let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
+                c.check_effects(name, &id, bound);
+                if !f.explicit_effects {
+                    f.sig.effects = (!c.body.uncertain).then(|| c.body.effects.clone());
                 }
                 c.symbol(name, Fn(Box::new(f.sig.clone())), f.def.clone(), true);
                 updates.insert(id, f);

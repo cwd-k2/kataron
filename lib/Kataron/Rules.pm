@@ -7,7 +7,7 @@ use JSON::PP ();
 use File::Basename qw(dirname);
 use File::Temp ();
 
-our @EXPORT_OK = qw(fact rule goal instance include_source write_rules rules_json);
+our @EXPORT_OK = qw(fact rule goal effect instance include_source write_rules rules_json);
 sub import ($class, @names) {
     my $pkg = caller;
     if (@names && $names[0] eq '-adapter') {
@@ -46,6 +46,13 @@ sub rule ($name, $head, @body) {
     $rules{$name} = $clause;
     return 1;
 }
+sub effect (@labels) {
+    return 0 unless _collecting();
+    die "Kataron: expected effect labels\n"
+        if !@labels || grep { !defined($_) || ref($_) || !/\A[A-Z][A-Za-z0-9_]*\z/ } @labels;
+    fact("effect $_", ['effect', $_]) for @labels;
+    return 1;
+}
 sub fact ($name, $head) { rule($name, $head) }
 sub goal ($head) {
     return 0 unless _collecting();
@@ -59,9 +66,10 @@ sub goal ($head) {
 # Restrict the shorthand to constructors with an unambiguous normal form.
 sub _pattern ($t, $vars) {
     my ($tag, $inner) = @$t;
-    if ($tag eq 'var') {
+    return ['effects', [@$t[1..$#$t]]] if $tag eq 'effects';
+    if ($tag eq 'var' || $tag eq 'effect_var') {
         $vars->{$inner} = 1;
-        return "?$inner";
+        return $tag eq 'effect_var' ? ['effects', "?$inner"] : "?$inner";
     }
     return [$tag, _pattern($inner, $vars)] if $tag eq 'array' || $tag eq 'hash';
     return $tag if $tag =~ /\A(?:Any|Never|Undef|Int|Num|Str|Bool)\z/;

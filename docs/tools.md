@@ -28,6 +28,7 @@ Renames cover resolved symbols. Review the edit before applying it. Dynamic name
 | `SignatureArity`, `ArityMismatch` | Parameter count in the definition or arguments at a call |
 | `TypeMismatch`, `MissingField` | Expected and inferred types, missing keys and [mutable sharing](typing.md#fresh-construction-and-sharing) |
 | `InvalidArm`, `NonExhaustive` | Tag names, duplicates and missing alternatives |
+| `RowMismatch` | Unresolved or inconsistent record tails |
 | `EffectMismatch` | Effects allowed by the signature |
 | `InvalidClaim`, `Unproven` | Location and shape of a claim, missing assumptions or evidence |
 | `InvalidRules`, `InvalidDerivation` | Manifest schema and conflicting derived bindings |

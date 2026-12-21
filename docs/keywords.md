@@ -32,7 +32,10 @@ A forward declaration is a trusted static contract for a function supplied elsew
 | `a?`, `x?: a` | Nullable value, optional record field |
 | `Int \| Str`, `(Int \| Str)?` | Union and grouping |
 | `a, b -> b`, `(a -> b)` | Function shape and callback value. Result variables must already be bound. |
+| `{id: Int, ..r}` | [Open row](generics.md#open-record-rows) preserving the remaining fields |
 | `![]`, `![IO, Exn]` | Upper bound on tracked effects |
+| `!e`, `![IO, ..e]` | [Effect variable and union](effects.md) |
+| `!e <: ![IO]`, `Offline(!e)` | Effect inclusion and a project requirement |
 | `where` | Requirements after the result and optional effects |
 | `a <: Num`, `Printable(a)` | Structural inclusion and project predicate |
 
@@ -45,6 +48,7 @@ Import only the helpers you use. See [libraries and validators](extensions.md) a
 | `Kataron` | `-check`, `-runtime` | [Checking modes](index.md#choose-when-to-check) |
 | `Kataron::Library` | `type`, `refine` | Define a package of explicitly importable types |
 | `Kataron::Adapter` | `predicate`, `moo_isa`, `mouse_isa` | Build runtime validators |
+| `Kataron::Rules` | `effect` | Register labels for `emits` rule conclusions |
 | `Kataron::Rules` | `instance` | Declare a fact or a conditional type predicate |
 | `Kataron::Rules` | `fact`, `rule` | Register named clauses |
 | `Kataron::Rules` | `goal` | Request a closed project judgment |

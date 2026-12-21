@@ -14,7 +14,23 @@ impl Ty {
                     }
                 }
             }
-            (Record(a), Record(b)) => {
+            (Open(a, _) | Record(a), Open(b, _) | Record(b)) => {
+                if let Open(_, r) = self {
+                    let rest = b
+                        .iter()
+                        .filter(|(k, _)| !a.contains_key(*k))
+                        .map(|(k, t)| (k.clone(), t.clone()))
+                        .collect();
+                    let tail = if let Open(_, name) = actual {
+                        Open(rest, name.clone())
+                    } else {
+                        Record(rest)
+                    };
+                    let row = map.entry(format!("..{r}")).or_insert_with(|| tail.clone());
+                    if *row != tail {
+                        *row = Unknown
+                    }
+                }
                 for (k, (t, _)) in a {
                     if let Some((u, _)) = b.get(k) {
                         t.bind(u, map)
@@ -29,6 +45,9 @@ impl Ty {
                 }
             }
             (Fn(a), Fn(b)) => {
+                if let Some(e) = &a.effects {
+                    e.bind(b.effects.as_ref(), map);
+                }
                 for (x, y) in a.args.iter().zip(&b.args) {
                     x.bind(y, map)
                 }
@@ -39,6 +58,29 @@ impl Ty {
     }
     pub fn subst(&self, map: &Bindings) -> Self {
         match self {
+            EffectSet(es) => es.subst(map).map_or(Unknown, EffectSet),
+            Open(fs, r) => {
+                let mut fields: Fields = fs
+                    .iter()
+                    .map(|(k, (t, opt))| (k.clone(), (t.subst(map), *opt)))
+                    .collect();
+                let Some(rest) = map.get(&format!("..{r}")) else {
+                    return Unknown;
+                };
+                let (Record(extra) | Open(extra, _)) = rest else {
+                    return Unknown;
+                };
+                for (name, field) in extra {
+                    if fields.insert(name.clone(), field.clone()).is_some() {
+                        return Unknown;
+                    }
+                }
+                if let Open(_, v) = rest {
+                    Open(fields, v.clone())
+                } else {
+                    Record(fields)
+                }
+            }
             Var(v) => map.get(v).cloned().unwrap_or(Unknown),
             Data(n, args) => Data(
                 n.clone(),
@@ -66,7 +108,7 @@ impl Sig {
             vars: vec![],
             args: self.args.iter().map(|t| t.subst(m)).collect(),
             ret: self.ret.subst(m),
-            effects: self.effects.clone(),
+            effects: self.effects.as_ref().and_then(|es| es.subst(m)),
         }
     }
 }
@@ -79,7 +121,7 @@ impl Ty {
             Fn(sig) => sig.args.iter().any(|t| t.mentions(name)) || sig.ret.mentions(name),
             Data(_, args) => args.iter().flatten().any(|t| t.mentions(name)),
             Union(ts) => ts.iter().any(|t| t.mentions(name)),
-            Record(fs) => fs.values().any(|(t, _)| t.mentions(name)),
+            Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.mentions(name)),
             _ => false,
         }
     }
@@ -112,7 +154,7 @@ impl Ty {
             Fn(sig) => sig.args.iter().all(&mut child) && child(&sig.ret),
             Data(_, args) => args.iter().flatten().all(child),
             Union(ts) => ts.iter().all(child),
-            Record(fs) => fs.values().all(|(t, _)| child(t)),
+            Open(fs, _) | Record(fs) => fs.values().all(|(t, _)| child(t)),
             _ => true,
         }
     }

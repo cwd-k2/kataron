@@ -56,5 +56,6 @@ Put Cargo's bin directory on PATH. Run MakeMaker with the Perl interpreter that 
 - [Keywords and API](keywords.md) lists every import, attribute and declaration helper.
 - [Types](types.md) compares value types, optional fields, callbacks and effects.
 - [Generics](generics.md) explains which names introduce a type variable.
+- [Effects](effects.md) covers callbacks, user-defined labels and evidence.
 - [Tools](tools.md) covers diagnostics, CLI flags and editor support.
 - [Constraints and proofs](constraints.md) shows a working proof provider.

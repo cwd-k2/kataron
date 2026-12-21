@@ -1,0 +1,109 @@
+//! Reconstruct the effects of one body from its immediate operations. Closures
+//! have separate bodies. Constructing a closure never performs its effects.
+use super::*;
+use crate::{
+    Evidence,
+    rules::{Step, Term},
+};
+
+impl Check<'_> {
+    pub(super) fn observe(&mut self, site: Expr<'_>, reason: &str, effects: &Effects) {
+        self.body.effects.extend(effects);
+        self.body.sources.push(Step {
+            judgment: vec![
+                "at".into(),
+                Term::Atom(site.span().start.to_string()),
+                reason.into(),
+                Term::Atom(effects.to_string()),
+            ],
+            rule: Some("operation".into()),
+            premises: vec![],
+        });
+    }
+    pub(super) fn effect_application(
+        &mut self,
+        site: Expr<'_>,
+        name: &str,
+        sig: &crate::types::Sig,
+        env: &Bindings,
+        applied: &crate::types::Sig,
+    ) {
+        let mut steps = vec![];
+        for key in sig.vars.iter().filter(|v| v.starts_with('!')) {
+            let Some(EffectSet(row)) = env.get(key) else {
+                return;
+            };
+            steps.push(Step {
+                judgment: vec![
+                    "bind".into(),
+                    key.as_str().into(),
+                    Term::Atom(row.to_string()),
+                ],
+                rule: Some("callback effects".into()),
+                premises: vec![],
+            });
+        }
+        if steps.is_empty() {
+            return;
+        }
+        let Some(actual) = &applied.effects else {
+            return;
+        };
+        let goal = format!("{name} {actual}");
+        steps.push(Step {
+            judgment: vec![
+                "apply".into(),
+                name.into(),
+                Term::Atom(sig.to_string()),
+                Term::Atom(applied.to_string()),
+            ],
+            rule: Some("effect substitution".into()),
+            premises: (0..steps.len()).collect(),
+        });
+        self.out.evidence.push(Evidence {
+            span: site.span(),
+            goal,
+            steps,
+        });
+    }
+    pub(super) fn check_effects(&mut self, site: Expr<'_>, name: &str, bound: Option<&Effects>) {
+        let got = &self.body.effects;
+        let mut steps = std::mem::take(&mut self.body.sources);
+        let goal = format!("{name} {got}");
+        steps.push(Step {
+            judgment: vec!["effects".into(), name.into(), Term::Atom(got.to_string())],
+            rule: Some("effect union".into()),
+            premises: (0..steps.len()).collect(),
+        });
+        if let Some(max) = bound {
+            let Some(mut proof) = got.inclusion(max, &self.given) else {
+                self.out.emit(
+                    site.span(),
+                    "EffectMismatch",
+                    format!("{name} needs {got}, allowed {max}"),
+                );
+                return;
+            };
+            let offset = steps.len();
+            for step in &mut proof {
+                for i in &mut step.premises {
+                    *i += offset;
+                }
+            }
+            proof.last_mut().unwrap().premises.insert(0, offset - 1);
+            steps.extend(proof);
+        }
+        if self.body.uncertain {
+            if bound.is_some() {
+                self.out
+                    .emit(site.span(), "Unproven", "cannot establish the effect bound");
+            }
+            return;
+        }
+        self.out.evidence.push(Evidence {
+            span: site.span(),
+            goal: bound.map_or_else(|| goal.clone(), |max| format!("{goal} <: {max}")),
+            steps,
+        });
+    }
+}

@@ -8,6 +8,7 @@ A proposition has three uses. A provider gives a rule for deriving it. A functio
 | `instance 'Printable([a]) where Printable(a)'` | A conditional derivation | Provider compilation |
 | `:T(a -> Str where Printable(a))` | An assumption in the body and an obligation at every resolved call | Source analysis |
 | `prove 'Printable([Int])'` | A closed obligation with local type names | Direct statement in BEGIN, checked after inference |
+| `prove '![IO] <: ![IO, Exn]'` | [Effect inclusion](effects.md) | Same obligation pass |
 | `prove 'Int <: Num'` | A structural type inclusion | Same obligation pass |
 | `goal [Printable => [array => 'Int']]` | A closed query in the portable theory | Manifest loading |
 
@@ -69,7 +70,7 @@ Requirements follow any effect upper bound. Separate multiple conditions with co
 
 ## From instances to clauses
 
-An uppercase predicate name takes one or more type arguments. The instance shorthand accepts primitive types, type parameters, arrays and homogeneous hashes. Use the [term interface](rules.md#source-interface) for richer patterns. Every parameter in a premise must occur in the conclusion. Conditional instances take predicate premises. Structural bounds are checked by the source type checker.
+An uppercase predicate name takes one or more type arguments. The instance shorthand accepts primitive types, type parameters, arrays, homogeneous hashes, closed effect sets and whole effect variables. Use the [term interface](rules.md#source-interface) for richer patterns. Every parameter in a premise must occur in the conclusion. Conditional instances take predicate premises. Structural bounds are checked by the source type checker.
 
 The array instance expands to two ordinary Horn clauses. A request for Printable([a]) requests Printable(a). The first request combined with evidence for Printable(a) derives Printable([a]). This avoids constructing every possible array type in advance. A self-dependent instance has no evidence unless a separate fact or assumption supplies it. Unbounded generation is subject to [inference limits](rules.md#distribution-and-limits).
 
@@ -86,7 +87,7 @@ target/debug/kataron-check --prove > project.json
 target/debug/kataron-check --verify project.json
 ```
 
-With source paths, the CLI exports every explicit prove and instantiated where obligation in a map keyed by canonical file path. Each entry contains a byte range, proposition and ordered steps. Supply the same files at verification. Moving a file or changing a range can require regeneration. A successful check covers the current obligations, not the identity of the source text. Use `--strict` to reject unrelated Unchecked diagnostics as well.
+With source paths, the CLI exports each explicit prove, instantiated where obligation and [effect trace](effects.md#generate-and-check-evidence) in a map keyed by canonical file path. Each entry contains a byte range, proposition and ordered steps. Supply the same files at verification. Moving a file or changing a range can require regeneration. A successful check covers the current obligations, not the identity of the source text. Use `--strict` to reject unrelated Unchecked diagnostics as well.
 
 Source verification runs the normal declaration and inference passes to reconstruct the expected obligations and their lexical assumptions. It recomputes the canonical structural derivation and compares the submitted steps. For project predicates it replays the cited clauses with the reconstructed inputs. The supplied certificate cannot introduce assumptions. Missing obligations, extra obligations, wrong sites, circular references and incorrect conclusions fail. In the editor, hover over a proved call or claim to see its instantiated goal and final reason.
 

@@ -42,7 +42,7 @@ A closure within one context is monotone. Switching documents, refining the inpu
 
 ### Discharging obligations
 
-Record direct prove statements in the declaration pass and require instantiated where conditions at resolved calls. Discharge the complete set only after return and effect propagation. Each query receives only the enclosing signature assumptions. An incremental edit replaces the affected proof results together with the diagnostics. See [constraints and proofs](constraints.md).
+Collect callback rows and per-call emissions after synthesizing arguments. Specialize the callee’s row before adding it to the calling body. Preserve only the final inference traces for [effect verification](effects.md). Record direct prove statements in the declaration pass and require instantiated where conditions at resolved calls. Discharge the complete set only after return and effect propagation. Each query receives only the enclosing signature assumptions. An incremental edit replaces the affected proof results together with the diagnostics. See [constraints and proofs](constraints.md).
 
 ## Example
 

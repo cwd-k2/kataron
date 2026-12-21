@@ -32,6 +32,8 @@ The [generic example](example/generics.pl) prints `42` and `0`. It defines a pai
 | Look up an attribute, helper or import | [Keywords and API](docs/keywords.md) |
 | Choose a type or compare two forms | [Type reference](docs/types.md) |
 | Write a polymorphic function or define a type family | [Generics](docs/generics.md) |
+| Preserve extra record fields | [Open rows](docs/generics.md#open-record-rows) |
+| Infer callback effects and verify their bounds | [Effects](docs/effects.md) |
 | Require evidence at calls or inspect a proof | [Constraints and proofs](docs/constraints.md) |
 | Share types with Moo, Mouse or another library | [Extensions](docs/extensions.md) |
 | Teach the checker about a Perl DSL | [Rule providers](docs/rules.md) |

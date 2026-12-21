@@ -37,6 +37,7 @@ The attribute has one spelling for a named sub and a lexical scalar. Inside it, 
 | B3 | `{Int}` | Mutable hash reference with string keys. A lookup has type `Int?`. |
 | B4 | `{id: Int, name?: Str}` | Record with a required id and an optional name. Other fields can be present. `{}` requires no fields. |
 | B5 | `[Int?]`, `[Int]?`, `{[Int]}` | Nullable elements, nullable reference and map of arrays respectively. |
+| B6 | `{id: Int, ..r}` | Bind and preserve a [record tail](generics.md#open-record-rows). |
 
 The position of the question mark determines exactly what can be missing.
 
@@ -70,6 +71,10 @@ The first argument sets a to Int. The callback is checked with an Int parameter.
 ### C7. Constrained polymorphism
 
 `a -> Num where a <: Num` binds a parameter with a numeric upper bound. `a -> Str where Printable(a)` requires evidence for a project predicate. See [constraints and proofs](constraints.md).
+
+### C8. Effect polymorphism
+
+`(-> a !e) -> a !e` forwards the callback's effect row. `![IO, ..e]` adds IO. A caller can be required to prove `!e <: ![IO]` or a predicate over the row. See [effects and proofs](effects.md).
 
 ## D. Names and data
 

@@ -8,6 +8,9 @@
   "signatures": [
     "a -> Num where a <: Num", "a -> Str ![] where Printable(a)",
     "a, b -> b where a <: b, Pair(a, [b])",
+    "(-> a !e) -> a !e", "a, (a -> b !e) -> b ![IO, ..e] where !e <: ![IO]",
+    "(-> Int !e), (-> Str !f) -> Str ![..e, ..f] where Safe(!e), Mixed(Int, !f)",
+    "{id: Int, ..r} -> {id: Int, ..r}", "{a: x, b?: Str, ..rest} -> x",
     "key, {key: value} -> value", "a, (a -> b) -> b where Show(b)", "a -> (a -> a)",
     "-> Int", "Int? -> Int", "Int, Int -> Int", "[a] -> a?",
     "a, (a -> b) -> b", "({Int} -> [Str]), {Int} -> [Str]",
@@ -27,6 +30,10 @@
     "<A> A -> A", "a -> b", "-> a", "a -> (a -> b)", "a -> a where Show(b)",
     "a -> a where a <: b", "where -> where", "{a: Int} -> a", "Int -> str",
     "<A, A> A -> A", "<Int> Int -> Int", "<a> a -> a", "<> -> Bool",
+    "Int -> Int !e", "(-> Int !e) -> Int !f", "Int -> Int where !e <: ![]",
+    "Int -> Int ![io]", "Int -> Int ![IO, ..e]", "(-> Int ![..e, ..f]) -> Int !e",
+    "Int -> {x: Int, ..r}", "{id: Int, ..r} -> {other: Int, ..r}",
+    "{id: Int, ..r, name: Str} -> Int", "{id: Int, ..R} -> Int",
     "Int -> Str ![IO,]", "-> Str ![a b]", "-> Str !IO", "-> (Int -> )"
   ]
 }

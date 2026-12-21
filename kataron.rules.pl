@@ -6,5 +6,6 @@ use Local::Rules ();
 use Local::Reach ();
 use Local::Nested ();
 use Local::Printable ();
+use Local::Effects ();
 
 write_rules($ARGV[0] // 'kataron.rules.json');

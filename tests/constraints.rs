@@ -64,11 +64,17 @@ fn recursive_instances_cannot_leak_between_calls_or_functions() {
     let mut w = workspace(s);
     let mut snap = w.snapshot();
     let report = &snap.reports["app.pl"];
-    assert_eq!(report.evidence.len(), 2, "{report:?}");
+    let printable = |r: &kataron::Report| {
+        r.evidence
+            .iter()
+            .filter(|p| p.goal.starts_with("Printable("))
+            .count()
+    };
+    assert_eq!(printable(report), 2, "{report:?}");
     assert_eq!(codes(s), ["Unproven", "Unproven", "Unproven"]);
     w.insert("app.pl", s.replace("[1.2]", "[123]"));
     assert!(snap.update(&w, "app.pl"));
-    assert_eq!(snap.reports["app.pl"].evidence.len(), 3);
+    assert_eq!(printable(&snap.reports["app.pl"]), 3);
     assert_eq!(snap.reports["app.pl"].issues.len(), 2);
 }
 #[test]
@@ -78,14 +84,14 @@ fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
     let r = w.analyze();
     assert!(r["app.pl"].issues.is_empty(), "{r:?}");
     let original: Certificates = r.into_iter().map(|(k, v)| (k, v.evidence)).collect();
-    assert_eq!(original["app.pl"].len(), 5);
+    assert_eq!(original["app.pl"].len(), 8); // five claims and three inferred bodies
     let valid = |proof: &Certificates| {
         w.verify_sources(proof)
             .is_ok_and(|r| r["app.pl"].issues.is_empty())
     };
     assert!(valid(&original));
     assert!(!valid(&Certificates::new()));
-    for i in 0..5 {
+    for i in 0..original["app.pl"].len() {
         let mut forged = original.clone();
         let p = &mut forged.get_mut("app.pl").unwrap()[i];
         p.steps.last_mut().unwrap().rule = Some("invented".into());

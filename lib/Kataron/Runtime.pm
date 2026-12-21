@@ -7,6 +7,9 @@ no warnings "experimental::builtin";
 use Kataron::Syntax ();
 sub type ($names, $s) { Kataron::Syntax::value($names, $s) }
 
+sub _category ($v) {
+    return !defined($v) ? 'Undef' : ref($v) || (looks_like_number($v) ? 'Num' : 'Str');
+}
 sub matches ($t,$v,$vars) {
     my ($tag,$inner) = @$t;
     if ($tag eq 'refined') {
@@ -18,7 +21,7 @@ sub matches ($t,$v,$vars) {
     return !defined $v if $tag eq 'Undef';
     if ($tag eq 'var') {
         # Runtime generics preserve observable categories, not scalar provenance.
-        my $cat = !defined($v) ? 'Undef' : ref($v) || (looks_like_number($v) ? 'Num' : 'Str');
+        my $cat = _category($v);
         return ($vars->{$inner} //= $cat) eq $cat;
     }
     if ($tag eq 'union') {
@@ -34,6 +37,12 @@ sub matches ($t,$v,$vars) {
     return ref($v) eq 'CODE' if $tag eq 'CODE';
     if ($tag eq 'record') {
         return 0 unless ref($v) eq 'HASH';
+        if (defined(my $row = $t->[2])) {
+            my %rest = map { $_ => _category($v->{$_}) } grep { !exists $inner->{$_} } keys %$v;
+            my $bound = $vars->{$row} //= \%rest;
+            return 0 if keys(%rest) != keys(%$bound)
+                || grep { !exists($bound->{$_}) || $bound->{$_} ne $rest{$_} } keys %rest;
+        }
         for my $k (keys %$inner) {
             my ($opt,$ty) = $inner->{$k}->@*;
             next if $opt && !exists $v->{$k};

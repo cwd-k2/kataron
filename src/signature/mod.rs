@@ -1,12 +1,13 @@
 mod function;
 // Attribute bodies have their own grammar, independent of Perl tokenization.
-use crate::types::{Fields, Judgment, Names, Sig, Ty, Ty::*};
-use std::collections::BTreeSet;
+use crate::types::{Effects, Fields, Judgment, Names, Sig, Ty, Ty::*};
+
 type Parse<T> = Result<T, String>;
 struct Parser<'a> {
     s: &'a str,
     vars: Vec<String>,
     binding: bool,
+    rows: std::collections::BTreeMap<String, Vec<String>>,
     names: &'a Names,
     depth: u8,
 }
@@ -79,6 +80,7 @@ impl<'a> Parser<'a> {
             vars: vec![],
             names,
             binding: false,
+            rows: Default::default(),
             depth: 0,
         }
     }
@@ -143,6 +145,19 @@ impl<'a> Parser<'a> {
         }
         Ok(t)
     }
+    fn binder(&mut self, prefix: &str, n: &str) -> Parse<()> {
+        let key = format!("{prefix}{n}");
+        if !variable(n) {
+            return Err(format!("expected a lowercase variable, got {n}"));
+        }
+        if !self.vars.contains(&key) {
+            if !self.binding {
+                return Err(format!("unbound variable {key}"));
+            }
+            self.vars.push(key);
+        }
+        Ok(())
+    }
     fn brace(&mut self) -> Parse<Ty> {
         if self.eat("}") {
             return Ok(Record(Fields::new()));
@@ -173,6 +188,20 @@ impl<'a> Parser<'a> {
                 return Ok(Record(fields));
             }
             self.need(",")?;
+            if self.eat("..") {
+                let row = self.name()?;
+                self.binder("..", &row)?;
+                self.need("}")?;
+                let keys = fields.keys().cloned().collect::<Vec<_>>();
+                if self
+                    .rows
+                    .insert(row.clone(), keys.clone())
+                    .is_some_and(|v| v != keys)
+                {
+                    return Err(format!("inconsistent field prefix for ..{row}"));
+                }
+                return Ok(Open(fields, row));
+            }
         }
     }
     fn primary(&mut self) -> Parse<Ty> {

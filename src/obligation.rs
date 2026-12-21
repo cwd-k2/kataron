@@ -89,8 +89,15 @@ impl Report {
     // argument types must not create stale failures or exported witnesses.
     pub(crate) fn finish(&mut self, rules: &Rules, supplied: Option<&[Evidence]>) {
         let pending = std::mem::take(&mut self.pending);
-        if supplied.is_some_and(|xs| xs.len() != pending.len()) {
+        // Body inference and provider observations are reconstructed from the
+        // source snapshot. Never accept a submitted observation as an input.
+        let traces = std::mem::take(&mut self.evidence);
+        if supplied.is_some_and(|xs| xs.len() != pending.len() + traces.len()) {
             self.emit(0..0, "InvalidProof", "wrong number of source proofs");
+            return;
+        }
+        if supplied.is_some_and(|xs| xs[pending.len()..] != traces) {
+            self.emit(0..0, "InvalidProof", "incorrect effect inference trace");
             return;
         }
         for (i, request) in pending.into_iter().enumerate() {
@@ -107,6 +114,7 @@ impl Report {
                 ),
             }
         }
+        self.evidence.extend(traces);
     }
 }
 impl Obligation {
@@ -116,6 +124,13 @@ impl Obligation {
             return Err("wrong source position or proposition".into());
         }
         let steps = match &self.goal {
+            Judgment::Effects(Some(a), Some(b)) => {
+                let trace = a.inclusion(b, &self.given).ok_or("effect bound exceeded")?;
+                if proof.is_some_and(|p| p.steps != trace) {
+                    return Err("incorrect effect proof".into());
+                }
+                trace
+            }
             Judgment::Subtype(a, b) if !a.uncertain() && !b.uncertain() => {
                 let mut trace = vec![];
                 if crate::subtype::check(a, b, &self.given, Some(&mut trace)) != Verdict::Ok {

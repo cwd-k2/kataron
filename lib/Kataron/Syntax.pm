@@ -7,7 +7,7 @@ use Kataron::Template ();
 my %primitive = map { $_ => 1 } qw(Int Num Str Bool Undef Any Never Void);
 
 sub _parser ($names, $text) {
-    my @tokens = $text =~ /(<:|->|[A-Za-z_][A-Za-z0-9_]*|\S)/g;
+    my @tokens = $text =~ /(<:|->|\.\.|[A-Za-z_][A-Za-z0-9_]*|\S)/g;
     return bless { names => {%$names}, vars => {}, binding => 0, tokens => \@tokens, i => 0, depth => 0 }, __PACKAGE__;
 }
 sub _peek ($p) { $p->{tokens}[$p->{i}] // '' }
@@ -56,16 +56,54 @@ sub header ($text, @words) {
     $p->_end;
     return ($name, \@params);
 }
+sub _binder ($p, $prefix) {
+    my $name = $p->_name;
+    my $key = "$prefix$name";
+    die "Kataron: invalid variable $key\n" unless _variable($name);
+    die "Kataron: unbound variable $key\n" unless $p->{binding} || $p->{vars}{$key};
+    $p->{vars}{$key} = 1;
+    return $key;
+}
+
+# An effect argument is a set term. Only callbacks in the input of the
+# outermost signature can introduce a fresh effect variable.
+sub _effects ($p) {
+    return ['effect_var', $p->_binder('!')] unless $p->_eat('[');
+    my (%labels, %tails);
+    unless ($p->_eat(']')) {
+        do {
+            if ($p->_eat('..')) {
+                die "Kataron: ambiguous input effect row\n" if $p->{binding} && keys %tails;
+                $tails{$p->_binder('!')} = 1;
+            } else {
+                my $name = $p->_name;
+                die "Kataron: expected uppercase effect label\n" unless $name =~ /\A[A-Z]/;
+                $labels{$name} = 1;
+            }
+        } while $p->_eat(',');
+        $p->_need(']');
+    }
+    return ['effect_var', (keys %tails)[0]] if !keys(%labels) && keys(%tails)==1;
+    return ['effect_union'] if keys %tails;
+    return ['effects', sort keys %labels];
+}
+
 sub _predicate ($p) {
     my $name = $p->_name;
     die "Kataron: expected an uppercase predicate name\n" unless $name =~ /\A[A-Z]/;
     $p->_need('(');
     my @args;
-    do { push @args, $p->_type } while $p->_eat(',');
+    do { push @args, ($p->_eat('!') ? $p->_effects : $p->_type) } while $p->_eat(',');
     $p->_need(')');
     return [$name, @args];
 }
 sub _requirement ($p) {
+    if ($p->_eat('!')) {
+        my $left = $p->_effects;
+        $p->_need('<:');
+        $p->_need('!');
+        return ['<:', $left, $p->_effects];
+    }
     my $start = $p->{i};
     if ($p->_peek =~ /\A[A-Z]/) {
         $p->_name;
@@ -114,13 +152,7 @@ sub _function ($p, @args) {
     }
     $p->{binding} = 0 unless $p->{depth};
     my $ret = $p->_type(1);
-    if ($p->_eat('!')) {
-        $p->_need('[');
-        unless ($p->_eat(']')) {
-            do { $p->_name } while $p->_eat(',');
-            $p->_need(']');
-        }
-    }
+    $p->_effects if $p->_eat('!');
     return (\@args, $ret);
 }
 sub _type ($p, $return = 0) {
@@ -169,6 +201,14 @@ sub _primary ($p) {
         }
         my %fields;
         do {
+            if (keys(%fields) && $p->_eat('..')) {
+                my $r = $p->_binder('..');
+                my $prefix = join ' ', sort keys %fields;
+                die "Kataron: inconsistent field prefix for $r\n"
+                    if ($p->{rows}{$r} //= $prefix) ne $prefix;
+                $p->_need('}');
+                return ['record', \%fields, $r];
+            }
             my $key = $p->_name;
             die "Kataron: duplicate field $key\n" if exists $fields{$key};
             my $optional = $p->_eat('?');
@@ -189,7 +229,7 @@ sub _primary ($p) {
     return $def unless $def->[0] eq 'generic';
     $p->_need('(');
     my @args;
-    do { push @args, $p->_type } while $p->_eat(',');
+    do { push @args, ($p->_eat('!') ? $p->_effects : $p->_type) } while $p->_eat(',');
     $p->_need(')');
     return Kataron::Template::apply($def, \@args);
 }

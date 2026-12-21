@@ -51,6 +51,22 @@ Perl's `qw(Pair a b)` gives the name and the parameters in order. A literal head
 
 Tagged data retains its family identity. `Ok(42)` fixes the success type to Int and leaves the error slot vacant. A destination can fill the vacant slot. The checker displays a vacant slot as `_`. This is diagnostic notation. Occupied slots are invariant. A match on `Result(Int, Str)` gives the success handler an Int and the error handler a Str. Both handlers are required.
 
+## Open record rows
+
+```perl
+sub keep :T({id: Int, ..r} -> {id: Int, ..r}) ($x) { $x }
+
+my %entry = (id => 1, title => 'Kataron');
+my $row = keep(\%entry);
+my $title :T(Str) = $row->{title};
+```
+
+An ordinary `{id: Int}` contract allows other keys but only promises id. Here `..r` captures the remaining known fields, their types and optionality. Returning a fresh `{id => 1}` loses the tail and fails. A call can also supply a hash reference literal directly. Passing a bare hash to a Perl function flattens it into arguments.
+
+A row variable must first appear in an input. It follows at least one explicit field and is last inside its braces. Reuse it with the same set of explicit keys. Repeated inputs must agree on the tail. The body can only access keys known by name. A variable bound this way has no relationship to a type variable `r` or an effect variable `!r`.
+
+The checker recognizes literal key/value initializers of lexical hashes referenced with `\%name`. Dynamic lists, arbitrary mutation through aliases and general row extension or subtraction are outside this subset. At runtime the validator compares the keys and observable value categories of the tail within one call.
+
 ## Requirements and runtime checks
 
 ```perl

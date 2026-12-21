@@ -389,3 +389,50 @@ fn editor_rechecks_implicit_parameters_and_type_applications() {
     assert_eq!(issues(2)[0]["code"], "TypeMismatch");
     assert_eq!(issues(3)[0]["code"], "InvalidSignature");
 }
+
+#[test]
+fn editor_replaces_effect_evidence_on_unsaved_literal_change() {
+    let dir = std::env::temp_dir().join(format!("kataron-effects-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("kataron.rules.json"),
+        include_bytes!("../kataron.rules.json"),
+    )
+    .unwrap();
+    let root = Url::from_directory_path(&dir).unwrap().to_string();
+    let uri = Url::from_file_path(dir.join("app.pl")).unwrap().to_string();
+    let src = "sub f :T(-> Int ![]) () { Service::lookup('remote') }";
+    let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":33}}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        hover(2),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":src.replace("remote","cached")}]}}),
+        hover(3),
+        json!({"id":4,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let detail = |id: usize| {
+        replies.iter().find(|r| r["id"] == id).unwrap()["result"]["contents"]["value"]
+            .as_str()
+            .unwrap()
+    };
+    assert!(
+        detail(2).contains("audit/remote") && detail(2).contains("![Audit, Network]"),
+        "{replies:?}"
+    );
+    assert!(!detail(3).contains("Audit"));
+    assert!(replies.iter().any(|r| r["params"]["version"] == 1
+        && r["params"]["diagnostics"][0]["code"] == "EffectMismatch"));
+    assert!(
+        replies
+            .iter()
+            .any(|r| r["params"]["version"] == 2 && r["params"]["diagnostics"] == json!([]))
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -16,6 +16,7 @@ impl Check<'_> {
             args.push(t)
         }
         let tail = self.block(block, true);
+        self.check_effects(n, "callback", None);
         let body = std::mem::replace(&mut self.body, outer);
         self.env = env;
         let ret = body.returns.into_iter().fold(tail, Ty::join);
@@ -90,7 +91,7 @@ impl Check<'_> {
                     )
                 }
                 if let Some(effects) = sig.effects {
-                    self.body.effects.extend(effects)
+                    self.observe(pair[1], tag, &effects)
                 } else {
                     self.body.uncertain = true
                 }
