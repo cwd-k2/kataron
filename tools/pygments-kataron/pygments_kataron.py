@@ -5,7 +5,6 @@ Extends PerlLexer to highlight:
 - Built-in type names (Int, Str, Bool, ...)
 - User-defined type names and constructors (uppercase identifiers)
 - Type expressions inside :T() annotations (type vars, arrows, effects)
-- Type strings in declarations (record fields, type/newtype targets, etc.)
 """
 
 import re
@@ -25,7 +24,7 @@ class KataronLexer(PerlLexer):
 
     DECL_KEYWORDS = frozenset({
         'type', 'newtype', 'data', 'refine', 'match',
-        'prove', 'instance', 'where', 'fact', 'rule', 'goal',
+        'prove', 'effect', 'instance', 'where', 'fact', 'rule', 'goal',
     })
 
     BUILTIN_TYPES = frozenset({
@@ -45,7 +44,6 @@ class KataronLexer(PerlLexer):
 
         in_sig = False
         sig_depth = 0
-        in_decl = False
 
         for i, (idx, tok, val) in enumerate(tokens):
             # ── Case 1: PerlLexer merged :T(...) into one token ──
@@ -74,23 +72,6 @@ class KataronLexer(PerlLexer):
                 else:
                     yield idx, tok, val
                 continue
-
-            # ── Track declaration context ──
-            if tok in Token.Name and val in self.DECL_KEYWORDS:
-                in_decl = True
-            if in_decl and val == ';':
-                in_decl = False
-
-            # ── Inside declaration: split type strings ──
-            if in_decl and tok in Token.Literal.String and len(val) >= 3:
-                quote = val[0]
-                if quote in ("'", '"') and val[-1] == quote:
-                    content = val[1:-1]
-                    if _is_type_string(content):
-                        yield idx, Punctuation, quote
-                        yield from self._tokenize_type_expr(idx + 1, content)
-                        yield idx + len(val) - 1, Punctuation, quote
-                        continue
 
             # ── Regular code reclassification ──
             if tok in Token.Name:
@@ -186,14 +167,6 @@ def _prev_nonws(tokens, i):
     return None
 
 
-def _is_type_string(content):
-    """Check if string content looks like a type expression."""
-    content = content.strip()
-    if not content:
-        return False
-    return content[0].isalpha() or content[0] in ('(', '{', '[')
-
-
 def _classify_type(val, builtins):
     """Classify a name inside a type expression."""
     if val in builtins:
@@ -207,9 +180,9 @@ def _classify_type(val, builtins):
 
 _TYPE_RE = re.compile(r"""
     (?P<ws>     \s+)                  |
-    (?P<arrow>  ->|=>|<:)                 |
+    (?P<arrow>  ->|=|<:)                 |
     (?P<bang>   !)                    |
-    (?P<dots>   \.\.\.)              |
+    (?P<dots>   \.\.)              |
     (?P<punct>  [(),\[\]<>:+&|{}?])  |
     (?P<upper>  [A-Z][A-Za-z0-9_]*)  |
     (?P<lower>  [a-z_][a-zA-Z0-9_]*)    |

@@ -29,14 +29,12 @@ fn passes(src: &str) {
 
 #[test]
 fn inclusion_is_structural_and_policies_are_project_propositions() {
-    passes(
-        "BEGIN { prove '![] <: ![IO]'; prove '![IO, Exn] <: ![Exn, IO]'; prove 'Offline(![])'; }",
-    );
+    passes("use Kataron; prove ![] <: ![IO]; prove ![IO, Exn] <: ![Exn, IO]; prove Offline(![]);");
     assert_eq!(
-        codes("BEGIN { prove '![IO] <: ![]'; prove 'Offline(![Network])'; }"),
+        codes("use Kataron; prove ![IO] <: ![]; prove Offline(![Network]);"),
         ["Unproven"; 2]
     );
-    assert_eq!(codes("BEGIN { prove '!e <: ![IO]' }"), ["InvalidClaim"]);
+    assert_eq!(codes("use Kataron; prove !e <: ![IO];"), ["InvalidClaim"]);
     passes("sub run :T(f -> Int ![] where f <: (-> Int ![])) ($f) { $f->() } run(sub {42});");
 }
 #[test]
@@ -207,7 +205,7 @@ fn open_rows_preserve_tails_and_reject_fabrication() {
 #[test]
 fn effect_sets_are_distinct_from_types_and_function_inclusion_records_the_row() {
     let src =
-        "BEGIN { prove 'Cacheable(![Audit])'; prove '(Int -> Int ![]) <: (Int -> Int ![IO])'; }";
+        "use Kataron; prove Cacheable(![Audit]); prove (Int -> Int ![]) <: (Int -> Int ![IO]);";
     let r = workspace(src).analyze();
     assert!(r["app.pl"].issues.is_empty());
     let trace = &r["app.pl"].evidence[1].steps;
@@ -220,7 +218,7 @@ fn effect_sets_are_distinct_from_types_and_function_inclusion_records_the_row() 
             .any(|&i| trace[i].rule.as_deref() == Some("effect inclusion"))
     );
     assert_eq!(
-        codes("BEGIN { prove 'Cacheable(Int)'; prove 'Cacheable(![Network])' }"),
+        codes("use Kataron; prove Cacheable(Int); prove Cacheable(![Network]);"),
         ["Unproven"; 2]
     );
 }

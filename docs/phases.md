@@ -1,11 +1,12 @@
 # Compilation, inference and evaluation
 
-A provider computes a theory once per build. Inference applies that theory to many source snapshots. The Perl application can subsequently compute values. These operations have different inputs, lifetimes and trust requirements.
+A provider can compute a theory once per build. A source snapshot adds its own declarative clauses. Inference applies that theory to many source snapshots. The Perl application can subsequently compute values. These operations have different inputs, lifetimes and trust requirements.
 
 ## Where Perl runs
 
 | Event | Available information | Kataron operation |
 | --- | --- | --- |
+| Literal declaration | Earlier type declarations | Register a definition immediately. Record a proof request for analysis after inference. |
 | BEGIN during initial compilation | Already compiled code, schemas, constants | Compute and register facts and clauses. Copy terms on registration. |
 | UNITCHECK during initial compilation | The completed compilation unit | Finish local rule generation and declare closed goals. Other units may still register premises. |
 | import from use | The importing package and file | Register caller-specific clauses or include the consumer in a check. |
@@ -23,7 +24,7 @@ Run the [Perl phase](https://perldoc.perl.org/perlmod#BEGIN,-UNITCHECK,-CHECK,-I
 ```sh
 perl -It/phases -c t/phases/order.pl
 perl -It/phases t/phases/order.pl
-prove -lv t/phases.t t/rules.t
+prove -bv t/phases.t t/rules.t
 ```
 
 The test checks the entire trace, including reverse CHECK order, forward INIT order and nested compilation during RUN. A top-level assignment in a build script runs after the script's UNITCHECK. Initialize data needed by that block inside BEGIN or compute it in the block.
@@ -32,7 +33,7 @@ The test checks the entire trace, including reverse CHECK order, forward INIT or
 
 The CLI, the CHECK subprocess and each LSP workspace share this sequence. The current policy is to recompute when inputs change, independent of Perl's execution phases.
 
-1. **Compile the theory.** Merge manifests by rule name, validate patterns, then derive the closure of project facts. Resolve aliases and discharge every closed goal. A goal cannot borrow an observation from a convenient call site.
+1. **Compile the theory.** Merge manifest and source clauses by rule name, validate patterns, then derive the closure of project facts. Resolve aliases and discharge every closed goal. A goal cannot borrow an observation from a convenient call site.
 2. **Build the index.** Read source libraries and declarations. Add observations for one top-level declaration to a fresh copy of the closure. Replay the derivations, then publish its generated bindings together. Temporary relations stay local.
 3. **Determine argument context.** At an eligible call, use the target, known arity and literals to select a signature. This gives a callback its parameter types before its body is checked. An explicit source contract takes priority.
 4. **Synthesize the result.** Check the arguments once. Recompute the local closure with the available argument types when a provider uses them. Replay conclusions, check the signature and any derived return type, and publish the final type to editor queries. A late signature cannot retroactively change how a callback was typed.

@@ -1,10 +1,8 @@
 use v5.40;
 use Kataron -runtime;
 
-BEGIN {
-    type Row   => '{id: Int, name?: Str}';
-    type Table => '[Row]';
-}
+type Row   = {id: Int, name?: Str};
+type Table = [Row];
 
 sub rows :T(-> Table) () {
     [{id => 1}, {id => 2, name => 'Lin'}]

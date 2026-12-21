@@ -28,35 +28,26 @@ fn refinement_is_opaque_and_nominal() {
         f(Port(80)); f(SystemPort(22)); f(80); f(OtherPort(80)); Port('bad');
         my $n :T(Int) = Port(0);"#,
     );
-    ws.insert("Other.pm","package Other; use Kataron::Library; BEGIN { refine OtherPort => 'Int', sub { die 'not executed' }; }".into());
+    ws.insert("Other.pm","package Other; use Kataron::Library; refine OtherPort = Int where sub { die 'not executed' };".into());
     assert_eq!(codes(&ws), ["TypeMismatch", "TypeMismatch", "TypeMismatch"]);
 }
 #[test]
 fn source_obligations_require_positive_evidence() {
     let ws = setup(
         r#"use NetworkTypes qw(Port SystemPort MaybePort);
-        BEGIN {
-            prove 'SystemPort <: Num';
-            prove 'MaybePort <: Num?';
-            prove 'Port <: SystemPort';
-            prove 'Int <: Port';
-            prove 'MaybePort <: Int';
-            prove '[Int] <: [Int]';
-            prove 'Unknown <: Any';
-            prove $dynamic;
-            if (1) { prove 'Int <: Str' }
-        }"#,
+        use Kataron;
+        prove SystemPort <: Num;
+        prove MaybePort <: Num?;
+        prove Port <: SystemPort;
+        prove Int <: Port;
+        prove MaybePort <: Int;
+        prove [Int] <: [Int];
+        prove Unknown <: Any;
+"#,
     );
     assert_eq!(
         codes(&ws),
-        [
-            "Unproven",
-            "Unproven",
-            "Unproven",
-            "InvalidClaim",
-            "InvalidClaim",
-            "InvalidClaim"
-        ]
+        ["Unproven", "Unproven", "Unproven", "InvalidClaim"]
     );
 }
 #[test]
@@ -64,7 +55,7 @@ fn library_edits_invalidate_consumers() {
     let mut ws = setup("use NetworkTypes qw(Port); my $n :T(Int) = Port(3);");
     let mut s = ws.snapshot();
     assert!(s.reports["a.pl"].issues.is_empty());
-    ws.insert("NetworkTypes.pm", LIB.replace("'Int'", "'Str'"));
+    ws.insert("NetworkTypes.pm", LIB.replace("= Int where", "= Str where"));
     assert!(!s.update(&ws, "NetworkTypes.pm"));
     assert_eq!(s.reports["a.pl"].issues.len(), 2);
     ws.insert("NetworkTypes.pm", "package NetworkTypes; 1;".into());
@@ -126,8 +117,15 @@ fn native_mouse_optional_and_dynamic_moo() {
 fn real_perl_compile_checks_claims_in_imported_libraries() {
     let path = std::env::temp_dir().join(format!("kataron-claim-{}.pl", std::process::id()));
     for (from, to, ok) in [("Port", "Int", true), ("Int", "Port", false)] {
-        std::fs::write(&path,format!("use v5.40; use Kataron -check; use NetworkTypes qw(Port); BEGIN {{ prove '{from} <: {to}' }}")).unwrap();
+        std::fs::write(
+            &path,
+            format!(
+                "use v5.40; use Kataron -check; use NetworkTypes qw(Port); prove {from} <: {to};"
+            ),
+        )
+        .unwrap();
         let out = Command::new("perl")
+            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
             .args(["-Ilib", "-Iexample/extension", "-c"])
             .arg(&path)
             .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))

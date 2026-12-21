@@ -90,7 +90,7 @@ fn disagreement_is_reported_and_claims_stay_separate() {
     .unwrap();
     let mut w = Workspace::default();
     w.set_rules(rules);
-    w.insert("a.pl", "BEGIN { prove 'Int <: Str' } f();".into());
+    w.insert("a.pl", "use Kataron; prove Int <: Str; f();".into());
     assert_eq!(
         w.analyze()["a.pl"]
             .issues

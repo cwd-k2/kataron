@@ -103,7 +103,7 @@ fn effects() {
 }
 #[test]
 fn nominal() {
-    let s = "BEGIN { newtype UserId => 'Int'; } sub get :T(UserId -> Int) ($id){1} get(3);get(UserId(4));";
+    let s = "use Kataron; newtype UserId = Int; sub get :T(UserId -> Int) ($id){1} get(3);get(UserId(4));";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
 #[test]

@@ -9,11 +9,11 @@ pub(super) fn collect(
     out: &mut Report,
 ) {
     let args = n.field("arguments").map(Expr::list).unwrap_or_default();
-    if args.len() < 3 || args.len() % 2 == 0 {
+    if args.len() < 2 {
         out.emit(
             n.span(),
             "InvalidType",
-            "data needs a name and constructor pairs",
+            "expected data Name = Constructor(type) | Other",
         );
         return;
     }
@@ -40,22 +40,27 @@ pub(super) fn collect(
             body: ty.clone(),
         },
     );
-    for pair in args[1..].chunks_exact(2) {
-        let tag = pair[0].text().trim_matches(['\'', '"']);
+    for arg in &args[1..] {
+        let text = extension::literal(*arg).unwrap_or("").trim();
+        let (tag, raw) = match text.split_once('(') {
+            None => (text, "()"),
+            Some((name, rest)) => (name.trim_end(), rest.strip_suffix(')').unwrap_or("").trim()),
+        };
+        let start = arg.span().start;
+        let span = start..start + tag.len();
         if !tag.starts_with(|c: char| c.is_ascii_uppercase())
             || !tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         {
-            out.emit(pair[0].span(), "InvalidType", "invalid constructor name");
+            out.emit(span.clone(), "InvalidType", "invalid constructor name");
             continue;
         }
-        let raw = pair[1].text().trim_matches(['\'', '"']);
         let payload = if raw == "()" {
             vec![]
         } else {
             match signature::scoped_value(raw, names, &params) {
                 Ok(t) => vec![t],
                 Err(e) => {
-                    out.emit(pair[1].span(), "InvalidType", e);
+                    out.emit(arg.span(), "InvalidType", e);
                     continue;
                 }
             }
@@ -72,7 +77,7 @@ pub(super) fn collect(
         let constructor = Function {
             def: Location {
                 file: path.into(),
-                span: pair[0].span(),
+                span: span.clone(),
             },
             variadic: false,
             minimum: payload.len(),
@@ -89,7 +94,7 @@ pub(super) fn collect(
         let id = qualify(pkg, tag);
         if idx.insert(id.clone(), constructor.clone()).is_some() {
             out.emit(
-                pair[0].span(),
+                span.clone(),
                 "DuplicateDefinition",
                 format!("duplicate constructor {tag}"),
             )

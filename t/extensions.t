@@ -27,8 +27,6 @@ eval { NetworkTypes->import('Port') };
 like $@, qr/duplicate/;
 eval { NetworkTypes->import('Missing') };
 like $@, qr/no type/;
-BEGIN {
-    refine Safe => 'Int', sub { $_[0] = 99; 1 };
-}
+refine Safe = Int where sub { $_[0] = 99; 1 };
 is Safe(3), 3, 'predicate cannot replace the returned scalar';
 done_testing;

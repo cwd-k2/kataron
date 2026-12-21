@@ -301,3 +301,34 @@ pub(crate) fn header(s: &str, names: &Names) -> Parse<(String, Vec<String>)> {
 fn variable(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_lowercase()) && name != "where"
 }
+
+/// Instance parameters are introduced only by the conclusion.
+pub(crate) fn instance(text: &str) -> Parse<Vec<(String, Vec<Ty>)>> {
+    let names = Names::new();
+    let mut p = Parser::new(text, &names);
+    p.binding = true;
+    let mut rows = vec![];
+    loop {
+        let name = p.name()?;
+        if !name.as_bytes()[0].is_ascii_uppercase() {
+            return Err("expected an uppercase predicate name".into());
+        }
+        p.need("(")?;
+        let mut args = vec![p.argument()?];
+        while p.eat(",") {
+            args.push(p.argument()?);
+        }
+        p.need(")")?;
+        rows.push((name, args));
+        if rows.len() == 1 {
+            p.binding = false;
+            if !p.eat("where") {
+                break;
+            }
+        } else if !p.eat(",") {
+            break;
+        }
+    }
+    p.end()?;
+    Ok(rows)
+}

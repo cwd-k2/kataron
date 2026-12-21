@@ -8,20 +8,19 @@
 use v5.40;
 use Kataron::Rules qw(fact rule goal write_rules);
 
-BEGIN {
-    fact 'input', [edge => 'source', 'tree'];
-    fact 'output', [edge => 'tree', 'index'];
-    rule 'direct', [path => '?x', '?y'], [edge => '?x', '?y'];
-    rule 'extend', [path => '?x', '?z'],
-        [path => '?x', '?y'], [edge => '?y', '?z'];
-}
-UNITCHECK { goal [path => 'source', 'index'] }
+fact Parse = edge(source, tree);
+fact Resolve = edge(tree, index);
+rule Direct = path(?x, ?y) where edge(?x, ?y);
+rule Extend = path(?x, ?z) where path(?x, ?y), edge(?y, ?z);
+goal path(source, index);
 write_rules();
 ```
 
-Save as `kataron.rules.pl` in a separate project and run `perl -Ilib kataron.rules.pl` with Kataron installed. The two edges justify a direct path and an extension. Removing the second edge leaves the goal unproved. The checker has no built-in knowledge of paths.
+Save as `kataron.rules.pl` in a separate project and run `perl kataron.rules.pl` with Kataron installed. The two edges justify a direct path and an extension. Removing the second edge leaves the goal unproved. The checker has no built-in knowledge of paths.
 
-A judgment is a nonempty list beginning with a fixed relation name. Terms are strings or nested lists. Perl converts numbers to strings. In patterns a string starting with a question mark followed by more characters is a variable, scoped to one clause. Repetition requires structural equality. Every conclusion variable must occur in a premise. Facts and goals must be ground. Names are global across providers, so prefix reusable rules and private relations. Identical clauses with the same name coalesce. Conflicting definitions fail.
+An application can write these declarations directly after `use Kataron;`. Analyzed source files share one theory. A standalone provider can import the desired keywords with `use Kataron::Rules qw(fact rule goal);`. Declaration names begin with an uppercase letter. Arguments can be identifiers, qualified names, nonnegative integers, variables such as `?x`, or nested applications. Scalar operands such as `instance Printable($t);` work in a compile-time loop. For arbitrary nested arrays or string atoms use the term builders `add_fact`, `add_rule` and `add_goal` from `Kataron::Rules`.
+
+In the underlying Perl API a judgment is a nonempty list beginning with a fixed relation name. Terms are strings or nested lists. Perl converts numbers to strings. In patterns a string starting with a question mark followed by more characters is a variable, scoped to one clause. Repetition requires structural equality. Every conclusion variable must occur in a premise. Facts and goals must be ground. Names are global across providers, so prefix reusable rules and private relations. Identical clauses with the same name coalesce. Conflicting definitions fail.
 
 The engine derives consequences of positive Horn clauses until no new judgment is found. Conjunction is a list of premises. Multiple clauses can produce the same conclusion. A recursive cycle without a seed proves nothing. Absence of evidence does not imply falsity. Arbitrary Perl computation is available while building clauses. During analysis the portable operations are matching, joining premises, constructing terms, recursion and deduplication. There is no negation, cut or arbitrary executable callback in the manifest.
 
@@ -30,18 +29,19 @@ The engine derives consequences of positive Horn clauses until no new judgment i
 The provider in `example/extension/Local/Nested.pm` restricts recursive construction to shapes demanded by the input. Its central rules are as follows.
 
 ```perl
+use Kataron::Rules qw(add_fact add_rule);
 BEGIN {
-    fact "scalar/$_", [scalar_type => $_] for qw(Int Str Num Bool);
-    rule 'descend', [need => '?x'], [need => [array => '?x']];
-    rule 'base', [leaf => '?x', '?x'], [scalar_type => '?x'];
-    rule 'step', [leaf => [array => '?x'], '?y'],
+    add_fact "scalar/$_", [scalar_type => $_] for qw(Int Str Num Bool);
+    add_rule 'descend', [need => '?x'], [need => [array => '?x']];
+    add_rule 'base', [leaf => '?x', '?x'], [scalar_type => '?x'];
+    add_rule 'step', [leaf => [array => '?x'], '?y'],
         [need => [array => '?x']], [leaf => '?x', '?y'];
 }
 UNITCHECK {
     my $call = [call => 'Local::Nested::first_leaf'];
-    rule 'recognize first_leaf', ['recognize'], $call;
-    rule 'request shape', [need => '?shape'], $call, [type => 0, '?shape'];
-    rule 'nullable leaf', [result => [maybe => '?t']],
+    add_rule 'recognize first_leaf', ['recognize'], $call;
+    add_rule 'request shape', [need => '?shape'], $call, [type => 0, '?shape'];
+    add_rule 'nullable leaf', [result => [maybe => '?t']],
         $call, [arity => 1], [type => 0, '?shape'], [leaf => '?shape', '?t'];
 }
 ```
@@ -73,16 +73,16 @@ Each local analysis starts from the closed theory and observations for just one 
 
 Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New effect labels and their inference rules use the existing interface. New kinds of source observation require changes in Rust. Project relations can be defined freely.
 
-Express static aliases with `fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `rule 'port', [signature => 'Settings', 'Str -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
+Express static aliases with `add_fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `add_rule 'port', [signature => 'Settings', 'Str -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
 
 ## Framework adapters
 
 The project provider in `example/extension/Local/Objects.pm` declares framework and wrapper names as facts. Perl loops generate exact option patterns. Separate clauses derive accessors and constructor arguments. The Rust engine never interprets framework names or attribute options. A different DSL can produce a named argument without any accessor.
 
 ```perl
-use Kataron::Rules -adapter, qw(rule);
+use Kataron::Rules -adapter, qw(add_rule);
 UNITCHECK {
-    rule 'schema/count', [parameter => 'build', '?key', 'Int', 'required', [named => '?p'], 0],
+    add_rule 'schema/count', [parameter => 'build', '?key', 'Int', 'required', [named => '?p'], 0],
         [use => 'Schema'], [declaration => '?p', 'column'],
         [arg => 0, [str => '?key']], [pairs => 1, [[kind => [str => 'whole']]]];
 }
@@ -93,8 +93,9 @@ Here `column count => (kind => 'whole')` in a consumer of Schema describes a req
 ## Proofs and trust
 
 ```sh
+perl Makefile.PL && make
 cargo build --locked
-perl -Ilib kataron.rules.pl
+perl -Mblib kataron.rules.pl
 target/debug/kataron-check --prove > proof.json
 target/debug/kataron-check --verify proof.json
 target/debug/kataron-check --strict example

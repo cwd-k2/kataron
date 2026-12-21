@@ -31,7 +31,7 @@ impl Parser<'_> {
         }
         Ok(row)
     }
-    fn argument(&mut self) -> Parse<Ty> {
+    pub(super) fn argument(&mut self) -> Parse<Ty> {
         if self.eat("!") {
             Ok(EffectSet(self.effects()?))
         } else {

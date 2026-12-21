@@ -98,6 +98,5 @@ pub(crate) fn literal(n: Expr<'_>) -> Option<&str> {
 pub(crate) fn valid_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_uppercase())
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && !matches!(name, "ArrayRef" | "HashRef")
         && signature::value(name, &Names::new()).is_err()
 }

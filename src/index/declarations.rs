@@ -8,11 +8,14 @@ pub(super) fn collect(
     idx: &mut Index,
     out: &mut Report,
 ) {
-    let Some((kind, key, raw)) = named_type(n) else {
-        out.emit(n.span(), "Unchecked", "dynamic type declaration");
+    let Some((kind, key, name, raw)) = named_type(n) else {
+        out.emit(
+            n.span(),
+            "InvalidType",
+            "expected Name = Type and a predicate for refine",
+        );
         return;
     };
-    let name = key.text().trim_matches(['\'', '"']);
     let id = qualify(pkg, name);
     let def = Location {
         file: path.into(),
@@ -128,7 +131,7 @@ pub(super) fn collect(
         Err(e) => out.emit(n.span(), "InvalidType", e),
     }
 }
-fn named_type(node: Expr<'_>) -> Option<(&str, Expr<'_>, &str)> {
+fn named_type(node: Expr<'_>) -> Option<(&str, Expr<'_>, &str, &str)> {
     if !matches!(node.get("function"), "type" | "newtype" | "refine") {
         return None;
     }
@@ -146,8 +149,10 @@ fn named_type(node: Expr<'_>) -> Option<(&str, Expr<'_>, &str)> {
         }
         _ => return None,
     };
-    if node.get("function") != "type" || key.kind() != "quoted_word_list" {
-        extension::literal(*key)?;
-    }
-    Some((node.get("function"), *key, extension::literal(*value)?))
+    Some((
+        node.get("function"),
+        *key,
+        extension::literal(*key)?,
+        extension::literal(*value)?,
+    ))
 }

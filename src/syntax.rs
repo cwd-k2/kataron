@@ -1,10 +1,13 @@
+mod surface;
 use crate::{Report, Span};
+use surface::Surface;
 use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
 #[derive(Clone)]
 pub struct Document {
     pub text: String,
     tree: Tree,
+    surface: Option<Surface>,
     lines: Vec<usize>,
 }
 fn parser() -> Parser {
@@ -20,11 +23,18 @@ fn lines(text: &str) -> Vec<usize> {
 }
 impl Document {
     pub fn new(text: String) -> Self {
-        let tree = parser().parse(&text, None).expect("parser initialized");
+        let (tree, surface) = match surface::parse(&text) {
+            Some((tree, s)) => (tree, Some(s)),
+            None => (
+                parser().parse(&text, None).expect("parser initialized"),
+                None,
+            ),
+        };
         Self {
             lines: lines(&text),
             text,
             tree,
+            surface,
         }
     }
     fn point(&self, i: usize) -> Point {
@@ -66,6 +76,17 @@ impl Document {
         self.text.replace_range(span, replacement);
         self.lines = lines(&self.text);
         change.new_end_position = self.point(change.new_end_byte);
+        if let Some((tree, surface)) = surface::parse(&self.text) {
+            self.tree = tree;
+            self.surface = Some(surface);
+            return;
+        }
+        if self.surface.take().is_some() {
+            self.tree = parser()
+                .parse(&self.text, None)
+                .expect("parser initialized");
+            return;
+        }
         self.tree.edit(&change);
         self.tree = parser()
             .parse(&self.text, Some(&self.tree))
@@ -74,7 +95,8 @@ impl Document {
     pub(crate) fn root(&self) -> Expr<'_> {
         Expr {
             node: self.tree.root_node(),
-            src: &self.text,
+            src: self.surface.as_ref().map_or(&self.text, |s| &s.text),
+            surface: self.surface.as_ref(),
         }
     }
 }
@@ -82,16 +104,56 @@ impl Document {
 pub(crate) struct Expr<'a> {
     node: Node<'a>,
     src: &'a str,
+    surface: Option<&'a Surface>,
 }
 impl<'a> Expr<'a> {
     pub fn kind(self) -> &'static str {
         self.node.kind()
     }
     pub fn text(self) -> &'a str {
-        &self.src[self.span()]
+        &self.src[self.node.byte_range()]
     }
     pub fn span(self) -> Span {
-        self.node.byte_range()
+        let range = self.node.byte_range();
+        if let Some(s) = self.surface {
+            s.original(range.start)..s.original(range.end)
+        } else {
+            range
+        }
+    }
+    pub fn declaration(self) -> bool {
+        self.surface.is_some_and(|s| s.contains(self.span().start))
+    }
+    pub fn computed(self) -> bool {
+        self.surface.is_some_and(|s| s.computed(self.span().start))
+    }
+    fn scope_end(self) -> usize {
+        self.node.parent().map_or(self.src.len(), |n| n.end_byte())
+    }
+    pub fn top_level(self) -> bool {
+        self.node.parent().is_some_and(|n| n.parent().is_none())
+    }
+    pub fn declaration_candidates(self) -> Vec<Self> {
+        if self.surface.is_some() {
+            self.statements()
+        } else {
+            self.children()
+        }
+    }
+    /// Walk statements in source order, including compile-time declarations
+    /// in blocks. An explicit stack keeps deeply nested editor input safe.
+    pub fn statements(self) -> Vec<Self> {
+        let mut pending = vec![self];
+        let mut stmts = vec![];
+        while let Some(node) = pending.pop() {
+            if node.kind().ends_with("_statement") {
+                stmts.push(node);
+            }
+            if node.node.named_child_count() > 0 {
+                pending.extend(node.children().into_iter().rev());
+            }
+        }
+        stmts
     }
     pub fn field(self, name: &str) -> Option<Self> {
         self.node
@@ -127,15 +189,6 @@ impl<'a> Expr<'a> {
             match attr.get("name") {
                 "T" if annotation.is_none() => annotation = Some(attr),
                 "T" => out.emit(attr.span(), "InvalidType", "duplicate type attribute"),
-                "Sig" | "sig" => out.emit(
-                    attr.span(),
-                    if self.kind() == "variable_declaration" {
-                        "InvalidType"
-                    } else {
-                        "InvalidSignature"
-                    },
-                    "removed type attribute, use :T(...)",
-                ),
                 _ => {}
             }
         }
@@ -146,7 +199,7 @@ impl<'a> Expr<'a> {
         while let Some(n) = todo.pop() {
             if n.is_error() || n.is_missing() {
                 out.emit(
-                    n.byte_range(),
+                    Self { node: n, ..self }.span(),
                     "Syntax",
                     if n.is_missing() {
                         format!("expected {}", n.kind())

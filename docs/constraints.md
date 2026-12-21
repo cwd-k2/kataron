@@ -4,13 +4,13 @@ A proposition has three uses. A provider gives a rule for deriving it. A functio
 
 | Form | Role | Where it runs |
 | --- | --- | --- |
-| `instance 'Printable(Int)'` | A trusted fact about a type | Provider compilation |
-| `instance 'Printable([a]) where Printable(a)'` | A conditional derivation | Provider compilation |
+| `instance Printable(Int)` | A trusted fact about a type | Provider compilation |
+| `instance Printable([a]) where Printable(a)` | A conditional derivation | Provider compilation |
 | `:T(a -> Str where Printable(a))` | An assumption in the body and an obligation at every resolved call | Source analysis |
-| `prove 'Printable([Int])'` | A closed obligation with local type names | Direct statement in BEGIN, checked after inference |
-| `prove '![IO] <: ![IO, Exn]'` | [Effect inclusion](effects.md) | Same obligation pass |
-| `prove 'Int <: Num'` | A structural type inclusion | Same obligation pass |
-| `goal [Printable => [array => 'Int']]` | A closed query in the portable theory | Manifest loading |
+| `prove Printable([Int])` | A closed obligation with local type names | Literal declaration, checked after inference |
+| `prove ![IO] <: ![IO, Exn]` | [Effect inclusion](effects.md) | Same obligation pass |
+| `prove Int <: Num` | A structural type inclusion | Same obligation pass |
+| `goal Printable(array(Int))` | A closed query in the portable theory | Manifest loading |
 
 ## A complete provider and consumer
 
@@ -21,25 +21,21 @@ package Local::Printable;
 use v5.40;
 use Kataron::Rules qw(instance);
 
-BEGIN {
-    instance 'Printable(Int)';
-    instance 'Printable(Str)';
-    instance 'Printable([a]) where Printable(a)';
-}
+instance Printable(Int);
+instance Printable(Str);
+instance Printable([a]) where Printable(a);
 1;
 ```
 
-Load the provider with `use Local::Printable ();` in both the build script and the consuming application. Rebuild with `perl -Ilib kataron.rules.pl` after modifying the provider. The standalone CLI and editor read the manifest and never execute providers. The Perl CHECK bridge can also supply live registrations without a manifest.
+Load the provider with `use Local::Printable ();` in both the build script and the consuming application. Rebuild with `perl -Mblib kataron.rules.pl` after modifying the provider. The standalone CLI and editor read declarative rules directly from analyzed files. Use the manifest for modules outside that set and for rules generated with Perl. The Perl CHECK bridge can also supply live registrations without a manifest.
 
 ```perl
 use v5.40;
 use Kataron -check;
 use Local::Printable ();
 
-BEGIN {
-    prove 'Printable([[Int]])';
-    prove '(Num -> Int) <: (Int -> Num)';
-}
+prove Printable([[Int]]);
+prove (Num -> Int) <: (Int -> Num);
 
 sub display :T(a -> Str where Printable(a)) ($x) { "value: $x" }
 sub label   :T(a -> Str where Printable(a)) ($x) { display($x) }
@@ -79,8 +75,9 @@ The logical distinction between a request and a proof matters. The request is a 
 ## Checking certificates
 
 ```sh
+perl Makefile.PL && make
 cargo build --locked
-perl -Ilib kataron.rules.pl
+perl -Mblib kataron.rules.pl
 target/debug/kataron-check --prove example/extension/constraints.pl > source.json
 target/debug/kataron-check --verify source.json example/extension/constraints.pl
 target/debug/kataron-check --prove > project.json

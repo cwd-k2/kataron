@@ -105,6 +105,7 @@ fn perl_check_is_explicit_and_propagates_errors() {
         )
         .unwrap();
         let out = Command::new("perl")
+            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
             .arg("-Ilib")
             .arg("-c")
             .arg(&path)
@@ -149,7 +150,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
         open(&class, include_str!("../example/extension/Endpoint.pm")),
         open(&app, src),
         json!({"id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":app},"position":{"line":1,"character":19}}}),
-        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":lib,"version":2},"contentChanges":[{"text":types.replace("'Int'","'Str'")}]}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":lib,"version":2},"contentChanges":[{"text":types.replace("= Int where","= Str where")}]}}),
         json!({"id":3,"method":"shutdown","params":null}),
         json!({"method":"exit","params":null}),
     ];
@@ -360,7 +361,7 @@ fn editor_rechecks_implicit_parameters_and_type_applications() {
     let uri = Url::from_file_path(std::env::temp_dir().join("families.pl"))
         .unwrap()
         .to_string();
-    let source = "BEGIN { data qw(Result a e) => Ok => 'a', Err => 'e'; }\nsub wrap :T(a -> Result(a, Str)) ($x) { Ok($x) }\nmy $r :T(Result(Int, Str))=wrap(42);";
+    let source = "use Kataron; data Result(a, e) = Ok(a) | Err(e);\nsub wrap :T(a -> Result(a, Str)) ($x) { Ok($x) }\nmy $r :T(Result(Int, Str))=wrap(42);";
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
         json!({"method":"initialized","params":{}}),

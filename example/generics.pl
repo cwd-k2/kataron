@@ -1,10 +1,8 @@
 use v5.40;
 use Kataron -runtime;
 
-BEGIN {
-    type qw(Pair a b) => '{first: a, second: b}';
-    data qw(Result a e) => Ok => 'a', Err => 'e';
-}
+type Pair(a, b) = {first: a, second: b};
+data Result(a, e) = Ok(a) | Err(e);
 
 sub swap :T(Pair(a, b) -> Pair(b, a)) ($p) {
     +{first => $p->{second}, second => $p->{first}}

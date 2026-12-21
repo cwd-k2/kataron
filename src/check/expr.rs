@@ -2,6 +2,9 @@ use super::*;
 use crate::signature;
 impl Check<'_> {
     pub(super) fn expr(&mut self, n: Expr<'_>) -> Ty {
+        if n.declaration() {
+            return Undef;
+        }
         if self.depth >= 128 {
             self.out
                 .emit(n.span(), "Unchecked", "expression nesting limit");

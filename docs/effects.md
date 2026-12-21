@@ -36,7 +36,7 @@ A callback input can bind a single tail. For `![IO, ..e]`, inference removes the
 ## Check a bound or a project policy
 
 ```perl
-BEGIN { prove '![IO] <: ![IO, Exn]' }
+prove ![IO] <: ![IO, Exn];
 
 sub limited :T((-> Int !e) -> Int ![IO] where !e <: ![IO]) ($f) {
     $f->()
@@ -50,16 +50,13 @@ A predicate can express a stricter policy. In a provider module, use `instance` 
 ```perl
 use Kataron::Rules qw(effect instance rule);
 
-BEGIN {
-    effect qw(Network Audit);
-    instance 'Offline(![])';
-    instance 'Offline(![Audit])';
-    instance 'Cacheable(!e) where Offline(!e)';
+effect Network, Audit;
+instance Offline(![]);
+instance Offline(![Audit]);
+instance Cacheable(!e) where Offline(!e);
 
-    rule 'service/remote', [emits => 'Network'],
-        [call => 'Service::lookup'], [literal => 0, 'remote'];
-    rule 'audit/remote', [emits => 'Audit'], [emits => 'Network'];
-}
+rule Remote = emits(Network) where call(Service::lookup), literal(0, remote);
+rule AuditRemote = emits(Audit) where emits(Network);
 ```
 
 The first two instances enumerate exact rows. Other sets require their own evidence. A policy such as Offline is a trusted project definition. A predicate name alone has no built-in meaning.
@@ -77,11 +74,12 @@ Use `[callback_effect => 0, 'IO']` to inspect a known label on argument zero or 
 Run from the checkout root.
 
 ```sh
+perl Makefile.PL && make
 cargo build --locked
-perl -Ilib kataron.rules.pl
+perl -Mblib kataron.rules.pl
 target/debug/kataron-check --strict --prove example/extension/effects.pl > effects.json
 target/debug/kataron-check --strict --verify effects.json example/extension/effects.pl
-KATARON_CHECK_BIN=target/debug/kataron-check perl -Ilib -Iexample/extension example/extension/effects.pl
+KATARON_CHECK_BIN=target/debug/kataron-check perl -Mblib -Iexample/extension example/extension/effects.pl
 ```
 
 The example prints 42. The certificate includes direct claims, instantiated requirements, effect substitutions, provider derivations and the effects inferred for known bodies. A body trace records immediate operations and their union. An explicit bound adds an inclusion step. Callback bodies have separate traces. The analyzer records known effects over the modeled source. A body with unresolved effects cannot certify an explicit bound. An unannotated body with unresolved effects supplies no body certificate.

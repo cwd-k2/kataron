@@ -1,14 +1,14 @@
 package Local::Objects;
 use v5.40;
-use Kataron::Rules -adapter, qw(rule fact);
+use Kataron::Rules -adapter, qw(add_rule add_fact);
 
 BEGIN {
-    fact 'moo',   [framework => 'Moo',   'moo_isa'];
-    fact 'mouse', [framework => 'Mouse', 'mouse_isa'];
-    rule 'object declaration', [attribute => '?class', '?name', '?module', '?wrapper'],
+    add_fact 'moo',   [framework => 'Moo',   'moo_isa'];
+    add_fact 'mouse', [framework => 'Mouse', 'mouse_isa'];
+    add_rule 'object declaration', [attribute => '?class', '?name', '?module', '?wrapper'],
         [declaration => '?class', 'has'], [use => '?module'],
         [framework => '?module', '?wrapper'], [arg => 0, [str => '?name']];
-    rule 'object syntax', ['recognize'],
+    add_rule 'object syntax', ['recognize'],
         [attribute => '?class', '?name', '?module', '?wrapper'];
 }
 
@@ -20,7 +20,7 @@ UNITCHECK {
             my @options = ([is => [str => $mode]], [isa => '?constraint']);
             push @options, [required => [number => $flag]] unless $flag eq 'absent';
             my $attr = [attribute => '?class', '?name', '?module', '?wrapper'];
-            rule "options/$id", [candidate => '?class', '?name', '?module', '?wrapper', '?constraint', $id],
+            add_rule "options/$id", [candidate => '?class', '?name', '?module', '?wrapper', '?constraint', $id],
                 $attr, [pairs => 1, \@options];
 
             my $slot = [slot => '?class', '?name', '?type', $id];
@@ -29,16 +29,16 @@ UNITCHECK {
             push @args, '?type' if $mode eq 'rw';
             my $required = $flag eq '1';
             my $out = $required ? '?type' : [maybe => '?type'];
-            rule "accessor/$id", [define => '?name', \@args, $out, 1, 0], $slot;
-            rule "constructor/$id", [parameter => 'new', '?name', '?type',
+            add_rule "accessor/$id", [define => '?name', \@args, $out, 1, 0], $slot;
+            add_rule "constructor/$id", [parameter => 'new', '?name', '?type',
                 $required ? 'required' : 'optional', $self, 0], $slot;
         }
     }
-    rule 'wrapped constraint', [slot => '?class', '?name', '?type', '?id'],
+    add_rule 'wrapped constraint', [slot => '?class', '?name', '?type', '?id'],
         [candidate => '?class', '?name', '?module', '?wrap',
             [apply => '?wrap', [str => '?type']], '?id'];
     for my $type (qw(Int Num Str)) {
-        rule "mouse/$type", [slot => '?class', '?name', $type, '?id'],
+        add_rule "mouse/$type", [slot => '?class', '?name', $type, '?id'],
             [candidate => '?class', '?name', 'Mouse', '?wrap', [str => $type], '?id'];
     }
 }

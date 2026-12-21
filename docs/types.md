@@ -78,27 +78,25 @@ The first argument sets a to Int. The callback is checked with an Int parameter.
 
 ## D. Names and data
 
-Put type definitions directly in a top-level BEGIN before use. A forward declaration is a Perl sub declaration at package level. See the [keyword index](keywords.md).
+Put type definitions before use. A forward declaration is a Perl sub declaration at package level. See the [keyword index](keywords.md).
 
 | ID | Form | What it adds |
 | --- | --- | --- |
-| D1 | `type Row => '{id: Int}'` | Transparent alias with the same representation and type identity. |
-| D2 | `refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 }` | Predicate-checked subset. A successful Port construction preserves the scalar. |
-| D3 | `newtype UserId => 'Int'` | Nominal wrapper with a checked constructor and `UserId::unwrap($id)`. |
-| D4 | `data Lookup => Found => 'UserId', Missing => '()'` | Closed set of tagged constructors. Each carries zero or one value. Use a record to bundle fields. |
+| D1 | `type Row = {id: Int}` | Transparent alias with the same representation and type identity. |
+| D2 | `refine Port = Int where sub ($n) { 1 <= $n && $n <= 65535 }` | Predicate-checked subset. A successful Port construction preserves the scalar. |
+| D3 | `newtype UserId = Int` | Nominal wrapper with a checked constructor and `UserId::unwrap($id)`. |
+| D4 | `data Lookup = Found(UserId) \| Missing` | Closed set of tagged constructors. Each carries zero or one value. Use a record to bundle fields. |
 | D5 | `match($value, Found => sub ($id) { ... }, Missing => sub { ... })` | Exhaustive elimination. Each arm occurs once with the corresponding payload count. |
 | D6 | `sub read_port :T(-> Int? ![IO]);` | Trusted forward declaration outside BEGIN. No body is installed. |
-| D7 | `type qw(Box a) => '{value: a}'` | Transparent [type family](generics.md), applied as `Box(Int)`. |
-| D8 | `data qw(Result a e) => Ok => 'a', Err => 'e'` | Tagged family, applied as `Result(Int, Str)`. |
+| D7 | `type Box(a) = {value: a}` | Transparent [type family](generics.md), applied as `Box(Int)`. |
+| D8 | `data Result(a, e) = Ok(a) \| Err(e)` | Tagged family, applied as `Result(Int, Str)`. |
 
 ```perl
 use v5.40;
 use Kataron -runtime;
 
-BEGIN {
-    newtype UserId => 'Int';
-    data Lookup => Found => 'UserId', Missing => '()';
-}
+newtype UserId = Int;
+data Lookup = Found(UserId) | Missing;
 
 sub describe :T(Lookup -> Str) ($result) {
     match($result,
@@ -116,7 +114,7 @@ A union suffices when only the set of possible values matters. Use tagged data w
 | --- | --- | --- |
 | E1 | Synthesis and checking | Infer expressions, check fresh values against a destination, retain invariant mutable aliases. |
 | E2 | Control flow | Narrow with defined and truth tests, join live branches and track subsequent stores. |
-| E3 | `prove 'Port <: Num'`, `prove 'Printable(Int)'` | Discharge a structural or project proposition during static checking. |
+| E3 | `prove Port <: Num`, `prove Printable(Int)` | Discharge a structural or project proposition during static checking. |
 | E4 | `instance`, `fact`, `rule`, `goal` | Define predicate instances or a project theory and require derivations relative to it. |
 | E5 | `Kataron::Library`, `Kataron::Adapter` | Share aliases and refinements, expose runtime predicates and object constraints. |
 | E6 | `-check`, `-runtime` | Run the analyzer at CHECK, or install value validators. Can be combined. |

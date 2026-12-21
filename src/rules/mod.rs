@@ -2,6 +2,7 @@
 mod calls;
 mod logic;
 mod project;
+mod source;
 use crate::{
     extension, signature,
     syntax::Expr,
@@ -104,79 +105,83 @@ impl Rules {
             if manifest.version != 2 {
                 return Err("expected v2 rules, regenerate the manifest with Perl".into());
             }
-            for c in manifest.rules {
-                c.validate()?;
-                if c.head[0].text()? == "<:" {
-                    return Err("structural subtyping is reserved".into());
-                }
-                if matches!(
-                    c.head[0].text()?,
-                    "callback_effect"
-                        | "callback_row"
-                        | "declaration"
-                        | "use"
-                        | "arg"
-                        | "pairs"
-                        | "call"
-                        | "literal"
-                        | "type"
-                        | "arity"
-                ) {
-                    return Err("cannot assert a source observation".into());
-                }
-                let expected = match c.head[0].text()? {
-                    "emits" => {
-                        result.emits = true;
-                        Some(1)
-                    }
-                    "effect" => {
-                        if !c.body.is_empty()
-                            || !matches!(c.head.get(1),Some(Term::Atom(s)) if identifier(s) && s.starts_with(|c:char|c.is_ascii_uppercase()))
-                        {
-                            return Err("effect requires one uppercase label in a fact".into());
-                        }
-                        Some(1)
-                    }
-                    "result" | "reject" => Some(1),
-                    "signature" | "fallback" => Some(2),
-                    "alias" => Some(3),
-                    "define" => Some(5),
-                    "parameter" => Some(6),
-                    "recognize" => Some(0),
-                    _ => None,
-                };
-                if expected.is_some_and(|n| n + 1 != c.head.len()) {
-                    return Err(format!("invalid conclusion arity in {}", c.name));
-                }
-                for input in &c.body {
-                    if input[0].text()? == "pairs" {
-                        let offset = input
-                            .get(1)
-                            .ok_or("missing pairs offset")?
-                            .text()?
-                            .parse::<usize>()
-                            .map_err(|_| "expected a fixed pairs offset")?;
-                        result.offsets.insert(offset);
-                    }
-                    result.needs.insert(input[0].text()?.into());
-                }
-                if let Some(old) = result.program.get(&c.name) {
-                    if old != &c {
-                        return Err(format!("conflicting rule {}", c.name));
-                    }
-                } else {
-                    result.program.insert(c.name.clone(), c);
-                }
-            }
-            for goal in manifest.goals {
-                logic::ground(&goal)?;
-                if goal[0].text()? == "<:" {
-                    return Err("use prove for structural subtyping".into());
-                }
-                result.goals.insert(goal);
-            }
+            result.extend(manifest)?;
         }
         Ok(result)
+    }
+    fn extend(&mut self, manifest: Manifest) -> Result<()> {
+        for c in manifest.rules {
+            c.validate()?;
+            if c.head[0].text()? == "<:" {
+                return Err("structural subtyping is reserved".into());
+            }
+            if matches!(
+                c.head[0].text()?,
+                "callback_effect"
+                    | "callback_row"
+                    | "declaration"
+                    | "use"
+                    | "arg"
+                    | "pairs"
+                    | "call"
+                    | "literal"
+                    | "type"
+                    | "arity"
+            ) {
+                return Err("cannot assert a source observation".into());
+            }
+            let expected = match c.head[0].text()? {
+                "emits" => {
+                    self.emits = true;
+                    Some(1)
+                }
+                "effect" => {
+                    if !c.body.is_empty()
+                        || !matches!(c.head.get(1),Some(Term::Atom(s)) if identifier(s) && s.starts_with(|c:char|c.is_ascii_uppercase()))
+                    {
+                        return Err("effect requires one uppercase label in a fact".into());
+                    }
+                    Some(1)
+                }
+                "result" | "reject" => Some(1),
+                "signature" | "fallback" => Some(2),
+                "alias" => Some(3),
+                "define" => Some(5),
+                "parameter" => Some(6),
+                "recognize" => Some(0),
+                _ => None,
+            };
+            if expected.is_some_and(|n| n + 1 != c.head.len()) {
+                return Err(format!("invalid conclusion arity in {}", c.name));
+            }
+            for input in &c.body {
+                if input[0].text()? == "pairs" {
+                    let offset = input
+                        .get(1)
+                        .ok_or("missing pairs offset")?
+                        .text()?
+                        .parse::<usize>()
+                        .map_err(|_| "expected a fixed pairs offset")?;
+                    self.offsets.insert(offset);
+                }
+                self.needs.insert(input[0].text()?.into());
+            }
+            if let Some(old) = self.program.get(&c.name) {
+                if old != &c {
+                    return Err(format!("conflicting rule {}", c.name));
+                }
+            } else {
+                self.program.insert(c.name.clone(), c);
+            }
+        }
+        for goal in manifest.goals {
+            logic::ground(&goal)?;
+            if goal[0].text()? == "<:" {
+                return Err("use prove for structural subtyping".into());
+            }
+            self.goals.insert(goal);
+        }
+        Ok(())
     }
     fn saturate(self) -> Result<Self> {
         let mut result = self;
@@ -286,6 +291,13 @@ impl Rules {
         // the current observations. Local facts cannot prove a global goal.
         db.validate(&self.program, &facts)?;
         Ok(db)
+    }
+    pub(crate) fn generated(&self, pkg: &str, names: &mut Names) {
+        if let Some(generated) = self.types.get(pkg) {
+            for (name, ty) in generated {
+                names.entry(name.clone()).or_insert_with(|| ty.clone());
+            }
+        }
     }
     pub(crate) fn imports(&self, root: Expr<'_>, names: &mut Names, out: &mut crate::Report) {
         for n in root

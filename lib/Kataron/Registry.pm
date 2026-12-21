@@ -9,7 +9,7 @@ sub register_type ($pkg, $name, $type, $constructor = undef) {
     my $types = types($pkg);
     die "Kataron: invalid type name $name\n"
         unless $name =~ /\A[A-Z][A-Za-z0-9_]*\z/
-        && $name !~ /\A(?:Any|Never|Bool|Str|Int|Num|Void|Undef|HashRef|ArrayRef)\z/;
+        && $name !~ /\A(?:Any|Never|Bool|Str|Int|Num|Void|Undef)\z/;
     no strict 'refs';
     my $full = "$pkg\::$name";
     die "Kataron: duplicate type or constructor $full\n"
@@ -18,10 +18,8 @@ sub register_type ($pkg, $name, $type, $constructor = undef) {
     *{$full} = $constructor if $constructor;
 }
 
-sub alias ($pkg, $head, @args) {
-    die "Kataron: expected a type body\n" unless @args;
-    my $expr = pop @args;
-    my ($name, $params) = Kataron::Syntax::header($head, @args);
+sub alias ($pkg, $head, $expr) {
+    my ($name, $params) = Kataron::Syntax::header($head);
     my $body = Kataron::Syntax::value(types($pkg), $expr, $params);
     register_type($pkg, $name, Kataron::Template::define($params, $body));
 }

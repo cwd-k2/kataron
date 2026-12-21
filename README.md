@@ -1,16 +1,21 @@
 # Kataron
 
-Static checking, optional runtime contracts and editor support for Perl 5.40+. The CLI and language server share a Rust analyzer. The Perl module uses only core modules.
+Static checking, optional runtime contracts and editor support for Perl 5.40+. The CLI and language server share a Rust analyzer. The Perl distribution includes a small XS keyword plugin and uses core Perl modules.
 
 ```perl
 use v5.40;
 use Kataron;
 
+type UserId = Int;
+data Result(a, e) = Ok(a) | Err(e);
+
 sub identity :T(a -> a) ($x) { $x }
 
-my $count :T(Int) = identity(42);
+my $count :T(UserId) = identity(42);
 my $title :T(Str) = identity('answer');
 ```
+
+Declarations are compiled as Perl reads the file. Use `BEGIN` for [computed declarations](docs/keywords.md#computed-declarations). The development syntax is provisional.
 
 Here `a` stands for the caller's type. Each call makes a fresh choice. The implementation must work for every choice.
 
@@ -19,9 +24,10 @@ Here `a` stands for the caller's type. Each call makes a fresh choice. The imple
 Use Rust 1.85 or newer, Cargo, a C compiler and Perl 5.40 or newer.
 
 ```sh
+perl Makefile.PL && make
 cargo build --locked
 target/debug/kataron-check --strict example
-perl -Ilib example/generics.pl
+perl -Mblib example/generics.pl
 ```
 
 The [generic example](example/generics.pl) prints `42` and `0`. It defines a pair and a result type, swaps the pair, and handles success and failure. This is the development branch. No compatibility layer is installed.
@@ -44,9 +50,10 @@ The [generic example](example/generics.pl) prints `42` and `0`. It defines a pai
 ## Verification
 
 ```sh
+perl Makefile.PL && make
 cargo fmt --check
 cargo test --locked
-prove -l t
+make test
 ```
 
 `mise run test` also checks the examples. The integration suite starts the CLI and LSP and exercises the Perl CHECK bridge. Moo and Mouse are optional test dependencies.

@@ -37,11 +37,7 @@ sub value ($names, $text, $params = []) {
 }
 sub _variable ($name) { $name =~ /\A[a-z]/ && $name ne 'where' }
 
-sub header ($text, @words) {
-    if (@words) {
-        die "Kataron: expected type parameters\n" if grep { !/\A[a-z][a-zA-Z0-9_]*\z/ } @words;
-        $text .= '(' . join(',', @words) . ')';
-    }
+sub header ($text) {
     my $p = _parser({}, $text);
     my $name = $p->_name;
     my (@params, %seen);

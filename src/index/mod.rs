@@ -29,26 +29,7 @@ pub(crate) fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
         .map(|n| n.children())
         .unwrap_or_default()
 }
-/// Perl's qw list carries the family and its ordered parameters as words.
 fn header(key: Expr<'_>, names: &Names) -> Result<(String, Vec<String>), String> {
-    if key.kind() == "quoted_word_list" {
-        let mut words = key.get("content").split_whitespace();
-        let name = words.next().ok_or("missing type name")?;
-        let params = words.collect::<Vec<_>>();
-        if !params
-            .iter()
-            .all(|v| v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
-            || !extension::valid_name(name)
-        {
-            return Err("expected a type name and parameter names".into());
-        }
-        let head = if params.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{name}({})", params.join(","))
-        };
-        return signature::header(&head, names);
-    }
     signature::header(
         extension::literal(key).ok_or("expected a literal type head")?,
         names,
@@ -64,19 +45,13 @@ pub(crate) fn is_definition(n: Expr<'_>) -> bool {
 pub(crate) fn declarations(root: Expr<'_>) -> Vec<(&str, Expr<'_>)> {
     let mut pkg = "main";
     let mut out = vec![];
-    for n in root.children() {
+    for n in root.declaration_candidates() {
         match n.kind() {
             "package_statement" => pkg = n.get("name"),
-            "subroutine_declaration_statement" => out.push((pkg, n)),
-            "phaser_statement" if n.text().starts_with("BEGIN") => {
-                if let Some(b) = n.child("block") {
-                    for s in b.children() {
-                        if let Some(c) = s.first() {
-                            if is_definition(c) {
-                                out.push((pkg, c))
-                            }
-                        }
-                    }
+            "subroutine_declaration_statement" if n.top_level() => out.push((pkg, n)),
+            "expression_statement" if n.declaration() => {
+                if let Some(call) = n.first() {
+                    out.push((pkg, call));
                 }
             }
             _ => {}
@@ -99,10 +74,21 @@ pub(crate) fn collect<'a>(
 ) -> Scope<'a> {
     root.report_errors(out);
     let items = declarations(root);
-    crate::obligation::check_claim_positions(root, out);
     let mut names = extension::imports(root, libs, out);
     rules.imports(root, &mut names, out);
     for &(pkg, n) in &items {
+        if n.computed() {
+            match n.get("function") {
+                "prove" => out.emit(
+                    n.span(),
+                    "InvalidClaim",
+                    "prove requires a static proposition",
+                ),
+                "type" => rules.generated(pkg, &mut names),
+                _ => {}
+            }
+            continue;
+        }
         if !is_definition(n) {
             continue;
         }

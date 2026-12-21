@@ -12,3 +12,8 @@ editors/vscode/out/
 *.vsix
 __pycache__/
 *.egg-info/
+
+/Kataron.bs
+/Kataron.c
+/Kataron.o
+/Makefile.old

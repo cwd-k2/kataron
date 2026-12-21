@@ -129,8 +129,9 @@ pub(crate) fn file(
             }
             "phaser_statement" | "use_version_statement" | "pod" | "comment" => {}
             "expression_statement"
-                if n.first()
-                    .is_some_and(|x| scope.projected.contains(&x.span().start)) => {}
+                if n.declaration()
+                    || n.first()
+                        .is_some_and(|x| scope.projected.contains(&x.span().start)) => {}
             _ => {
                 c.expr(n);
             }

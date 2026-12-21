@@ -18,12 +18,13 @@ say port_or_default(0);
 say port_or_default();
 ```
 
-From a checkout, use Perl 5.40+, Rust 1.85+, Cargo and a C compiler.
+From a checkout, use Perl 5.40+, Rust 1.85+, Cargo a C compiler, Make and the headers for that Perl interpreter.
 
 ```sh
+perl Makefile.PL && make
 cargo build --locked
 target/debug/kataron-check --strict demo.pl
-perl -Ilib demo.pl
+perl -Mblib demo.pl
 ```
 
 The program prints `0` and `8080`. Try replacing `0` with `'http'`. The checker reports a `TypeMismatch` at the argument. The question mark permits undef. The Perl default permits omitting the argument.
@@ -33,7 +34,7 @@ The program prints `0` and `8080`. Try replacing `0` with `'http'`. The checker 
 | Entry point | Runs Perl project code? | Behavior |
 | --- | --- | --- |
 | `kataron-check demo.pl` or editor | No | Read source and an optional rule manifest |
-| `use Kataron;` | Yes | Install attributes, declaration helpers and checked constructors |
+| `use Kataron;` | Yes | Enable declaration keywords, attributes and checked constructors |
 | `use Kataron -check;` | Yes | Run the checker once at CHECK on saved files that opted in |
 | `use Kataron -runtime;` | Yes | Check supplied arguments, consumed results and scalar stores |
 | `use Kataron -check, -runtime;` | Yes | Combine both modes |
@@ -49,7 +50,7 @@ make test
 make install
 ```
 
-Put Cargo's bin directory on PATH. Run MakeMaker with the Perl interpreter that will load Kataron. The Perl module has no non-core dependencies.
+Put Cargo's bin directory on PATH. Run MakeMaker with the Perl interpreter that will load Kataron. The XS extension must be built for the Perl interpreter that loads it. The CLI and LSP can analyze source without building or loading XS. From an installed distribution omit `-Mblib`.
 
 ## Find a reference
 

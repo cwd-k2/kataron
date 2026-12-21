@@ -7,16 +7,10 @@ use Kataron::Compiler ();
 # constructor stay in the defining package, including their lexical environment.
 sub import ($class) {
     my ($pkg, $file) = caller;
+    require Kataron::Keyword;
+    Kataron::Keyword::enable(qw(type refine));
     no strict 'refs';
-    for my $helper (qw(import type refine)) {
-        die "Kataron: $pkg already defines $helper\n" if defined &{"$pkg\::$helper"};
-    }
-    *{"$pkg\::type"} = sub (@args) {
-        Kataron::Registry::alias($pkg, @args);
-    };
-    *{"$pkg\::refine"} = sub ($name, $expr, $predicate) {
-        Kataron::Registry::refine($pkg, $name, $expr, $predicate);
-    };
+    die "Kataron: $pkg already defines import\n" if defined &{"$pkg\::import"};
     *{"$pkg\::import"} = sub ($library, @names) {
         my $target = caller;
         Kataron::Compiler::include_source($file);

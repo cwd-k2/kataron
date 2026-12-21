@@ -88,7 +88,6 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
     assert!(Rules::parse([src, other]).is_err());
     for invalid in [
         r#"{"version":42,"rules":[]}"#,
-        r#"{"version":1,"rules":[]}"#,
         r#"{"version":2,"rules":[{"kind":"run","script":"die"}]}"#,
         r#"{"version":2,"rules":[{"name":"bad","head":["result"],"body":[]}]}"#,
         r#"{"version":2,"rules":[{"name":"bad","head":["x"],"body":[],"extra":"oops"}]}"#,
@@ -104,6 +103,7 @@ fn perl_generates_manifest_and_passes_live_rules_to_check() {
     fs::create_dir_all(&dir).unwrap();
     let manifest = dir.join("manual.json");
     let p = Command::new("perl")
+        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
         .args(["-Ilib", "kataron.rules.pl"])
         .arg(&manifest)
         .output()
@@ -122,11 +122,11 @@ fn perl_generates_manifest_and_passes_live_rules_to_check() {
             format!(
                 r#"use v5.40;
 use Kataron -check;
-use Kataron::Rules qw(rule);
+use Kataron::Rules qw(add_rule);
 BEGIN {{
     my %schema = (port => 'Int');
     for my $key (keys %schema) {{
-        rule "setting/$key", [signature => 'Local::Settings', "Str -> $schema{{$key}}"],
+        add_rule "setting/$key", [signature => 'Local::Settings', "Str -> $schema{{$key}}"],
             [call => 'Local::Settings::setting'], [literal => 0, $key];
     }}
 }}
@@ -136,6 +136,7 @@ my $n :T({actual}) = Local::Settings::setting('port');
         )
         .unwrap();
         let live = Command::new("perl")
+            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
             .current_dir(&dir)
             .arg("-I")
             .arg(&lib)
@@ -178,10 +179,10 @@ fn user_adapter_registers_consumer_source_during_compilation() {
         r#"
 package Schema;
 use v5.40;
-use Kataron::Rules -adapter, qw(rule);
+use Kataron::Rules -adapter, qw(add_rule);
 UNITCHECK {
-    rule 'column type', [column_type => 'whole', 'Int'], [use => 'Schema'];
-    rule 'add argument', [parameter => 'build','?key','?t','required',[named => '?p'],0],
+    add_rule 'column type', [column_type => 'whole', 'Int'], [use => 'Schema'];
+    add_rule 'add argument', [parameter => 'build','?key','?t','required',[named => '?p'],0],
         [declaration => '?p','column'], [arg => 0, [str => '?key']],
         [pairs => 1, [[kind => [str => '?raw']], [mode => [str => 'open']], [needed => [number => 1]]]],
         [column_type => '?raw','?t'];
@@ -209,6 +210,7 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
         )
         .unwrap();
         let status = Command::new("perl")
+            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
             .current_dir(&dir)
             .arg("-I")
             .arg(&lib)

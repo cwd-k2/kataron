@@ -3,10 +3,8 @@ use v5.40;
 use Kataron -check, -runtime;
 use Local::Effects ();
 
-BEGIN {
-    prove '![Network] <: ![Audit, Network]';
-    prove 'Cacheable(![Audit])';
-}
+prove ![Network] <: ![Audit, Network];
+prove Cacheable(![Audit]);
 
 sub apply :T(a, (a -> b !e) -> b !e) ($x, $f) {
     $f->($x)

@@ -2,14 +2,9 @@ package Local::Reach;
 use v5.40;
 use Kataron::Rules qw(fact rule goal);
 
-BEGIN {
-    fact 'parse produces tree', [edge => 'source', 'tree'];
-    fact 'resolve produces index', [edge => 'tree', 'index'];
-    rule 'direct', [path => '?x', '?y'], [edge => '?x', '?y'];
-    rule 'extend', [path => '?x', '?z'], [path => '?x', '?y'], [edge => '?y', '?z'];
-}
-
-UNITCHECK {
-    goal [path => 'source', 'index'];
-}
+fact Parse = edge(source, tree);
+fact Resolve = edge(tree, index);
+rule Direct = path(?x, ?y) where edge(?x, ?y);
+rule Extend = path(?x, ?z) where path(?x, ?y), edge(?y, ?z);
+goal path(source, index);
 1;

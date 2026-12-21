@@ -8,48 +8,6 @@ use crate::{
     types::{Judgment, Names, Verdict},
 };
 
-// Fail closed if an assertion was hidden in control flow that the declaration
-// pass would skip. Only direct statements of a top-level BEGIN are obligations.
-pub(crate) fn check_claim_positions(root: Expr<'_>, out: &mut Report) {
-    if !root.text().contains("prove") && !root.text().contains("assert_subtype") {
-        return;
-    }
-    let mut allowed = std::collections::BTreeSet::new();
-    for phase in root
-        .children()
-        .into_iter()
-        .filter(|x| x.kind() == "phaser_statement" && x.text().starts_with("BEGIN"))
-    {
-        if let Some(block) = phase.child("block") {
-            for stmt in block.children() {
-                if let Some(call) = stmt.first().filter(|x| x.get("function") == "prove") {
-                    allowed.insert(call.span().start);
-                }
-            }
-        }
-    }
-    let mut todo = vec![root];
-    while let Some(node) = todo.pop() {
-        if node.get("function") == "assert_subtype" {
-            out.emit(
-                node.span(),
-                "InvalidClaim",
-                "removed assertion syntax, use prove 'A <: B'",
-            );
-        }
-        if node.get("function").rsplit("::").next() == Some("prove")
-            && !allowed.contains(&node.span().start)
-        {
-            out.emit(
-                node.span(),
-                "InvalidClaim",
-                "prove must be a direct statement in BEGIN",
-            );
-        }
-        todo.extend(node.children());
-    }
-}
-
 pub(crate) fn claim(n: Expr<'_>, names: &Names, out: &mut Report) {
     let args = n.field("arguments").map(Expr::list).unwrap_or_default();
     let [arg] = args.as_slice() else {

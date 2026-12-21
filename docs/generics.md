@@ -29,10 +29,8 @@ A field label, effect name or Perl parameter never binds a type variable. `a -> 
 use v5.40;
 use Kataron -runtime;
 
-BEGIN {
-    type qw(Pair a b) => '{first: a, second: b}';
-    data qw(Result a e) => Ok => 'a', Err => 'e';
-}
+type Pair(a, b) = {first: a, second: b};
+data Result(a, e) = Ok(a) | Err(e);
 
 sub swap :T(Pair(a, b) -> Pair(b, a)) ($p) {
     +{first => $p->{second}, second => $p->{first}}
@@ -47,7 +45,7 @@ my $result :T(Result(Int, Str)) = Ok(42);
 say or_else($result, 0);
 ```
 
-Perl's `qw(Pair a b)` gives the name and the parameters in order. A literal head `'Pair(a, b)'` has the same meaning. Write `Pair(Int, Str)` in type expressions. The body is a type expression in a Perl string. An alias expands transparently, including inside a callback or another alias. All arguments must be supplied and each parameter name must be unique.
+Write `Pair(a, b)` to bind parameters in the definition and `Pair(Int, Str)` to apply the family. In `Ok(a) | Err(e)`, each constructor takes a single payload. Use a bare name for an empty case. An alias expands transparently, including inside a callback or another alias. All arguments must be supplied and each parameter name must be unique.
 
 Tagged data retains its family identity. `Ok(42)` fixes the success type to Int and leaves the error slot vacant. A destination can fill the vacant slot. The checker displays a vacant slot as `_`. This is diagnostic notation. Occupied slots are invariant. A match on `Result(Int, Str)` gives the success handler an Int and the error handler a Str. Both handlers are required.
 

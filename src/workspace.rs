@@ -66,15 +66,17 @@ impl Workspace {
         Ok(self.build(Some(proofs)).reports)
     }
     fn build(&self, supplied: Option<&crate::Certificates>) -> Snapshot {
-        let libraries = extension::exports(&self.docs, &self.rules);
-        let mut idx = Index::new();
         let mut reports = Reports::new();
+        let local = self.rules.with_source(&self.docs, &mut reports);
+        let rules = local.as_ref().unwrap_or(&self.rules);
+        let libraries = extension::exports(&self.docs, rules);
+        let mut idx = Index::new();
         let mut types = BTreeMap::new();
         for (path, doc) in &self.docs {
             let out = reports.entry(path.clone()).or_default();
             types.insert(
                 path,
-                index::collect(path, doc.root(), &mut idx, out, &libraries, &self.rules),
+                index::collect(path, doc.root(), &mut idx, out, &libraries, rules),
             );
         }
         let declared = idx.clone();
@@ -103,12 +105,13 @@ impl Workspace {
         for (path, doc) in &self.docs {
             let out = reports.get_mut(path).unwrap();
             check::file(path, doc.root(), &types[path], &idx, out);
-            out.finish(&self.rules, supplied.map(|files| files[path].as_slice()));
+            out.finish(rules, supplied.map(|files| files[path].as_slice()));
             out.issues.sort_by_key(|d| d.span.start);
             out.issues.dedup();
         }
         Snapshot {
             rules: self.rules.clone(),
+            source_rules: local.is_some(),
             library_files: self
                 .docs
                 .iter()
@@ -128,6 +131,7 @@ impl Workspace {
 #[derive(Default)]
 pub struct Snapshot {
     rules: Arc<crate::rules::Rules>,
+    source_rules: bool,
     library_files: std::collections::BTreeSet<String>,
     libraries: extension::Libraries,
     declared: Index,
@@ -136,7 +140,8 @@ pub struct Snapshot {
 }
 impl Snapshot {
     pub fn update(&mut self, ws: &Workspace, changed: &str) -> bool {
-        if Arc::ptr_eq(&self.rules, &ws.rules)
+        if !self.source_rules
+            && Arc::ptr_eq(&self.rules, &ws.rules)
             && self.reports.contains_key(changed)
             && ws.docs.contains_key(changed)
             && !self
@@ -145,7 +150,14 @@ impl Snapshot {
                 .any(|r| r.issues.iter().any(|d| d.code == "DuplicateDefinition"))
         {
             let doc = &ws.docs[changed];
-            if extension::library(doc.root()).is_some() || self.library_files.contains(changed) {
+            if doc
+                .root()
+                .declaration_candidates()
+                .iter()
+                .any(|n| n.declaration())
+                || extension::library(doc.root()).is_some()
+                || self.library_files.contains(changed)
+            {
                 *self = ws.snapshot();
                 return false;
             }

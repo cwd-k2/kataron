@@ -11,11 +11,9 @@ package NetworkTypes;
 use v5.40;
 use Kataron::Library;
 
-BEGIN {
-    refine Port => 'Int', sub ($n) { 1 <= $n && $n <= 65535 };
-    refine SystemPort => 'Port', sub ($n) { $n < 1024 };
-    type MaybePort => 'Port?';
-}
+refine Port = Int where sub ($n) { 1 <= $n && $n <= 65535 };
+refine SystemPort = Port where sub ($n) { $n < 1024 };
+type MaybePort = Port?;
 1;
 ```
 
@@ -26,10 +24,8 @@ use v5.40;
 use Kataron -check, -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
 
-BEGIN {
-    prove 'SystemPort <: Num';
-    prove 'Port <: MaybePort';
-}
+prove SystemPort <: Num;
+prove Port <: MaybePort;
 
 sub listen_port :T(MaybePort -> Port) ($port) {
     $port // Port(8080)
@@ -47,13 +43,13 @@ A refinement accepts Int, Num, Str, Bool or an earlier refinement. A constructor
 | `Port(0)` | Port on normal return | Throws |
 | `SystemPort(443)` | SystemPort, usable as Port, Int and Num | Returns 443 |
 | `Port(80) + 1` | Int | Returns 81 |
-| `type MaybePort => 'Port?'` | Transparent alias | No constructor |
+| `type MaybePort = Port?` | Transparent alias | No constructor |
 
 The checked constructor differs from a newtype, which has a separate representation and needs explicit extraction. A refinement models a subset of existing values. Mutable references are excluded because an alias could invalidate the predicate after construction.
 
 ## Check a claim
 
-Write `prove 'Port <: Int'` directly in a top-level BEGIN. Reversing the proposition produces Unproven. Include the declaring library when checking a consumer. A declaration records the refinement base. The checker does not execute predicates or infer implications between them. The [same proof interface](constraints.md) supports composite types, effects and user-defined predicates.
+Write `prove Port <: Int;` after importing Port. Reversing the proposition produces Unproven. Include the declaring library when checking a consumer. A declaration records the refinement base. The checker does not execute predicates or infer implications between them. The [same proof interface](constraints.md) supports composite types, effects and user-defined predicates.
 
 ## Object systems
 
@@ -90,10 +86,10 @@ From the checkout, after `cargo build --locked`, run these commands.
 
 ```sh
 target/debug/kataron-check --strict example/extension
-KATARON_CHECK_BIN=target/debug/kataron-check perl -Ilib -Iexample/extension example/extension/server.pl
-prove -lv t/extensions.t t/objects.t
+KATARON_CHECK_BIN=target/debug/kataron-check perl -Mblib -Iexample/extension example/extension/server.pl
+prove -bv t/extensions.t t/objects.t
 ```
 
-With Moo and Mouse installed, run `perl -Ilib -Iexample/extension example/extension/objects.pl`. The object tests skip an absent framework independently.
+With Moo and Mouse installed, run `perl -Mblib -Iexample/extension example/extension/objects.pl`. The object tests skip an absent framework independently.
 
 See [Perl compilation phases](https://perldoc.perl.org/perlmod#BEGIN,-UNITCHECK,-CHECK,-INIT-and-END), [Moo attributes](https://metacpan.org/pod/Moo#has), [Mouse type constraints](https://metacpan.org/pod/Mouse::Util::TypeConstraints) and [Mouse::Meta::TypeConstraint](https://metacpan.org/pod/Mouse::Meta::TypeConstraint).

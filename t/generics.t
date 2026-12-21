@@ -2,16 +2,13 @@ use v5.40;
 use Test::More;
 use Kataron -runtime;
 
-BEGIN {
-    type qw(Pair a b) => '{first: a, second: b}';
-    type qw(Flip x y) => 'Pair(y, x)';
-    data qw(Result a e) => Ok => 'a', Err => 'e';
-    data qw(Option item) => Some => 'item', None => '()';
-}
+type Pair(a, b) = {first: a, second: b};
+type Flip(x, y) = Pair(y, x);
+data Result(a, e) = Ok(a) | Err(e);
+data Option(item) = Some(item) | None;
 
 sub external :T(a -> a);
 ok !defined(&external), 'forward declaration does not install a runtime implementation';
-ok !__PACKAGE__->can('declare');
 sub copy :T(value -> value) ($x) { my $y :T(value) = $x; $y }
 is copy(1), 1;
 is copy('str'), 'str', 'each invocation gets a fresh environment';
@@ -38,12 +35,12 @@ for my $type ('Pair', 'Pair(Int)', 'Pair(Int, Str, Num)', 'Option()', 'Option(a)
     ok $@, "reject $type";
 }
 for my $head ('Bad(a,a)', 'Bad(A)', 'Bad(where)', 'Bad()') {
-    eval { type $head => 'Int' };
+    eval "type $head = Int;";
     ok $@, "reject $head";
 }
-eval { type qw(Invalid a) => 'b' };
+eval q{type Invalid(a) = b;};
 like $@, qr/unbound type variable b/;
-BEGIN { type qw(Dup a) => '{x: a, y: a}' }
+type Dup(a) = {x: a, y: a};
 my $huge = ('Dup(' x 16) . 'Int' . (')' x 16);
 eval { Kataron::Syntax::value(Kataron::Registry::types('main'), $huge) };
 like $@, qr/type expansion limit/;

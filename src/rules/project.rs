@@ -207,7 +207,7 @@ pub(crate) fn project(
             "use_statement" => {
                 modules.insert(n.get("module"));
             }
-            "expression_statement" => {
+            "expression_statement" if !n.declaration() => {
                 let Some(call) = n.first().filter(|x| !x.get("function").is_empty()) else {
                     continue;
                 };

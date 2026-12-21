@@ -17,17 +17,16 @@ fn codes(s: &str) -> Vec<&'static str> {
 }
 #[test]
 fn structural_propositions_use_the_assignment_relation() {
-    let s = r#"BEGIN {
-        prove 'Int <: Num';
-        prove 'Int? <: (Str | Num)?';
-        prove '{x: Int, y: Str} <: {x: Int}';
-        prove '(Num -> Int ![]) <: (Int -> Num ![IO])';
-        prove '[Int] <: [Num]';
-        prove '(Int -> Num) <: (Num -> Int)';
-        prove '(Int -> Num ![IO]) <: (Int -> Num ![])';
-        prove '(Int -> Num) <: (Int -> Num ![])';
-        prove '{} <: {x?: Int}';
-    }"#;
+    let s = r#"use Kataron;
+        prove Int <: Num;
+        prove Int? <: (Str | Num)?;
+        prove {x: Int, y: Str} <: {x: Int};
+        prove (Num -> Int ![]) <: (Int -> Num ![IO]);
+        prove [Int] <: [Num];
+        prove (Int -> Num) <: (Num -> Int);
+        prove (Int -> Num ![IO]) <: (Int -> Num ![]);
+        prove (Int -> Num) <: (Int -> Num ![]);
+        prove {} <: {x?: Int};"#;
     let r = workspace(s).analyze();
     assert_eq!(r["app.pl"].evidence.len(), 4, "{r:?}");
     assert_eq!(codes(s), ["Unproven"; 5]);
@@ -129,7 +128,7 @@ fn project_and_source_queries_use_the_same_horn_proof() {
     let rules = Rules::parse([manifest.to_string().as_bytes()]).unwrap();
     let proof = rules.proofs().unwrap();
     rules.verify(&proof).unwrap();
-    let report = workspace("BEGIN { prove 'Printable([[Int]])' }").analyze();
+    let report = workspace("use Kataron; prove Printable([[Int]]);").analyze();
     assert_eq!(proof[0].steps, report["app.pl"].evidence[0].steps);
     manifest["goals"] = json!([["Printable", ["array", "Num"]]]);
     assert!(Rules::parse([manifest.to_string().as_bytes()]).is_err());
@@ -156,6 +155,7 @@ fn source_cli_proofs_and_live_check_match_without_a_saved_manifest() {
     fs::remove_file(file).unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let run = Command::new("perl")
+        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
         .current_dir(std::env::temp_dir())
         .arg("-I")
         .arg(root.join("lib"))

@@ -1,18 +1,18 @@
 package Local::Rules;
 use v5.40;
-use Kataron::Rules qw(fact rule);
+use Kataron::Rules qw(add_fact add_rule);
 
 BEGIN {
     my $module = 'Local::Settings';
-    fact 'settings/count', [alias => $module, Count => 'Int'];
+    add_fact 'settings/count', [alias => $module, Count => 'Int'];
     my $setting = [call => 'Local::Settings::setting'];
-    rule 'settings/recognize', ['recognize'], $setting;
+    add_rule 'settings/recognize', ['recognize'], $setting;
     my %schema = (port => 'Count', host => 'Str');
     for my $key (sort keys %schema) {
-        rule "settings/$key", [signature => $module, "Str -> $schema{$key} ![]"],
+        add_rule "settings/$key", [signature => $module, "Str -> $schema{$key} ![]"],
             $setting, [literal => 0, $key];
     }
-    rule 'settings/first', [signature => $module, '[t] -> t? ![]'],
+    add_rule 'settings/first', [signature => $module, '[t] -> t? ![]'],
         [call => 'Local::Settings::first'];
 }
 1;

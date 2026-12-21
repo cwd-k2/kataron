@@ -1,0 +1,112 @@
+#include "EXTERN.h"
+#include "perl.h"
+#include "XSUB.h"
+
+static Perl_keyword_plugin_t next_keyword;
+
+/* Only take a statement with a declaration operand. In particular, leave
+ * parenthesized calls, fat commas and methods to Perl. */
+static int keyword(pTHX_ char *word, STRLEN len, OP **op) {
+    const char *p;
+    SV *key, *src, *kind, *statement;
+    HV *hints;
+    I32 ch, braces = 0;
+    bool refine, computed = FALSE;
+    if (PL_parser->expect != XSTATE || len > 8 || !isLOWER_A(*word))
+        goto decline;
+    hints = GvHV(PL_hintgv);
+    if (!hints || !hv_exists(hints, "Kataron/syntax:on", 17))
+        goto decline;
+    p = PL_parser->bufptr;
+    if (p == PL_parser->bufend || !isBLANK(*p))
+        goto decline;
+    while (p < PL_parser->bufend && isBLANK(*p)) ++p;
+    if (p == PL_parser->bufend ||
+        !(*p == '$' || isUPPER_A(*p) ||
+          (memEQs(word, len, "goal") && isLOWER_A(*p)) ||
+          (memEQs(word, len, "prove") && strchr("!([{", *p))))
+        goto decline;
+    key = sv_2mortal(newSVpvs("Kataron/"));
+    sv_catpvn(key, word, len);
+    if (!hv_exists_ent(hints, key, 0))
+        goto decline;
+
+    /* parse_fullstmt compiles the generated use in the caller's lexical
+     * scope. The ordinary Perl parser owns the whole predicate after 'where'.
+     * No quotes, escapes or Perl expressions can enter the quoted payload. */
+    refine = memEQs(word,len,"refine");
+    kind = sv_2mortal(newSVpvn(word, len));
+    src = sv_2mortal(newSVpvs("'"));
+    for (;;) {
+        ch = lex_peek_unichar(0);
+        if (ch < 0) croak("Kataron: missing declaration terminator");
+        if (ch == '}' && !braces) {
+            if (refine) croak("Kataron: expected where sub { ... }");
+            break;
+        }
+        if (ch == '{') ++braces;
+        if (ch == '}') --braces;
+        if (ch == ';') {
+            if (refine) croak("Kataron: expected where sub { ... }");
+            break;
+        }
+        if (refine && ch == 'w' && SvPVX(src)[SvCUR(src)-1] == ' ') {
+            p = PL_parser->bufptr;
+            if (PL_parser->bufend - p >= 6 && memEQ(p, "where", 5) && isSPACE_A(p[5])) {
+                lex_read_to((char *)p + 5);
+                break;
+            }
+        }
+        if (ch == '#') {
+            do { ch = lex_read_unichar(0); } while (ch >= 0 && ch != '\n');
+            sv_catpvs(src, " ");
+            continue;
+        }
+        if (ch == '$') {
+            /* Interpolate only an identifier. A value is passed as data to
+             * the declaration parser and never lexed as Perl source. */
+            if (strEQ(SvPV_nolen(kind), "prove"))
+                croak("Kataron: prove requires a static proposition");
+            computed = TRUE;
+            lex_read_unichar(0);
+            ch = lex_peek_unichar(0);
+            if (ch < 0 || !isIDFIRST_A(ch))
+                croak("Kataron: expected a scalar name");
+            sv_catpvs(src, "' . $");
+            do {
+                char c = (char)lex_read_unichar(0);
+                sv_catpvn(src, &c, 1);
+                ch = lex_peek_unichar(0);
+            } while (ch >= 0 && isWORDCHAR_A(ch));
+            sv_catpvs(src, " . '");
+            continue;
+        }
+        if (ch == 0 || ch > 127 || !(isWORDCHAR_A(ch) || isSPACE_A(ch)
+                                    || strchr("(){}[],:?!|.<>-=", ch)))
+            croak("Kataron: invalid character in declaration");
+        lex_read_unichar(0);
+        if (isSPACE_A(ch)) sv_catpvs(src, " ");
+        else { char c = (char)ch; sv_catpvn(src, &c, 1); }
+    }
+    sv_catpvs(src, "'");
+    if (refine) sv_catpvs(src, ", ");
+    if (ch == '}') sv_catpvs(src, ";");
+    statement = sv_2mortal(computed
+        ? newSVpvs("Kataron::Keyword::_computed '")
+        : newSVpvs("use Kataron::Keyword '"));
+    sv_catsv(statement, kind);
+    sv_catpvs(statement, "', ");
+    sv_catsv(statement, src);
+    lex_stuff_sv(statement, 0);
+    *op = parse_fullstmt(0);
+    if (!*op) *op = newOP(OP_NULL, 0);
+    return KEYWORD_PLUGIN_STMT;
+decline:
+    return next_keyword(aTHX_ word, len, op);
+}
+
+MODULE = Kataron PACKAGE = Kataron::Keyword
+PROTOTYPES: DISABLE
+
+BOOT:
+    wrap_keyword_plugin(keyword, &next_keyword);

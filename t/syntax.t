@@ -15,10 +15,8 @@ for my $kind (sort keys %$cases) {
         ok($kind =~ /^bad/ ? !$ok : $ok, "$kind $text") or diag $@;
     }
 }
-BEGIN {
-    type Row => '{id: Int, label?: Str?}';
-    type Rows => '[Row]';
-}
+type Row = {id: Int, label?: Str?};
+type Rows = [Row];
 sub rows :T(Rows -> Rows) ($xs) { $xs }
 sub scores :T({[Int]} -> Int) ($table) { 1 }
 sub apply :T(a, (a -> b) -> b) ($x, $f) { $f->($x) }

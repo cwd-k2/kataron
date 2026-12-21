@@ -2,11 +2,14 @@ package Kataron;
 use v5.40;
 our $VERSION = '0.200';
 use Kataron::Compiler ();
+use Kataron::Declarations ();
 my %packages;
 
 sub import ($class, @opts) {
     my ($pkg, $file) = caller;
     my %opts = map { $_ => 1 } @opts;
+    require Kataron::Keyword;
+    Kataron::Keyword::enable(qw(type newtype data refine prove effect instance fact rule goal));
     die "Kataron: unknown option $_\n" for grep { $_ ne '-check' && $_ ne '-runtime' } @opts;
     Kataron::Compiler::enable($file) if $opts{'-check'};
     require Kataron::Runtime if $opts{'-runtime'};
@@ -17,9 +20,11 @@ sub import ($class, @opts) {
         return;
     }
     no strict 'refs';
-    for my $helper (qw(type refine prove data match newtype)) {
-        die "Kataron: $pkg already defines $helper\n" if defined &{"$pkg\::$helper"};
-    }
+    die "Kataron: $pkg already defines match\n" if defined &{"$pkg\::match"};
+    *{"$pkg\::match"} = sub ($value,@arms) {
+        require Kataron::Data;
+        Kataron::Data::dispatch($value,@arms);
+    };
     $packages{$pkg} = \%opts;
     require Kataron::Registry;
     my $types = Kataron::Registry::types($pkg);
@@ -38,8 +43,11 @@ sub import ($class, @opts) {
             return $previous && @rest ? $previous->($target,$ref,@rest) : @rest;
         };
     }
-    require Kataron::Declarations;
-    Kataron::Declarations::install($pkg, $types, \%opts);
+}
+
+sub _proof ($pkg) {
+    die "Kataron: prove requires use Kataron -check during initial compilation\n"
+        unless $packages{$pkg}{'-check'} && ${^GLOBAL_PHASE} eq 'START';
 }
 
 1;

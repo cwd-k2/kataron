@@ -3,21 +3,23 @@ rust = "stable"
 perl = "5.44.0"
 
 [tasks.build]
-run = "cargo build --locked"
+run = ["perl Makefile.PL", "make", "cargo build --locked"]
 
 [tasks.test]
+depends = ["build"]
 run = [
   "cargo fmt --check",
   "cargo test --locked",
-  "prove -l t",
+  "make test",
   "cargo run --locked --bin kataron-check -- --strict example",
-  "perl -Ilib example/ports.pl",
-  "perl -Ilib example/result.pl",
-  "perl -Ilib example/generics.pl",
+  "perl -Mblib example/ports.pl",
+  "perl -Mblib example/result.pl",
+  "perl -Mblib example/generics.pl",
 ]
 
 [tasks.rules]
-run = "perl -Ilib kataron.rules.pl"
+depends = ["build"]
+run = "perl -Mblib kataron.rules.pl"
 
 [tasks.check]
 run = "cargo run --locked --bin kataron-check --"

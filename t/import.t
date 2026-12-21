@@ -11,6 +11,6 @@ sub read_int :T(Int -> Int) ($n) { $n }
 eval { read_int('oops') };
 like $@, qr/argument 1 expected Int/, 'runtime option is retained';
 eval q{ package Local::Existing; sub type { 42 } use Kataron; };
-like $@, qr/already defines type/, 'avoid overriding an existing helper name';
+is $@, '', 'keywords leave subroutine names available';
 is Local::Existing::type(), 42, 'existing implementation is preserved';
 done_testing;

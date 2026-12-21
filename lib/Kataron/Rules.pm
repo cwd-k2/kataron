@@ -7,9 +7,13 @@ use JSON::PP ();
 use File::Basename qw(dirname);
 use File::Temp ();
 
-our @EXPORT_OK = qw(fact rule goal effect instance include_source write_rules rules_json);
+our @EXPORT_OK = qw(add_fact add_rule add_goal add_effect add_instance include_source write_rules rules_json);
 sub import ($class, @names) {
     my $pkg = caller;
+    require Kataron::Keyword;
+    my $keyword = qr/\A(?:instance|effect|fact|rule|goal)\z/;
+    Kataron::Keyword::enable(grep { /$keyword/ } @names);
+    @names = grep { !/$keyword/ } @names;
     if (@names && $names[0] eq '-adapter') {
         shift @names;
         no strict 'refs';
@@ -35,7 +39,7 @@ sub _copy ($x) {
     die "Kataron: expected a string or list term\n" if !defined($x) || ref($x);
     return "$x";
 }
-sub rule ($name, $head, @body) {
+sub add_rule ($name, $head, @body) {
     return 0 unless _collecting();
     die "Kataron: expected a name and nonempty judgments\n"
         if !defined($name) || !length($name) || grep { ref($_) ne 'ARRAY' || !@$_ } ($head, @body);
@@ -46,15 +50,15 @@ sub rule ($name, $head, @body) {
     $rules{$name} = $clause;
     return 1;
 }
-sub effect (@labels) {
+sub add_effect (@labels) {
     return 0 unless _collecting();
     die "Kataron: expected effect labels\n"
         if !@labels || grep { !defined($_) || ref($_) || !/\A[A-Z][A-Za-z0-9_]*\z/ } @labels;
-    fact("effect $_", ['effect', $_]) for @labels;
+    add_fact("effect $_", ['effect', $_]) for @labels;
     return 1;
 }
-sub fact ($name, $head) { rule($name, $head) }
-sub goal ($head) {
+sub add_fact ($name, $head) { add_rule($name, $head) }
+sub add_goal ($head) {
     return 0 unless _collecting();
     die "Kataron: expected a closed judgment\n" unless ref($head) eq 'ARRAY' && @$head;
     my $term = _copy($head);
@@ -79,7 +83,7 @@ sub _row ($pred, $vars) {
     my ($name, @types) = @$pred;
     return [$name, map { _pattern($_, $vars) } @types];
 }
-sub instance ($text) {
+sub add_instance ($text) {
     return 0 unless _collecting();
     my ($conclusion, @conditions) = Kataron::Syntax::instance($text);
     my (%bound, %used);
@@ -87,14 +91,14 @@ sub instance ($text) {
     my @body = map { _row($_, \%used) } @conditions;
     die "Kataron: instance condition has an unbound parameter\n"
         if grep { !$bound{$_} } keys %used;
-    return fact("instance $text", $head) if !@body && !keys %bound;
+    return add_fact("instance $text", $head) if !@body && !keys %bound;
     # Restrict generative recursion to the requested shapes. A request
     # creates requests for premises, never evidence for those premises.
     my $want = [want => $head];
     for my $i (0 .. $#body) {
-        rule "request $i $text", [want => $body[$i]], $want;
+        add_rule "request $i $text", [want => $body[$i]], $want;
     }
-    return rule "instance $text", $head, $want, @body;
+    return add_rule "instance $text", $head, $want, @body;
 }
 
 # An adapter can include the file using it in a later -check invocation.

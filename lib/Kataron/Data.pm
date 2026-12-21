@@ -6,9 +6,7 @@ use Scalar::Util qw(blessed);
 my %variants;
 
 sub install ($pkg,$types,$head,@pairs) {
-    my @words;
-    push @words, shift @pairs while @pairs && $pairs[0] =~ /\A[a-z]/;
-    my ($name, $params) = Kataron::Syntax::header($head, @words);
+    my ($name, $params) = Kataron::Syntax::header($head);
     die "Kataron: invalid data\n" unless $name =~ /\A[A-Z]\w*\z/ && @pairs && @pairs%2==0;
     my $class = "$pkg\::$name";
     my $body = @$params ? ['data', $class, [map { ['var', $_] } @$params]] : ['named',$class];

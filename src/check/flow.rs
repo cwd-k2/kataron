@@ -2,7 +2,11 @@ use super::*;
 impl Check<'_> {
     pub(super) fn block(&mut self, n: Expr<'_>, tail: bool) -> Ty {
         let saved = self.env.clone();
-        let stmts = n.children();
+        let stmts: Vec<_> = n
+            .children()
+            .into_iter()
+            .filter(|s| !s.declaration())
+            .collect();
         let mut ty = Undef;
         for (i, stmt) in stmts.iter().enumerate() {
             let last = tail && i + 1 == stmts.len();

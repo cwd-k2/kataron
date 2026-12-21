@@ -2,10 +2,8 @@ use v5.40;
 use Kataron -check, -runtime;
 use Local::Printable ();
 
-BEGIN {
-    prove 'Printable([[Int]])';
-    prove '(Num -> Int) <: (Int -> Num)';
-}
+prove Printable([[Int]]);
+prove (Num -> Int) <: (Int -> Num);
 
 sub twice :T(a -> Num where a <: Num) ($x) {
     $x + $x

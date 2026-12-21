@@ -38,4 +38,4 @@ Renames cover resolved symbols. Review the edit before applying it. Dynamic name
 
 The analyzer reads literal declarations, qualified names and simple qw imports. Supply the files that define the types you consume. Dynamic dispatch, prototypes, operator overloading, list flattening, alias mutation, regex captures and complex loops have partial coverage. A clean report covers only the checks the analyzer can express. Run Perl syntax checks and application tests separately.
 
-When switching a checkout to Kataron, rebuild the binaries and editor bundle, update module imports and regenerate `kataron.rules.json` with `perl -Ilib kataron.rules.pl`. The installed commands, environment variable and watched file all use the Kataron name.
+When switching a checkout to Kataron, rebuild the binaries and editor bundle, update module imports and regenerate `kataron.rules.json` with `perl -Mblib kataron.rules.pl`. The installed commands, environment variable and watched file all use the Kataron name.

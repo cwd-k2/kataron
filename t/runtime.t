@@ -2,10 +2,8 @@ use v5.40;
 use Test::More;
 use Kataron -runtime;
 
-BEGIN {
-    type Port => 'Int';
-    newtype UserId => 'Int';
-}
+type Port = Int;
+newtype UserId = Int;
 sub port :T(Port? -> Port) ($p=undef) { $p // 80 }
 sub two :T(-> Int) () { return (1,2) }
 sub wrong :T(-> Int) () { "x" }

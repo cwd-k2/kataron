@@ -1,10 +1,8 @@
 use v5.40;
 use Kataron -runtime;
 
-BEGIN {
-    newtype UserId => 'Int';
-    data Lookup => Found => 'UserId', Missing => '()';
-}
+newtype UserId = Int;
+data Lookup = Found(UserId) | Missing;
 
 sub describe :T(Lookup -> Str) ($result) {
     match($result,
