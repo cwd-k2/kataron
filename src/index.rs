@@ -86,17 +86,24 @@ pub(crate) fn declarations<'a>(root: Expr<'a>) -> Vec<(&'a str, Expr<'a>)> {
     }
     out
 }
-pub(crate) fn collect(
+pub(crate) struct Scope<'a> {
+    pub names: Bindings,
+    pub projected: std::collections::BTreeSet<usize>,
+    pub rules: &'a crate::rules::Rules,
+}
+pub(crate) fn collect<'a>(
     path: &str,
     root: Expr<'_>,
     idx: &mut Index,
     out: &mut Report,
     libs: &extension::Libraries,
-) -> Bindings {
+    rules: &'a crate::rules::Rules,
+) -> Scope<'a> {
     root.report_errors(out);
     let items = declarations(root);
     crate::obligation::check_claim_positions(root, out);
     let mut names = extension::imports(root, libs, out);
+    rules.imports(root, &mut names, out);
     for &(pkg, n) in &items {
         if !is_definition(n) {
             continue;
@@ -278,7 +285,7 @@ pub(crate) fn collect(
             Err(e) => out.emit(n.span(), "InvalidType", e),
         }
     }
-    crate::objects::collect(path, root, &names, idx, out);
+    let projected = crate::rules::project(rules, path, root, &names, idx, out);
     for (pkg, n) in items {
         let Some(name) = n.field("name") else {
             continue;
@@ -344,5 +351,9 @@ pub(crate) fn collect(
             )
         }
     }
-    names
+    Scope {
+        names,
+        projected,
+        rules,
+    }
 }

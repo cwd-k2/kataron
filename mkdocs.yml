@@ -7,5 +7,6 @@ nav:
   - Typist: index.md
   - Type system: types.md
   - Extensions: extensions.md
+  - Analysis rules: rules.md
   - Architecture: architecture.md
   - Migration: migration.md

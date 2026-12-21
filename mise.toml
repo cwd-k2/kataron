@@ -15,6 +15,9 @@ run = [
   "perl -Ilib example/result.pl",
 ]
 
+[tasks.rules]
+run = "perl -Ilib typist.rules.pl"
+
 [tasks.check]
 run = "cargo run --locked --bin typist-check --"
 

@@ -2,12 +2,17 @@ mod queries;
 use lsp_server::{Connection, Message, Notification, Response};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, error::Error, fs};
-use typist::{Document, Span, Workspace, workspace::Snapshot};
+use typist::{
+    Document, Span, Workspace,
+    rules::{MANIFEST, Rules},
+    workspace::Snapshot,
+};
 use url::Url;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[derive(Default)]
 struct Server {
     ws: Workspace,
+    manifest: Option<std::path::PathBuf>,
     analysis: Snapshot,
     open: BTreeMap<String, i64>,
 }
@@ -32,6 +37,38 @@ fn offset(doc: &Document, p: &Json) -> Option<usize> {
     )
 }
 impl Server {
+    fn reload(&mut self, c: &Connection) -> Result<()> {
+        let Some(file) = &self.manifest else {
+            return Ok(());
+        };
+        let loaded = match file.try_exists() {
+            Ok(true) => Rules::load(file),
+            Ok(false) => Ok(Rules::default()),
+            Err(e) => Err(e.to_string()),
+        };
+        let mut diagnostics = Vec::new();
+        let rules = loaded.unwrap_or_else(|message| {
+            let pos = json!({"line":0,"character":0});
+            diagnostics.push(
+                json!({"source":"typist","code":"InvalidRules","severity":1,"message":message,
+                "range":{"start":pos,"end":pos}}),
+            );
+            Rules::default()
+        });
+        c.sender.send(
+            Notification::new(
+                "textDocument/publishDiagnostics".into(),
+                json!({
+                    "uri":uri(&file.to_string_lossy()),"diagnostics":diagnostics
+                }),
+            )
+            .into(),
+        )?;
+        self.ws.set_rules(rules);
+        self.analysis = self.ws.snapshot();
+        self.publish_open(c, None)
+    }
+
     fn update(&mut self, method: &str, p: &Json) -> Option<String> {
         let td = &p["textDocument"];
         let file = path(td["uri"].as_str()?)?;
@@ -88,8 +125,12 @@ impl Server {
                 .into(),
             )?;
         }
+        self.publish_open(c, local.then_some(changed))
+    }
+
+    fn publish_open(&self, c: &Connection, only: Option<&str>) -> Result<()> {
         for (file, version) in &self.open {
-            if local && file != changed {
+            if only.is_some_and(|name| name != file) {
                 continue;
             }
             let doc = &self.ws.docs[file];
@@ -116,6 +157,7 @@ fn main() -> Result<()> {
     }))?;
     let mut server = Server::default();
     if let Some(root) = init["rootUri"].as_str().and_then(path) {
+        server.manifest = Some(std::path::Path::new(&root).join(MANIFEST));
         let lib = std::path::Path::new(&root).join("lib");
         if lib.is_dir() {
             if let Err(e) = server.ws.load(&lib) {
@@ -123,6 +165,7 @@ fn main() -> Result<()> {
             }
         }
     }
+    server.reload(&c)?;
     for msg in &c.receiver {
         match msg {
             Message::Request(r) => {
@@ -136,7 +179,19 @@ fn main() -> Result<()> {
                 c.sender.send(response.into())?;
             }
             Message::Notification(n) => {
-                if let Some(file) = server.update(&n.method, &n.params) {
+                if n.method == "workspace/didChangeWatchedFiles" {
+                    // A notification is a hint only. Read just the configured root manifest.
+                    if n.params["changes"].as_array().is_some_and(|changes| {
+                        changes.iter().any(|change| {
+                            change["uri"]
+                                .as_str()
+                                .and_then(|s| Url::parse(s).ok()?.to_file_path().ok())
+                                .is_some_and(|p| server.manifest.as_ref() == Some(&p))
+                        })
+                    }) {
+                        server.reload(&c)?;
+                    }
+                } else if let Some(file) = server.update(&n.method, &n.params) {
                     server.publish(&c, &file)?
                 }
             }

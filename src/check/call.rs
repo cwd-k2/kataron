@@ -61,15 +61,14 @@ impl Check<'_> {
             }
             return Int;
         }
+        let mut unmatched = false;
         let mut args = vec![];
         let resolved = if method {
             let Some(receiver) = n.field("invocant") else {
                 return Unknown;
             };
-            if name == "new" {
-                if let Some(t) = self.constructor(receiver, &nodes) {
-                    return t;
-                }
+            if let Some(t) = self.constructor(receiver, name, &nodes) {
+                return t;
             }
             let recv = self.expr(receiver);
             let pkg = match (receiver.kind(), receiver.text(), &recv) {
@@ -96,13 +95,35 @@ impl Check<'_> {
             } else {
                 None
             }
-        } else if let Some(f) = self.lookup(name) {
-            if let Some(key) = n.field("function") {
-                self.symbol(key, Fn(Box::new(f.sig.clone())), f.def, false)
-            }
-            Some((f.minimum, f.sig))
         } else {
-            None
+            let local = self.lookup(name);
+            let qualified = self
+                .imports
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| qualify(&self.pkg, name));
+            // Explicit source contracts take precedence over external models.
+            let model = if local.as_ref().is_some_and(|f| f.annotated) {
+                None
+            } else {
+                self.rules.call(&qualified, &nodes)
+            };
+            let chosen = match model {
+                Some(Ok(sig)) => Some((sig.args.len(), sig.clone())),
+                Some(Err(())) => {
+                    unmatched = true;
+                    None
+                }
+                None => local.as_ref().map(|f| (f.minimum, f.sig.clone())),
+            };
+            if let (Some((_, sig)), Some(key)) = (&chosen, n.field("function")) {
+                let def = local.map(|f| f.def).unwrap_or_else(|| Location {
+                    file: self.path.into(),
+                    span: key.span(),
+                });
+                self.symbol(key, Fn(Box::new(sig.clone())), def, false);
+            }
+            chosen
         };
         let mut spread = false;
         for x in nodes {
@@ -176,11 +197,11 @@ impl Check<'_> {
             }
             return applied.ret;
         }
+        if unmatched {
+            return self.unresolved(n, &args, format!("no rule matches the arguments of {name}"));
+        }
         if method {
-            self.body.uncertain = true;
-            self.out
-                .emit(n.span(), "Unchecked", format!("unresolved method {name}"));
-            return Unknown;
+            return self.unresolved(n, &args[1..], format!("unresolved method {name}"));
         }
         match name {
             "defined" | "exists" | "delete" => {
@@ -203,23 +224,25 @@ impl Check<'_> {
                 Bool
             }
             "wantarray" => Bool.nullable(),
-            _ => {
-                self.body.uncertain = true;
-                for (arg, _) in &args {
-                    if let Some(v) = self.env.get_mut(arg.text()) {
-                        v.current = v.declared.clone().unwrap_or(Unknown)
-                    }
-                }
-                self.out.emit(
-                    n.span(),
-                    "Unchecked",
-                    format!(
-                        "unresolved call to {}",
-                        if name.is_empty() { "coderef" } else { name }
-                    ),
-                );
-                Unknown
+            _ => self.unresolved(
+                n,
+                &args,
+                format!(
+                    "unresolved call to {}",
+                    if name.is_empty() { "coderef" } else { name }
+                ),
+            ),
+        }
+    }
+
+    fn unresolved(&mut self, n: Expr<'_>, args: &[(Expr<'_>, Ty)], message: String) -> Ty {
+        self.body.uncertain = true;
+        for (arg, _) in args {
+            if let Some(v) = self.env.get_mut(arg.text()) {
+                v.current = v.declared.clone().unwrap_or(Unknown)
             }
         }
+        self.out.emit(n.span(), "Unchecked", message);
+        Unknown
     }
 }

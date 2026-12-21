@@ -6,13 +6,18 @@ use std::{
     collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 #[derive(Default)]
 pub struct Workspace {
     pub docs: BTreeMap<String, Document>,
+    rules: Arc<crate::rules::Rules>,
 }
 impl Workspace {
+    pub fn set_rules(&mut self, rules: crate::rules::Rules) {
+        self.rules = Arc::new(rules);
+    }
     pub fn insert(&mut self, path: &str, text: String) {
         self.docs.insert(path.into(), Document::new(text));
     }
@@ -52,7 +57,7 @@ impl Workspace {
         self.snapshot().reports
     }
     pub fn snapshot(&self) -> Snapshot {
-        let libraries = extension::exports(&self.docs);
+        let libraries = extension::exports(&self.docs, &self.rules);
         let mut idx = Index::new();
         let mut reports = Reports::new();
         let mut types = BTreeMap::new();
@@ -60,7 +65,7 @@ impl Workspace {
             let out = reports.entry(path.clone()).or_default();
             types.insert(
                 path,
-                index::collect(path, doc.root(), &mut idx, out, &libraries),
+                index::collect(path, doc.root(), &mut idx, out, &libraries, &self.rules),
             );
         }
         let declared = idx.clone();
@@ -93,6 +98,7 @@ impl Workspace {
             out.issues.dedup();
         }
         Snapshot {
+            rules: self.rules.clone(),
             library_files: self
                 .docs
                 .iter()
@@ -111,6 +117,7 @@ impl Workspace {
 /// Body edits that change neither can reuse every other file's diagnostics.
 #[derive(Default)]
 pub struct Snapshot {
+    rules: Arc<crate::rules::Rules>,
     library_files: std::collections::BTreeSet<String>,
     libraries: extension::Libraries,
     declared: Index,
@@ -119,7 +126,8 @@ pub struct Snapshot {
 }
 impl Snapshot {
     pub fn update(&mut self, ws: &Workspace, changed: &str) -> bool {
-        if self.reports.contains_key(changed)
+        if Arc::ptr_eq(&self.rules, &ws.rules)
+            && self.reports.contains_key(changed)
             && ws.docs.contains_key(changed)
             && !self
                 .reports
@@ -139,6 +147,7 @@ impl Snapshot {
                 &mut local,
                 &mut report,
                 &self.libraries,
+                &ws.rules,
             );
             let old: Index = self
                 .declared

@@ -25,3 +25,7 @@ This branch deliberately changes the public syntax and toolchain. The [last pre-
 The new language covers common typed Perl with signatures. The prior general intersection types, type classes, higher-kinded types, rank-2 quantification, GADTs, protocol states, polymorphic effect rows, effect handlers and struct generator are outside this version. Use records, tagged data or newtypes where their semantics actually fit. The former Perl::Critic policies and PPI interfaces are not installed.
 
 The CLI parses literal declarations in each file. It cannot evaluate generated symbols or arbitrary imports. Use explicit qualified calls or simple qw imports. Dynamic dispatch, Perl prototypes, overloaded operators, list flattening, alias mutation, regex captures, tied variables and complex loops have partial coverage. Unchecked indicates a known gap. Absence of a diagnostic is not proof that all Perl behavior was modeled. The source checker is independent of Perl's own syntax and runtime tests.
+
+## Moving from built-in object recognition
+
+Moo and Mouse declarations now need a [project rule provider](rules.md#framework-adapters). Add the provider to the build script and regenerate typist.rules.json at the project root. Existing runtime adapters remain usable. Without matching rules the static checker reports the calls as Unchecked.

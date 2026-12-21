@@ -11,6 +11,7 @@ description = "Static type analysis and language server for Perl"
 tree-sitter = "0.25.10"
 ts-parser-perl = "=2.1.4"
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
 lsp-server = "0.7.9"
 url = "2.5"
 

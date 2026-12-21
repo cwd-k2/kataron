@@ -75,7 +75,18 @@ sub _check () {
     my @paths = sort keys %{ { %files, %dependencies } };
     die "Typist: -check needs saved files\n" if grep { !-f $_ } @paths;
     my $exe = $ENV{TYPIST_CHECK_BIN} // 'typist-check';
-    system { $exe } $exe, '--', @paths;
+    my (@args, $rules);
+    if (defined &Typist::Rules::_registered && Typist::Rules::_registered()) {
+        # Never replace a project's on-disk rules with the subset of modules
+        # loaded in one compilation. The checker merges both sets for this run.
+        require File::Temp;
+        $rules = File::Temp->new(UNLINK => 1);
+        binmode $rules;
+        print {$rules} Typist::Rules::rules_json() or die "Typist: writing rules: $!";
+        close $rules or die "Typist: closing rules: $!";
+        push @args, '--rules', $rules->filename;
+    }
+    system { $exe } $exe, @args, '--', @paths;
     die "Typist: cannot run $exe: $!\n" if $? == -1;
     die "Typist: static check failed\n" if $?;
 }

@@ -3,6 +3,9 @@ use typist::Workspace;
 const LIB: &str = include_str!("../example/extension/NetworkTypes.pm");
 fn setup(src: &str) -> Workspace {
     let mut ws = Workspace::default();
+    ws.set_rules(
+        typist::rules::Rules::parse([include_bytes!("../typist.rules.json").as_slice()]).unwrap(),
+    );
     ws.insert("a.pl", src.into());
     ws.insert("NetworkTypes.pm", LIB.into());
     ws

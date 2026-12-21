@@ -2,12 +2,17 @@ use super::*;
 use crate::extension::literal;
 
 impl Check<'_> {
-    pub(super) fn constructor(&mut self, receiver: Expr<'_>, args: &[Expr<'_>]) -> Option<Ty> {
+    pub(super) fn constructor(
+        &mut self,
+        receiver: Expr<'_>,
+        method: &str,
+        args: &[Expr<'_>],
+    ) -> Option<Ty> {
         let pkg = receiver.text();
-        if receiver.kind() != "bareword" || self.idx.contains_key(&format!("{pkg}::new")) {
+        if receiver.kind() != "bareword" || self.idx.contains_key(&format!("{pkg}::{method}")) {
             return None;
         }
-        let ctor = self.idx.get(&format!("#new:{pkg}"))?;
+        let ctor = self.idx.get(&format!("#factory:{pkg}::{method}"))?;
         let Record(fields) = &ctor.sig.args[0] else {
             return None;
         };

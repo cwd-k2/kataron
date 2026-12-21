@@ -32,6 +32,7 @@ struct Check<'a> {
     pkg: String,
     idx: &'a Index,
     names: &'a Bindings,
+    rules: &'a crate::rules::Rules,
     imports: BTreeMap<String, String>,
     env: Env,
     body: Body,
@@ -42,7 +43,7 @@ struct Check<'a> {
 pub(crate) fn file(
     path: &str,
     root: Expr<'_>,
-    names: &Bindings,
+    scope: &index::Scope<'_>,
     idx: &Index,
     out: &mut Report,
 ) -> Index {
@@ -51,23 +52,21 @@ pub(crate) fn file(
         path,
         pkg: "main".into(),
         idx,
-        names,
+        names: &scope.names,
+        rules: scope.rules,
         imports: BTreeMap::new(),
         env: Env::new(),
         body: Body::default(),
         out,
         depth: 0,
     };
-    let mut object_package = false;
     for n in root.children() {
         match n.kind() {
             "package_statement" => {
-                object_package = false;
                 c.pkg = n.get("name").into();
                 c.imports.clear();
             }
             "use_statement" => {
-                object_package |= crate::objects::framework(n);
                 if let Some(q) = n.child("quoted_word_list") {
                     for f in q.get("content").split_whitespace() {
                         c.imports.insert(f.into(), qualify(n.get("module"), f));
@@ -133,7 +132,7 @@ pub(crate) fn file(
             "phaser_statement" | "use_version_statement" | "pod" | "comment" => {}
             "expression_statement"
                 if n.first().is_some_and(|x| {
-                    index::is_definition(x) || (object_package && x.get("function") == "has")
+                    index::is_definition(x) || scope.projected.contains(&x.span().start)
                 }) => {}
             _ => {
                 c.expr(n);

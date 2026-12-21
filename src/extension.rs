@@ -23,7 +23,7 @@ pub(crate) fn library(root: Expr<'_>) -> Option<&str> {
 
 // Libraries are leaves. Collect their public types before analyzing consumers,
 // independent of directory order and without recursive module loading.
-pub(crate) fn exports(docs: &BTreeMap<String, Document>) -> Libraries {
+pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::Rules) -> Libraries {
     let mut libs = Libraries::new();
     for (path, doc) in docs {
         let root = doc.root();
@@ -34,7 +34,9 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>) -> Libraries {
                 &mut Index::new(),
                 &mut Report::default(),
                 &Libraries::new(),
-            );
+                rules,
+            )
+            .names;
             libs.insert(pkg.to_owned(), names);
         }
     }

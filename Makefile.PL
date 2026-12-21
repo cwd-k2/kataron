@@ -10,6 +10,7 @@ WriteMakefile(
     MIN_PERL_VERSION => 'v5.40',
     TEST_REQUIRES => { 'Test::More' => 0 },
     PM => {
+        'lib/Typist/Rules.pm' => '$(INST_LIB)/Typist/Rules.pm',
         'lib/Typist/Registry.pm' => '$(INST_LIB)/Typist/Registry.pm',
         'lib/Typist/Library.pm' => '$(INST_LIB)/Typist/Library.pm',
         'lib/Typist/Adapter.pm' => '$(INST_LIB)/Typist/Adapter.pm',

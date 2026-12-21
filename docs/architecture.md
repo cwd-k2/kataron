@@ -10,7 +10,9 @@ The Rust library is the only static checker. The Perl distribution uses core mod
 | src/index.rs | Declaration pass for packages, subs, constructors and aliases |
 | src/extension.rs | Library exports, explicit imports and literal names |
 | src/obligation.rs | Closed scalar inclusion checks independent of gradual compatibility |
-| src/objects.rs and src/check/constructor.rs | Literal attribute projection and checks on named constructor arguments |
+| lib/Typist/Rules.pm | Compile-time registration, adapter source tracking and JSON export |
+| src/rules/mod.rs | Manifest validation, alias resolution and signature selection by literal argument |
+| src/rules/fields.rs and src/check/constructor.rs | Declaration matching, generated accessors and named constructor arguments |
 | src/check/mod.rs | Parameter environments, body results and effect bounds |
 | src/check/expr.rs and rules.rs | Expression traversal, stores, container access and operator results |
 | src/check/flow.rs | Scope, branch refinements, joins, return count and reachability |
@@ -24,7 +26,7 @@ The Rust library is the only static checker. The Perl distribution uses core mod
 
 ## Reanalysis
 
-The library pass reads self-contained type libraries first. An edit to a library rebuilds the snapshot, including its consumers. The initial declaration pass collects declarations before checking bodies. Inferred results and effects are propagated with a bounded iteration. Each edit updates the syntax tree. When file declarations and resolved exports including definition locations are unchanged, only that file's report is replaced. Other changes rebuild the workspace snapshot. Function bodies are the source of return and effect constraints. Symbol locations identify declarations independently of spelling.
+The [project rules](rules.md) are immutable during analysis. Replacing them invalidates all cached declarations and diagnostics. The library pass reads self-contained type libraries first. An edit to a library rebuilds the snapshot, including its consumers. The initial declaration pass collects declarations before checking bodies. Inferred results and effects are propagated with a bounded iteration. Each edit updates the syntax tree. When file declarations and resolved exports including definition locations are unchanged, only that file's report is replaced. Other changes rebuild the workspace snapshot. Function bodies are the source of return and effect constraints. Symbol locations identify declarations independently of spelling.
 
 The parser adapter currently exposes nodes to the expression walker. Type relations and operator rules do not depend on Tree-sitter. The cli and editor share these rules, source ranges and diagnostic codes. A separate execution of Perl to reconstruct an OP tree is unnecessary.
 

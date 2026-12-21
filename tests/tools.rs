@@ -127,6 +127,13 @@ fn perl_check_is_explicit_and_propagates_errors() {
 #[test]
 fn unsaved_library_and_accessor_are_shared_by_the_server() {
     let temp = std::env::temp_dir().join(format!("typist-adapter-{}", std::process::id()));
+    fs::create_dir_all(&temp).unwrap();
+    fs::write(
+        temp.join("typist.rules.json"),
+        include_bytes!("../typist.rules.json"),
+    )
+    .unwrap();
+    let root = Url::from_directory_path(&temp).unwrap().to_string();
     let url = |file: &str| Url::from_file_path(temp.join(file)).unwrap().to_string();
     let lib = url("NetworkTypes.pm");
     let class = url("Endpoint.pm");
@@ -135,7 +142,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
     let src = "use NetworkTypes qw(Port); my $e=Endpoint->new(port=>Port(80));\nmy $n :Sig(Int)=$e->port;";
     let open = |uri: &str, text: &str| json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"perl","version":1,"text":text}}});
     let mut messages = vec![
-        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
         json!({"method":"initialized","params":{}}),
         open(&lib, types),
         open(&class, include_str!("../example/extension/Endpoint.pm")),
@@ -149,6 +156,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
         msg["jsonrpc"] = json!("2.0");
     }
     let replies = serve(&messages);
+    fs::remove_dir_all(temp).unwrap();
     let ds: Vec<_> = replies
         .iter()
         .filter(|r| r["params"]["uri"] == app)
@@ -161,4 +169,106 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
         replies.iter().find(|r| r["id"] == 2).unwrap()["result"]["uri"],
         class
     );
+}
+
+#[test]
+fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
+    let dir = std::env::temp_dir().join(format!("typist-watch-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let root = Url::from_directory_path(&dir).unwrap().to_string();
+    let app = Url::from_file_path(dir.join("app.pl")).unwrap().to_string();
+    let file = dir.join("typist.rules.json");
+    let model = Url::from_file_path(&file).unwrap().to_string();
+    fs::write(
+        dir.join("typist.rules.pl"),
+        "BEGIN { open my $fh,'>', 'executed'; die 'do not execute' }",
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_typist-lsp"))
+        .current_dir(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = std::io::BufReader::new(child.stdout.take().unwrap());
+    let mut send = |mut msg: Value| {
+        msg["jsonrpc"] = json!("2.0");
+        let text = msg.to_string();
+        write!(input, "Content-Length: {}\r\n\r\n{}", text.len(), text).unwrap();
+        input.flush().unwrap();
+    };
+    let mut receive =
+        || serde_json::to_value(Message::read(&mut output).unwrap().unwrap()).unwrap();
+    send(json!({"id":1,"method":"initialize","params":{"rootUri":root,"capabilities":{}}}));
+    assert_eq!(receive()["id"], 1);
+    send(json!({"method":"initialized","params":{}}));
+    assert_eq!(receive()["params"]["uri"], model);
+    let text =
+        "my $p :Sig(Int) = Local::Settings::setting('port'); Local::Settings::setting('host');";
+    send(
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":app,"version":1,"languageId":"perl","text":text}}}),
+    );
+    assert_eq!(receive()["params"]["diagnostics"][0]["code"], "Unchecked");
+    for (event, data, code) in [
+        (1, Some(include_str!("../typist.rules.json")), ""),
+        (
+            2,
+            Some(
+                r#"{"version":1,"rules":[{"kind":"call","module":"Local::Settings","name":"setting","signature":"Str -> Str"}]}"#,
+            ),
+            "TypeMismatch",
+        ),
+        (2, Some("bad"), "Unchecked"),
+        (3, None, "Unchecked"),
+    ] {
+        if let Some(data) = data {
+            fs::write(&file, data).unwrap()
+        } else {
+            fs::remove_file(&file).unwrap()
+        }
+        send(
+            json!({"method":"workspace/didChangeWatchedFiles","params":{"changes":[{"uri":model,"type":event}]}}),
+        );
+        let status = receive();
+        assert_eq!(status["params"]["uri"], model);
+        if data == Some("bad") {
+            assert_eq!(status["params"]["diagnostics"][0]["code"], "InvalidRules")
+        } else {
+            assert_eq!(status["params"]["diagnostics"], json!([]))
+        }
+        let diagnostics = receive();
+        assert_eq!(diagnostics["params"]["uri"], app);
+        assert_eq!(diagnostics["params"]["version"], 1);
+        if code.is_empty() {
+            assert_eq!(diagnostics["params"]["diagnostics"], json!([]));
+            send(
+                json!({"id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":app},"position":{"line":0,"character":29}}}),
+            );
+            assert!(
+                receive()["result"]["contents"]["value"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Str -> Int")
+            );
+            send(
+                json!({"id":4,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":app},"position":{"line":0,"character":46}}}),
+            );
+            assert!(
+                receive()["result"]["signatures"][0]["label"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Str -> Int")
+            );
+        } else {
+            assert_eq!(diagnostics["params"]["diagnostics"][0]["code"], code)
+        }
+    }
+    send(json!({"id":3,"method":"shutdown","params":null}));
+    assert_eq!(receive()["id"], 3);
+    send(json!({"method":"exit","params":null}));
+    drop(input);
+    assert!(child.wait().unwrap().success());
+    assert!(!dir.join("executed").exists());
+    fs::remove_dir_all(dir).unwrap();
 }

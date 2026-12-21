@@ -21,6 +21,10 @@ This is the breaking development branch. [Migration notes](docs/migration.md) de
 
 [Extensions](docs/extensions.md) shows how to share checked scalar types, check subtype claims during compilation and reuse constraints with Moo and Mouse. See the [working examples](example/extension). Both frameworks are optional.
 
+## User-defined inference
+
+Write [analysis rules in Perl](docs/rules.md) using Typist::Rules. See the project-owned [object adapters](example/extension/Local/Objects.pm) and [schema-based call rules](example/extension/Local/Rules.pm). Run `perl -Ilib typist.rules.pl` to regenerate the checked-in project manifest after changing either provider. The CLI and LSP consume the same data without running Perl.
+
 ## Build and run
 
 Use Perl 5.40 or newer, Cargo with Rust 1.85 or newer, and a C compiler for the Perl grammar.

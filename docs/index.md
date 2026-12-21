@@ -24,6 +24,8 @@ Run `typist-check file.pl` to check source. No BEGIN block in the project is exe
 - `use Typist -check;` checks files that opt in during the current compilation. Set TYPIST_CHECK_BIN to a specific executable to run an uninstalled build. Source must be present on disk. Dynamic declarations cannot be recovered from running code.
 - `use Typist -runtime;` checks the supplied arguments of named subs, their consumed results, and assignments to annotated scalars. Both options can be combined. A void-context call does not inspect a discarded result.
 
+The [rule provider guide](rules.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization.
+
 ## Editor
 
 Configure a Perl language client to run `typist-lsp` over stdio. The VS Code extension accepts an absolute executable path in `typist.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help and inlay hints.

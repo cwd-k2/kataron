@@ -2,8 +2,8 @@
 mod check;
 mod extension;
 mod index;
-mod objects;
 mod obligation;
+pub mod rules;
 pub mod signature;
 mod syntax;
 pub mod types;

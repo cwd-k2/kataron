@@ -46,7 +46,14 @@ impl Server {
                 .rsplit(|c: char| !c.is_alphanumeric() && c != '_' && c != ':')
                 .next()
                 .unwrap_or("");
-            for s in r.symbols.iter().rev().filter(|s| s.name == name) {
+            // Different calls to one function may select different signatures.
+            let current = pre.trim_end().len();
+            let symbol = r
+                .symbols
+                .iter()
+                .find(|s| s.name == name && s.span.end == current)
+                .or_else(|| decls().find(|s| s.name == name));
+            if let Some(s) = symbol {
                 if let Ty::Fn(sig) = &s.ty {
                     let args: Vec<_> = sig
                         .args
@@ -63,6 +70,11 @@ impl Server {
         let Some(s) = r.at(at) else {
             return Ok(Json::Null);
         };
+        // A rule can supply a signature even when no source definition exists.
+        if !s.declaration && s.def.file == file && s.def.span == s.span && m != "textDocument/hover"
+        {
+            return Ok(Json::Null);
+        }
         let uses = || {
             self.analysis.reports.iter().flat_map(|(f, r)| {
                 r.symbols

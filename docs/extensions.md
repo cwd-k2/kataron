@@ -61,10 +61,13 @@ This is a decision procedure for a small set of typing judgments. It does not es
 
 ## Object systems
 
+The [Perl rule provider](rules.md#framework-adapters) defines the static interpretation of these examples. Include it in the project build to generate the manifest. The runtime helper alone supplies validation.
+
 ```perl
 package Endpoint;
 use v5.40;
 use Moo;
+use Local::Objects;
 use Typist::Adapter qw(moo_isa);
 use NetworkTypes qw(Port);
 
@@ -83,7 +86,7 @@ say $service->port;
 
 The static adapter recognizes literal top-level has declarations with ro or rw, the matching adapter call and an optional required flag of 0 or 1. Native Mouse Int, Num and Str names are also recognized as approximations. A missing optional attribute makes its reader nullable. The setter still takes the declared type. The checker handles direct class constructors with named pairs and resolves the resulting object's accessors. It checks missing required fields and rejects writes to ro accessors. Unknown keys and opaque options are reported as Unchecked. Builders, defaults, inheritance, role composition, coercions and custom constructors require separate modeling.
 
-For another framework, import `predicate` from Typist::Adapter. Calling `predicate('Port')` returns a boolean validator scoped to the calling package. A reusable wrapper can forward its caller with `predicate($expr, scalar caller)`. This adds runtime validation. Static support for a new declaration syntax requires a source projection like src/objects.rs. Do not execute framework code inside the editor.
+For another framework, import `predicate` from Typist::Adapter. Calling `predicate('Port')` returns a boolean validator scoped to the calling package. A reusable wrapper can forward its caller with `predicate($expr, scalar caller)`. This adds runtime validation. Use [field_rule or call_rule](rules.md) to describe a corresponding static API.
 
 ## Run the examples
 

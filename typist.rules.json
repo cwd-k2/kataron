@@ -1,0 +1,66 @@
+{
+   "rules" : [
+      {
+         "access_key" : "is",
+         "constructor" : "new",
+         "kind" : "field",
+         "module" : "Moo",
+         "name" : "has",
+         "read" : "ro",
+         "required_key" : "required",
+         "type_key" : "isa",
+         "wrapper" : "moo_isa",
+         "write" : "rw"
+      },
+      {
+         "access_key" : "is",
+         "constructor" : "new",
+         "kind" : "field",
+         "literals" : {
+            "Int" : "Int",
+            "Num" : "Num",
+            "Str" : "Str"
+         },
+         "module" : "Mouse",
+         "name" : "has",
+         "read" : "ro",
+         "required_key" : "required",
+         "type_key" : "isa",
+         "wrapper" : "mouse_isa",
+         "write" : "rw"
+      },
+      {
+         "kind" : "type",
+         "module" : "Local::Settings",
+         "name" : "Count",
+         "type" : "Int"
+      },
+      {
+         "kind" : "call",
+         "module" : "Local::Settings",
+         "name" : "setting",
+         "signature" : "Str -> Str ![]",
+         "when" : [
+            0,
+            "host"
+         ]
+      },
+      {
+         "kind" : "call",
+         "module" : "Local::Settings",
+         "name" : "setting",
+         "signature" : "Str -> Count ![]",
+         "when" : [
+            0,
+            "port"
+         ]
+      },
+      {
+         "kind" : "call",
+         "module" : "Local::Settings",
+         "name" : "first",
+         "signature" : "<T> ArrayRef[T] -> T? ![]"
+      }
+   ],
+   "version" : 1
+}

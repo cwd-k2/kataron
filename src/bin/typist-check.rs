@@ -1,6 +1,10 @@
 use serde_json::json;
 use std::{path::PathBuf, process::ExitCode};
-use typist::{Workspace, workspace::default_root};
+use typist::{
+    Workspace,
+    rules::{MANIFEST, Rules},
+    workspace::default_root,
+};
 fn main() -> ExitCode {
     match run() {
         Ok(code) => ExitCode::from(code),
@@ -13,6 +17,8 @@ fn main() -> ExitCode {
 fn run() -> Result<u8, String> {
     let (mut strict, mut json, mut verbose) = (false, false, false);
     let mut paths = vec![];
+    let mut rule_paths = Vec::<PathBuf>::new();
+    let mut project_rules = true;
     let mut argv = std::env::args().skip(1);
     let mut options = true;
     while let Some(arg) = argv.next() {
@@ -23,7 +29,7 @@ fn run() -> Result<u8, String> {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "typist-check [--json] [--strict] [--verbose] [--root DIR] [FILE|DIR ...]"
+                    "typist-check [--json] [--strict] [--verbose] [--root DIR] [--rules FILE] [--no-project-rules] [FILE|DIR ...]"
                 );
                 return Ok(0);
             }
@@ -33,6 +39,8 @@ fn run() -> Result<u8, String> {
             }
             "--" => options = false,
             "--strict" => strict = true,
+            "--rules" => rule_paths.push(argv.next().ok_or("--rules needs a manifest")?.into()),
+            "--no-project-rules" => project_rules = false,
             "--json" => json = true,
             "--verbose" => verbose = true,
             "--no-color" => {}
@@ -47,6 +55,12 @@ fn run() -> Result<u8, String> {
         paths.push(default_root())
     }
     let mut ws = Workspace::default();
+    let manifest = PathBuf::from(MANIFEST);
+    if project_rules && manifest.try_exists().map_err(|e| e.to_string())? {
+        rule_paths.push(manifest)
+    }
+    let paths_ref = rule_paths.iter().map(|p| p.as_path()).collect::<Vec<_>>();
+    ws.set_rules(Rules::from_files(&paths_ref)?);
     for p in paths {
         ws.load(&p).map_err(|e| format!("{}: {e}", p.display()))?
     }
