@@ -105,6 +105,7 @@ nav:
     - Static Analysis: internal/static-analysis.md
     - Conventions: internal/conventions.md
     - LSP Coverage: internal/lsp-coverage.md
+    - "Migration proposal (日本語)": internal/migration-plan.md
 
 extra:
   social:

@@ -18,6 +18,7 @@ Documentation for contributors working on Typist itself. These documents describ
 
 | Document | Content |
 |----------|---------|
+| [Migration and type system proposal (日本語)](migration-plan.md) | Proposed Rust analysis library, Perl contracts, compatibility, and rollout criteria |
 | [Scoped Effects](scoped-effects-plan.md) | Per-effect generics, effect discharge, scoped capability-based effects (completed) |
 | [HKT Generics](hkt-generics-plan.md) | Higher-kinded type parameters on datatype, struct, effect declarations |
 | [Associated Types & Indexed Protocols](indexed-protocols-plan.md) | Associated types on type classes, parameterized protocol states with type flow |
