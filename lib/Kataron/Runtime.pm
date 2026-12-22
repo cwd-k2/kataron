@@ -65,10 +65,27 @@ sub check ($t,$v,$vars,$where) {
     die "Kataron: $where expected $label\n" unless matches($t,$v,$vars);
 }
 
-# Pass only resolved, monomorphic types to the native checker.
-sub _native_type ($t) {
-    return "#$t->[1]" if $t->[0] eq 'named' && $t->[2];
-    return $t->[0] =~ /\A(?:Any|Undef|Str|Int|Num|Bool)\z/ ? $t->[0] : undef;
+# Compile fixed-shape checks once. Keep the source descriptor for tied
+# containers and for types with user predicates or transactional bindings.
+sub _native_type ($t, $generic) {
+    my ($tag,$inner) = @$t;
+    return "#$inner" if $tag eq 'named' && $t->[2];
+    return "\$$inner" if $tag eq 'var';
+    return $tag if $tag =~ /\A(?:Any|Undef|Str|Int|Num|Bool|Void|Never|CODE)\z/;
+    return [$tag,$t,_native_type($inner,$generic)] if $tag eq 'array';
+    if ($tag eq 'record' && !defined $t->[2]) {
+        my @fields;
+        for my $key (sort keys %$inner) {
+            my ($opt,$type) = $inner->{$key}->@*;
+            push @fields, $key, $opt, _native_type($type,$generic);
+        }
+        return [$tag,$t,@fields];
+    }
+    if ($tag eq 'union' && !$generic) {
+        return [$tag,$t,map { _native_type($_,0) } @$t[1..$#$t]];
+    }
+    return [$tag,$t,$t->[3]] if $tag eq 'refined';
+    return [$tag,$t];
 }
 
 our ($parameters, $current);
@@ -83,8 +100,8 @@ sub attach ($names,$pkg,$ref,$kind,$sig) {
     # A Perl forward declaration carries a static contract but no callable body.
     return if ref(B::svref_2object($ref)->ROOT) eq 'B::NULL';
     my $full = "$pkg\::$name";
-    my @native = map { _native_type($_) } $ret, @$args;
-    return if !(grep { !defined } @native) && Kataron::Magic::_prepare($ref, $full, @native);
+    my @native = map { _native_type($_, scalar @$params) } $ret, @$args;
+    return if Kataron::Magic::_prepare($ref, $full, $params, @native);
     die "Kataron: unsupported anonymous runtime contract\n" if $name eq '__ANON__';
     no strict 'refs';
     no warnings 'redefine';

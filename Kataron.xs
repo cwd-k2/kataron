@@ -2,6 +2,7 @@
 #include "perl.h"
 #include "XSUB.h"
 #include "xs/value.h"
+#include "xs/contracts.h"
 #include "xs/code.h"
 
 static Perl_keyword_plugin_t next_keyword;
@@ -140,11 +141,12 @@ _brand(SV *value)
         RETVAL
 
 bool
-_prepare(SV *ref, SV *name, SV *result, ...)
+_prepare(SV *ref, SV *name, SV *params, SV *result, ...)
     CODE:
         if (!SvROK(ref) || SvTYPE(SvRV(ref)) != SVt_PVCV)
             croak("Kataron: expected a code reference");
-        RETVAL = k_prepare(aTHX_ (CV *)SvRV(ref), name, &ST(2), items - 3);
+        PERL_UNUSED_VAR(result); /* first element of the contiguous type vector */
+        RETVAL = k_prepare(aTHX_ (CV *)SvRV(ref), name, params, &ST(3), items - 4);
     OUTPUT:
         RETVAL
 
@@ -160,15 +162,7 @@ native(SV *ref)
 SV *
 _category(SV *value)
     CODE:
-        SV *brand = k_brand(aTHX_ value);
-        if (brand)
-            RETVAL = newSVpvf("named:%" SVf, SVfARG(brand));
-        else if (!SvOK(value))
-            RETVAL = newSVpvs("Undef");
-        else if (SvROK(value))
-            RETVAL = newSVpv(sv_reftype(SvRV(value), TRUE), 0);
-        else
-            RETVAL = looks_like_number(value) ? newSVpvs("Num") : newSVpvs("Str");
+        RETVAL = k_category(aTHX_ value);
     OUTPUT:
         RETVAL
 
@@ -176,5 +170,17 @@ bool
 _primitive(SV *type, SV *value)
     CODE:
         RETVAL = k_accepts(aTHX_ SvPV_nolen(type), value);
+    OUTPUT:
+        RETVAL
+
+SV *
+elision(SV *ref)
+    CODE:
+        MAGIC *mg = SvROK(ref) && SvTYPE(SvRV(ref)) == SVt_PVCV
+            ? sv_magicv2_find_by_funcs(SvRV(ref), K_CODE) : NULL;
+        if (!mg || MgPRIV(mg) != K_INSTALLED) XSRETURN_UNDEF;
+        SV *why = AvARRAY((AV *)MgAUXSV(mg))[K_PROOF];
+        if (!SvOK(why)) XSRETURN_UNDEF;
+        RETVAL = newSVsv(why);
     OUTPUT:
         RETVAL

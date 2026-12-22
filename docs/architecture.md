@@ -5,6 +5,7 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | Module | Responsibility |
 | --- | --- |
 | xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks |
+| xs/contracts.h | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
 | xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
 | Kataron.xs and lib/Kataron/Keyword.pm | Lexical declaration handling and dispatch to the Perl API |
 | src/syntax/surface.rs | Normalize declaration operands for Tree-sitter and map byte boundaries back to the original file |

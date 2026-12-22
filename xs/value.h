@@ -14,6 +14,8 @@ static const struct ScalarValueMagicFunctions k_value = {
 static bool k_unchanged(pTHX_ SV *value, MAGIC *mg)
 {
     if (MgPRIV(mg) || !SvOK(value) || SvROK(value)) return FALSE;
+    if (MgHasKEYIV(mg))
+        return SvIOK(value) && !SvIsUV(value) && SvIVX(value) == MgKEYIV(mg);
     SV *original = MgKEYSV(mg);
     if (SvIOK(original) && SvIOK(value) && !SvPOK(original) && !SvPOK(value)) {
         return SvIsUV(original) == SvIsUV(value) && SvIVX(original) == SvIVX(value);
@@ -50,10 +52,19 @@ static void k_propagate(pTHX_ SV *from, MAGIC *mg, SV *to, MAGIC *unused)
     if (MgPRIV(mg) || to == PL_valuemagic_annotations || from == PL_valuemagic_annotations
         || to == from || !SvOK(to) || SvROK(to) || SvTYPE(to) > SVt_PVMG)
         return;
-    if (!sv_magicv2_find_by_funcs(to, K_VALUE) && k_unchanged(aTHX_ to, mg)) {
-        magicv2_copy(to, from, mg);
-        sv_magicv2_find_or_add(to, K_WATCH);
+    /* An assignment removes value magic but leaves the slot watcher.
+     * Recognize that common case before adding the new value node. */
+    if (!k_unchanged(aTHX_ to, mg)) return;
+    bool watched = FALSE;
+    if (SvMAGICAL(to)) {
+        for (MAGIC *old = SvMAGIC(to); old; old = old->mg_moremagic) {
+            if (!MgIsV2(old)) continue;
+            if (MgFUNCS(old) == K_VALUE) return;
+            if (MgFUNCS(old) == K_WATCH) watched = TRUE;
+        }
     }
+    magicv2_copy(to, from, mg);
+    if (!watched) sv_magicv2_add(to, K_WATCH, 0, NULL);
 }
 
 static bool k_accepts(pTHX_ const char *t, SV *value)
@@ -102,9 +113,16 @@ static XS(k_newtype)
         const char *base = MgPRIV(factory) == 'I' ? "Int" : "Str";
         if (!k_accepts(aTHX_ base, out))
             croak("Kataron: %s expected %s\n", SvPV_nolen(name), base);
-        SV *original = newSVsv(out);
-        MAGIC *mg = sv_magicv2_add(out, K_VALUE, MGv2f_WITH_KEYSV, SvREFCNT_inc(name));
-        MgKEYSV_set(mg, original);
+        /* Signed integer IDs fit in Magic's inline key. Retain scalar
+         * snapshots for strings, numeric text, dualvars and large UVs. */
+        if (SvIOK(out) && !SvIsUV(out) && !SvPOK(out) && !SvIsBOOL(out)) {
+            MAGIC *mg = sv_magicv2_add(out, K_VALUE, MGv2f_WITH_KEYIV, SvREFCNT_inc(name));
+            MgKEYIV_set(mg, SvIVX(out));
+        } else {
+            SV *original = newSVsv(out);
+            MAGIC *mg = sv_magicv2_add(out, K_VALUE, MGv2f_WITH_KEYSV, SvREFCNT_inc(name));
+            MgKEYSV_set(mg, original);
+        }
         sv_magicv2_find_or_add(out, K_WATCH);
     }
     ST(0) = out;

@@ -1,6 +1,6 @@
 package Kataron;
 use v5.40;
-our $VERSION = '0.201';
+our $VERSION = '0.202';
 use Kataron::Compiler ();
 use Kataron::Declarations ();
 my %packages;

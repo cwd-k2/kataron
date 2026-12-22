@@ -16,9 +16,9 @@ sub optional :T(Int -> Int) ($n = 42) { $n }
 sub factory ($offset) { return sub :T(Int -> Int) ($n) { $offset + $n } }
 
 ok Kataron::Magic::native($_), "installed on $_"
-    for \&next_id, \&recursive, \&two_args, \&wrong, \&pair, \&context;
+    for \&next_id, \&recursive, \&two_args, \&wrong, \&pair, \&context, \&early, \&generic;
 ok !Kataron::Magic::native($_), "no native dispatch for $_"
-    for \&unchecked, \&early, \&generic, \&optional;
+    for \&unchecked, \&optional;
 is unchecked('free'), 'free';
 is next_id(41), 42;
 is recursive(20), 20;
@@ -61,7 +61,7 @@ is next_id($arg), 43;
 is tied($arg)->{reads}, 1, 'signature binding fetched once';
 
 sub accept :T(Int -> Int) ($x) {$x}
-sub transfer :T(Int -> Int) ($x) { return $x }
+sub transfer :T(Int -> Int) ($x = 0) { return $x }
 for my $value (undef, 'bad', '7', 7, -1.5, 3.0, 'Inf', 'NaN', [], {}) {
     my @ok = map { !!eval { my $result = $_->($value); 1 } } (\&accept, \&transfer);
     is $ok[0], $ok[1], 'native and wrapped Int agree';
@@ -78,6 +78,6 @@ is missing(undef), undef;
 eval { missing(0) };
 like $@, qr/expected Undef/;
 is_deeply anything([42]), [42];
-eval q{ my $unsupported = sub :T(a -> a) ($x) { $x }; };
+eval q{ my $unsupported = sub :T(a -> a) ($x = 0) { $x }; };
 like $@, qr/unsupported anonymous runtime contract/, 'never silently drop an anonymous contract';
 done_testing;

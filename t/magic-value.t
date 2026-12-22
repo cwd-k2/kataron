@@ -1,6 +1,7 @@
 use v5.40;
 use Test::More;
 use Config;
+use Scalar::Util qw(dualvar);
 use Kataron -runtime;
 use Kataron::Adapter qw(predicate);
 
@@ -30,7 +31,15 @@ like $@, qr/expected named/, 'substring mutation invalidates the brand';
 is Label::unwrap($label), "x\0\x{1F309}", 'other copies are independent';
 is_deeply Boxed::unwrap(Boxed([1,2])), [1,2], 'aggregate representation';
 ok Kataron::Magic::native(\&roundtrip);
-ok !Kataron::Magic::native(\&wrap);
+ok Kataron::Magic::native(\&wrap);
+for my $raw (-42, 0, ~0, '007', dualvar(7, '007')) {
+    my $original = UserId($raw);
+    my $duplicate = $original;
+    is UserId::unwrap($duplicate), $raw, 'copy preserves scalar representation';
+    ++$duplicate;
+    ok !$is_id->($duplicate), 'mutating a copy invalidates only its brand';
+    is UserId::unwrap($original), $raw, 'source unchanged';
+}
 my $copy = $id;
 my @a = ($id);
 my %h = (id=>$id);
