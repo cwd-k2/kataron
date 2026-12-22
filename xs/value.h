@@ -67,6 +67,13 @@ static void k_propagate(pTHX_ SV *from, MAGIC *mg, SV *to, MAGIC *unused)
     if (!watched) sv_magicv2_add(to, K_WATCH, 0, NULL);
 }
 
+/* A dualvar can carry an integer even when its display text is nonnumeric.
+ * Int must imply Num for both boundary checks and generic categories. */
+static bool k_numeric(pTHX_ SV *value)
+{
+    return SvIOK(value) || SvNOK(value) || looks_like_number(value);
+}
+
 static bool k_accepts(pTHX_ const char *t, SV *value)
 {
     if (*t == 'A') return TRUE; /* Any */
@@ -78,10 +85,10 @@ static bool k_accepts(pTHX_ const char *t, SV *value)
     switch (*t) {
     case 'S': return TRUE;
     case 'B': return SvIsBOOL(value);
-    case 'N': return looks_like_number(value);
+    case 'N': return k_numeric(aTHX_ value);
     case 'I':
         if (SvIOK(value)) return TRUE;
-        if (looks_like_number(value)) {
+        if (k_numeric(aTHX_ value)) {
             NV num = SvNV(value);
             return Perl_isfinite(num) && Perl_floor(num) == num;
         }
@@ -96,35 +103,58 @@ static const struct CodeMagicFunctions k_factory = {
 };
 #define K_FACTORY ((const struct MagicFunctions *)&k_factory)
 
+static bool k_plain_iv(pTHX_ SV *value)
+{
+    return SvIOK_notUV(value) && !SvPOK(value) && !SvNOK(value) && !SvIsBOOL(value);
+}
+
+static SV *k_unwrap(pTHX_ SV *name, SV *value)
+{
+    SvGETMAGIC(value);
+    SV *actual = k_brand(aTHX_ value);
+    if (!actual || !sv_eq(actual, name))
+        croak("Kataron: %s expected named\n", SvPV_nolen(name));
+
+    /* Avoid copying and immediately removing two magic nodes. Other
+     * magic (including taint) requires the ordinary Perl copy path. */
+    if (k_plain_iv(aTHX_ value)) {
+        MAGIC *mg = SvMAGIC(value);
+        while (mg && MgIsV2(mg) && (MgFUNCS(mg) == K_VALUE || MgFUNCS(mg) == K_WATCH))
+            mg = mg->mg_moremagic;
+        if (!mg) return newSViv(SvIVX(value));
+    }
+    SV *out = newSVsv_nomg(value);
+    sv_magicv2_remove_by_funcs(out, K_VALUE);
+    sv_magicv2_remove_by_funcs(out, K_WATCH);
+    return out;
+}
+
 static XS(k_newtype)
 {
     dXSARGS;
     MAGIC *factory = sv_magicv2_find_by_funcs((SV *)cv, K_FACTORY);
     if (!factory || items != 1) croak("Kataron: expected one newtype argument");
     SV *name = MgAUXSV(factory);
-    SV *out = sv_2mortal(newSVsv(ST(0)));
     if (MgPRIV(factory) == 'u') {
-        SV *actual = k_brand(aTHX_ out);
-        if (!actual || !sv_eq(actual, name))
-            croak("Kataron: %s expected named\n", SvPV_nolen(name));
-        sv_magicv2_remove_by_funcs(out, K_VALUE);
-        sv_magicv2_remove_by_funcs(out, K_WATCH);
-    } else {
-        const char *base = MgPRIV(factory) == 'I' ? "Int" : "Str";
-        if (!k_accepts(aTHX_ base, out))
-            croak("Kataron: %s expected %s\n", SvPV_nolen(name), base);
-        /* Signed integer IDs fit in Magic's inline key. Retain scalar
-         * snapshots for strings, numeric text, dualvars and large UVs. */
-        if (SvIOK(out) && !SvIsUV(out) && !SvPOK(out) && !SvIsBOOL(out)) {
-            MAGIC *mg = sv_magicv2_add(out, K_VALUE, MGv2f_WITH_KEYIV, SvREFCNT_inc(name));
-            MgKEYIV_set(mg, SvIVX(out));
-        } else {
-            SV *original = newSVsv(out);
-            MAGIC *mg = sv_magicv2_add(out, K_VALUE, MGv2f_WITH_KEYSV, SvREFCNT_inc(name));
-            MgKEYSV_set(mg, original);
-        }
-        sv_magicv2_find_or_add(out, K_WATCH);
+        SV *plain = k_unwrap(aTHX_ name, ST(0));
+        ST(0) = sv_2mortal(plain);
+        XSRETURN(1);
     }
+    SV *out = sv_2mortal(newSVsv(ST(0)));
+    const char *base = MgPRIV(factory) == 'I' ? "Int" : "Str";
+    if (!k_accepts(aTHX_ base, out))
+        croak("Kataron: %s expected %s\n", SvPV_nolen(name), base);
+    /* Signed integer IDs fit in Magic's inline key. Retain scalar
+     * snapshots for strings, numeric text, dualvars and large UVs. */
+    if (k_plain_iv(aTHX_ out)) {
+        MAGIC *mg = sv_magicv2_add(out, K_VALUE, MGv2f_WITH_KEYIV, SvREFCNT_inc(name));
+        MgKEYIV_set(mg, SvIVX(out));
+    } else {
+        SV *original = newSVsv(out);
+        MAGIC *mg = sv_magicv2_add(out, K_VALUE, MGv2f_WITH_KEYSV, SvREFCNT_inc(name));
+        MgKEYSV_set(mg, original);
+    }
+    sv_magicv2_find_or_add(out, K_WATCH);
     ST(0) = out;
     XSRETURN(1);
 }

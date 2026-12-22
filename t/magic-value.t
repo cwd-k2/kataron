@@ -18,6 +18,27 @@ sub wrap :T(UserId -> UserId) ($id) { return $id }
 sub changed :T(UserId -> UserId) ($id) { $id + 1 }
 my $is_id = predicate('UserId');
 my $id = UserId(42);
+package Local::Source {
+    sub TIESCALAR { bless {reads => 0}, shift }
+    sub FETCH { ++$_[0]{reads} == 1 ? main::UserId(42) : main::ProductId(42) }
+}
+tie my $external, 'Local::Source';
+is UserId::unwrap($external), 42, 'extract the checked tied value';
+is tied($external)->{reads}, 1, 'extractor reads the source once';
+my $dual = UserId::unwrap(UserId(dualvar(42, 'answer')));
+is "$dual", 'answer';
+is 0+$dual, 42;
+my $taint = q{
+    use v5.40;
+    use Scalar::Util qw(tainted);
+    use Kataron -runtime;
+    newtype Token = Int;
+    my $id = Token(0 + $ARGV[0]);
+    die unless tainted(Token::unwrap($id));
+};
+is system($^X, '-T', '-Iblib/lib', '-Iblib/arch', '-e', $taint, '42'), 0,
+    'integer extraction retains taint';
+
 my $label = Label("x\0\x{1F309}");
 is ref($id), '', 'ordinary scalar';
 is ref($label), '';

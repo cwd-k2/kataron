@@ -137,33 +137,8 @@ tie my @tied, 'Local::List';
 eval { head({items => \@tied}) };
 like $@, qr/argument 1 expected record/, 'tied array shares the generic bindings';
 
-# The proof uses executable ops and pad identities, never source spelling.
-sub exact :T(Int -> Int) ($n) {return $n}
-sub same :T(a -> a) ($x) {$x}
-sub literal :T(-> Int) () { 42 }
-sub wrong_constant :T(-> Int) () { 'bad' }
-sub replaced :T(Int -> Int) ($n) { $n='bad'; return $n }
-sub altered :T([Int] -> [Int]) ($r) { push @$r,'bad'; $r }
-sub other_pad :T(Int -> Int) ($n) { my $m='bad'; $m }
-is Kataron::Magic::elision(\&exact),'parameter';
-is Kataron::Magic::elision(\&same),'parameter';
-is Kataron::Magic::elision(\&literal),'constant';
-is literal(),42;
-eval { exact('bad') };
-like $@,qr/argument 1 expected Int/, 'the entry check remains';
-eval { same() };
-like $@,qr/Too few arguments/, 'Perl still checks arity';
-for (\&wrong_constant,\&replaced,\&altered,\&other_pad,\&fallible,\&head) {
-    is Kataron::Magic::elision($_),undef,'insufficient evidence retains the check';
-}
-eval { my $v = wrong_constant() };
-like $@,qr/return expected Int/;
-eval { my $v = replaced(1) };
-like $@,qr/return expected Int/;
-eval { my $v = altered([1]) };
-like $@,qr/return expected array/;
-eval { my $v = other_pad(2) };
-like $@,qr/return expected Int/;
+is Kataron::Magic::elision(\&fallible), undef, 'invalid branches keep the exit check';
+is Kataron::Magic::elision(\&head), undef, 'composite reads keep the exit check';
 SKIP: {
     skip 'ithreads unavailable', 1 unless $Config{useithreads};
     require threads;

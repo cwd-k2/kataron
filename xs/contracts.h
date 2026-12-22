@@ -1,12 +1,16 @@
-/* Value categories are shared with the Perl validator, including its
- * open-row and union logic. A brand is distinct from its carrier. */
-static SV *k_category(pTHX_ SV *value)
+/* Share categories with the Perl validator. Bind on first use and
+ * compare in place on subsequent elements without allocating a new SV. */
+static bool k_category(pTHX_ SV *slot, SV *value)
 {
     SV *brand = k_brand(aTHX_ value);
-    if (brand) return newSVpvf("named:%" SVf, SVfARG(brand));
-    if (!SvOK(value)) return newSVpvs("Undef");
-    if (SvROK(value)) return newSVpv(sv_reftype(SvRV(value), TRUE), 0);
-    return looks_like_number(value) ? newSVpvs("Num") : newSVpvs("Str");
+    const char *name;
+    if (brand) name = Perl_form(aTHX_ "named:%" SVf, SVfARG(brand));
+    else if (!SvOK(value)) name = "Undef";
+    else if (SvROK(value)) name = sv_reftype(SvRV(value), TRUE);
+    else name = k_numeric(aTHX_ value) ? "Num" : "Str";
+    if (SvOK(slot)) return SvPOK(slot) && strEQ(SvPVX(slot), name);
+    sv_setpv(slot, name);
+    return TRUE;
 }
 
 /* Call only the validator for this subtree. The caller's CV, argument
@@ -33,12 +37,7 @@ static bool k_bind(pTHX_ SV *bindings, const char *key, SV *value)
     if (!bindings || !SvROK(bindings) || SvTYPE(SvRV(bindings)) != SVt_PVHV)
         croak("Kataron: missing generic bindings");
     SV **slot = hv_fetch((HV *)SvRV(bindings), key, strlen(key), 1);
-    SV *actual = k_category(aTHX_ value);
-    bool ok = TRUE;
-    if (SvOK(*slot)) ok = sv_eq(*slot, actual);
-    else sv_setsv(*slot, actual);
-    SvREFCNT_dec(actual);
-    return ok;
+    return k_category(aTHX_ *slot, value);
 }
 
 static bool k_descriptor(SV *type, unsigned depth)
@@ -76,12 +75,17 @@ static const char *k_label(SV *type)
 
 /* A user predicate or tied FETCH can remove its parent element while
  * we are walking a nested container. Keep that reference alive. */
-static SV *k_element(pTHX_ SV *type, SV *value)
+static bool k_needs_snapshot(pTHX_ SV *type, SV *value)
 {
-    if (SvROK(type) ||
-        (SvGMAGICAL(value) && !sv_magicv2_find_by_funcs(value, K_VALUE)))
-        return sv_mortalcopy(value);
-    return value;
+    return SvROK(type) || (SvGMAGICAL(value) && !sv_magicv2_find_by_funcs(value, K_VALUE));
+}
+
+static bool k_match(pTHX_ SV *, SV *, SV *);
+
+static bool k_element(pTHX_ SV *type, SV *value, SV *bindings)
+{
+    if (k_needs_snapshot(aTHX_ type, value)) value = sv_mortalcopy(value);
+    return k_match(aTHX_ type, value, bindings);
 }
 
 static bool k_match(pTHX_ SV *type, SV *value, SV *bindings)
@@ -117,7 +121,7 @@ static bool k_match(pTHX_ SV *type, SV *value, SV *bindings)
             for (SSize_t i = 0; i < n; ++i) {
                 SV **slot = av_fetch(av, i, 0);
                 SV *v = slot ? *slot : &PL_sv_undef;
-                if (!k_match(aTHX_ d[2], k_element(aTHX_ d[2], v), bindings)) return FALSE;
+                if (!k_element(aTHX_ d[2], v, bindings)) return FALSE;
             }
         } else {
             if (SvTYPE(container) != SVt_PVHV) return FALSE;
@@ -129,7 +133,7 @@ static bool k_match(pTHX_ SV *type, SV *value, SV *bindings)
                     return FALSE;
                 }
                 SV *v = HeVAL(entry);
-                if (!k_match(aTHX_ d[i+2], k_element(aTHX_ d[i+2], v), bindings)) return FALSE;
+                if (!k_element(aTHX_ d[i+2], v, bindings)) return FALSE;
             }
         }
         return TRUE;

@@ -162,7 +162,8 @@ native(SV *ref)
 SV *
 _category(SV *value)
     CODE:
-        RETVAL = k_category(aTHX_ value);
+        RETVAL = newSV(0);
+        k_category(aTHX_ RETVAL, value);
     OUTPUT:
         RETVAL
 

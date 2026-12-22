@@ -9,6 +9,7 @@ sub checked :T(Int -> Int) ($x) { $x + 1 }
 sub identity :T(UserId -> UserId) ($x) { $x }
 sub generic :T(a -> a) ($x) { $x }
 sub choose :T(a, a -> a) ($x,$y) { return $x if defined $x; $y }
+sub select_id :T(Bool, a, a -> a) ($f,$x,$y) { $f ? $x : $y }
 sub early :T(Int -> Int) ($x) { return $x+1 if $x; 0 }
 sub read_record :T({values: [Int]} -> Int) ($r) { $r->{values}[0] }
 sub read_list :T([a] -> a) ($xs) { return $xs->[0] }
@@ -27,10 +28,12 @@ my @cases = (
     ['Int call',    sub { $sink = checked(41) for 1..$n }, 42],
     ['generic',     sub { $sink = generic(41) for 1..$n }, 41],
     ['generic choose',sub { $sink = choose(41,42) for 1..$n }, 41],
+    ['ternary',      sub { $sink = select_id(!!0,41,42) for 1..$n }, 42],
     ['early return', sub { $sink = early(41) for 1..$n }, 42],
     ['record',       sub { $sink = read_record($record) for 1..$n }, 41],
     ['generic list', sub { $sink = read_list($values) for 1..$n }, 41],
     ['ID copy',     sub { $sink = $id for 1..$n }, 41, 1],
+    ['ID unwrap',    sub { $sink = UserId::unwrap($id) for 1..$n }, 41],
     ['ID call',     sub { $sink = identity($id) for 1..$n }, 41, 1],
     ['ID roundtrip',sub { $sink = UserId::unwrap(UserId(41)) for 1..$n }, 41],
 );

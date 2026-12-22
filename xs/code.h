@@ -5,6 +5,8 @@ static const struct CodeMagicFunctions k_code;
 enum { K_SAFE = 1, K_PENDING, K_INSTALLED };
 enum { K_NAME, K_PARAMS, K_CURRENT_GV, K_PARAMS_GV, K_PROOF, K_RESULT, K_ARGS };
 
+#include "proof.h"
+
 static OP *k_return(pTHX);
 
 /* Walk structural children, never op_next (which may contain loops).
@@ -36,9 +38,11 @@ static OP *k_pre(pTHX_ SV *cv, OP *body, MAGIC *mg)
 
 static OP *k_entry(CV *cv)
 {
-    OP *op = CvSTART(cv);
-    if (op && op->op_type == OP_NEXTSTATE) op = op->op_next;
-    return op && op->op_type == OP_MULTIPARAM ? op : NULL;
+    OP *op = k_statement(CvSTART(cv));
+    OP *end = CvROOT(cv);
+    if (!k_stock(op, OP_MULTIPARAM) || !k_stock(end, OP_LEAVESUB) ||
+        !k_exits(end, 0, FALSE)) return NULL;
+    return op;
 }
 
 static bool k_prepare(pTHX_ CV *cv, SV *name, SV *params, SV **types, size_t n)
@@ -49,10 +53,8 @@ static bool k_prepare(pTHX_ CV *cv, SV *name, SV *params, SV **types, size_t n)
         !SvROK(params) || SvTYPE(SvRV(params)) != SVt_PVAV) return FALSE;
     for (size_t i = 0; i <= n; ++i)
         if (!k_descriptor(types[i], 0)) return FALSE;
-    OP *entry = k_entry(cv), *end = CvROOT(cv);
-    if (!entry || entry->op_ppaddr != PL_ppaddr[OP_MULTIPARAM] ||
-        !end || end->op_type != OP_LEAVESUB || end->op_ppaddr != PL_ppaddr[OP_LEAVESUB]
-        || !k_exits(end, 0, FALSE)) return FALSE;
+    OP *entry = k_entry(cv);
+    if (!entry) return FALSE;
     struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXx(entry)->op_aux;
     if (aux->n_named || aux->slurpy || aux->n_positional != n || aux->min_args != n)
         return FALSE;
@@ -90,8 +92,11 @@ static OP *k_arguments(pTHX)
     struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXx(PL_op)->op_aux;
     OP *next = PL_ppaddr[OP_MULTIPARAM](aTHX);
     SV **plan = k_plan(aTHX_ CX_CUR());
-    SV *bindings = NULL;
-    if (SvOK(plan[K_PARAMS])) {
+    SV *bindings = NULL, *category = NULL;
+    if (SvOK(plan[K_PROOF]) && SvOK(plan[K_PARAMS]) && av_count((AV *)SvRV(plan[K_PARAMS])) == 1) {
+        /* One variable and no reads after entry: no dynamic scope or hash. */
+        category = sv_newmortal();
+    } else if (SvOK(plan[K_PARAMS])) {
         /* save_scalar has the lifetime of this call, including early
          * returns, recursion and exception unwinding. */
         sv_setsv(save_scalar((GV *)plan[K_PARAMS_GV]), plan[K_PARAMS]);
@@ -100,7 +105,11 @@ static OP *k_arguments(pTHX)
     }
     for (size_t i = 0; i < aux->n_positional; ++i) {
         SV *type = plan[K_ARGS+i];
-        if (!k_match(aTHX_ type, PAD_SVl(aux->param_padix[i]), bindings))
+        SV *value = PAD_SVl(aux->param_padix[i]);
+        bool ok = category && *SvPVX(type) == '$'
+            ? k_category(aTHX_ category, value)
+            : k_match(aTHX_ type, value, bindings);
+        if (!ok)
             croak("Kataron: %s argument %lu expected %s\n",
                   SvPVX(plan[K_NAME]), (unsigned long)i+1, k_label(type));
     }
@@ -124,8 +133,7 @@ static void k_check_result(pTHX_ const PERL_CONTEXT *cx, Stack_off_t mark)
     SV *value = count ? *PL_stack_sp : &PL_sv_undef;
     /* A validator can assign to the original return slot. Materialize
      * its value before any callback so Perl returns what we checked. */
-    if (count && (SvROK(type) ||
-        (SvGMAGICAL(value) && !sv_magicv2_find_by_funcs(value, K_VALUE)))) {
+    if (count && k_needs_snapshot(aTHX_ type, value)) {
         value = newSVsv(value);
         rpp_replace_1_1_norc(value);
     }
@@ -150,56 +158,19 @@ static OP *k_result(pTHX)
     return PL_ppaddr[OP_LEAVESUB](aTHX);
 }
 
-/* Local evidence from the finalized, executable chain. No source-file
- * assumptions: one read of a bound pad or one immutable scalar literal,
- * with no intervening call, write, branch or second result. */
-static bool k_prove(pTHX_ CV *cv, OP *entry, OP *end, SV **plan)
-{
-    OP *read = entry->op_next;
-    if (read && read->op_type == OP_NEXTSTATE && read->op_ppaddr == PL_ppaddr[OP_NEXTSTATE])
-        read = read->op_next;
-    if (!read || read->op_next != end || read->op_ppaddr != PL_ppaddr[read->op_type] ||
-        (read->op_flags & (OPf_MOD | OPf_REF | OPf_SPECIAL))) return FALSE;
-    SV *result = plan[K_RESULT];
-    if (SvROK(result) || *SvPVX(result) == 'V') return FALSE;
-    if (read->op_type == OP_PADSV && !(read->op_private & OPpLVAL_INTRO)) {
-        struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXx(entry)->op_aux;
-        /* A later argument validator could run arbitrary Perl. */
-        if (aux->n_positional != 1 || aux->param_padix[0] != read->op_targ) return FALSE;
-        SV *arg = plan[K_ARGS];
-        if (!SvROK(arg) && sv_eq(arg, result)) {
-            sv_setpvs(plan[K_PROOF], "parameter");
-            return TRUE;
-        }
-    }
-    if (read->op_type == OP_CONST && *SvPVX(result) != '$') {
-        SV *literal = cSVOPx(read)->op_sv;
-#ifdef USE_ITHREADS
-        if (!literal) literal = PAD_BASE_SV(CvPADLIST(cv), read->op_targ);
-#endif
-        if (literal && SvREADONLY(literal) && !SvMAGICAL(literal) && !SvROK(literal)
-            && k_match(aTHX_ result, literal, NULL)) {
-            sv_setpvs(plan[K_PROOF], "constant");
-            return TRUE;
-        }
-    }
-    return FALSE;
-}
-
 static MAGIC *k_post(pTHX_ SV *cv, SV *compcv, MAGIC *mg)
 {
     if (MgPRIV(mg) != K_PENDING) return NULL;
     OP *entry = k_entry((CV *)cv), *end = CvROOT((CV *)cv);
-    if (cv != compcv || !entry || entry->op_ppaddr != PL_ppaddr[OP_MULTIPARAM] ||
-        !end || end->op_ppaddr != PL_ppaddr[OP_LEAVESUB] || !k_exits(end, 0, FALSE))
+    if (cv != compcv || !entry)
         croak("Kataron: CV changed during attribute processing");
     SV **plan = AvARRAY((AV *)MgAUXSV(mg));
-    bool proven = k_prove(aTHX_ (CV *)cv, entry, end, plan);
+    const char *proven = k_prove(aTHX_ (CV *)cv, entry, end, plan);
+    if (proven) sv_setpv(plan[K_PROOF], proven);
     struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXx(entry)->op_aux;
-    /* a -> a on the exact identity chain needs neither a hash nor a
-     * category test. Perl still binds the argument and enforces arity. */
-    if (aux->n_positional && !(proven && aux->n_positional == 1 && *SvPVX(plan[K_RESULT]) == '$'))
-        entry->op_ppaddr = k_arguments;
+    /* A lone generic parameter has no other input to constrain it. */
+    bool free_input = proven && aux->n_positional == 1 && *SvPVX(plan[K_ARGS]) == '$';
+    if (aux->n_positional && !free_input) entry->op_ppaddr = k_arguments;
     if (!proven) {
         k_exits(end, 0, TRUE);
         end->op_ppaddr = k_result;

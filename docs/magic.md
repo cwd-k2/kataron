@@ -25,9 +25,10 @@ use Kataron -runtime;
 
 newtype UserId = Int;
 sub unpack_id :T({id: a} -> a) ($record) { return $record->{id} }
+sub choose :T(Bool, a, a -> a) ($flag, $left, $right) { $flag ? $left : $right }
 sub forward :T(UserId -> UserId) ($id) { $id }
 
-my $external = UserId(41);
+my $external = choose(!!1, UserId(41), UserId(0));
 my $copy = forward(unpack_id({id => $external}));
 my $increment = sub :T(Int -> Int) ($n) { $n + 1 };
 say $increment->(UserId::unwrap($copy));
@@ -45,40 +46,47 @@ The native path requires a fixed Perl signature with required positional paramet
 
 `Kataron::Magic::elision(\&forward)` reports the evidence used to omit the result check, or `undef` when there is none. The compiler examines the finalized op chain between parameter binding and the ordinary exit.
 
-| Evidence | Condition | Checks retained |
-| --- | --- | --- |
-| `parameter` | The body reads the sole parameter's pad slot directly and its simple contract matches the result. | Perl arity and the input contract. The exact generic identity `a -> a` needs only arity. |
-| `constant` | The body returns one immutable, nonmagical scalar literal that passes its contract at compile time. | Perl arity and input contracts. |
+| Evidence | Verified shape |
+| --- | --- |
+| `parameter` | A parameter flows directly to the exit. The simple input and result contracts are equal, the result is `Any`, or an `Int` flows to `Num`. |
+| `constant` | An immutable, nonmagical scalar literal passes its result contract at compile time. |
+| `branches` | Both alternatives of a ternary or a conditional early return independently satisfy one of the rules above. |
 
-A branch, write, call, composite result or unrecognized op sequence keeps the exit check. Acceptance by the standalone Rust analyzer alone never disables checks. Effect bounds and proof obligations remain static. Recheck hook order and optimized ops before changing interpreter versions or combining op rewriters.
+For example, `Kataron::Magic::elision(\&choose)` reports `branches`. The condition must read a parameter directly or use `defined` on it. Direct truth tests on `Any` or a type variable can call an overloaded operator, so these keep their checks. A write, a call, a composite contract, an unrecognized instruction or one unproven arm keeps the exit check for the entire subroutine.
+
+Perl always enforces arity. Both alternatives must satisfy their input contracts even when only one will be used. When a proven body has one type variable, the argument checks compare categories in a single temporary scalar. A lone generic argument needs no category check. More complex bodies use the dynamically scoped binding table.
+
+Acceptance by the standalone Rust analyzer alone never disables checks. Effect bounds and proof obligations remain static. Recheck hook order and optimized ops before changing interpreter versions or combining op rewriters.
 
 ## Nominal scalars
 
 An Int or Str newtype, including a transparent alias resolving to one, is an ordinary non-reference scalar. The constructor validates the base, then attaches ScalarValue Magic with the package-qualified name and a snapshot of the payload. Other bases still use a checked reference wrapper. Tagged data remains a separate representation.
 
 - Signed integer snapshots use the inline Magic key. Numeric text, dualvars, strings and large unsigned integers keep a shared scalar snapshot. Propagation searches for an existing value and a reusable mutation watcher in one pass.
-- Copying a value carries its identity into arguments, returns, arrays and hash values. The constructor and extractor are XSUBs with their own CODE Magic. Extraction removes the identity only from a copy.
+- Copying a value carries its identity into arguments, returns, arrays and hash values. The constructor and extractor are XSUBs with their own CODE Magic. Extraction leaves the source intact. A plain signed integer can be returned directly in a fresh scalar. If other magic is present, the extractor copies the scalar and removes only Kataron's magic. This preserves taint and fetches tied input once.
 - An ordinary scalar with equal contents or a different nominal type fails the contract. Generic bindings include the nominal identity. Primitive contracts require explicit extraction.
 - Propagation skips Perl's temporary operator annotations. Arithmetic and concatenation produce ordinary values in the tested cases. An associated ScalarVar post-write hook invalidates the identity after an in-place change. Typed variable assignments still use `tie` to reject a bad write before replacing the previous value.
 - A scalar is visible to ordinary Perl operators. The contract cannot prevent arbitrary untyped Perl or third-party XS from changing it. Do not rely on an identity surviving serialization, hash keys, or foreign conversions. Reconstruct a validated value on entry.
 
 ## Measurements
 
-Linux x86-64, threaded Perl 5.45.6 built with Value Magic and `-O2`. Each cell shows the range of two runs pinned to one CPU, in process CPU ns/op. Each run used the same `tools/bench-magic.pl` with 100,000 iterations per sample, one warm-up and seven timed samples, taking the median. Both builds used the same interpreter. The baseline is commit `dfee896` with the initial Magic v2 implementation. Run the current script from each checkout with its own `-Mblib` and the same absolute script path.
+Linux x86-64, threaded Perl 5.45.6 with Value Magic and `-O2`. Both builds used the same interpreter and CPU affinity. Run the current `tools/bench-magic.pl 150000` with each checkout's own `perl -Mblib`. Each run warms up once and takes the median of seven timed samples per operation. Cells show the median of three alternating runs in process CPU ns/op. The baseline is `9eb2005`.
 
-| Operation | dfee896 | 0.202 |
+| Operation | 0.202 | 0.203 |
 | --- | ---: | ---: |
-| Unannotated increment | 102.3–139.7 | 107.5–123.3 |
-| Checked Int increment | 134.8–136.2 | 135.5–144.3 |
-| Generic identity | 2,370.8–2,416.5 | 95.3–100.0 |
-| Generic choice | 3,358.9–3,494.4 | 469.5–491.0 |
-| Early return | 2,585.4–2,601.6 | 157.4–160.2 |
-| Record containing three integers in an array | 5,152.3–5,506.5 | 212.6–214.1 |
-| Generic array head | 4,389.8–4,441.1 | 513.3–532.0 |
-| UserId assignment | 101.7–106.7 | 95.6–99.9 |
-| Checked UserId identity | 435.3–491.0 | 409.9–417.7 |
-| UserId construction and extraction | 299.8–301.4 | 277.6–279.6 |
+| Unannotated increment | 100.4 | 118.0 |
+| Checked Int increment | 142.8 | 152.0 |
+| Generic identity | 99.7 | 94.9 |
+| Generic conditional return | 473.3 | 195.5 |
+| Generic ternary | 533.4 | 220.8 |
+| Early return with arithmetic | 152.4 | 154.4 |
+| Record containing an array of three integers | 229.5 | 227.8 |
+| Generic array head | 526.8 | 383.7 |
+| UserId assignment | 99.5 | 101.8 |
+| UserId extraction | 189.6 | 92.0 |
+| Checked UserId identity | 438.6 | 443.2 |
+| UserId construction and extraction | 344.3 | 210.2 |
 
-The large gains occur where the earlier build needed a Perl wrapper. The checked Int increment already used XS and had similar timings. The integer representation removes a snapshot allocation at construction and a reference count update on copy. A copy still allocates value magic and may need a watcher. A separate copy-only loop with two million assignments per sample gave overlapping ranges across six samples per build (105.7–175.2 and 103.0–140.9 ns/op). These measurements do not establish a consistent speedup for copying alone. The measurements exclude compilation, memory use and static analysis.
+The two generic selections avoid a second check and a per-call hash. Repeated type variables in arrays reuse the bound category. Integer extraction avoids creating a temporary branded copy. Ordinary assignment still requires value magic and sometimes a new watcher. Its measured ranges overlap (99.0–114.9 and 101.7–131.3 ns/op). The arithmetic return remains checked. Small differences also occurred in the unannotated control. These timings exclude compilation, memory use and static analysis.
 
 See the [5.45.6 Magic API](https://perldoc.perl.org/5.45.6/perlapi#Magic-v2), [subroutine construction](https://github.com/Perl/perl5/blob/v5.45.6/op.c#L12457) and [value propagation experiments](https://github.com/Perl/perl5/blob/v5.45.6/ext/XS-APItest/t/magicv2-value.t).

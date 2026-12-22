@@ -55,7 +55,7 @@ A scalar use of an array supplies its length. An array reference is one value. A
 
 The CLI and LSP read source without loading Perl modules. Plain `use Kataron` enables annotations and declaration helpers. Explicit constructors check their payloads. Use `-check` to run the CLI at CHECK or `-runtime` to check scalar stores, calls to named subs and [eligible annotated closures](magic.md#function-boundaries).
 
-The runtime can observe numeric strings as numbers and defined non-reference scalars as strings. Bool uses Perl's boolean flag. A generic variable tracks observable categories per call. For callbacks the runtime validates a code reference. Container checks occur at the boundary. Later mutation through another alias is outside their scope. See [Perl contexts](https://perldoc.perl.org/perldata#Context) and [subroutine attributes](https://perldoc.perl.org/perlsub#Subroutine-Attributes).
+The runtime can observe numeric strings as numbers and defined non-reference scalars as strings. An integer or floating-point payload also counts as numeric when a dualvar has nonnumeric display text. Bool uses Perl's boolean flag. A generic variable tracks observable categories per call. For callbacks the runtime validates a code reference. Container checks occur at the boundary. Later mutation through another alias is outside their scope. See [Perl contexts](https://perldoc.perl.org/perldata#Context) and [subroutine attributes](https://perldoc.perl.org/perlsub#Subroutine-Attributes).
 
 ## Grammar
 
