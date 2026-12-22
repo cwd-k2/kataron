@@ -1,0 +1,38 @@
+use v5.40;
+use Time::HiRes qw(clock_gettime CLOCK_PROCESS_CPUTIME_ID);
+use Config;
+use Kataron -runtime;
+
+newtype UserId = Int;
+sub plain ($x) { $x + 1 }
+sub checked :T(Int -> Int) ($x) { $x + 1 }
+sub identity :T(UserId -> UserId) ($x) { $x }
+sub generic :T(a -> a) ($x) { $x }
+
+my $n = shift // 100_000;
+die "positive iterations required" unless $n =~ /\A[1-9][0-9]*\z/;
+my $id = UserId(41);
+my $native = defined &Kataron::Magic::native && Kataron::Magic::native(\&checked);
+say "Perl $^V ($Config{archname}), Kataron $Kataron::VERSION, ",
+    ($native ? 'native' : 'wrapper'), ", $n iterations, median of 7, CPU ns/op";
+my $sink;
+my @cases = (
+    ['plain',       sub { $sink = plain(41) for 1..$n }, 42],
+    ['Int call',    sub { $sink = checked(41) for 1..$n }, 42],
+    ['generic',     sub { $sink = generic(41) for 1..$n }, 41],
+    ['ID copy',     sub { $sink = $id for 1..$n }, 41, 1],
+    ['ID call',     sub { $sink = identity($id) for 1..$n }, 41, 1],
+    ['ID roundtrip',sub { $sink = UserId::unwrap(UserId(41)) for 1..$n }, 41],
+);
+for my $case (@cases) {
+    my ($label, $run, $want, $tagged) = @$case;
+    my @samples;
+    for (0..7) {
+        my $start = clock_gettime(CLOCK_PROCESS_CPUTIME_ID);
+        $run->();
+        my $ns = (clock_gettime(CLOCK_PROCESS_CPUTIME_ID) - $start) * 1e9 / $n;
+        die "wrong result: $label" unless ($tagged ? UserId::unwrap($sink) : $sink) == $want;
+        push @samples, $ns if $_;
+    }
+    printf "%-15s %10.1f\n", $label, (sort { $a <=> $b } @samples)[3];
+}

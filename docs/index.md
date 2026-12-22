@@ -18,9 +18,11 @@ say port_or_default(0);
 say port_or_default();
 ```
 
-From a checkout, use Perl 5.40+, Rust 1.85+, Cargo a C compiler, Make and the headers for that Perl interpreter.
+From a checkout, use Rust 1.85+, Cargo, a C compiler and Make. Build the [experimental Perl 5.45.6 runtime](magic.md) locally with Value Magic enabled.
 
 ```sh
+sh tools/build-perl.sh
+export PATH="$PWD/local/perl/bin:$PATH"
 perl Makefile.PL && make
 cargo build --locked
 target/debug/kataron-check --strict demo.pl

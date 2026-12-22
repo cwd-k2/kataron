@@ -8,12 +8,12 @@ After `use Kataron`, use the same declarations in any statement block. Put defin
 
 | Form | Purpose | Example |
 | --- | --- | --- |
-| `:T` | Function contract | `sub id :T(a -> a) ($x) { $x }` |
+| `:T` | [Function or closure contract](magic.md#function-boundaries) | `sub id :T(a -> a) ($x) { $x }` |
 | `:T` | External signature with no body | `sub lookup :T(Str -> Int?);` |
 | `:T` | Scalar storage contract | `my $n :T(Int) = 0;` |
 | `type` | Transparent name | `type Scores = [Int];` |
 | `type` | Parameterized alias | `type Box(a) = {value: a};` |
-| `newtype` | Distinct wrapper and extractor | `newtype UserId = Int;` |
+| `newtype` | Nominal type and extractor | `newtype UserId = Int;` |
 | `refine` | Checked subset | `refine Positive = Int where sub ($x) { $x > 0 };` |
 | `data` | Tagged constructors | `data Option(a) = Some(a) \| None;` |
 | `match` | One handler per constructor | `match($v, Some => sub ($x) { $x }, None => sub { 0 })` |

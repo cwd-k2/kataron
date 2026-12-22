@@ -1,8 +1,18 @@
 [tools]
 rust = "stable"
-perl = "5.44.0"
+
+[env]
+_.path = ["{{config_root}}/local/perl/bin"]
+
+[tasks.perl]
+run = "sh tools/build-perl.sh"
+
+[tasks.bench]
+depends = ["build"]
+run = "perl -Mblib tools/bench-magic.pl"
 
 [tasks.build]
+depends = ["perl"]
 run = ["perl Makefile.PL", "make", "cargo build --locked"]
 
 [tasks.test]
@@ -15,6 +25,7 @@ run = [
   "perl -Mblib example/ports.pl",
   "perl -Mblib example/result.pl",
   "perl -Mblib example/generics.pl",
+  "perl -Mblib example/magic.pl",
 ]
 
 [tasks.rules]

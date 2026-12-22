@@ -1,15 +1,12 @@
 package Kataron::Runtime;
 use v5.40;
-use Scalar::Util qw(blessed looks_like_number);
+use Scalar::Util qw(blessed);
 use B ();
-no warnings "experimental::builtin";
 
 use Kataron::Syntax ();
+use Kataron::Keyword ();
 sub type ($names, $s) { Kataron::Syntax::value($names, $s) }
 
-sub _category ($v) {
-    return !defined($v) ? 'Undef' : ref($v) || (looks_like_number($v) ? 'Num' : 'Str');
-}
 sub matches ($t,$v,$vars) {
     my ($tag,$inner) = @$t;
     if ($tag eq 'refined') {
@@ -21,7 +18,7 @@ sub matches ($t,$v,$vars) {
     return !defined $v if $tag eq 'Undef';
     if ($tag eq 'var') {
         # Runtime generics preserve observable categories, not scalar provenance.
-        my $cat = _category($v);
+        my $cat = Kataron::Magic::_category($v);
         return ($vars->{$inner} //= $cat) eq $cat;
     }
     if ($tag eq 'union') {
@@ -32,13 +29,16 @@ sub matches ($t,$v,$vars) {
         return 0;
     }
     return 0 unless defined $v;
+    if ($tag eq 'named' && $t->[2]) {
+        return (Kataron::Magic::_brand($v) // '') eq $inner;
+    }
     return (blessed($v)//'') eq $inner if $tag eq 'named';
     return Kataron::Data::accepts($inner,$t->[2],$v,$vars) if $tag eq 'data';
     return ref($v) eq 'CODE' if $tag eq 'CODE';
     if ($tag eq 'record') {
         return 0 unless ref($v) eq 'HASH';
         if (defined(my $row = $t->[2])) {
-            my %rest = map { $_ => _category($v->{$_}) } grep { !exists $inner->{$_} } keys %$v;
+            my %rest = map { $_ => Kataron::Magic::_category($v->{$_}) } grep { !exists $inner->{$_} } keys %$v;
             my $bound = $vars->{$row} //= \%rest;
             return 0 if keys(%rest) != keys(%$bound)
                 || grep { !exists($bound->{$_}) || $bound->{$_} ne $rest{$_} } keys %rest;
@@ -55,17 +55,20 @@ sub matches ($t,$v,$vars) {
         for ($tag eq 'array' ? @$v : values %$v) { return 0 unless matches($inner,$_,$vars) }
         return 1;
     }
-    return 0 if ref $v;
-    return 1 if $tag eq 'Str';
-    return builtin::is_bool($v) if $tag eq 'Bool';
-    return looks_like_number($v) if $tag eq 'Num';
-    return looks_like_number($v) && $v !~ /inf|nan/i && int($v)==$v if $tag eq 'Int';
+    return Kataron::Magic::_primitive($tag, $v)
+        if $tag eq 'Int' || $tag eq 'Num' || $tag eq 'Bool' || $tag eq 'Str';
     return 0;
 }
 
 sub check ($t,$v,$vars,$where) {
     my $label = $t->[0] eq 'refined' ? $t->[3] : $t->[0];
     die "Kataron: $where expected $label\n" unless matches($t,$v,$vars);
+}
+
+# Pass only resolved, monomorphic types to the native checker.
+sub _native_type ($t) {
+    return "#$t->[1]" if $t->[0] eq 'named' && $t->[2];
+    return $t->[0] =~ /\A(?:Any|Undef|Str|Int|Num|Bool)\z/ ? $t->[0] : undef;
 }
 
 our ($parameters, $current);
@@ -76,11 +79,13 @@ sub attach ($names,$pkg,$ref,$kind,$sig) {
         return;
     }
     my $name = B::svref_2object($ref)->GV->NAME;
-    die "Kataron: -runtime requires named functions\n" if $name eq '__ANON__';
     my ($args, $ret, $params) = Kataron::Syntax::signature($names, $sig);
     # A Perl forward declaration carries a static contract but no callable body.
     return if ref(B::svref_2object($ref)->ROOT) eq 'B::NULL';
     my $full = "$pkg\::$name";
+    my @native = map { _native_type($_) } $ret, @$args;
+    return if !(grep { !defined } @native) && Kataron::Magic::_prepare($ref, $full, @native);
+    die "Kataron: unsupported anonymous runtime contract\n" if $name eq '__ANON__';
     no strict 'refs';
     no warnings 'redefine';
     *{$full} = sub {

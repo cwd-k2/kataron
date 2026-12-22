@@ -4,6 +4,8 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 
 | Module | Responsibility |
 | --- | --- |
+| xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks |
+| xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
 | Kataron.xs and lib/Kataron/Keyword.pm | Lexical declaration handling and dispatch to the Perl API |
 | src/syntax/surface.rs | Normalize declaration operands for Tree-sitter and map byte boundaries back to the original file |
 | src/rules/source.rs | Compile inline clauses into the same theory as provider manifests |
@@ -32,7 +34,7 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/bin/kataron-lsp | Document updates and editor queries including proof hover |
 | lib/Kataron.pm | Import options and attribute handlers |
 | lib/Kataron/Compiler.pm | Source registration, CHECK scheduling and the CLI bridge |
-| lib/Kataron/Declarations.pm | Register type definitions and install nominal wrappers |
+| lib/Kataron/Declarations.pm | Register type definitions and install nominal constructors and extractors |
 | lib/Kataron/Template.pm | Simultaneous substitution for generic aliases and tagged payloads |
 | lib/Kataron/Registry.pm and Library.pm | Per-package definitions, checked constructors and compile-time imports |
 | lib/Kataron/Adapter.pm | Boolean predicates, throwing Moo validators and Mouse constraints |

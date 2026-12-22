@@ -1,6 +1,6 @@
 # Kataron
 
-Static checking, optional runtime contracts and editor support for Perl 5.40+. The CLI and language server share a Rust analyzer. The Perl distribution includes a small XS keyword plugin and uses core Perl modules.
+Static checking, optional runtime contracts and editor support for Perl. The CLI and language server share a Rust analyzer. The develop branch uses [Magic v2](docs/magic.md) and an XS keyword plugin on a custom Perl 5.45.6 build.
 
 ```perl
 use v5.40;
@@ -21,13 +21,16 @@ Here `a` stands for the caller's type. Each call makes a fresh choice. The imple
 
 ## Try it from this checkout
 
-Use Rust 1.85 or newer, Cargo, a C compiler and Perl 5.40 or newer.
+Use Rust 1.85+, Cargo, a C compiler, make, curl, tar and sha256sum. The bootstrap builds Perl 5.45.6 with Value Magic in an isolated local directory. This interpreter is experimental.
 
 ```sh
+sh tools/build-perl.sh
+export PATH="$PWD/local/perl/bin:$PATH"
 perl Makefile.PL && make
 cargo build --locked
 target/debug/kataron-check --strict example
 perl -Mblib example/generics.pl
+perl -Mblib example/magic.pl
 ```
 
 The [generic example](example/generics.pl) prints `42` and `0`. It defines a pair and a result type, swaps the pair, and handles success and failure. This is the development branch. No compatibility layer is installed.
@@ -48,6 +51,8 @@ The [generic example](example/generics.pl) prints `42` and `0`. It defines a pai
 | Change the analyzer or Perl distribution | [Architecture and tests](docs/architecture.md) |
 
 ## Verification
+
+Use the same PATH as above. Run `mise run bench` for the [runtime measurements](docs/magic.md#measurements).
 
 ```sh
 perl Makefile.PL && make

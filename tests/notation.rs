@@ -226,3 +226,32 @@ fn branches_specialize_complementary_slots_before_matching() {
         }";
     assert_eq!(codes(s), Vec::<&str>::new());
 }
+
+#[test]
+fn explicit_closure_contracts_check_the_definition_and_the_caller() {
+    assert!(codes(include_str!("../example/magic.pl")).is_empty());
+    let code = |s: &str| codes(&format!("use Kataron -runtime; {s}"));
+    assert!(
+        code("my $f = sub :T(Int -> Int) ($x) { $x + 1 }; my $n :T(Int) = $f->(3);").is_empty()
+    );
+    assert_eq!(
+        code("my $f = sub :T(Int -> Int) ($x) { 'bad' };"),
+        ["TypeMismatch"]
+    );
+    assert_eq!(
+        code("my $f = sub :T(Int -> Int) ($x) { $x }; $f->('s');"),
+        ["TypeMismatch"]
+    );
+    assert_eq!(
+        code("my $f = sub :T(Int -> Int) () { 42 };"),
+        ["SignatureArity"]
+    );
+    assert_eq!(
+        code("my $f = sub :T(Int -> Int ![]) ($x) { say $x; $x };"),
+        ["EffectMismatch"]
+    );
+    assert_eq!(
+        code("my $f = sub :T(Bogus -> Int) ($x) { 4 };"),
+        ["InvalidSignature"]
+    );
+}

@@ -7,26 +7,70 @@ impl Check<'_> {
         };
         let outer = std::mem::take(&mut self.body);
         let env = self.env.clone();
+        let parameters = index::params(n);
+        let annotation = n.annotation(self.out).and_then(|a| {
+            match crate::signature::signature(a.get("value"), self.names) {
+                Ok(sig) => Some(sig),
+                Err(e) => {
+                    self.out.emit(a.span(), "InvalidSignature", e);
+                    None
+                }
+            }
+        });
         let mut args = vec![];
-        for (i, p) in index::params(n).iter().enumerate() {
-            let t = params.get(i).cloned().unwrap_or(Unknown);
+        let scope = annotation.as_ref().map(|sig| {
+            if parameters.len() != sig.args.len() {
+                self.out.emit(
+                    n.span(),
+                    "SignatureArity",
+                    format!(
+                        "{} parameter(s), {} annotated",
+                        parameters.len(),
+                        sig.args.len()
+                    ),
+                );
+            }
+            self.body.expected = Some(sig.ret.clone());
+            (
+                std::mem::replace(&mut self.params, sig.vars.clone()),
+                std::mem::replace(&mut self.given, sig.requires.clone()),
+            )
+        });
+        let inputs = annotation.as_ref().map_or(params, |sig| &sig.args);
+        for (i, p) in parameters.iter().enumerate() {
+            let t = inputs.get(i).cloned().unwrap_or(Unknown);
             if let Some(v) = p.child("scalar") {
+                if let Some(default) = p.field("default") {
+                    let actual = self.expr(default);
+                    self.check_arg(default, &t, &actual, "default argument")
+                }
                 self.define(v, Some(t.clone()), t.clone())
             }
             args.push(t)
         }
         let tail = self.block(block, true);
-        self.check_effects(n, "callback", None);
+        self.check_effects(
+            n,
+            "callback",
+            annotation.as_ref().and_then(|s| s.effects.as_ref()),
+        );
         let body = std::mem::replace(&mut self.body, outer);
         self.env = env;
-        let ret = body.returns.into_iter().fold(tail, Ty::join);
-        Fn(Box::new(Sig {
+        if let Some((params, given)) = scope {
+            self.params = params;
+            self.given = given;
+        }
+        let mut sig = annotation.unwrap_or_else(|| Sig {
             requires: vec![],
             args,
             vars: vec![],
-            ret,
-            effects: (!body.uncertain).then_some(body.effects),
-        }))
+            ret: body.returns.into_iter().fold(tail, Ty::join),
+            effects: None,
+        });
+        if sig.effects.is_none() && !body.uncertain {
+            sig.effects = Some(body.effects);
+        }
+        Fn(Box::new(sig))
     }
     pub(super) fn match_arms(&mut self, n: Expr<'_>, args: &[Expr<'_>]) -> Ty {
         if args.len() < 3 || args.len() % 2 == 0 {

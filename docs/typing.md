@@ -53,7 +53,7 @@ See [effect polymorphism](effects.md) for row variables, upper bounds and proof 
 
 A scalar use of an array supplies its length. An array reference is one value. A function returning T promises one T in list context. Returning multiple explicit values violates that contract. Unknown list expansion can prevent arity checking. A void-context caller ignores the result of any function. A declared Void result cannot be consumed as a value. The marker `'()'` in a data declaration denotes a constructor without a payload.
 
-The CLI and LSP read source without loading Perl modules. Plain `use Kataron` enables annotations and declaration helpers. Explicit constructors check their payloads. Use `-check` to run the CLI at CHECK or `-runtime` to check scalar stores and calls to named subs.
+The CLI and LSP read source without loading Perl modules. Plain `use Kataron` enables annotations and declaration helpers. Explicit constructors check their payloads. Use `-check` to run the CLI at CHECK or `-runtime` to check scalar stores, calls to named subs and [eligible annotated closures](magic.md#function-boundaries).
 
 The runtime can observe numeric strings as numbers and defined non-reference scalars as strings. Bool uses Perl's boolean flag. A generic variable tracks observable categories per call. For callbacks the runtime validates a code reference. Container checks occur at the boundary. Later mutation through another alias is outside their scope. See [Perl contexts](https://perldoc.perl.org/perldata#Context) and [subroutine attributes](https://perldoc.perl.org/perlsub#Subroutine-Attributes).
 

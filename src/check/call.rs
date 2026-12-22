@@ -236,6 +236,7 @@ impl Check<'_> {
             }
         }
         if let Some((min, sig)) = resolved {
+            let name = if name.is_empty() { "callback" } else { name };
             if spread {
                 self.body.uncertain = true;
                 if !sig.requires.is_empty() {
@@ -292,7 +293,7 @@ impl Check<'_> {
                 applied
             };
             if let Some(effects) = &applied.effects {
-                self.observe(n, if name.is_empty() { "callback" } else { name }, effects);
+                self.observe(n, name, effects);
             } else {
                 self.body.uncertain = true;
             }

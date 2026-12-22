@@ -1,0 +1,86 @@
+use v5.40;
+use Test::More;
+use Config;
+use Kataron -runtime;
+use Kataron::Adapter qw(predicate);
+
+newtype UserId = Int;
+newtype ProductId = Int;
+newtype Label = Str;
+newtype Boxed = [Int];
+data Row = Item(UserId);
+sub roundtrip :T(UserId -> UserId) ($id) { $id }
+sub number :T(Int -> Int) ($n) { $n }
+sub generic :T(a -> a) ($arg) { $arg }
+sub mismatch :T(a -> a) ($arg) { ProductId(1) }
+sub wrap :T(UserId -> UserId) ($id) { return $id }
+sub changed :T(UserId -> UserId) ($id) { $id + 1 }
+my $is_id = predicate('UserId');
+my $id = UserId(42);
+my $label = Label("x\0\x{1F309}");
+is ref($id), '', 'ordinary scalar';
+is ref($label), '';
+is Label::unwrap($label), "x\0\x{1F309}";
+my $labels = { x => $label };
+is Label::unwrap($labels->{x}), "x\0\x{1F309}", 'hash preserves a UTF-8 brand';
+my $edited = $label;
+substr($edited, 0, 1) = 'Z';
+eval { Label::unwrap($edited) };
+like $@, qr/expected named/, 'substring mutation invalidates the brand';
+is Label::unwrap($label), "x\0\x{1F309}", 'other copies are independent';
+is_deeply Boxed::unwrap(Boxed([1,2])), [1,2], 'aggregate representation';
+ok Kataron::Magic::native(\&roundtrip);
+ok !Kataron::Magic::native(\&wrap);
+my $copy = $id;
+my @a = ($id);
+my %h = (id=>$id);
+my $row = Item($id);
+my $field = match($row, Item=>sub ($x) { $x });
+for my $x ($copy, $a[0], $h{id}, $field, roundtrip($id), wrap($id), generic($id)) {
+    is UserId::unwrap($x), 42, 'copy carries the brand';
+}
+ok $is_id->($id), 'unwrap leaves the input tagged';
+ok !$is_id->($_), 'no brand inherited'
+    for 42, ProductId(42), UserId::unwrap($id), $id+0, $id+1, "$id", $id.'x';
+eval { UserId('oops') };
+like $@, qr/expected Int/;
+eval { UserId::unwrap(ProductId(42)) };
+like $@, qr/expected named/;
+eval { roundtrip(42) };
+like $@, qr/argument 1 expected named/;
+eval { wrap(ProductId(1)) };
+like $@, qr/argument 1 expected named/;
+eval { number($id) };
+like $@, qr/expected Int/;
+eval { my $x = mismatch($id) };
+like $@, qr/return expected var/;
+eval { my $x = changed($id) };
+like $@, qr/return expected named/;
+$copy = 42;
+ok !$is_id->($copy), 'plain overwrite with equal payload';
+$copy = $id;
+++$copy;
+ok !$is_id->($copy), 'in-place mutation';
+--$copy;
+ok !$is_id->($copy), 'restoring the number cannot restore its brand';
+is UserId::unwrap(UserId($copy)),42;
+$copy = $id;
+undef $copy;
+ok !$is_id->($copy);
+my $slot :T(UserId) = $id;
+eval { $slot = ProductId(42) };
+like $@, qr/assignment/;
+is UserId::unwrap(roundtrip($slot)),42, 'typed slot preserves old value';
+for (1..1000) {
+    $copy = UserId($_);
+    die unless UserId::unwrap($copy) == $_;
+    $copy = 17;
+    die if $is_id->($copy);
+}
+pass('reused slots do not leak tags');
+SKIP: {
+    skip 'ithreads unavailable', 1 unless $Config{useithreads};
+    require threads;
+    is threads->create(sub { UserId::unwrap(roundtrip($id)) })->join(), 42, 'thread clone';
+}
+done_testing;

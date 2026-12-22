@@ -340,7 +340,7 @@ impl Check<'_> {
                 self.out.emit(
                     ann.span(),
                     "InvalidType",
-                    ":T requires a scalar or named sub",
+                    ":T requires a scalar or subroutine",
                 );
                 return None;
             }

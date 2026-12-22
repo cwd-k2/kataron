@@ -6,7 +6,7 @@
 - `--verbose` includes unverified expressions. `--strict` makes each such diagnostic an error. Exit status 0 means no reported errors, 1 means diagnostics failed the check, 2 means a usage or I/O failure.
 - `--json` emits a single object with files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
 - `use Kataron -check;` checks files that opt in during the current compilation. Set KATARON_CHECK_BIN to a specific executable to run an uninstalled build. Source must be present on disk. Dynamic declarations cannot be recovered from running code.
-- `use Kataron -runtime;` checks the supplied arguments of named subs, their consumed results, and assignments to annotated scalars. Both options can be combined. A void-context call does not inspect a discarded result.
+- `use Kataron -runtime;` checks the supplied arguments of named subs and [eligible annotated closures](magic.md#function-boundaries), their consumed results, and assignments to annotated scalars. Both options can be combined. A void-context call does not inspect a discarded result.
 
 The [rule provider guide](rules.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](phases.md) for staging and [proofs](rules.md#proofs-and-trust) for `--prove` and `--verify`.
 

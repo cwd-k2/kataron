@@ -1,6 +1,6 @@
 package Kataron;
 use v5.40;
-our $VERSION = '0.200';
+our $VERSION = '0.201';
 use Kataron::Compiler ();
 use Kataron::Declarations ();
 my %packages;
@@ -12,7 +12,10 @@ sub import ($class, @opts) {
     Kataron::Keyword::enable(qw(type newtype data refine prove effect instance fact rule goal));
     die "Kataron: unknown option $_\n" for grep { $_ ne '-check' && $_ ne '-runtime' } @opts;
     Kataron::Compiler::enable($file) if $opts{'-check'};
-    require Kataron::Runtime if $opts{'-runtime'};
+    if ($opts{'-runtime'}) {
+        require Kataron::Runtime;
+        $^H{'Kataron/runtime'} = 1;
+    }
     # Command-line -MKataron=-check and a file's own use Kataron can target
     # the same package. Keep one set of hooks and add options monotonically.
     if (my $active = $packages{$pkg}) {

@@ -1,6 +1,8 @@
 #include "EXTERN.h"
 #include "perl.h"
 #include "XSUB.h"
+#include "xs/value.h"
+#include "xs/code.h"
 
 static Perl_keyword_plugin_t next_keyword;
 
@@ -110,3 +112,69 @@ PROTOTYPES: DISABLE
 
 BOOT:
     wrap_keyword_plugin(keyword, &next_keyword);
+    Perl_blockhook_register(aTHX_ &k_hooks);
+
+MODULE = Kataron PACKAGE = Kataron::Magic
+PROTOTYPES: DISABLE
+
+SV *
+_newtype(SV *name, SV *operation)
+    CODE:
+        const char *kind = SvPV_nolen(operation);
+        if (!strEQ(kind, "Int") && !strEQ(kind, "Str") && !strEQ(kind, "unwrap"))
+            croak("Kataron: invalid scalar newtype operation");
+        CV *handler = newXS(NULL, k_newtype, __FILE__);
+        MAGIC *mg = sv_magicv2_add((SV *)handler, K_FACTORY, 0, newSVsv(name));
+        MgPRIV(mg) = *kind;
+        RETVAL = newRV_noinc((SV *)handler);
+    OUTPUT:
+        RETVAL
+
+SV *
+_brand(SV *value)
+    CODE:
+        SV *name = k_brand(aTHX_ value);
+        if (!name) XSRETURN_UNDEF;
+        RETVAL = newSVsv(name);
+    OUTPUT:
+        RETVAL
+
+bool
+_prepare(SV *ref, SV *name, SV *result, ...)
+    CODE:
+        if (!SvROK(ref) || SvTYPE(SvRV(ref)) != SVt_PVCV)
+            croak("Kataron: expected a code reference");
+        RETVAL = k_prepare(aTHX_ (CV *)SvRV(ref), name, &ST(2), items - 3);
+    OUTPUT:
+        RETVAL
+
+bool
+native(SV *ref)
+    CODE:
+        MAGIC *mg = SvROK(ref) && SvTYPE(SvRV(ref)) == SVt_PVCV
+            ? sv_magicv2_find_by_funcs(SvRV(ref), K_CODE) : NULL;
+        RETVAL = mg && MgPRIV(mg) == K_INSTALLED;
+    OUTPUT:
+        RETVAL
+
+SV *
+_category(SV *value)
+    CODE:
+        SV *brand = k_brand(aTHX_ value);
+        if (brand)
+            RETVAL = newSVpvf("named:%" SVf, SVfARG(brand));
+        else if (!SvOK(value))
+            RETVAL = newSVpvs("Undef");
+        else if (SvROK(value))
+            RETVAL = newSVpv(sv_reftype(SvRV(value), TRUE), 0);
+        else
+            RETVAL = looks_like_number(value) ? newSVpvs("Num") : newSVpvs("Str");
+    OUTPUT:
+        RETVAL
+
+bool
+_primitive(SV *type, SV *value)
+    CODE:
+        RETVAL = k_accepts(aTHX_ SvPV_nolen(type), value);
+    OUTPUT:
+        RETVAL

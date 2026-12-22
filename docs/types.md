@@ -84,7 +84,7 @@ Put type definitions before use. A forward declaration is a Perl sub declaration
 | --- | --- | --- |
 | D1 | `type Row = {id: Int}` | Transparent alias with the same representation and type identity. |
 | D2 | `refine Port = Int where sub ($n) { 1 <= $n && $n <= 65535 }` | Predicate-checked subset. A successful Port construction preserves the scalar. |
-| D3 | `newtype UserId = Int` | Nominal wrapper with a checked constructor and `UserId::unwrap($id)`. |
+| D3 | `newtype UserId = Int` | [Nominal type](magic.md#nominal-scalars) with a checked constructor and `UserId::unwrap($id)`. |
 | D4 | `data Lookup = Found(UserId) \| Missing` | Closed set of tagged constructors. Each carries zero or one value. Use a record to bundle fields. |
 | D5 | `match($value, Found => sub ($id) { ... }, Missing => sub { ... })` | Exhaustive elimination. Each arm occurs once with the corresponding payload count. |
 | D6 | `sub read_port :T(-> Int? ![IO]);` | Trusted forward declaration outside BEGIN. No body is installed. |
