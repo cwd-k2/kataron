@@ -37,8 +37,8 @@ newtype Id = Int;
 newtype Other = Int;
 sub select_one :T(Bool, a, a -> a) ($f,$x,$y) { $f ? $x : $y }
 sub first :T(a, a -> a) ($x,$y) { return $x if defined $x; $y }
-sub fallback :T(Int, Int -> Num) ($x,$y) { return $x unless $y; 2 }
-sub second :T(Str, Int -> Num) ($x,$y) { $y }
+sub fallback :T(Int, Int -> Int) ($x,$y) { return $x unless $y; 2 }
+sub second :T(Str, Int -> Int) ($x,$y) { $y }
 sub project :T(a, b, b -> b) ($x,$y,$z) { $z }
 sub widen :T(Int -> Any) ($x) { $x }
 sub number :T(Num -> Num) ($x) { $x + 0 }
@@ -71,7 +71,7 @@ eval { widen('bad') };
 like $@, qr/argument 1 expected Int/;
 
 my $dual = dualvar(42,'answer');
-is second('text', $dual), 'answer', 'widening preserves the display string';
+is second('text', $dual), 'answer', 'projection preserves the display string';
 is number($dual), 42, 'an integer dualvar satisfies Num';
 is first($dual, 42), 'answer', 'generic category agrees with the numeric contract';
 

@@ -11,20 +11,28 @@ static OP *k_return(pTHX);
 
 /* Walk structural children, never op_next (which may contain loops).
  * Validate first, install only after attributes and optimization finish. */
-static bool k_exits(OP *op, unsigned depth, bool install)
+enum k_walk { K_INSPECT, K_STORES, K_CONTRACT };
+static bool k_walk_ops(OP *op, unsigned depth, enum k_walk mode)
 {
     if (!op || depth > 96) return FALSE;
     switch (op->op_type) {
     case OP_GOTO: case OP_SUBST: case OP_PUSHDEFER: case OP_ENTERTRYCATCH:
         return FALSE;
+    case OP_PADSV_STORE:
+        if (mode != K_INSPECT && k_stock(op, OP_PADSV_STORE) &&
+            !(op->op_private & (OPpLVAL_INTRO | OPpPAD_STATE)) &&
+            (op->op_flags & OPf_WANT) == OPf_WANT_VOID &&
+            (op->op_flags & OPf_KIDS) && k_stock(cUNOPx(op)->op_first, OP_PADSV))
+            op->op_ppaddr = k_store;
+        break;
     case OP_RETURN:
-        if (install) op->op_ppaddr = k_return;
+        if (mode == K_CONTRACT) op->op_ppaddr = k_return;
         else if (op->op_ppaddr != PL_ppaddr[OP_RETURN]) return FALSE;
         break;
     }
     if (op->op_flags & OPf_KIDS) {
         for (OP *kid = cUNOPx(op)->op_first; kid; kid = OpSIBLING(kid))
-            if (!k_exits(kid, depth + 1, install)) return FALSE;
+            if (!k_walk_ops(kid, depth + 1, mode)) return FALSE;
     }
     return TRUE;
 }
@@ -32,7 +40,7 @@ static bool k_exits(OP *op, unsigned depth, bool install)
 static OP *k_pre(pTHX_ SV *cv, OP *body, MAGIC *mg)
 {
     PERL_UNUSED_ARG(cv);
-    if (k_exits(body, 0, FALSE)) MgPRIV(mg) = K_SAFE;
+    if (k_walk_ops(body, 0, K_INSPECT)) MgPRIV(mg) = K_SAFE;
     return body;
 }
 
@@ -41,7 +49,7 @@ static OP *k_entry(CV *cv)
     OP *op = k_statement(CvSTART(cv));
     OP *end = CvROOT(cv);
     if (!k_stock(op, OP_MULTIPARAM) || !k_stock(end, OP_LEAVESUB) ||
-        !k_exits(end, 0, FALSE)) return NULL;
+        !k_walk_ops(end, 0, K_INSPECT)) return NULL;
     return op;
 }
 
@@ -75,6 +83,13 @@ static bool k_prepare(pTHX_ CV *cv, SV *name, SV *params, SV **types, size_t n)
     MgAUXSV_set(mg, (SV *)plan);
     MgPRIV(mg) = K_PENDING;
     return TRUE;
+}
+
+static SV **k_installed(pTHX_ SV *ref)
+{
+    if (!SvROK(ref) || SvTYPE(SvRV(ref)) != SVt_PVCV) return NULL;
+    MAGIC *mg = sv_magicv2_find_by_funcs(SvRV(ref), K_CODE);
+    return mg && MgPRIV(mg) == K_INSTALLED ? AvARRAY((AV *)MgAUXSV(mg)) : NULL;
 }
 
 static SV **k_plan(pTHX_ const PERL_CONTEXT *cx)
@@ -158,9 +173,30 @@ static OP *k_result(pTHX)
     return PL_ppaddr[OP_LEAVESUB](aTHX);
 }
 
+/* Up to CHECK the ordinary exit remains checked, including BEGIN calls.
+ * Never replace another extension's dispatcher or change argument checks. */
+static bool k_apply_proof(pTHX_ SV *ref, SV *name, SV *shape)
+{
+    SV **plan = k_installed(aTHX_ ref);
+    if (PL_phase != PERL_PHASE_CHECK || !plan || SvOK(plan[K_PROOF]) ||
+        SvOK(plan[K_PARAMS]) || !sv_eq(name, plan[K_NAME])) return FALSE;
+    CV *cv = (CV *)SvRV(ref);
+    OP *entry = k_statement(CvSTART(cv)), *end = CvROOT(cv);
+    if (!entry || entry->op_type != OP_MULTIPARAM || entry->op_ppaddr != k_arguments ||
+        !end || end->op_type != OP_LEAVESUB || end->op_ppaddr != k_result ||
+        !k_matches_proof(aTHX_ cv, entry, plan, shape)) return FALSE;
+    sv_setpvs(plan[K_PROOF], "rust");
+    end->op_ppaddr = PL_ppaddr[OP_LEAVESUB];
+    return TRUE;
+}
+
 static MAGIC *k_post(pTHX_ SV *cv, SV *compcv, MAGIC *mg)
 {
-    if (MgPRIV(mg) != K_PENDING) return NULL;
+    if (MgPRIV(mg) != K_PENDING) {
+        if (MgPRIV(mg) == K_SAFE && !TAINTING_get && cv == compcv)
+            k_walk_ops(CvROOT((CV *)cv), 0, K_STORES);
+        return NULL;
+    }
     OP *entry = k_entry((CV *)cv), *end = CvROOT((CV *)cv);
     if (cv != compcv || !entry)
         croak("Kataron: CV changed during attribute processing");
@@ -172,7 +208,7 @@ static MAGIC *k_post(pTHX_ SV *cv, SV *compcv, MAGIC *mg)
     bool free_input = proven && aux->n_positional == 1 && *SvPVX(plan[K_ARGS]) == '$';
     if (aux->n_positional && !free_input) entry->op_ppaddr = k_arguments;
     if (!proven) {
-        k_exits(end, 0, TRUE);
+        k_walk_ops(end, 0, K_CONTRACT);
         end->op_ppaddr = k_result;
     }
     MgPRIV(mg) = K_INSTALLED;

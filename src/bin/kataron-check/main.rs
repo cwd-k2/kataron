@@ -22,6 +22,7 @@ fn run() -> Result<u8, String> {
     let mut rule_paths = Vec::<PathBuf>::new();
     let mut project_rules = true;
     let mut action = None;
+    let mut runtime = false;
     let mut argv = std::env::args().skip(1);
     let mut options = true;
     while let Some(arg) = argv.next() {
@@ -32,7 +33,7 @@ fn run() -> Result<u8, String> {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "kataron-check [--json] [--strict] [--verbose] [--root DIR] [--rules FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR ...]"
+                    "kataron-check [--json | --runtime-proofs] [--strict] [--verbose] [--root DIR] [--rules FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR ...]"
                 );
                 return Ok(0);
             }
@@ -50,6 +51,7 @@ fn run() -> Result<u8, String> {
                     argv.next().ok_or("--verify needs a proof file")?.into(),
                 ))
             }
+            "--runtime-proofs" => runtime = true,
             "--strict" => strict = true,
             "--rules" => rule_paths.push(argv.next().ok_or("--rules needs a manifest")?.into()),
             "--no-project-rules" => project_rules = false,
@@ -63,6 +65,9 @@ fn run() -> Result<u8, String> {
         }
     }
 
+    if runtime && (json || action.is_some() || paths.is_empty()) {
+        return Err("--runtime-proofs requires source paths and its own output stream".into());
+    }
     let mut ws = Workspace::default();
     let manifest = PathBuf::from(MANIFEST);
     if project_rules && manifest.try_exists().map_err(|e| e.to_string())? {
@@ -86,7 +91,12 @@ fn run() -> Result<u8, String> {
     let mut errors = 0;
     let mut unchecked = 0;
     let mut records = vec![];
-    for (path, report) in ws.analyze() {
+    let (reports, proofs) = if runtime {
+        ws.analyze_runtime()
+    } else {
+        (ws.analyze(), vec![])
+    };
+    for (path, report) in reports {
         let doc = &ws.docs[&path];
         for d in report.issues {
             let hint = d.code == "Unchecked";
@@ -101,14 +111,19 @@ fn run() -> Result<u8, String> {
             if json {
                 records.push(json!({"file":path,"line":line+1,"column":col+1,"endLine":end+1,"endColumn":ec+1,"code":d.code,"message":d.message,"severity":if hint&&!strict{"hint"}else{"error"}}))
             } else if !hint || strict || verbose {
-                println!(
+                let message = format!(
                     "{}:{}:{} [{}] {}",
                     path,
                     line + 1,
                     col + 1,
                     d.code,
                     d.message
-                )
+                );
+                if runtime {
+                    eprintln!("{message}")
+                } else {
+                    println!("{message}")
+                }
             }
         }
     }
@@ -122,6 +137,9 @@ fn run() -> Result<u8, String> {
             "{} files, {errors} errors, {unchecked} unchecked",
             ws.docs.len()
         )
+    }
+    if runtime && errors == 0 {
+        println!("{}", json!({"version":1,"returns":proofs}));
     }
     Ok(u8::from(errors != 0))
 }

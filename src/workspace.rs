@@ -56,6 +56,11 @@ impl Workspace {
     pub fn analyze(&self) -> Reports {
         self.snapshot().reports
     }
+    pub fn analyze_runtime(&self) -> (Reports, Vec<crate::RuntimeProof>) {
+        let snapshot = self.snapshot();
+        let proofs = crate::runtime::collect(&self.docs, &snapshot.reports, &snapshot.resolved);
+        (snapshot.reports, proofs)
+    }
     pub fn snapshot(&self) -> Snapshot {
         self.build(None)
     }

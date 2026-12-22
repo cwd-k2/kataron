@@ -39,7 +39,7 @@ The program prints `0` and `8080`. Try replacing `0` with `'http'`. The checker 
 | `use Kataron;` | Yes | Enable declaration keywords, attributes and checked constructors |
 | `use Kataron -check;` | Yes | Run the checker once at CHECK on saved files that opted in |
 | `use Kataron -runtime;` | Yes | Check supplied arguments, consumed results and scalar stores |
-| `use Kataron -check, -runtime;` | Yes | Combine both modes |
+| `use Kataron -check, -runtime;` | Yes | Check once and [omit verified return checks](magic.md#rust-return-proofs) on matching functions |
 
 Perl can execute BEGIN blocks even under `perl -c`. Use the standalone CLI to inspect source without executing the project. To try `-check` before installation, set `KATARON_CHECK_BIN` to the full path of the built checker.
 

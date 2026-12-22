@@ -158,3 +158,34 @@ static XS(k_newtype)
     ST(0) = out;
     XSRETURN(1);
 }
+
+/* Perl normally discards value magic before a store. Reuse the two
+ * existing nodes only for a live signed ID with no other magic. */
+static MAGIC *k_integer_id(pTHX_ SV *sv)
+{
+    if (SvTYPE(sv) != SVt_PVMG || !SvMAGICAL(sv) || SvREADONLY(sv) || SvIsCOW(sv) || SvROK(sv) ||
+        !k_plain_iv(aTHX_ sv)) return NULL;
+    MAGIC *a = SvMAGIC(sv), *b = a ? a->mg_moremagic : NULL;
+    if (!b || b->mg_moremagic || !MgIsV2(a) || !MgIsV2(b)) return NULL;
+    MAGIC *value = MgFUNCS(a) == K_WATCH ? b : a;
+    MAGIC *watch = value == a ? b : a;
+    if (MgFUNCS(value) != K_VALUE || MgFUNCS(watch) != K_WATCH ||
+        !MgHasKEYIV(value) || MgPRIV(value) || MgKEYIV(value) != SvIVX(sv)) return NULL;
+    return value;
+}
+
+static OP *k_store(pTHX)
+{
+    SV *to = PAD_SVl(PL_op->op_targ);
+    if (LIKELY(!SvMAGICAL(to))) return PL_ppaddr[OP_PADSV_STORE](aTHX);
+    SV *from = *PL_stack_sp;
+    MAGIC *dst = k_integer_id(aTHX_ to);
+    MAGIC *src = dst ? k_integer_id(aTHX_ from) : NULL;
+    if (!src || TAINTING_get || MgAUXSV(src) != MgAUXSV(dst))
+        return PL_ppaddr[OP_PADSV_STORE](aTHX);
+
+    sv_setiv(to, SvIVX(from));
+    MgKEYIV_set(dst, SvIVX(to));
+    rpp_popfree_1_NN();
+    return PL_op->op_next;
+}

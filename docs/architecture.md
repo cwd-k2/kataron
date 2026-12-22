@@ -5,7 +5,7 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | Module | Responsibility |
 | --- | --- |
 | xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks |
-| xs/proof.h | Local evidence for skipping redundant return checks on finalized Perl ops |
+| xs/proof.h | Local identity checks and matching Rust return evidence against finalized ops |
 | xs/contracts.h | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
 | xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
 | Kataron.xs and lib/Kataron/Keyword.pm | Lexical declaration handling and dispatch to the Perl API |
@@ -18,6 +18,7 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/extension.rs | Library exports, explicit imports and literal names |
 | src/types/effects.rs | Symbolic rows, substitution, union and inclusion under assumptions |
 | src/check/effects.rs | Body traces, effect propagation and call instantiation evidence |
+| src/runtime.rs | Select proven results from the final report and describe the executable expression for XS |
 | src/subtype.rs | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
 | src/obligation.rs | Source propositions, obligation collection and discharge after inference stabilizes |
 | lib/Kataron/Rules.pm | Compile-time registration, adapter source tracking and JSON export |

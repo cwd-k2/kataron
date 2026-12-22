@@ -153,9 +153,14 @@ _prepare(SV *ref, SV *name, SV *params, SV *result, ...)
 bool
 native(SV *ref)
     CODE:
-        MAGIC *mg = SvROK(ref) && SvTYPE(SvRV(ref)) == SVt_PVCV
-            ? sv_magicv2_find_by_funcs(SvRV(ref), K_CODE) : NULL;
-        RETVAL = mg && MgPRIV(mg) == K_INSTALLED;
+        RETVAL = k_installed(aTHX_ ref) != NULL;
+    OUTPUT:
+        RETVAL
+
+bool
+_apply_proof(SV *ref, SV *name, SV *shape)
+    CODE:
+        RETVAL = k_apply_proof(aTHX_ ref, name, shape);
     OUTPUT:
         RETVAL
 
@@ -177,11 +182,8 @@ _primitive(SV *type, SV *value)
 SV *
 elision(SV *ref)
     CODE:
-        MAGIC *mg = SvROK(ref) && SvTYPE(SvRV(ref)) == SVt_PVCV
-            ? sv_magicv2_find_by_funcs(SvRV(ref), K_CODE) : NULL;
-        if (!mg || MgPRIV(mg) != K_INSTALLED) XSRETURN_UNDEF;
-        SV *why = AvARRAY((AV *)MgAUXSV(mg))[K_PROOF];
-        if (!SvOK(why)) XSRETURN_UNDEF;
-        RETVAL = newSVsv(why);
+        SV **plan = k_installed(aTHX_ ref);
+        if (!plan || !SvOK(plan[K_PROOF])) XSRETURN_UNDEF;
+        RETVAL = newSVsv(plan[K_PROOF]);
     OUTPUT:
         RETVAL

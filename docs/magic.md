@@ -10,6 +10,8 @@ On Linux with a C toolchain, make, curl, sha256sum and tar, run the following fr
 sh tools/build-perl.sh
 export PATH="$PWD/local/perl/bin:$PATH"
 perl -V:version -V:usevaluemagic -V:taint_support
+cargo build --locked
+export KATARON_CHECK_BIN="$PWD/target/debug/kataron-check"
 perl Makefile.PL && make && make test
 perl -Mblib example/magic.pl
 perl -Mblib tools/bench-magic.pl
@@ -26,9 +28,10 @@ use Kataron -runtime;
 newtype UserId = Int;
 sub unpack_id :T({id: a} -> a) ($record) { return $record->{id} }
 sub choose :T(Bool, a, a -> a) ($flag, $left, $right) { $flag ? $left : $right }
+sub positive :T(Int -> Bool) ($n) { $n > 0 }
 sub forward :T(UserId -> UserId) ($id) { $id }
 
-my $external = choose(!!1, UserId(41), UserId(0));
+my $external = choose(positive(41), UserId(41), UserId(0));
 my $copy = forward(unpack_id({id => $external}));
 my $increment = sub :T(Int -> Int) ($n) { $n + 1 };
 say $increment->(UserId::unwrap($copy));
@@ -48,15 +51,31 @@ The native path requires a fixed Perl signature with required positional paramet
 
 | Evidence | Verified shape |
 | --- | --- |
-| `parameter` | A parameter flows directly to the exit. The simple input and result contracts are equal, the result is `Any`, or an `Int` flows to `Num`. |
+| `parameter` | A parameter flows directly to the exit. The simple input and result contracts are equal or the result is `Any`. |
 | `constant` | An immutable, nonmagical scalar literal passes its result contract at compile time. |
 | `branches` | Both alternatives of a ternary or a conditional early return independently satisfy one of the rules above. |
+| `rust` | The checker proved the result and the compiled function matched the returned evidence during CHECK. |
 
 For example, `Kataron::Magic::elision(\&choose)` reports `branches`. The condition must read a parameter directly or use `defined` on it. Direct truth tests on `Any` or a type variable can call an overloaded operator, so these keep their checks. A write, a call, a composite contract, an unrecognized instruction or one unproven arm keeps the exit check for the entire subroutine.
 
 Perl always enforces arity. Both alternatives must satisfy their input contracts even when only one will be used. When a proven body has one type variable, the argument checks compare categories in a single temporary scalar. A lone generic argument needs no category check. More complex bodies use the dynamically scoped binding table.
 
-Acceptance by the standalone Rust analyzer alone never disables checks. Effect bounds and proof obligations remain static. Recheck hook order and optimized ops before changing interpreter versions or combining op rewriters.
+## Rust return proofs
+
+Use `use Kataron -check, -runtime;` in a saved file. To check an existing program that already uses `-runtime`, run the following with the matching checker built above.
+
+```sh
+"$KATARON_CHECK_BIN" --runtime-proofs example/magic.pl
+perl -Mblib -MKataron=-check example/magic.pl
+```
+
+For `positive`, the checker emits `Bool Int : p0 i0 gt`. The result and input contracts come first. The operation reads parameter zero, reads the literal integer zero and performs a numeric greater-than comparison. After CHECK, `Kataron::Magic::elision(\&positive)` returns `rust`. Arity and input checks still run.
+
+1. Rust uses the final inferred expression type and the existing subtype solver with no extra assumptions. A diagnostic in the function excludes it. Any checker error prevents the batch from being published.
+2. The existing CHECK subprocess sends versioned JSON directly to Perl. The checker executable is trusted. There is no saved proof cache or second checker invocation. The standalone `--prove` and `--verify` commands continue to handle source obligations separately.
+3. Perl matches the canonical file and qualified function name. XS compares the installed contract, parameter slots, literal values, stock dispatch pointers and final executable sequence. Only the local `leavesub` pointer changes. A mismatch keeps the runtime check. Calls during BEGIN execute before this optimization.
+
+The supported subset is a named, fixed-arity function on `Int`, `Num`, `Str` and `Bool` with one expression or one final return. It includes direct projection, numeric and string comparisons, `defined`, `length`, logical negation and addition, subtraction or multiplication returning `Num`. Operands are direct parameters or small decimal integer constants. Arithmetic returning `Int` retains validation because Perl may promote the result. The Rust solver owns widening such as `Int` to `Num`, so `-runtime` alone now keeps that check. Calls, mutable containers, user predicates and type variables stay outside this export. Effects and source obligations remain static.
 
 ## Nominal scalars
 
@@ -68,25 +87,29 @@ An Int or Str newtype, including a transparent alias resolving to one, is an ord
 - Propagation skips Perl's temporary operator annotations. Arithmetic and concatenation produce ordinary values in the tested cases. An associated ScalarVar post-write hook invalidates the identity after an in-place change. Typed variable assignments still use `tie` to reject a bad write before replacing the previous value.
 - A scalar is visible to ordinary Perl operators. The contract cannot prevent arbitrary untyped Perl or third-party XS from changing it. Do not rely on an identity surviving serialization, hash keys, or foreign conversions. Reconstruct a validated value on entry.
 
+### Repeated integer stores
+
+For a direct lexical assignment in void context inside an eligible subroutine, CODE Magic can specialize the local `padsv_store` instruction. Two valid signed integers of the same nominal type can reuse the destination's existing value and watcher nodes. The payload and inline snapshot change together. Other aliases to the destination observe the store.
+
+Initial binding, different brands, taint mode, tied variables, read-only values, extra magic, strings, unsigned integers and dualvars take Perl's regular route. Ordinary untagged assignments at a specialized site pay a dispatch check. The interpreter and its global op table remain unchanged.
+
 ## Measurements
 
-Linux x86-64, threaded Perl 5.45.6 with Value Magic and `-O2`. Both builds used the same interpreter and CPU affinity. Run the current `tools/bench-magic.pl 150000` with each checkout's own `perl -Mblib`. Each run warms up once and takes the median of seven timed samples per operation. Cells show the median of three alternating runs in process CPU ns/op. The baseline is `9eb2005`.
+```sh
+perl -Mblib tools/bench-runtime.pl
+perl -Mblib -MKataron=-check tools/bench-runtime.pl
+```
 
-| Operation | 0.202 | 0.203 |
-| --- | ---: | ---: |
-| Unannotated increment | 100.4 | 118.0 |
-| Checked Int increment | 142.8 | 152.0 |
-| Generic identity | 99.7 | 94.9 |
-| Generic conditional return | 473.3 | 195.5 |
-| Generic ternary | 533.4 | 220.8 |
-| Early return with arithmetic | 152.4 | 154.4 |
-| Record containing an array of three integers | 229.5 | 227.8 |
-| Generic array head | 526.8 | 383.7 |
-| UserId assignment | 99.5 | 101.8 |
-| UserId extraction | 189.6 | 92.0 |
-| Checked UserId identity | 438.6 | 443.2 |
-| UserId construction and extraction | 344.3 | 210.2 |
+Linux x86-64, threaded Perl 5.45.6 with Value Magic and `-O2`. The baseline is `e363fdc`. Each build used the same script, interpreter and CPU affinity. Each run warmed up once and took the median of seven samples of 500,000 iterations. Cells show the median of five alternating runs in process CPU ns/op. The copy loops alternate two distinct values and count both assignments. Compilation and checker startup are excluded.
 
-The two generic selections avoid a second check and a per-call hash. Repeated type variables in arrays reuse the bound category. Integer extraction avoids creating a temporary branded copy. Ordinary assignment still requires value magic and sometimes a new watcher. Its measured ranges overlap (99.0–114.9 and 101.7–131.3 ns/op). The arithmetic return remains checked. Small differences also occurred in the unannotated control. These timings exclude compilation, memory use and static analysis.
+| Operation | 0.203 runtime | 0.204 runtime | 0.204 check + runtime |
+| --- | ---: | ---: | ---: |
+| Plain integer copy | 19.1 | 20.9 | 20.1 |
+| Repeated signed ID copy | 110.4 | 35.4 | 34.0 |
+| Integer comparison | 162.8 | 196.4 | 144.7 |
+| String length | 191.0 | 187.9 | 143.2 |
+| Multiplication returning Num | 149.0 | 155.8 | 137.3 |
+
+The ID copy ranges separated (107.1–115.3 vs 30.5–45.2 ns/op with runtime alone). The plain copy median rose by 1.8 ns. Function timings varied across runs, including the two runtime-only builds. Compare the two 0.204 columns to isolate the effect of return checks. The benchmark exercises only a small subset of Perl assignments. Use `tools/bench-magic.pl` for the broader call and constructor suite.
 
 See the [5.45.6 Magic API](https://perldoc.perl.org/5.45.6/perlapi#Magic-v2), [subroutine construction](https://github.com/Perl/perl5/blob/v5.45.6/op.c#L12457) and [value propagation experiments](https://github.com/Perl/perl5/blob/v5.45.6/ext/XS-APItest/t/magicv2-value.t).

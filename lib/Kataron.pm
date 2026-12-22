@@ -1,6 +1,6 @@
 package Kataron;
 use v5.40;
-our $VERSION = '0.203';
+our $VERSION = '0.204';
 use Kataron::Compiler ();
 use Kataron::Declarations ();
 my %packages;
@@ -14,6 +14,7 @@ sub import ($class, @opts) {
     Kataron::Compiler::enable($file) if $opts{'-check'};
     if ($opts{'-runtime'}) {
         require Kataron::Runtime;
+        Kataron::Compiler::runtime($file);
         $^H{'Kataron/runtime'} = 1;
     }
     # Command-line -MKataron=-check and a file's own use Kataron can target
