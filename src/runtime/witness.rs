@@ -38,7 +38,8 @@ impl<'a> Facts<'a> {
     pub fn encode(&self, f: &Function, sub: Expr<'_>) -> Option<(String, Vec<Local>)> {
         let sig = &f.sig;
         let contract = std::iter::once(&sig.ret).chain(&sig.args);
-        if !f.annotated
+        if sub.header().is_some()
+            || !f.annotated
             || f.minimum != sig.args.len()
             || !sig.requires.is_empty()
             || !contract.clone().all(primitive)

@@ -1,5 +1,7 @@
+mod contract;
 mod surface;
 use crate::{Report, Span};
+pub(crate) use contract::{Contracts, Header};
 use surface::Surface;
 use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
@@ -64,6 +66,11 @@ impl Document {
         }
         Some(start + line.len())
     }
+    pub fn extended(&self) -> bool {
+        self.root()
+            .contracts()
+            .is_some_and(|s| !s.regions.is_empty())
+    }
     pub fn replace(&mut self, span: Span, replacement: &str) {
         let mut change = InputEdit {
             start_byte: span.start,
@@ -124,8 +131,22 @@ impl<'a> Expr<'a> {
             range
         }
     }
+    pub fn contracts(self) -> Option<&'a Contracts> {
+        self.surface.map(|s| &s.contracts)
+    }
+    pub fn header(self) -> Option<&'a Header> {
+        self.contracts()?.subs.get(&self.span().start)
+    }
+    pub fn contract(self) -> Option<&'a str> {
+        self.contracts()?
+            .variables
+            .get(&self.span().start)
+            .map(String::as_str)
+    }
     pub fn declaration(self) -> bool {
-        self.surface.is_some_and(|s| s.contains(self.span().start))
+        self.surface.is_some_and(|s| {
+            s.contains(self.span().start) || s.contracts.terms.contains_key(&self.span().start)
+        })
     }
     pub fn computed(self) -> bool {
         self.surface.is_some_and(|s| s.computed(self.span().start))

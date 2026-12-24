@@ -26,19 +26,86 @@ impl Check<'_> {
         } else {
             n.field("arguments").map_or_else(Vec::new, Expr::list)
         };
+        if !method
+            && name == "shift"
+            && (nodes.is_empty() || nodes.len() == 1 && nodes[0].text() == "@_")
+        {
+            if let Some(slot) = self.env.get_mut(&Binding::Named("@_".into())) {
+                if let Tuple(items) = &mut slot.current {
+                    return if items.is_empty() {
+                        Unknown
+                    } else {
+                        items.remove(0)
+                    };
+                }
+            }
+        }
+        if !method && name == "validate" {
+            if let Some(raw) = n
+                .contracts()
+                .and_then(|s| s.validations.get(&n.span().start))
+            {
+                for x in &nodes {
+                    self.scalar(*x);
+                }
+                if nodes.len() != 1 {
+                    self.out
+                        .emit(n.span(), "ArityMismatch", "validate requires one value")
+                }
+                return crate::signature::contract::value(
+                    &format!("Result<{raw}, ValidationError>"),
+                    self.names,
+                    &self.params,
+                )
+                .unwrap_or_else(|e| {
+                    self.out.emit(n.span(), "InvalidType", e);
+                    Unknown
+                });
+            }
+        }
+        if !method && name == "decide" {
+            if let Some((arg, domain, _)) = self.decision(n) {
+                let ty = self.scalar(arg);
+                self.check_arg(arg, &domain, &ty, "predicate");
+                return Bool;
+            }
+        }
         if !method && name == "match" {
             return self.match_arms(n, &nodes);
         }
         if !method && matches!(name, "push" | "unshift") && !nodes.is_empty() {
             let target = self.array_type(nodes[0]);
+            let mut added = vec![];
             for x in &nodes[1..] {
                 let t = self.expr(*x);
                 if let Array(elem) = &target {
                     self.check_arg(*x, elem, &t, name)
                 }
+                added.push(t);
+            }
+            if matches!(target, TupleRef(_)) {
+                self.out
+                    .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
+            }
+            if let Tuple(mut old) = target {
+                if let Some(slot) = self.env.get_mut(&self.program.binding(nodes[0])) {
+                    if self.out.storage.contains_key(&slot.def.start) {
+                        self.out
+                            .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
+                    } else {
+                        if name == "push" {
+                            old.extend(added)
+                        } else {
+                            added.extend(old);
+                            old = added
+                        }
+                        slot.current = Tuple(old);
+                    }
+                }
             }
             return Int;
         }
+        let mut parameters = vec![];
         let mut unmatched = false;
         let mut variadic = false;
         let mut inferred = None;
@@ -91,6 +158,9 @@ impl Check<'_> {
             }
         } else {
             let local = self.lookup(name);
+            if let Some(f) = &local {
+                parameters = f.parameters.clone()
+            }
             let qualified = self
                 .imports
                 .get(name)
@@ -126,12 +196,26 @@ impl Check<'_> {
         };
         let mut spread = false;
         for &x in &nodes {
-            if matches!(x.kind(), "array" | "hash") && name != "scalar" {
-                self.expr(x);
+            if matches!(
+                x.kind(),
+                "array" | "hash" | "array_deref_expression" | "map_grep_expression"
+            ) && name != "scalar"
+            {
+                if let Tuple(ts) = self.list_value(x) {
+                    args.extend(ts.into_iter().map(|t| (x, t)));
+                    continue;
+                }
                 spread = true;
                 continue;
             }
-            let actual = if x.kind() == "anonymous_subroutine_expression" {
+            let expected = resolved
+                .as_ref()
+                .and_then(|(_, sig)| sig.args.get(args.len()));
+            let actual = if x.kind() == "anonymous_array_expression"
+                && matches!(expected, Some(TupleRef(_)))
+            {
+                self.capture(x, true)
+            } else if x.kind() == "anonymous_subroutine_expression" {
                 // A callback sees the bindings learned from earlier arguments.
                 // Its return can bind a further type variable in the final pass.
                 let mut params = vec![];
@@ -161,7 +245,11 @@ impl Check<'_> {
             if actual == Never {
                 return Never;
             }
-            args.push((x, actual));
+            if let Tuple(ts) = actual {
+                args.extend(ts.into_iter().map(|t| (x, t)));
+            } else {
+                args.push((x, actual));
+            }
         }
         let mut extra = Effects::default();
         if let Some(key) = effect_key {
@@ -300,7 +388,18 @@ impl Check<'_> {
                 self.body.uncertain = true;
             }
             for goal in &applied.requires {
-                self.out.require(n.span(), goal, &self.given);
+                if let crate::types::Judgment::Condition(s) = goal {
+                    let value = order::apply(s, &parameters, &args);
+                    if !self.body.facts.proves(&value) {
+                        self.out.emit(
+                            n.span(),
+                            "Unproven",
+                            format!("{name} requires {s}, cannot establish {value}"),
+                        )
+                    }
+                } else {
+                    self.out.require(n.span(), goal, &self.given);
+                }
             }
             for (i, ((node, actual), expected)) in args.iter().zip(&applied.args).enumerate() {
                 self.check_arg(
@@ -313,6 +412,21 @@ impl Check<'_> {
             if let Some(t) = inferred {
                 self.expect(n, &applied.ret, &t, "derived result");
                 return t;
+            }
+            if let Constraint(base, p) = applied.ret {
+                // Facts about aliases can go stale. Export only relations to constants.
+                let post = order::apply(&p, &parameters, &args);
+                let stable = post
+                    .split("&&")
+                    .filter(|c| !c.contains('?') && !c.replace("$_", "").contains('$'))
+                    .map(str::trim)
+                    .collect::<Vec<_>>()
+                    .join(" && ");
+                return if stable.is_empty() {
+                    *base
+                } else {
+                    Constraint(base, stable)
+                };
             }
             return applied.ret;
         }
@@ -360,6 +474,7 @@ impl Check<'_> {
 
     fn unresolved(&mut self, n: Expr<'_>, args: &[(Expr<'_>, Ty)], message: String) -> Ty {
         self.body.uncertain = true;
+        self.body.facts = Default::default();
         for (arg, _) in args {
             if let Some(v) = self.env.get_mut(&self.program.binding(*arg)) {
                 v.current = self

@@ -1,5 +1,39 @@
 # Extending Kataron
 
+## Share types in the standalone checker
+
+Use one package per module. Put public names in literal Exporter lists. The static checker reads these declarations without calling `import`. A list can also contain exported functions.
+
+```perl
+package Local::Types;
+our @EXPORT = qw(Id);
+our @EXPORT_OK = qw(User Box);
+def Id: Type = Int;
+def User: Type = +{ id: Id };
+def Box<T: Type>: Type = +{ value: T };
+def Internal: Type = Str;
+1;
+```
+
+In another file in the same project, request the names you need.
+
+```perl
+use Local::Types qw(User Box);
+my $row: Box<User> = +{ value => +{ id => 42 } };
+```
+
+| Form | Visible short names |
+| --- | --- |
+| `use Local::Types;` | `Id` |
+| `use Local::Types qw(Id User);` | `Id`, `User` |
+| `use Local::Types ();` | None |
+
+All three forms allow public qualified names such as `Local::Types::User`. `Internal` stays private. A module can re-export an imported type by listing its short name. Conflicting short names produce a diagnostic. Use qualified names to disambiguate. Include providers and consumers in the same workspace. Use literal `qw` lists and acyclic dependencies. Dynamic export policies and tags are outside this static subset.
+
+These examples use [standalone syntax](provisional-syntax.md). To run contracts in Perl use the runtime library below.
+
+## Runtime libraries
+
 A library can add checked scalar types without changing the Rust checker. Perl owns the predicate. Source analysis sees its base, its name and the fact that successful construction preserves the value.
 
 ## Declare once

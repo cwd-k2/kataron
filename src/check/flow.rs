@@ -17,7 +17,11 @@ impl Check<'_> {
                 ty = self.branch(*stmt, last)
             } else {
                 let expr = *stmt;
-                ty = self.expr(expr);
+                ty = if last {
+                    self.result(expr)
+                } else {
+                    self.expr(expr)
+                };
                 if last && ty != Never {
                     self.check_result(Some(expr), expr, &ty, false)
                 }
@@ -68,6 +72,10 @@ impl Check<'_> {
         if *ty == Never {
             return;
         }
+        if let (Tuple(_), Some(n)) = (&expected, expr) {
+            self.check_arg(n, &expected, ty, "return");
+            return;
+        }
         match expr {
             None => self.out.emit(
                 at.span(),
@@ -94,9 +102,63 @@ impl Check<'_> {
             Some(n) => self.check_arg(n, &expected, ty, "return"),
         }
     }
+    pub(super) fn decision<'a>(&self, n: Expr<'a>) -> Option<(Expr<'a>, Ty, String)> {
+        if n.get("function") != "decide" {
+            return None;
+        }
+        let pred = n.field("arguments")?;
+        let Static(s) = &self.names.get(pred.get("function"))?.body else {
+            return None;
+        };
+        let crate::types::Static::Predicate(domain, body) = s.as_ref() else {
+            return None;
+        };
+        let arg = pred.field("arguments")?;
+        if arg.kind() == "list_expression" {
+            return None;
+        }
+        Some((arg, domain.clone(), body.clone()))
+    }
     pub(super) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
+        if truth {
+            if let Some((arg, domain, p)) = self.decision(cond) {
+                if let Some(slot) = self.env.get_mut(&self.program.binding(arg)) {
+                    if domain.accepts(&slot.current) == Verdict::Ok {
+                        slot.current = Constraint(Box::new(domain), p)
+                    }
+                }
+                return;
+            }
+        }
         let ir = self.program.instruction(cond);
         let (var, present) = match ir.op {
+            Op::Builtin(op @ ("defined" | "exists"))
+                if ir
+                    .inputs
+                    .first()
+                    .is_some_and(|x| x.kind() == "hash_element_expression") =>
+            {
+                let field = ir.inputs[0];
+                if let Some(base) = field.first() {
+                    if let Some(slot) = self.env.get_mut(&self.program.binding(base)) {
+                        if let Record(fs) | Open(fs, _) = &mut slot.current {
+                            if let Some((v, opt)) =
+                                fs.get_mut(field.get("key").trim_matches(['\'', '"']))
+                            {
+                                if truth {
+                                    *opt = false;
+                                    if op == "defined" {
+                                        *v = v.defined()
+                                    }
+                                } else if op == "defined" {
+                                    *v = Undef
+                                }
+                            }
+                        }
+                    }
+                }
+                return;
+            }
             Op::Builtin("defined") => (ir.inputs.first().copied(), truth),
             Op::Read(_) if truth => (Some(cond), true),
             Op::Unary("!" | "not") => {
@@ -130,6 +192,13 @@ impl Check<'_> {
                 b
             } else if *tb == Never {
                 a
+            } else if matches!(slot.current, Record(_) | Open(..))
+                && matches!(a, Record(_) | Open(..))
+                && matches!(b, Record(_) | Open(..))
+            {
+                // Presence and definedness from one arm expire at the join.
+                // Keep a changed shape when both branches agree on it.
+                if a == b { a } else { slot.current.clone() }
             } else {
                 a.join(b)
             };
@@ -143,9 +212,13 @@ impl Check<'_> {
         let inverted = matches!(branch.op, Op::Branch { inverted: true, .. });
         self.expr(cond);
         let base = self.env.clone();
+        let initial = self.body.facts.clone();
+        self.body.facts.add(cond.text(), !inverted);
         self.refine(cond, !inverted);
         let a = self.arm(yes, tail);
         let left = std::mem::replace(&mut self.env, base.clone());
+        let mut left_facts = std::mem::replace(&mut self.body.facts, initial);
+        self.body.facts.add(cond.text(), inverted);
         self.refine(cond, inverted);
         let b = if let Some(no) = rest.first() {
             self.arm(*no, tail)
@@ -155,6 +228,12 @@ impl Check<'_> {
             }
             Undef
         };
+        if a != Never {
+            if b != Never {
+                left_facts.common(&self.body.facts)
+            }
+            self.body.facts = left_facts;
+        }
         self.merge(base, left, self.env.clone(), &a, &b);
         a.join(b)
     }

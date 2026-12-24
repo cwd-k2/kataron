@@ -30,6 +30,15 @@ pub struct Symbol {
     pub def: Location,
     pub declaration: bool,
 }
+impl Symbol {
+    pub fn notation(&self) -> String {
+        match (&self.ty, self.name.chars().next()) {
+            (Ty::Array(t), Some('@')) => format!("Array<{}>", t.notation()),
+            (Ty::Hash(t), Some('%')) => format!("Hash<{}>", t.notation()),
+            _ => self.ty.notation(),
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Diagnostic {
     pub span: Span,
@@ -47,6 +56,7 @@ pub struct Report {
     // only the current type of each visible binding.
     pub(crate) storage: BTreeMap<usize, Ty>,
     pub symbols: Vec<Symbol>,
+    pub imported_types: BTreeMap<String, Symbol>,
     pub expressions: Vec<(Span, Ty)>,
 }
 impl Report {

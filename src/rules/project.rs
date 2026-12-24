@@ -68,6 +68,7 @@ fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
     Function {
         def,
         minimum,
+        parameters: vec![],
         variadic: false,
         annotated: true,
         explicit_effects: false,

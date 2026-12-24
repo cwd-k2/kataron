@@ -6,7 +6,15 @@ impl Ty {
             (Var(v), _) if *actual != Unknown => {
                 map.entry(v.clone()).or_insert_with(|| actual.clone());
             }
-            (Array(a), Array(b)) | (Hash(a), Hash(b)) => a.bind(b, map),
+            (Tuple(xs), Tuple(ys)) | (TupleRef(xs), TupleRef(ys)) => {
+                for (a, b) in xs.iter().zip(ys) {
+                    a.bind(b, map)
+                }
+            }
+            (Constraint(a, _), Constraint(b, _))
+            | (ScalarRef(a), ScalarRef(b))
+            | (Array(a), Array(b))
+            | (Hash(a), Hash(b)) => a.bind(b, map),
             (Data(n, xs), Data(m, ys)) if n == m => {
                 for (x, y) in xs.iter().zip(ys) {
                     if let (Some(a), Some(b)) = (x, y) {
@@ -58,6 +66,16 @@ impl Ty {
     }
     pub fn subst(&self, map: &Bindings) -> Self {
         match self {
+            Apply(name, t) => {
+                let Some(Constructor(f)) = map.get(name) else {
+                    return Unknown;
+                };
+                let Some(key) = f.params.first() else {
+                    return Unknown;
+                };
+                f.instantiate(&Bindings::from([(key.clone(), t.subst(map))]))
+                    .unwrap_or(Unknown)
+            }
             EffectSet(es) => es.subst(map).map_or(Unknown, EffectSet),
             Open(fs, r) => {
                 let mut fields: Fields = fs
@@ -88,6 +106,10 @@ impl Ty {
                     .map(|arg| arg.as_ref().map(|t| t.subst(map)))
                     .collect(),
             ),
+            Tuple(ts) => Tuple(ts.iter().map(|t| t.subst(map)).collect()),
+            TupleRef(ts) => TupleRef(ts.iter().map(|t| t.subst(map)).collect()),
+            ScalarRef(t) => ScalarRef(Box::new(t.subst(map))),
+            Constraint(t, p) => Constraint(Box::new(t.subst(map)), p.clone()),
             Array(t) => t.subst(map).array(),
             Hash(t) => Hash(Box::new(t.subst(map))),
             Union(xs) => xs.iter().map(|x| x.subst(map)).fold(Never, Self::join),
@@ -96,6 +118,25 @@ impl Ty {
                     .map(|(k, (t, o))| (k.clone(), (t.subst(map), *o)))
                     .collect(),
             ),
+            Fn(s) if !s.vars.is_empty() => {
+                let mut local = map.clone();
+                for name in &s.vars {
+                    let t = if let Some(v) = name.strip_prefix('!') {
+                        EffectSet(Effects {
+                            vars: BTreeSet::from([v.into()]),
+                            ..Default::default()
+                        })
+                    } else if let Some(v) = name.strip_prefix("..") {
+                        Open(Fields::new(), v.into())
+                    } else {
+                        Var(name.clone())
+                    };
+                    local.insert(name.clone(), t);
+                }
+                let mut nested = s.subst(&local);
+                nested.vars = s.vars.clone();
+                Fn(Box::new(nested))
+            }
             Fn(s) => Fn(Box::new(s.subst(map))),
             _ => self.clone(),
         }
@@ -117,10 +158,10 @@ impl Ty {
     pub(crate) fn mentions(&self, name: &str) -> bool {
         match self {
             Var(n) => n == name,
-            Array(t) | Hash(t) => t.mentions(name),
+            Apply(_, t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.mentions(name),
             Fn(sig) => sig.args.iter().any(|t| t.mentions(name)) || sig.ret.mentions(name),
             Data(_, args) => args.iter().flatten().any(|t| t.mentions(name)),
-            Union(ts) => ts.iter().any(|t| t.mentions(name)),
+            Tuple(ts) | TupleRef(ts) | Union(ts) => ts.iter().any(|t| t.mentions(name)),
             Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.mentions(name)),
             _ => false,
         }
@@ -140,6 +181,9 @@ impl Definition {
 }
 
 impl Ty {
+    pub(crate) fn within_budget(&self) -> bool {
+        self.fits(&Bindings::new(), 0, &mut 16384)
+    }
     fn fits(&self, map: &Bindings, depth: u8, remaining: &mut usize) -> bool {
         if *remaining == 0 || depth >= 96 {
             return false;
@@ -150,10 +194,12 @@ impl Ty {
             Var(n) => map
                 .get(n)
                 .is_none_or(|t| t.fits(&Bindings::new(), depth, remaining)),
-            Array(t) | Hash(t) | Refined(_, t) => child(t),
+            Apply(_, t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => {
+                child(t)
+            }
             Fn(sig) => sig.args.iter().all(&mut child) && child(&sig.ret),
             Data(_, args) => args.iter().flatten().all(child),
-            Union(ts) => ts.iter().all(child),
+            Tuple(ts) | TupleRef(ts) | Union(ts) => ts.iter().all(child),
             Open(fs, _) | Record(fs) => fs.values().all(|(t, _)| child(t)),
             _ => true,
         }

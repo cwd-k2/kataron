@@ -1,5 +1,7 @@
+pub(crate) mod contract;
 mod data;
 mod declarations;
+pub(crate) mod imports;
 use crate::{
     Location, Report, extension, signature,
     syntax::Expr,
@@ -10,6 +12,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Function {
     pub def: Location,
+    pub parameters: Vec<String>,
     pub sig: Sig,
     pub minimum: usize,
     pub variadic: bool,
@@ -29,6 +32,8 @@ pub(crate) fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
         .map(|n| n.children())
         .unwrap_or_default()
 }
+pub(crate) mod infer;
+pub(crate) use infer::implicit_parameters;
 fn header(key: Expr<'_>, names: &Names) -> Result<(String, Vec<String>), String> {
     signature::header(
         extension::literal(key).ok_or("expected a literal type head")?,
@@ -61,6 +66,7 @@ pub(crate) fn declarations(root: Expr<'_>) -> Vec<(&str, Expr<'_>)> {
 }
 pub(crate) struct Scope<'a> {
     pub names: Names,
+    pub defaults: std::sync::Arc<BTreeMap<String, Vec<String>>>,
     pub projected: std::collections::BTreeSet<usize>,
     pub rules: &'a crate::rules::Rules,
 }
@@ -77,6 +83,22 @@ pub(crate) fn collect<'a>(
     let mut names = extension::imports(root, libs, out);
     rules.imports(root, &mut names, out);
     for &(pkg, n) in &items {
+        if let Some((span, text, h)) = n.contracts().and_then(|t| t.terms.get(&n.span().start)) {
+            if text.starts_with("def $")
+                || text.starts_with("impl") && text.contains('$') && text.contains("axiom()")
+            {
+                out.emit(
+                    span.clone(),
+                    "Unchecked",
+                    "computed declaration requires a generated definition",
+                );
+                continue;
+            }
+            if let Err(e) = contract::collect((path, pkg), span, text, h, &mut names, idx, out) {
+                out.emit(span.clone(), "InvalidType", e)
+            }
+            continue;
+        }
         if n.computed() {
             match n.get("function") {
                 "prove" => out.emit(
@@ -113,8 +135,29 @@ pub(crate) fn collect<'a>(
             .filter(|p| p.kind() == "mandatory_parameter")
             .count();
         let ann = n.annotation(out);
-        let sig = match ann.map(|a| signature::signature(a.get("value"), &names)) {
-            Some(Ok(sig)) => {
+        let typed = n.header().is_some() || ann.is_some();
+        let parsed = n
+            .header()
+            .map(|h| signature::contract::signature(h, &names, &[]))
+            .or_else(|| ann.map(|a| signature::signature(a.get("value"), &names)));
+        let sig = match parsed {
+            Some(Ok(mut sig)) => {
+                // A partial contract leaves the other slots open to inference.
+                // Only generalize projections when the result is also implicit.
+                if sig.ret == Unknown && sig.args.contains(&Unknown) {
+                    for (slot, inferred) in sig.args.iter_mut().zip(infer::signature(n, &ps).args) {
+                        if *slot == Unknown {
+                            if let Var(var) = inferred {
+                                let mut fresh = var;
+                                while sig.vars.contains(&fresh) {
+                                    fresh.push('_');
+                                }
+                                sig.vars.push(fresh.clone());
+                                *slot = Var(fresh)
+                            }
+                        }
+                    }
+                }
                 if n.field("body").is_none() && n.child("signature").is_none() {
                     minimum = sig.args.len();
                 } else if ps.len() != sig.args.len() {
@@ -127,33 +170,33 @@ pub(crate) fn collect<'a>(
                 sig
             }
             Some(Err(e)) => {
-                out.emit(ann.unwrap().span(), "InvalidSignature", e);
+                out.emit(ann.unwrap_or(name).span(), "InvalidSignature", e);
                 continue;
             }
-            None => Sig {
-                requires: vec![],
-                vars: vec![],
-                args: vec![Unknown; ps.len()],
-                ret: Unknown,
-                effects: None,
-            },
+            None => infer::signature(n, &ps),
         };
         let id = qualify(pkg, name.text());
         let def = Location {
             file: path.into(),
             span: name.span(),
         };
+        let implicit = n.child("signature").is_none() && !typed;
         if idx
             .insert(
                 id.clone(),
                 Function {
                     def,
+                    parameters: ps
+                        .iter()
+                        .map(|p| p.first().map_or(String::new(), |v| v.text().into()))
+                        .collect(),
                     explicit_effects: sig.effects.is_some(),
                     sig,
                     minimum,
-                    variadic: ps.last().is_some_and(|p| p.kind() == "slurpy_parameter")
-                        && ann.is_none(),
-                    annotated: ann.is_some(),
+                    variadic: implicit
+                        || ps.last().is_some_and(|p| p.kind() == "slurpy_parameter")
+                            && ann.is_none(),
+                    annotated: typed,
                 },
             )
             .is_some()
@@ -166,6 +209,7 @@ pub(crate) fn collect<'a>(
         }
     }
     Scope {
+        defaults: Default::default(),
         names,
         projected,
         rules,

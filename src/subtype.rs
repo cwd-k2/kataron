@@ -84,8 +84,21 @@ impl Solver<'_> {
                 }
                 ("union introduction", best)
             }
-            (Refined(_, base), _) => ("refinement", premise(self, base, b)),
-            (Array(x), Array(y)) | (Hash(x), Hash(y)) => {
+            (Tuple(xs), Tuple(ys)) | (TupleRef(xs), TupleRef(ys)) if xs.len() == ys.len() => (
+                "tuple",
+                xs.iter().zip(ys).fold(Ok, |v, (x, y)| {
+                    let item = premise(self, x, y);
+                    v.and(if matches!(a, TupleRef(_)) {
+                        item.and(premise(self, y, x))
+                    } else {
+                        item
+                    })
+                }),
+            ),
+            (Constraint(base, _), _) | (Refined(_, base), _) => {
+                ("refinement", premise(self, base, b))
+            }
+            (ScalarRef(x), ScalarRef(y)) | (Array(x), Array(y)) | (Hash(x), Hash(y)) => {
                 ("invariance", premise(self, x, y).and(premise(self, y, x)))
             }
             (Data(n, xs), Data(m, ys)) if n == m && xs.len() == ys.len() => (

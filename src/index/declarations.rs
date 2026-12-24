@@ -75,6 +75,7 @@ pub(super) fn collect(
                     Function {
                         def,
                         sig,
+                        parameters: vec![],
                         variadic: false,
                         minimum: 1,
                         annotated: true,
@@ -97,6 +98,7 @@ pub(super) fn collect(
                 format!("{id}::unwrap"),
                 Function {
                     def: def.clone(),
+                    parameters: vec![],
                     variadic: false,
                     minimum: 1,
                     annotated: true,
@@ -114,6 +116,7 @@ pub(super) fn collect(
                 id,
                 Function {
                     def,
+                    parameters: vec![],
                     variadic: false,
                     minimum: 1,
                     annotated: true,

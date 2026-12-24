@@ -8,15 +8,21 @@ impl Check<'_> {
         let outer = std::mem::take(&mut self.body);
         let env = self.env.clone();
         let parameters = index::params(n);
-        let annotation = n.annotation(self.out).and_then(|a| {
-            match crate::signature::signature(a.get("value"), self.names) {
-                Ok(sig) => Some(sig),
-                Err(e) => {
-                    self.out.emit(a.span(), "InvalidSignature", e);
-                    None
+        let annotation = if let Some(h) = n.header() {
+            crate::signature::contract::signature(h, self.names, &self.params)
+                .map_err(|e| self.out.emit(n.span(), "InvalidSignature", e))
+                .ok()
+        } else {
+            n.annotation(self.out).and_then(|a| {
+                match crate::signature::signature(a.get("value"), self.names) {
+                    Ok(sig) => Some(sig),
+                    Err(e) => {
+                        self.out.emit(a.span(), "InvalidSignature", e);
+                        None
+                    }
                 }
-            }
-        });
+            })
+        };
         let mut args = vec![];
         let scope = annotation.as_ref().map(|sig| {
             if parameters.len() != sig.args.len() {
@@ -30,7 +36,7 @@ impl Check<'_> {
                     ),
                 );
             }
-            self.body.expected = Some(sig.ret.clone());
+            self.body.expected = (sig.ret != Unknown).then(|| sig.ret.clone());
             (
                 std::mem::replace(&mut self.params, sig.vars.clone()),
                 std::mem::replace(&mut self.given, sig.requires.clone()),
@@ -60,13 +66,16 @@ impl Check<'_> {
             self.params = params;
             self.given = given;
         }
-        let mut sig = annotation.unwrap_or_else(|| Sig {
+        let mut sig = annotation.unwrap_or(Sig {
             requires: vec![],
             args,
             vars: vec![],
-            ret: body.returns.into_iter().fold(tail, Ty::join),
+            ret: Unknown,
             effects: None,
         });
+        if sig.ret == Unknown {
+            sig.ret = body.returns.into_iter().fold(tail, Ty::join)
+        }
         if sig.effects.is_none() && !body.uncertain {
             sig.effects = Some(body.effects);
         }

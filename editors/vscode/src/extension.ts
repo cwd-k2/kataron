@@ -7,9 +7,10 @@ export async function activate(context: ExtensionContext) {
   const config = workspace.getConfiguration("kataron");
   const command = config.get<string>("server.path") || "kataron-lsp";
   const rules = workspace.createFileSystemWatcher("**/kataron.rules.json");
-  context.subscriptions.push(rules);
+  const sources = workspace.createFileSystemWatcher("**/*.{pl,pm,t}");
+  context.subscriptions.push(rules, sources);
   client = new LanguageClient("kataron", "Kataron", { command }, {
-    synchronize: { fileEvents: rules },
+    synchronize: { fileEvents: [rules, sources] },
     documentSelector: [{ scheme: "file", language: "perl" }],
   });
   context.subscriptions.push(client);

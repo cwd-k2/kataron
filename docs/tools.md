@@ -2,13 +2,32 @@
 
 ## Commands
 
-- `kataron-check` scans lib, or the current directory if there is no lib. Pass files, directories or `--root DIR` to specify the analysis set. Directories include .pl, .pm and .t files. Symlinks within them, hidden directories, build products and local dependencies are skipped.
+- `kataron-check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include .pl, .pm and .t files. Symlinks within them, hidden directories, build products and local dependencies are skipped.
+- `--root DIR` also selects the directory for the project manifest. Use `-` to add standard input. With just `-` the checker reads no other source files.
+- `--types` lists inferred declarations and positions. Combine with `--json` to include the `types` array. Standard input and `--types` are available in static check mode.
 - `--verbose` includes unverified expressions. `--strict` makes each such diagnostic an error. Exit status 0 means no reported errors, 1 means diagnostics failed the check, 2 means a usage or I/O failure.
 - `--json` emits a single object with files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
 - `use Kataron -check;` checks files that opt in during the current compilation. Set KATARON_CHECK_BIN to a specific executable to run an uninstalled build. Source must be present on disk. Dynamic declarations cannot be recovered from running code.
 - `use Kataron -runtime;` checks the supplied arguments of named subs and [eligible annotated closures](magic.md#function-boundaries), their consumed results, and assignments to annotated scalars. Both options can be combined. A void-context call does not inspect a discarded result.
 
 The [rule provider guide](rules.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](phases.md) for staging and [proofs](rules.md#proofs-and-trust) for `--prove` and `--verify`.
+
+## Gradual adoption
+
+Start with ordinary Perl. The analyzer infers simple argument requirements from operations and calls, generalizes projections such as `sub identity ($x) { $x }`, and follows local module calls. Add [annotations](provisional-syntax.md) to selected boundaries. The following snippet is for static analysis.
+
+```perl
+sub twice[Pure]($n: Int): Int { $n * 2 }
+my $n: Int = external();
+my $copy = $n;
+$n = 21;
+my $ok = twice($n);
+twice('bad');
+```
+
+The unresolved call and unverified initializer produce `Unchecked`. Both initial bindings stay unverified. The checked write restores the known type for subsequent reads of `$n`. The last call is a type error even in the default mode. `Any` is a top type. A function accepting `Any` still needs evidence to return its argument as `Int`. An unknown value supplies no such evidence.
+
+Use `--verbose` during adoption and `--strict` to require all reported checks to succeed. JSON and the language server expose unchecked sites even when the CLI hides hints. Static analysis inserts no casts or runtime guards. Executable contracts use the separate [XS integration](magic.md) and its attribute grammar.
 
 ## Proofs
 
@@ -18,7 +37,7 @@ The [rule provider guide](rules.md) covers compile-time registration, `--rules F
 
 Configure a Perl language client to run `kataron-lsp` over stdio. The VS Code extension accepts an absolute executable path in `kataron.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help and inlay hints.
 
-Renames cover resolved symbols. Review the edit before applying it. Dynamic names, quoted import lists and interpolation can require separate edits. Completion and signature help are lexical suggestions. The client should reopen the workspace after external changes to closed dependencies.
+Renames cover resolved symbols. Review the edit before applying it. Literal `qw` import and export lists participate in rename. Dynamic names and interpolation can require separate edits. Completion and signature help are lexical suggestions. The bundled client watches Perl source files and the rule manifest. Clients can send `workspace/didChangeWatchedFiles` for closed dependencies. Open buffers take precedence over disk changes.
 
 ## Diagnostics
 
@@ -27,6 +46,7 @@ Renames cover resolved symbols. Review the edit before applying it. Dynamic name
 | `InvalidType`, `InvalidSignature` | Spelling, type arguments and [variable scope](generics.md#where-variables-come-from) |
 | `SignatureArity`, `ArityMismatch` | Parameter count in the definition or arguments at a call |
 | `TypeMismatch`, `MissingField` | Expected and inferred types, missing keys and [mutable sharing](typing.md#fresh-construction-and-sharing) |
+| `UnknownField`, `ResultCount` | Record key or number of values in a list context |
 | `InvalidArm`, `NonExhaustive` | Tag names, duplicates and missing alternatives |
 | `RowMismatch` | Unresolved or inconsistent record tails |
 | `EffectMismatch` | Effects allowed by the signature |

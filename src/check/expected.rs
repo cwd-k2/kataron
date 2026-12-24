@@ -4,6 +4,11 @@ use super::*;
 
 impl Check<'_> {
     pub(super) fn check_arg(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
+        let n = if n.kind() == "unary_expression" && n.text().starts_with('+') {
+            n.first().unwrap_or(n)
+        } else {
+            n
+        };
         let present;
         let want = if matches!(want, Union(_)) && matches!(got, Array(_) | Record(_)) {
             present = want.defined();
@@ -12,6 +17,10 @@ impl Check<'_> {
             want
         };
         match (n.kind(), want, got) {
+            (_, Constraint(base, p), _) if want != got => self.refinement(n, base, p, got, context),
+            ("parenthesized_expression", Array(elem), Array(actual)) => {
+                self.expect(n, elem, actual, context)
+            }
             ("anonymous_array_expression", Array(elem), Array(_)) => {
                 for item in n.first().map_or_else(Vec::new, Expr::list) {
                     let actual = self
@@ -22,7 +31,11 @@ impl Check<'_> {
                     self.check_arg(item, elem, &actual, context);
                 }
             }
-            ("anonymous_hash_expression", Hash(_) | Record(_), Record(actual)) => {
+            (
+                "anonymous_hash_expression" | "parenthesized_expression",
+                Hash(_) | Record(_),
+                Record(actual),
+            ) => {
                 let items = n.first().map_or_else(Vec::new, Expr::list);
                 let values = items
                     .chunks_exact(2)

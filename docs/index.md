@@ -2,7 +2,20 @@
 
 Kataron adds contracts to ordinary Perl signatures and scalar variables. Start with a boundary whose type matters. Leave local expressions unannotated when their inferred type is enough.
 
-## Check a file
+## Standalone CLI and language server
+
+Install Rust 1.85+, Cargo and a C compiler. Run these commands in the checkout.
+
+```sh
+cargo install --locked --path .
+kataron-check --types --strict --root fixtures/standalone
+```
+
+This checks two ordinary Perl modules and their test. In a copy of `fixtures/standalone/t/shop.t`, change `->{stock}` to `->{missing}` and rerun the project check to see an unknown field. Restore the field before continuing. The checker never loads the modules.
+
+Run `kataron-check --verbose` from your project root or configure your editor to run `kataron-lsp` over stdio. See [CLI and editor](tools.md), [inline annotations](provisional-syntax.md) and [type imports](extensions.md). The static notation can be checked in a buffer or file without the Perl runtime. Perl itself needs valid Perl source to execute a program.
+
+## Check and run a file with the optional XS runtime
 
 Save this as `demo.pl`.
 

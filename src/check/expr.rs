@@ -27,10 +27,22 @@ impl Check<'_> {
                     Num
                 }
             }
+            Op::String(name) if n.kind() == "bareword" => {
+                match self.names.get(name).map(|d| &d.body) {
+                    Some(Static(s)) => match s.as_ref() {
+                        crate::types::Static::Value(t) => t.clone(),
+                        _ => Str,
+                    },
+                    _ => Str,
+                }
+            }
             Op::String(_) => Str,
             Op::Undef => Undef,
             Op::Bool(_) => Bool,
             Op::Read(name) if name.starts_with("$ENV") => Str.nullable(),
+            Op::Read(name) if name.starts_with("$$") => {
+                self.dereference(n.first().and_then(Expr::first))
+            }
             Op::Read(_) => self.read(n),
             Op::Declare => self.declare(n, None),
             Op::Assign(operator) => match args {
@@ -39,7 +51,7 @@ impl Check<'_> {
             },
             Op::Binary(op) => {
                 let &[a, b] = args else { return Unknown };
-                let left = self.expr(a);
+                let left = self.scalar(a);
                 if left == Never {
                     return Never;
                 }
@@ -48,7 +60,7 @@ impl Check<'_> {
                 if short && op != "//" {
                     self.refine(a, matches!(op, "&&" | "and"))
                 }
-                let right = self.expr(b);
+                let right = self.scalar(b);
                 if let Some(old) = old {
                     self.merge(old.clone(), old, self.env.clone(), &left, &right);
                 } else if right == Never {
@@ -70,7 +82,7 @@ impl Check<'_> {
             Op::Block => self.block(n, false),
             Op::Return => {
                 let val = args.first().copied();
-                let t = val.map_or(Undef, |e| self.expr(e));
+                let t = val.map_or(Undef, |e| self.result(e));
                 self.check_result(val, n, &t, true);
                 Never
             }
@@ -81,7 +93,10 @@ impl Check<'_> {
     fn source_expr(&mut self, n: Expr<'_>) -> Ty {
         let first = || n.first();
         match n.kind() {
+            "stub_expression" if n.text() == "()" => Tuple(vec![]),
             "anonymous_subroutine_expression" => self.closure(n, &[]),
+            "scalar_deref_expression" => self.dereference(n.first()),
+            "quoted_word_list" => Tuple(n.get("content").split_whitespace().map(|_| Str).collect()),
             "array" | "array_deref_expression" => {
                 self.array_type(n);
                 Int
@@ -95,7 +110,23 @@ impl Check<'_> {
                 .map(|x| self.expr(x))
                 .last()
                 .unwrap_or(Undef),
-            "anonymous_array_expression" => self.elements(first()).array(),
+            "anonymous_array_expression" => self.capture(n, false),
+            "map_grep_expression" => self.map_list(n),
+            "slice_expression" => self.list_value(n),
+            "refgen_expression" if first().is_some_and(|x| x.kind() == "scalar") => {
+                ScalarRef(Box::new(self.read(first().unwrap())))
+            }
+            "refgen_expression" if first().is_some_and(|x| x.kind() == "array") => {
+                let v = first().unwrap();
+                let fixed = self.env.get(&self.program.binding(v)).is_some_and(|slot| {
+                    matches!(self.out.storage.get(&slot.def.start), Some(Tuple(_)))
+                });
+                match self.array_type(v) {
+                    Tuple(ts) if fixed => TupleRef(ts),
+                    Tuple(ts) => ts.into_iter().fold(Never, Ty::join).array(),
+                    t => t,
+                }
+            }
             "anonymous_hash_expression" => self.record(first().map_or_else(Vec::new, Expr::list)),
             "refgen_expression" if first().is_some_and(|x| x.kind() == "hash") => {
                 self.read(first().unwrap())
@@ -138,11 +169,25 @@ impl Check<'_> {
             }
         }
     }
+    fn dereference(&mut self, base: Option<Expr<'_>>) -> Ty {
+        match base.map_or(Unknown, |x| self.expr(x)) {
+            ScalarRef(t) => *t,
+            _ => Unknown,
+        }
+    }
     fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
         if matches!(
             op,
             "+" | "-" | "*" | "/" | "%" | "**" | "<=>" | "==" | "!=" | "<" | ">" | "<=" | ">="
         ) {
+            if let (Some(left), Some(right)) = (n.field("left"), n.field("right")) {
+                if a == Unknown {
+                    self.constrain(left, &Num)
+                }
+                if b == Unknown {
+                    self.constrain(right, &Num)
+                }
+            }
             for t in [&a, &b] {
                 if *t != Unknown {
                     self.expect(n, &Num, t, "numeric operand")
@@ -157,15 +202,19 @@ impl Check<'_> {
                 return self.read(x);
             }
         }
+        if n.kind() == "array_deref_expression" {
+            return n.first().map_or(Unknown, |x| self.expr(x));
+        }
         self.read(n)
     }
-    fn elements(&mut self, n: Option<Expr<'_>>) -> Ty {
+    pub(super) fn elements(&mut self, n: Option<Expr<'_>>) -> Ty {
         let mut t = Never;
         if let Some(n) = n {
             for item in n.list() {
                 let ty = if item.kind() == "array" {
                     match self.array_type(item) {
                         Array(u) => *u,
+                        Tuple(xs) | TupleRef(xs) => xs.into_iter().fold(Never, Ty::join),
                         _ => Unknown,
                     }
                 } else {
@@ -181,6 +230,25 @@ impl Check<'_> {
     // known fields. Still visit every expression when a key is dynamic.
     fn record(&mut self, items: Vec<Expr<'_>>) -> Ty {
         let mut fields = crate::types::Fields::new();
+        let mut items = items.as_slice();
+        let mut tail = None;
+        if let Some((head, rest)) = items.split_first() {
+            if head.kind() == "hash" && head.text().starts_with("%$") {
+                let base = head
+                    .first()
+                    .and_then(Expr::first)
+                    .map_or(Unknown, |v| self.read(v));
+                match base {
+                    Record(fs) => fields = fs,
+                    Open(fs, r) => {
+                        fields = fs;
+                        tail = Some(r)
+                    }
+                    _ => return Unknown,
+                }
+                items = rest;
+            }
+        }
         let mut known = items.len() % 2 == 0;
         for pair in items.chunks(2) {
             let key = crate::extension::literal(pair[0]);
@@ -198,7 +266,13 @@ impl Check<'_> {
                 }
             }
         }
-        if known { Record(fields) } else { Unknown }
+        if !known {
+            Unknown
+        } else if let Some(r) = tail {
+            Open(fields, r)
+        } else {
+            Record(fields)
+        }
     }
     fn element(&mut self, n: Expr<'_>, write: bool) -> Ty {
         let Some(base) = n.first() else {
@@ -225,6 +299,13 @@ impl Check<'_> {
             self.expect(i, &Int, &t, "index")
         }
         match container {
+            Tuple(xs) | TupleRef(xs) => {
+                if let Ok(i) = n.get("index").parse::<usize>() {
+                    xs.get(i).cloned().unwrap_or(Undef)
+                } else {
+                    xs.into_iter().fold(Undef, Ty::join)
+                }
+            }
             Array(t) | Hash(t) => {
                 if write {
                     *t
@@ -274,7 +355,26 @@ impl Check<'_> {
         if l.kind() == "variable_declaration" {
             return self.declare(l, Some(r));
         }
-        let mut t = self.expr(r);
+        let binding = self.program.binding(l);
+        let declared = self
+            .env
+            .get(&binding)
+            .and_then(|slot| self.out.storage.get(&slot.def.start))
+            .cloned();
+        let mut t = match l.kind() {
+            "array" => self.array_initializer(r, declared.as_ref()),
+            "hash" if r.kind() == "parenthesized_expression" => self.record(r.list()),
+            "hash" if r.text() == "()" => declared
+                .clone()
+                .unwrap_or_else(|| Record(Default::default())),
+            _ => self.scalar(r),
+        };
+        if l.kind() == "scalar_deref_expression" || l.text().starts_with("$$") {
+            let target = self.scalar(l);
+            self.check_arg(r, &target, &t, "reference assignment");
+            self.body.facts = Default::default();
+            return t;
+        }
         if t == Never {
             return Never;
         }
@@ -298,13 +398,13 @@ impl Check<'_> {
             self.check_arg(r, &target, &t, "element assignment");
             return t;
         }
-        let binding = self.program.binding(l);
-        if let Some(slot) = self.env.get(&binding) {
-            let declared = self.out.storage.get(&slot.def.start).cloned();
+        self.body.facts.invalidate(l.text());
+        if self.env.contains_key(&binding) {
             let next = if let Some(want) = declared {
                 self.check_arg(r, &want, &t, "assignment");
-                if want.accepts(&t) != Verdict::Ok
-                    || matches!(want, Array(_) | Hash(_) | Record(_) | Open(..))
+                if !t.uncertain()
+                    && (want.accepts(&t) != Verdict::Ok
+                        || matches!(want, Array(_) | Hash(_) | Record(_) | Open(..)))
                 {
                     want
                 } else {
@@ -319,37 +419,42 @@ impl Check<'_> {
     }
     fn declare(&mut self, l: Expr<'_>, rhs: Option<Expr<'_>>) -> Ty {
         let Some(var) = l.field("variable") else {
-            if let Some(r) = rhs {
-                self.expr(r);
-            }
-            self.out
-                .emit(l.span(), "Unchecked", "destructuring declaration");
-            return Unknown;
+            return self.unpack(l, rhs);
         };
-        let annotation = l.annotation(self.out).and_then(|ann| {
-            if var.kind() != "scalar" {
-                self.out.emit(
-                    ann.span(),
-                    "InvalidType",
-                    ":T requires a scalar or subroutine",
-                );
-                return None;
-            }
-            match signature::scoped_value(ann.get("value"), self.names, &self.params) {
-                Ok(ty) => Some(ty),
-                Err(e) => {
-                    self.out.emit(ann.span(), "InvalidType", e);
-                    None
+        let annotation = if var.contract().is_some() {
+            self.annotation(var)
+        } else {
+            l.annotation(self.out).and_then(|ann| {
+                if var.kind() != "scalar" {
+                    self.out.emit(
+                        ann.span(),
+                        "InvalidType",
+                        ":T requires a scalar or subroutine",
+                    );
+                    return None;
                 }
-            }
-        });
+                match signature::scoped_value(ann.get("value"), self.names, &self.params) {
+                    Ok(ty) => Some(ty),
+                    Err(e) => {
+                        self.out.emit(ann.span(), "InvalidType", e);
+                        None
+                    }
+                }
+            })
+        };
         let mut t = match (var.kind(), rhs, &annotation) {
+            ("hash", Some(r), Some(t @ Hash(_))) if r.text() == "()" => t.clone(),
+            ("hash", Some(r), _) if r.text() == "()" => Record(Default::default()),
             ("hash", Some(r), _) if r.kind() == "parenthesized_expression" => self.record(r.list()),
-            ("array", Some(r), _) => self.elements(Some(r)).array(),
+            ("array", Some(r), expected) => self.array_initializer(r, expected.as_ref()),
+            ("array" | "hash", None, Some(t)) => t.clone(),
+            (_, Some(r), Some(TupleRef(_))) if r.kind() == "anonymous_array_expression" => {
+                self.capture(r, true)
+            }
             (_, Some(r), Some(Fn(sig))) if r.kind() == "anonymous_subroutine_expression" => {
                 self.closure(r, &sig.args)
             }
-            (_, Some(r), _) => self.expr(r),
+            (_, Some(r), _) => self.scalar(r),
             ("array", None, _) => Unknown.array(),
             ("hash", None, _) => Hash(Box::new(Unknown)),
             _ => Undef,
@@ -363,8 +468,13 @@ impl Check<'_> {
         }
         if let (Some(want), Some(r)) = (&annotation, rhs) {
             self.check_arg(r, want, &t, "initializer");
-            if matches!(want, Array(_) | Record(_) | Open(..) | Hash(_) | Data(..))
-                || want.accepts(&t) != Verdict::Ok
+            // Retain the storage bound for later writes without granting evidence
+            // for an initializer whose type is still unknown.
+            if !t.uncertain()
+                && (matches!(
+                    want,
+                    Array(_) | Record(_) | Open(..) | Hash(_) | Data(..) | Constraint(..)
+                ) || want.accepts(&t) != Verdict::Ok)
             {
                 t = want.clone()
             }

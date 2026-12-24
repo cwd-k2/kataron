@@ -1,5 +1,6 @@
 mod display;
 mod effects;
+mod notation;
 pub use effects::Effects;
 mod instantiate;
 use std::{
@@ -39,28 +40,46 @@ pub enum Ty {
     /// A vacant slot is a parameter absent from this constructor's payload.
     Data(String, Vec<Option<Ty>>),
     Refined(String, Box<Ty>),
+    Tuple(Vec<Ty>),
+    TupleRef(Vec<Ty>),
+    ScalarRef(Box<Ty>),
+    Constraint(Box<Ty>, String),
     Array(Box<Ty>),
     Hash(Box<Ty>),
     Record(Fields),
     Open(Fields, String),
     /// Only legal as a predicate argument or a substitution.
     EffectSet(Effects),
+    Apply(String, Box<Ty>),
+    Constructor(Box<Definition>),
+    Static(Box<Static>),
     Union(Vec<Ty>),
     Fn(Box<Sig>),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Static {
+    Predicate(Ty, String),
+    Proposition(Vec<Judgment>),
+    Kind(String, String),
+    EffectFunction(String),
+    Evidence(Vec<Judgment>),
+    Value(Ty),
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Judgment {
+    Condition(String),
     Subtype(Ty, Ty),
     Predicate(String, Vec<Ty>),
     Effects(Option<Effects>, Option<Effects>),
 }
 impl Judgment {
-    fn subst(&self, m: &Bindings) -> Self {
+    pub(crate) fn subst(&self, m: &Bindings) -> Self {
         match self {
             Self::Effects(a, b) => Self::Effects(
                 a.as_ref().and_then(|s| s.subst(m)),
                 b.as_ref().and_then(|s| s.subst(m)),
             ),
+            Self::Condition(c) => Self::Condition(c.clone()),
             Self::Subtype(a, b) => Self::Subtype(a.subst(m), b.subst(m)),
             Self::Predicate(n, ts) => {
                 Self::Predicate(n.clone(), ts.iter().map(|t| t.subst(m)).collect())
@@ -172,10 +191,10 @@ impl Ty {
     pub(crate) fn uncertain(&self) -> bool {
         match self {
             Unknown => true,
-            Array(t) | Hash(t) | Refined(_, t) => t.uncertain(),
+            ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => t.uncertain(),
             Data(_, args) => args.iter().flatten().any(Self::uncertain),
             Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
-            Union(ts) => ts.iter().any(Self::uncertain),
+            Tuple(ts) | TupleRef(ts) | Union(ts) => ts.iter().any(Self::uncertain),
             Fn(s) => s.args.iter().any(Self::uncertain) || s.ret.uncertain(),
             _ => false,
         }

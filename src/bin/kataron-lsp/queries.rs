@@ -18,36 +18,106 @@ impl Server {
         let Some(r) = self.analysis.reports.get(&file) else {
             return Ok(Json::Null);
         };
+        let modern = doc.extended() || !doc.text.contains(":T(");
+        let display = |s: &Symbol| {
+            if modern {
+                s.notation()
+            } else {
+                s.ty.to_string()
+            }
+        };
         let decls = || r.symbols.iter().filter(|s| s.declaration);
         if m == "textDocument/documentSymbol" {
-            return Ok(Json::Array(decls().map(|s|json!({"name":s.name,"detail":s.ty.to_string(),"kind":kind(s),"range":range(doc,&s.span),"selectionRange":range(doc,&s.span)})).collect()));
+            return Ok(Json::Array(decls().map(|s|json!({"name":s.name,"detail":display(s),"kind":kind(s),"range":range(doc,&s.span),"selectionRange":range(doc,&s.span)})).collect()));
         }
         if m == "textDocument/inlayHint" {
             let start = offset(doc, &p["range"]["start"]).unwrap_or(0);
             let end = offset(doc, &p["range"]["end"]).unwrap_or(doc.text.len());
-            return Ok(Json::Array(decls().filter(|s|s.span.end>=start&&s.span.end<=end&&s.ty!=Ty::Unknown&&!matches!(s.ty,Ty::Fn(_))&&!doc.text[s.span.end..].trim_start().starts_with(":T(")).map(|s|json!({"position":position(doc,s.span.end),"label":format!(": {}",s.ty),"kind":1})).collect()));
+            return Ok(Json::Array(decls().filter(|s|s.span.end>=start&&s.span.end<=end&&s.ty!=Ty::Unknown&&!matches!(s.ty,Ty::Fn(_))&&s.name.starts_with(['$','@','%'])&&!doc.text[s.span.end..].trim_start().starts_with(':')).map(|s|json!({"position":position(doc,s.span.end),"label":format!(": {}",display(s)),"kind":1})).collect()));
         }
         let Some(at) = offset(doc, &p["position"]) else {
             return Ok(Json::Null);
         };
         if m == "textDocument/completion" {
             let mut items = BTreeMap::new();
-            for s in decls().filter(|s| s.span.start <= at || kind(s) == 12) {
-                items.insert(&s.name,json!({"label":s.name,"detail":s.ty.to_string(),"kind":if kind(s)==12{3}else{6}}));
+            for s in r.imported_types.values() {
+                items.insert(
+                    &s.name,
+                    json!({"label":s.name,"detail":display(s),"kind":7}),
+                );
             }
-            return Ok(Json::Array(items.into_values().collect()));
+            for s in decls().filter(|s| s.span.start <= at || kind(s) == 12) {
+                items.insert(
+                    &s.name,
+                    json!({"label":s.name,"detail":display(s),"kind":if kind(s)==12{3}else{6}}),
+                );
+            }
+            for s in r
+                .symbols
+                .iter()
+                .filter(|s| !s.declaration && s.def.file != file && kind(s) == 12)
+            {
+                items
+                    .entry(&s.name)
+                    .or_insert_with(|| json!({"label":s.name,"detail":display(s),"kind":3}));
+            }
+            let mut items = items.into_values().collect::<Vec<_>>();
+            let prefix = doc.text[..at].trim_end();
+            if prefix.ends_with([':', '<', '|'])
+                || prefix
+                    .rsplit_once(':')
+                    .is_some_and(|(_, v)| v.trim().chars().all(char::is_alphabetic))
+            {
+                for t in [
+                    "Int",
+                    "Num",
+                    "Str",
+                    "Bool",
+                    "Undef",
+                    "Any",
+                    "Void",
+                    "Never",
+                    "Tuple",
+                    "TupleRef",
+                    "Array",
+                    "ArrayRef",
+                    "Hash",
+                    "HashRef",
+                    "ScalarRef",
+                    "Type",
+                    "Effect",
+                    "Row",
+                    "Prop",
+                ] {
+                    items.push(json!({"label":t,"kind":7}));
+                }
+            }
+            if let Some((object, _)) = prefix
+                .rsplit_once("->{")
+                .filter(|(_, partial)| partial.chars().all(|c| c.is_alphanumeric() || c == '_'))
+            {
+                let end = object.trim_end().len();
+                if let Some(s) = r.symbols.iter().find(|s| s.span.end == end) {
+                    if let Ty::Record(fields) | Ty::Open(fields, _) = &s.ty {
+                        items=fields.iter().map(|(k,(t,opt))|json!({"label":k,"kind":5,"detail":if *opt{t.clone().nullable().notation()}else{t.notation()}})).collect()
+                    }
+                }
+            }
+            return Ok(Json::Array(items));
         }
         if m == "textDocument/signatureHelp" {
-            let Some((pre, post)) = doc.text[..at].rsplit_once('(') else {
+            let Some((pre, active)) = call_site(&doc.text[..at]) else {
                 return Ok(Json::Null);
             };
             let name = pre
                 .trim_end()
-                .rsplit(|c: char| !c.is_alphanumeric() && c != '_' && c != ':')
+                .trim_end_matches("->")
+                .trim_end()
+                .rsplit(|c: char| !c.is_alphanumeric() && c != '_' && c != ':' && c != '$')
                 .next()
                 .unwrap_or("");
             // Different calls to one function may select different signatures.
-            let current = pre.trim_end().len();
+            let current = pre.trim_end().trim_end_matches("->").trim_end().len();
             let symbol = r
                 .symbols
                 .iter()
@@ -58,10 +128,10 @@ impl Server {
                     let args: Vec<_> = sig
                         .args
                         .iter()
-                        .map(|a| json!({"label":a.to_string()}))
+                        .map(|a| json!({"label":if modern{a.notation()}else{a.to_string()}}))
                         .collect();
                     return Ok(
-                        json!({"signatures":[{"label":format!("{name}({sig})"),"parameters":args}],"activeSignature":0,"activeParameter":post.matches(',').count()}),
+                        json!({"signatures":[{"label":if modern{format!("{name}: {}",sig.notation())}else{format!("{name}({sig})")},"parameters":args}],"activeSignature":0,"activeParameter":active}),
                     );
                 }
             }
@@ -71,7 +141,7 @@ impl Server {
             let symbol = r.at(at);
             let mut lines = vec![];
             if let Some(s) = symbol {
-                lines.push(format!("{}: {}", s.name, s.ty));
+                lines.push(format!("{}: {}", s.name, display(s)));
             }
             // For nested calls use only the innermost obligation at the cursor.
             let proof = r
@@ -90,6 +160,16 @@ impl Server {
                 }
             }
             if lines.is_empty() {
+                if let Some((site, t)) = r
+                    .expressions
+                    .iter()
+                    .filter(|(s, t)| s.contains(&at) && *t != Ty::Unknown)
+                    .min_by_key(|(s, _)| s.len())
+                {
+                    return Ok(
+                        json!({"contents":{"kind":"plaintext","value":t.notation()},"range":range(doc,site)}),
+                    );
+                }
                 return Ok(Json::Null);
             }
             let span = symbol
@@ -133,4 +213,48 @@ impl Server {
             _=>return Err((-32601,"unsupported request"))
         })
     }
+}
+
+// Keep commas in nested calls, strings and literal containers local to
+// their own frame. Works while the user is still typing a closing delimiter.
+fn call_site(text: &str) -> Option<(&str, usize)> {
+    let mut stack = vec![];
+    let mut quote = None;
+    let mut escaped = false;
+    let mut comment = false;
+    for (i, c) in text.char_indices() {
+        if comment {
+            comment = c != '\n';
+            continue;
+        }
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false
+            } else if c == '\\' {
+                escaped = true
+            } else if c == q {
+                quote = None
+            }
+            continue;
+        }
+        match c {
+            '#' => comment = true,
+            '\'' | '"' => quote = Some(c),
+            '(' | '{' | '[' => stack.push((i, c, 0)),
+            ')' | '}' | ']' => {
+                stack.pop();
+            }
+            ',' => {
+                if let Some((_, _, n)) = stack.last_mut() {
+                    *n += 1
+                }
+            }
+            _ => {}
+        }
+    }
+    stack
+        .into_iter()
+        .rev()
+        .find(|(_, c, _)| *c == '(')
+        .map(|(i, _, n)| (&text[..i], n))
 }

@@ -24,6 +24,29 @@ pub(super) fn collect(
             return;
         }
     };
+    let variants = args[1..]
+        .iter()
+        .map(|arg| (arg.span(), extension::literal(*arg).unwrap_or("").trim()))
+        .collect();
+    register(
+        (path, pkg),
+        (name, params),
+        variants,
+        false,
+        names,
+        idx,
+        out,
+    );
+}
+pub(super) fn register(
+    (path, pkg): (&str, &str),
+    (name, params): (String, Vec<String>),
+    variants: Vec<(crate::Span, &str)>,
+    modern: bool,
+    names: &mut Names,
+    idx: &mut Index,
+    out: &mut Report,
+) {
     let id = qualify(pkg, &name);
     let ty = if params.is_empty() {
         Named(id.clone())
@@ -40,13 +63,12 @@ pub(super) fn collect(
             body: ty.clone(),
         },
     );
-    for arg in &args[1..] {
-        let text = extension::literal(*arg).unwrap_or("").trim();
+    for (site, text) in variants {
         let (tag, raw) = match text.split_once('(') {
             None => (text, "()"),
             Some((name, rest)) => (name.trim_end(), rest.strip_suffix(')').unwrap_or("").trim()),
         };
-        let start = arg.span().start;
+        let start = site.start;
         let span = start..start + tag.len();
         if !tag.starts_with(|c: char| c.is_ascii_uppercase())
             || !tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -57,10 +79,14 @@ pub(super) fn collect(
         let payload = if raw == "()" {
             vec![]
         } else {
-            match signature::scoped_value(raw, names, &params) {
+            match if modern {
+                signature::contract::value(raw, names, &params)
+            } else {
+                signature::scoped_value(raw, names, &params)
+            } {
                 Ok(t) => vec![t],
                 Err(e) => {
-                    out.emit(arg.span(), "InvalidType", e);
+                    out.emit(site, "InvalidType", e);
                     continue;
                 }
             }
@@ -79,6 +105,7 @@ pub(super) fn collect(
                 file: path.into(),
                 span: span.clone(),
             },
+            parameters: vec![],
             variadic: false,
             minimum: payload.len(),
             annotated: true,

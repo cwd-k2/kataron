@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone)]
 pub(super) struct Surface {
     pub text: String,
+    pub contracts: super::contract::Contracts,
     inserted: Vec<usize>,
     starts: BTreeSet<usize>,
     computed: BTreeSet<usize>,
@@ -146,6 +147,7 @@ impl Surface {
         Self {
             text,
             inserted,
+            contracts: Default::default(),
             starts,
             computed: items
                 .iter()
@@ -166,6 +168,19 @@ impl Surface {
 }
 
 pub(super) fn parse(src: &str) -> Option<(Tree, Surface)> {
+    let Some((text, contracts)) = super::contract::lower(src) else {
+        return declarations(src);
+    };
+    let (tree, mut s) = declarations(&text).unwrap_or_else(|| {
+        (
+            parser().parse(&text, None).unwrap(),
+            Surface::lower(&text, &[]),
+        )
+    });
+    s.contracts = contracts;
+    Some((tree, s))
+}
+fn declarations(src: &str) -> Option<(Tree, Surface)> {
     if !src.contains("Kataron") {
         return None;
     }

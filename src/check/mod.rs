@@ -3,9 +3,14 @@ mod effects;
 mod expected;
 mod expr;
 mod flow;
+mod lists;
 mod named;
+mod order;
 mod patterns;
+mod refinement;
 mod rules;
+pub(crate) mod terms;
+pub(crate) use refinement::decide;
 
 use crate::{
     Location, Report, Symbol,
@@ -25,6 +30,9 @@ type Env = BTreeMap<Binding, Slot>;
 #[derive(Default)]
 struct Body {
     expected: Option<Ty>,
+    facts: order::Facts,
+    inputs: BTreeMap<usize, usize>,
+    constraints: BTreeMap<usize, Ty>,
     returns: Vec<Ty>,
     effects: Effects,
     sources: Vec<crate::rules::Step>,
@@ -83,6 +91,14 @@ pub(crate) fn file(
                     for f in q.get("content").split_whitespace() {
                         c.imports.insert(f.into(), qualify(n.get("module"), f));
                     }
+                } else if let Some(defaults) = scope.defaults.get(n.get("module")) {
+                    let args = n.text().trim_end_matches(';').trim_end();
+                    if args.ends_with(n.get("module")) {
+                        for name in defaults {
+                            c.imports
+                                .insert(name.clone(), qualify(n.get("module"), name));
+                        }
+                    }
                 }
             }
             "subroutine_declaration_statement" => {
@@ -101,12 +117,31 @@ pub(crate) fn file(
                 c.params = f.sig.vars.clone();
                 let env = c.env.clone();
                 let old = std::mem::take(&mut c.body);
-                if f.annotated {
+                let infer_result = !f.annotated || n.header().is_some_and(|h| h.result.is_none());
+                if !infer_result {
                     c.body.expected = Some(f.sig.ret.clone());
+                }
+                if n.child("signature").is_none() && !f.annotated {
+                    let vars = index::implicit_parameters(n);
+                    for (i, v) in vars.iter().enumerate() {
+                        c.body.inputs.insert(v.span().start, i);
+                    }
+                    if !vars.is_empty() {
+                        c.env.insert(
+                            Binding::Named("@_".into()),
+                            Slot {
+                                def: name.span(),
+                                current: Tuple(f.sig.args.clone()),
+                            },
+                        );
+                    }
                 }
                 for (i, param) in index::params(n).iter().enumerate() {
                     if let Some(var) = param.child("scalar") {
                         let ty = f.sig.args.get(i).cloned().unwrap_or(Unknown);
+                        if ty == Unknown {
+                            c.body.inputs.insert(var.span().start, i);
+                        }
                         if let Some(default) = param.field("default") {
                             let actual = c.expr(default);
                             c.check_arg(default, &ty, &actual, "default argument")
@@ -114,9 +149,24 @@ pub(crate) fn file(
                         c.define(var, Some(ty.clone()), ty);
                     }
                 }
+                for g in &c.given {
+                    if let crate::types::Judgment::Condition(s) = g {
+                        for p in s.split("&&") {
+                            c.body.facts.add(p, true)
+                        }
+                    }
+                }
                 let tail = c.block(block, true);
-                if !f.annotated {
-                    f.sig.ret = c.body.returns.iter().cloned().fold(tail, Ty::join);
+                for (&i, ty) in &c.body.constraints {
+                    if let Some(arg) = f.sig.args.get_mut(i) {
+                        *arg = ty.clone()
+                    }
+                }
+                if infer_result {
+                    index::infer::result_bound(
+                        &mut f.sig,
+                        c.body.returns.iter().cloned().fold(tail, Ty::join),
+                    );
                 }
                 let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
                 c.check_effects(name, &id, bound);
@@ -153,6 +203,7 @@ impl Check<'_> {
         })
     }
     fn define(&mut self, n: Expr<'_>, declared: Option<Ty>, current: Ty) {
+        self.body.facts.invalidate(n.text());
         let def = n.span();
         if let Some(bound) = declared {
             self.out.storage.insert(def.start, bound);
@@ -184,18 +235,46 @@ impl Check<'_> {
         );
         slot.current
     }
+    fn constrain(&mut self, n: Expr<'_>, ty: &Ty) {
+        let Some(slot) = self.env.get(&self.program.binding(n)) else {
+            return;
+        };
+        let Some(&i) = self.body.inputs.get(&slot.def.start) else {
+            return;
+        };
+        if *ty != Unknown && !ty.uncertain() {
+            self.body
+                .constraints
+                .entry(i)
+                .and_modify(|old| {
+                    if old.accepts(ty) == Verdict::Ok {
+                        *old = ty.clone()
+                    } else if ty.accepts(old) != Verdict::Ok {
+                        *old = Unknown
+                    }
+                })
+                .or_insert_with(|| ty.clone());
+        }
+    }
     fn expect(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
+        if *got == Unknown {
+            self.constrain(n, want)
+        }
         match crate::subtype::check(got, want, &self.given, None) {
             Verdict::Ok => {}
             Verdict::Error => self.out.emit(
                 n.span(),
                 "TypeMismatch",
-                format!("{context}: expected {want}, got {got}"),
+                format!(
+                    "{context}: expected {}, got {}",
+                    want.notation(),
+                    got.notation()
+                ),
             ),
             Verdict::Unchecked if *want != Unknown => self.out.emit(
                 n.span(),
                 "Unchecked",
-                format!("{context}: cannot verify {want}"),
+                format!("{context}: cannot verify {}", want.notation()),
             ),
             _ => {}
         }

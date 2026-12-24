@@ -8,6 +8,15 @@ use crate::{
 };
 pub(super) fn encode(t: &Ty) -> Term {
     match t {
+        Tuple(xs) | TupleRef(xs) => List(
+            std::iter::once(if matches!(t, Tuple(_)) {
+                "tuple".into()
+            } else {
+                "tupleRef".into()
+            })
+            .chain(xs.iter().map(encode))
+            .collect(),
+        ),
         Array(x) => List(vec!["array".into(), encode(x)]),
         Hash(x) => List(vec!["hash".into(), encode(x)]),
         Data(n, args) => List(

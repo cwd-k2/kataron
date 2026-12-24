@@ -1,6 +1,6 @@
 # Provisional Kataron syntax
 
-**Status: provisionally adopted design, 2026-12-25.** This page records the target notation. The examples illustrate the design and are not runnable against the current checkout. For the syntax accepted by the compiler and editor, see [Keywords and API](keywords.md) and [Types](types.md).
+The CLI and LSP check this notation directly. The standalone suite exercises the examples below, with earlier type and predicate declarations in scope where needed. The examples illustrate static checking. Running the extended source as Perl is a separate concern. The current [XS runtime](magic.md) accepts the [attribute grammar](keywords.md).
 
 ## Read a signature
 
@@ -474,4 +474,4 @@ BEGIN {
 
 Use the same declaration grammar at file scope, inside subroutines and in phase blocks. Literal declarations need neither quotes nor `BEGIN`. The example uses `BEGIN` because Perl computes the names and operands.
 
-The design leaves runtime representation of nominal wrappers, implicit dictionary lookup, evidence overlap and the exact fragment of Perl admitted in proofs open. The current compiler's [typing rules](typing.md), [proof obligations](constraints.md), [effects](effects.md) and [runtime checks](magic.md) document what works today. The proposed notation adds no second parser mode to this checkout.
+The checker reads literal declarations. The computed declarations above produce `Unchecked` because the analyzer never executes `BEGIN`. Refinement inference uses selected guards and simple comparisons. Proof lambdas support lexical variables, abstraction and application. Static dictionary checking does not provide implicit runtime dictionary lookup. Nominal runtime wrappers, evidence overlap and arbitrary Perl proofs remain outside this subset. See [type imports](extensions.md), [proof obligations](constraints.md) and [runtime checks](magic.md).

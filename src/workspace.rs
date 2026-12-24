@@ -93,6 +93,15 @@ impl Workspace {
                 index::collect(path, doc.root(), &mut idx, out, &libraries, rules),
             );
         }
+        let defaults: BTreeMap<_, _> = self
+            .docs
+            .values()
+            .flat_map(|doc| index::imports::defaults(doc.root(), &idx))
+            .collect();
+        let defaults = Arc::new(defaults);
+        for scope in types.values_mut() {
+            scope.defaults = defaults.clone()
+        }
         let programs: BTreeMap<_, _> = self
             .docs
             .iter()
@@ -105,7 +114,7 @@ impl Workspace {
             .collect();
         let declared = idx.clone();
         // Resolve forward calls without relying on file order. Cycles stay unchecked.
-        for _ in 0..=idx.len().min(12) {
+        for _ in 0..=idx.len().min(64) {
             let mut changed = false;
             for (path, doc) in &self.docs {
                 let updates = check::file(
@@ -130,6 +139,7 @@ impl Workspace {
         for (path, doc) in &self.docs {
             let out = reports.get_mut(path).unwrap();
             check::file(path, doc.root(), &types[path], &programs[path], &idx, out);
+            index::imports::links(path, doc, &idx, out);
             out.compiled = programs[path].compiled.clone();
             out.finish(rules, supplied.map(|files| files[path].as_slice()));
             out.issues.sort_by_key(|d| d.span.start);
@@ -139,6 +149,7 @@ impl Workspace {
             *output = crate::runtime::collect(&self.docs, &reports, &idx, &programs);
         }
         Snapshot {
+            defaults,
             rules: self.rules.clone(),
             source_rules: local.is_some(),
             library_files: self
@@ -159,6 +170,7 @@ impl Workspace {
 /// Body edits that change neither can reuse every other file's diagnostics.
 #[derive(Default)]
 pub struct Snapshot {
+    defaults: Arc<BTreeMap<String, Vec<String>>>,
     rules: Arc<crate::rules::Rules>,
     source_rules: bool,
     library_files: std::collections::BTreeSet<String>,
@@ -192,7 +204,7 @@ impl Snapshot {
             }
             let mut report = crate::Report::default();
             let mut local = Index::new();
-            let names = index::collect(
+            let mut names = index::collect(
                 changed,
                 doc.root(),
                 &mut local,
@@ -206,7 +218,20 @@ impl Snapshot {
                 .filter(|(_, f)| f.def.file == changed)
                 .map(|(k, f)| (k.clone(), f.clone()))
                 .collect();
-            if old == local {
+            let defaults: BTreeMap<_, _> = ws
+                .docs
+                .values()
+                .flat_map(|d| index::imports::defaults(d.root(), &self.resolved))
+                .collect();
+            // A previous body may have imposed constraints on its inputs.
+            // Rebuild from declarations so removing a use can remove its bound.
+            let inferred_inputs = old.iter().any(|(k, f)| {
+                self.resolved
+                    .get(k)
+                    .is_some_and(|s| s.sig.args != f.sig.args)
+            });
+            if old == local && defaults == *self.defaults && !inferred_inputs {
+                names.defaults = self.defaults.clone();
                 let program = crate::ir::Program::lower(doc.root(), changed, &ws.compiled);
                 let updates = check::file(
                     changed,
@@ -221,6 +246,7 @@ impl Snapshot {
                     .iter()
                     .all(|(name, f)| self.resolved.get(name) == Some(f))
                 {
+                    index::imports::links(changed, doc, &self.resolved, &mut report);
                     report.finish(&self.rules, None);
                     report.issues.sort_by_key(|d| d.span.start);
                     report.issues.dedup();
@@ -234,9 +260,5 @@ impl Snapshot {
     }
 }
 pub fn default_root() -> PathBuf {
-    if Path::new("lib").is_dir() {
-        "lib".into()
-    } else {
-        ".".into()
-    }
+    ".".into()
 }

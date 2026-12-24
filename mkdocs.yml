@@ -10,6 +10,7 @@ theme:
 nav:
   - Getting started: index.md
   - Language:
+      - Standalone syntax: provisional-syntax.md
       - Keywords and API: keywords.md
       - Types: types.md
       - Generics: generics.md
@@ -20,6 +21,7 @@ nav:
       - Libraries and objects: extensions.md
       - Rule providers: rules.md
   - Implementation:
+      - Standalone tools and ecosystem: ecosystem.md
       - Typing and grammar: typing.md
       - Compilation phases: phases.md
       - Architecture and tests: architecture.md

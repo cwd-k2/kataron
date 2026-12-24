@@ -99,6 +99,36 @@ impl Obligation {
                 }
                 trace
             }
+            Judgment::Predicate(name, args)
+                if name == "IsDisjoint"
+                    && matches!(
+                        args.as_slice(),
+                        [
+                            crate::types::Ty::EffectSet(_),
+                            crate::types::Ty::EffectSet(_)
+                        ]
+                    ) =>
+            {
+                let [
+                    crate::types::Ty::EffectSet(a),
+                    crate::types::Ty::EffectSet(b),
+                ] = args.as_slice()
+                else {
+                    unreachable!()
+                };
+                if !a.vars.is_empty() || !b.vars.is_empty() || !a.labels.is_disjoint(&b.labels) {
+                    return Err("effects are not provably disjoint".into());
+                }
+                let trace = vec![crate::rules::Step {
+                    rule: Some("disjoint effect labels".into()),
+                    premises: vec![],
+                    judgment: vec![goal.as_str().into()],
+                }];
+                if proof.is_some_and(|p| p.steps != trace) {
+                    return Err("incorrect disjointness proof".into());
+                }
+                trace
+            }
             Judgment::Predicate(name, args) if !args.iter().any(|t| t.uncertain()) => {
                 rules.witness(name, args, &self.given, proof.map(|p| p.steps.as_slice()))?
             }

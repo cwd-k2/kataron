@@ -1,3 +1,4 @@
+pub(crate) mod contract;
 mod function;
 // Attribute bodies have their own grammar, independent of Perl tokenization.
 use crate::types::{Effects, Fields, Judgment, Names, Sig, Ty, Ty::*};

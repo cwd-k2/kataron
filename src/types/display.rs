@@ -15,7 +15,25 @@ impl fmt::Display for Ty {
                     .collect::<Vec<_>>();
                 write!(f, "{}({})", n, args.join(", "))
             }
+            Apply(n, t) => write!(f, "{n}<{t}>"),
+            Constructor(_) => write!(f, "Type -> Type"),
+            Static(s) => write!(
+                f,
+                "{}",
+                match s.as_ref() {
+                    super::Static::Predicate(..) => "predicate",
+                    super::Static::Proposition(_) => "Prop",
+                    super::Static::Kind(..) => "Kind",
+                    super::Static::EffectFunction(_) => "Effect -> Effect",
+                    super::Static::Evidence(_) => "proof",
+                    super::Static::Value(t) => return write!(f, "{t}"),
+                }
+            ),
             Named(n) | Var(n) | Refined(n, _) => write!(f, "{n}"),
+            Tuple(ts) => write!(f, "Tuple<{}>", rendered(ts, ", ")),
+            TupleRef(ts) => write!(f, "TupleRef<{}>", rendered(ts, ", ")),
+            ScalarRef(t) => write!(f, "ScalarRef<{t}>"),
+            Constraint(t, p) => write!(f, "{t} {{ {p} }}"),
             Array(t) => write!(f, "[{t}]"),
             Hash(t) => write!(f, "{{{t}}}"),
             EffectSet(row) => write!(f, "{row}"),
@@ -65,6 +83,7 @@ impl fmt::Display for Judgment {
         match self {
             Self::Effects(Some(a), Some(b)) => write!(f, "{a} <: {b}"),
             Self::Effects(..) => write!(f, "unknown effect bound"),
+            Self::Condition(c) => write!(f, "{c}"),
             Self::Subtype(a, b) => write!(f, "{a} <: {b}"),
             Self::Predicate(name, ts) => write!(f, "{name}({})", rendered(ts, ", ")),
         }

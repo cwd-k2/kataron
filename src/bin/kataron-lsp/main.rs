@@ -37,6 +37,22 @@ fn offset(doc: &Document, p: &Json) -> Option<usize> {
     )
 }
 impl Server {
+    fn load_sources(&mut self) {
+        let Some(root) = self.manifest.as_deref().and_then(std::path::Path::parent) else {
+            return;
+        };
+        let mut fresh = Workspace::default();
+        if let Err(e) = fresh.load(root) {
+            eprintln!("kataron-lsp: {e}");
+            return;
+        }
+        for file in self.open.keys() {
+            if let Some(doc) = self.ws.docs.remove(file) {
+                fresh.docs.insert(file.clone(), doc);
+            }
+        }
+        self.ws.docs = fresh.docs;
+    }
     fn reload(&mut self, c: &Connection) -> Result<()> {
         let Some(file) = &self.manifest else {
             return Ok(());
@@ -153,17 +169,16 @@ fn main() -> Result<()> {
     let init=c.initialize(json!({
         "positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":2,"save":true},
         "hoverProvider":true,"definitionProvider":true,"referencesProvider":true,
-        "documentSymbolProvider":true,"completionProvider":{},"renameProvider":true,"inlayHintProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]}
+        "documentSymbolProvider":true,"completionProvider":{"triggerCharacters":[":","{","<","|"]},"renameProvider":true,"inlayHintProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]}
     }))?;
     let mut server = Server::default();
-    if let Some(root) = init["rootUri"].as_str().and_then(path) {
+    if let Some(root) = init["rootUri"]
+        .as_str()
+        .or_else(|| init["workspaceFolders"][0]["uri"].as_str())
+        .and_then(path)
+    {
         server.manifest = Some(std::path::Path::new(&root).join(MANIFEST));
-        let lib = std::path::Path::new(&root).join("lib");
-        if lib.is_dir() {
-            if let Err(e) = server.ws.load(&lib) {
-                eprintln!("kataron-lsp: {e}")
-            }
-        }
+        server.load_sources();
     }
     server.reload(&c)?;
     for msg in &c.receiver {
@@ -180,7 +195,26 @@ fn main() -> Result<()> {
             }
             Message::Notification(n) => {
                 if n.method == "workspace/didChangeWatchedFiles" {
-                    // A notification is a hint only. Read just the configured root manifest.
+                    // Only rescan the configured project. Never load an arbitrary
+                    // path supplied in a notification or overwrite open buffers.
+                    let sources = n.params["changes"].as_array().is_some_and(|xs| {
+                        xs.iter().any(|v| {
+                            v["uri"].as_str().and_then(path).is_some_and(|file| {
+                                let p = std::path::Path::new(&file);
+                                matches!(
+                                    p.extension().and_then(|x| x.to_str()),
+                                    Some("pl" | "pm" | "t")
+                                ) && server
+                                    .manifest
+                                    .as_deref()
+                                    .and_then(std::path::Path::parent)
+                                    .is_some_and(|root| p.starts_with(root))
+                            })
+                        })
+                    });
+                    if sources {
+                        server.load_sources()
+                    }
                     if n.params["changes"].as_array().is_some_and(|changes| {
                         changes.iter().any(|change| {
                             change["uri"]
@@ -190,6 +224,9 @@ fn main() -> Result<()> {
                         })
                     }) {
                         server.reload(&c)?;
+                    } else if sources {
+                        server.analysis = server.ws.snapshot();
+                        server.publish_open(&c, None)?;
                     }
                 } else if let Some(file) = server.update(&n.method, &n.params) {
                     server.publish(&c, &file)?

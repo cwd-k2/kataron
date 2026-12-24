@@ -1,6 +1,6 @@
 # Standalone Kataron and the Perl ecosystem
 
-Adopted direction, 2026-12-25. The milestones below describe planned work.
+The standalone acceptance case below is covered by integration tests. The subsequent milestones describe planned work.
 See [Tools](tools.md), [Extensions](extensions.md) and [Rule providers](rules.md)
 for what works today.
 
@@ -22,8 +22,7 @@ read source and rule manifests without running Perl. The current
 set of literal attribute declarations. Neither a custom interpreter nor a
 framework adapter should be a prerequisite for the standalone experience.
 
-Use an application with several local modules and tests, without external
-type definitions, as the acceptance case.
+The first acceptance case is `fixtures/standalone`. Run `kataron-check --strict --types --root fixtures/standalone`. Run `cargo test --locked --test standalone` for inference and contract checks and `cargo test --locked --test tools standalone_` for CLI and LSP integration. Neither suite requires a custom interpreter.
 
 - Start with unmodified source, without `use Kataron`, XS or a project build.
   Resolve local calls across files. Show inferred signatures and definitions
