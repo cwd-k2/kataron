@@ -50,6 +50,7 @@ The [generic example](example/generics.pl) prints `42` and `0`. It defines a pai
 | Understand inference and its limits | [Typing](docs/typing.md) and [compilation phases](docs/phases.md) |
 | Change the analyzer or Perl distribution | [Architecture and tests](docs/architecture.md) |
 | Review the proposed language design | [Provisional syntax](docs/provisional-syntax.md) |
+| Review the standalone and CPAN adoption plan | [Perl ecosystem](docs/ecosystem.md) |
 
 ## Verification
 
