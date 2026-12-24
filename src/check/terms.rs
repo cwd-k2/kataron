@@ -70,7 +70,9 @@ fn infer(
         return Err("proof nesting limit".into());
     }
     let actual = match n.kind() {
-        "expression_statement" | "block" if n.children().len() == 1 => {
+        "expression_statement" | "block" | "parenthesized_expression"
+            if n.children().len() == 1 =>
+        {
             return infer(n.first().unwrap(), expected, bindings, depth + 1);
         }
         "scalar" => bindings
@@ -86,11 +88,15 @@ fn infer(
                 return Err("invalid proof parameters".into());
             }
             let mut inner = bindings.clone();
+            let mut local = BTreeSet::new();
             for (p, ty) in params.iter().zip(&sig.args) {
                 if p.kind() != "mandatory_parameter" {
                     return Err("expected a mandatory proof parameter".into());
                 }
                 let var = p.child("scalar").ok_or("missing proof parameter")?;
+                if !local.insert(var.text()) {
+                    return Err("duplicate proof parameter".into());
+                }
                 inner.insert(var.text().into(), ty.clone());
             }
             let body = n.field("body").ok_or("missing proof body")?;

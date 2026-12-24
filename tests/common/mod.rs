@@ -1,4 +1,6 @@
 pub const PROGRAMS: &[(&str, &str)] = &[
+    ("fold", "42\n12\n2:3:7\n"),
+    ("proofs/logic", ""),
     ("generics", "42\n0\n"),
     ("ports", "0\n8080\n"),
     ("types", "3\n"),

@@ -65,6 +65,8 @@ Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them,
 | [ports.pl](example/ports.pl) | Defaults and `Undef` | 0 and 8080 |
 | [types.pl](example/types.pl) | Structural types and callbacks | 3 |
 | [generics.pl](example/generics.pl) | Type parameters and results | 42 and 0 |
+| [fold.pl](example/fold.pl) | Effect-polymorphic traversal of a recursive tree | 42, 12 and `2:3:7` |
+| [logic.pl](example/proofs/logic.pl) | Higher-order proofs, recursive rules and scoped assumptions | Five source certificates with `--prove` |
 | [result.pl](example/result.pl) | Nested matching | user 42 and no user |
 | [magic.pl](example/magic.pl) | Checked projections and nominal data | 42 |
 | [server.pl](example/extension/server.pl) | Imported refinements | 443 and 8080 |
@@ -79,6 +81,8 @@ Run extension examples from the checkout root. The included rule manifest covers
 perl -Iexample/extension example/extension/server.pl
 kataron-check --strict --rules kataron.rules.json --root example/extension --run example/extension/server.pl
 ```
+
+The [proof examples](docs/constraints.md#worked-proofs) include a four-bit adder built from NAND gates and a river-crossing puzzle. Both ship as self-contained rule manifests.
 
 The optional [object adapter](example/extension/objects.pl) also needs Moo and Mouse.
 

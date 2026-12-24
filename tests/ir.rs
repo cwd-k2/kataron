@@ -187,8 +187,12 @@ fn perl_reads_the_same_examples_and_reference_without_the_compiler() {
     }
 }
 fn run_perl(src: &str) -> String {
+    run_with(&mut Command::new("perl"), src, "perl")
+}
+
+fn run_with(cmd: &mut Command, src: &str, label: &str) -> String {
     use std::{io::Write, process::Stdio};
-    let mut child = Command::new("perl")
+    let mut child = cmd
         .args(["-Mblib", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -203,9 +207,25 @@ fn run_perl(src: &str) -> String {
         .unwrap();
     let out = child.wait_with_output().unwrap();
     assert!(
-        out.status.success(),
-        "{}",
+        out.status.success() && out.stderr.is_empty(),
+        "{label}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn checked_imports_preserve_example_output() {
+    for &(name, expected) in common::PROGRAMS {
+        let src = fs::read_to_string(format!("example/{name}.pl")).unwrap();
+        for flags in ["':check'", "':runtime'", "qw(:check :runtime)"] {
+            let program = src.replace("use Kataron;", &format!("use Kataron {flags};"));
+            assert_ne!(program, src);
+            let cmd = &mut Command::new("perl");
+            cmd.arg("-Iexample/extension")
+                .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"));
+            let label = format!("{name} {flags}");
+            assert_eq!(run_with(cmd, &program, &label), expected, "{label}");
+        }
+    }
 }

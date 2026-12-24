@@ -37,6 +37,12 @@ say match($user, UserId => sub ($n) { $n });
 
 The argument must be a UserId with an integer payload. A consumed result must satisfy its return contract. Tuple returns require list context. A tuple reference is a single value. Void calls do not validate discarded results. A callback passed through a typed parameter is wrapped to check its arguments and consumed result. Generic variables share a binding environment for each call.
 
+### Recursive data and generic scalars
+
+Recursive payloads reuse the enclosing specialized descriptor. A `Tree<Int>` check reaches each leaf. `Box<Box<Int>>` keeps separate descriptors for the two instantiations. A recursion that expands its type parameters indefinitely fails at the type expansion limit during contract generation. Sharing one child between two branches is valid, while a cycle through the current path fails the check. The `example/fold.pl` example uses the same effect-polymorphic fold to multiply, sum and format leaves.
+
+A string such as `"2"` can be consumed by a numeric contract but still participate in a generic string operation. A scalar carrying both numeric and string values can satisfy a numeric binding. The runtime classifies values from the representations available at the boundary.
+
 ## Skipping redundant checks
 
 For an exact projection the result can reuse the entry check. The emitter recognizes a single parameter read, including an explicit return. A forwarding call can reuse a matching local callee's result contract. The emitted code compares the live code reference with the checked definition. Replacing the sub restores the outer check. Unrecognized bodies take the checked path.

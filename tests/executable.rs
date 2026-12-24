@@ -25,6 +25,14 @@ fn ok(mode: &str, src: &str) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 #[test]
+fn expanding_recursive_parameters_fail_without_partial_output() {
+    let src = "use Kataron; data Bush<T: Type> = Stop(T) | Next(Bush<TupleRef<T,T>>);";
+    let out = cli("--emit-perl", src);
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("runtime type expansion limit"));
+}
+#[test]
 fn all_reference_fragments_run() {
     for (i, mut program) in common::reference().into_iter().enumerate() {
         if i == 14 {

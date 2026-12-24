@@ -676,3 +676,65 @@ fn standalone_generic_scope_formatting_and_color() {
             .any(|i| i["label"] == "$item")
     );
 }
+
+#[test]
+fn editor_rechecks_proofs_and_import_flags_without_executing_the_file() {
+    let uri = Url::from_file_path(std::env::temp_dir().join("kataron-logic.pl"))
+        .unwrap()
+        .to_string();
+    let source = include_str!("../example/proofs/logic.pl");
+    let src = |flags: &str| {
+        source.replace(
+            "use Kataron;",
+            &format!("use Kataron {flags};\nBEGIN {{ die 'must not run' }}"),
+        )
+    };
+    let change = |version: usize, text: String| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src("qw(:check :runtime)"),"languageId":"perl"}}}),
+        change(
+            2,
+            src("':check'").replace("Implies<TreeOK<Bool>", "Implies<TreeOK<Str>"),
+        ),
+        change(3, src("':runtime'")),
+        change(4, src("qw(:check :typo)")),
+        change(5, src("':check', ':runtime'")),
+        change(6, src("':runtime'").replace("$k->($y, $x)", "$k->($x, $y)")),
+        change(7, src("qw(:runtime :check)")),
+        json!({"id":2,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let expected = [
+        None,
+        Some("Unproven"),
+        None,
+        Some("Syntax"),
+        None,
+        Some("InvalidType"),
+        None,
+    ];
+    for (i, code) in expected.into_iter().enumerate() {
+        let msg = replies
+            .iter()
+            .find(|m| {
+                m["method"] == "textDocument/publishDiagnostics" && m["params"]["version"] == i + 1
+            })
+            .unwrap();
+        let diagnostics = msg["params"]["diagnostics"].as_array().unwrap();
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|d| d["code"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            code.into_iter().collect::<Vec<_>>(),
+            "version {} {diagnostics:?}",
+            i + 1
+        );
+    }
+}

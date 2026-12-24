@@ -7,7 +7,8 @@ static bool k_category(pTHX_ SV *slot, SV *value)
     if (brand) name = Perl_form(aTHX_ "named:%" SVf, SVfARG(brand));
     else if (!SvOK(value)) name = "Undef";
     else if (SvROK(value)) name = sv_reftype(SvRV(value), TRUE);
-    else name = k_numeric(aTHX_ value) ? "Num" : "Str";
+    else if (SvIsBOOL(value)) name = "Bool";
+    else name = (SvIOK(value) || SvNOK(value)) ? "Num" : "Str";
     if (SvOK(slot)) return SvPOK(slot) && strEQ(SvPVX(slot), name);
     sv_setpv(slot, name);
     return TRUE;

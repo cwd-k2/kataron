@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "rules": [
+    {"name":"east", "body":[], "head":["opposite","L","R"]},
+    {"name":"west", "body":[], "head":["opposite","R","L"]},
+    {"name":"bank", "body":[["opposite","?b","?other"]], "head":["bank","?b"]},
+    {
+      "name":"goat supervised",
+      "body":[["bank","?f"],["bank","?w"],["bank","?c"]],
+      "head":["safe","?f","?w","?f","?c"]
+    },
+    {
+      "name":"goat alone",
+      "body":[["opposite","?f","?g"]],
+      "head":["safe","?f","?f","?g","?f"]
+    },
+    {
+      "name":"farmer alone",
+      "body":[["safe","?f","?w","?g","?c"],["opposite","?f","?t"],["safe","?t","?w","?g","?c"]],
+      "head":["move",["?f","?w","?g","?c"],["?t","?w","?g","?c"]]
+    },
+    {
+      "name":"take wolf",
+      "body":[["safe","?f","?f","?g","?c"],["opposite","?f","?t"],["safe","?t","?t","?g","?c"]],
+      "head":["move",["?f","?f","?g","?c"],["?t","?t","?g","?c"]]
+    },
+    {
+      "name":"take goat",
+      "body":[["safe","?f","?w","?f","?c"],["opposite","?f","?t"],["safe","?t","?w","?t","?c"]],
+      "head":["move",["?f","?w","?f","?c"],["?t","?w","?t","?c"]]
+    },
+    {
+      "name":"take cabbage",
+      "body":[["safe","?f","?w","?g","?f"],["opposite","?f","?t"],["safe","?t","?w","?g","?t"]],
+      "head":["move",["?f","?w","?g","?f"],["?t","?w","?g","?t"]]
+    },
+    {"name":"start", "body":[], "head":["at","0",["L","L","L","L"]]},
+    {"name":"step 1", "body":[], "head":["next","0","1"]},
+    {"name":"step 2", "body":[], "head":["next","1","2"]},
+    {"name":"step 3", "body":[], "head":["next","2","3"]},
+    {"name":"step 4", "body":[], "head":["next","3","4"]},
+    {"name":"step 5", "body":[], "head":["next","4","5"]},
+    {"name":"step 6", "body":[], "head":["next","5","6"]},
+    {"name":"step 7", "body":[], "head":["next","6","7"]},
+    {
+      "name":"cross",
+      "body":[["at","?n","?from"],["next","?n","?m"],["move","?from","?to"]],
+      "head":["at","?m","?to"]
+    }
+  ],
+  "goals":[["at","7",["R","R","R","R"]]]
+}

@@ -205,6 +205,18 @@ impl<'a> Expr<'a> {
             _ => vec![self],
         }
     }
+    fn valid_import_flags(self) -> bool {
+        let valid = |s: &str| matches!(s, ":check" | ":runtime");
+        self.children()
+            .into_iter()
+            .skip(1)
+            .flat_map(Expr::list)
+            .all(|arg| match arg.kind() {
+                "quoted_word_list" => arg.get("content").split_whitespace().all(valid),
+                "string_literal" | "interpolated_string_literal" => valid(arg.get("content")),
+                _ => false,
+            })
+    }
     pub fn report_errors(self, out: &mut Report) {
         let mut todo = vec![self.node];
         while let Some(n) = todo.pop() {
@@ -221,9 +233,13 @@ impl<'a> Expr<'a> {
             }
             if n.kind() == "use_statement"
                 && item.get("module") == "Kataron"
-                && item.text().trim_end_matches(';').split_whitespace().count() != 2
+                && !item.valid_import_flags()
             {
-                out.emit(item.span(), "Syntax", "expected use Kataron;");
+                out.emit(
+                    item.span(),
+                    "Syntax",
+                    "expected literal Kataron flags :check or :runtime",
+                );
             }
             if n.is_error() || n.is_missing() {
                 out.emit(

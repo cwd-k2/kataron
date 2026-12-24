@@ -4,20 +4,14 @@ use crate::{
     index::Index,
     types::{Ty, Ty::*},
 };
-use std::collections::BTreeSet;
 
 pub(super) fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
 }
 pub(super) fn descriptor(ty: &Ty, idx: &Index) -> Result<String, String> {
-    build(ty, idx, &mut BTreeSet::new(), 0)
+    build(ty, idx, &mut vec![], 0)
 }
-fn build(
-    ty: &Ty,
-    idx: &Index,
-    parents: &mut BTreeSet<String>,
-    depth: usize,
-) -> Result<String, String> {
+fn build(ty: &Ty, idx: &Index, parents: &mut Vec<Ty>, depth: usize) -> Result<String, String> {
     if depth >= 64 {
         return Err("runtime descriptor nesting limit".into());
     }
@@ -61,9 +55,18 @@ fn build(
         TupleRef(ts) => format!("['tuple_ref',[{}]]", list(ts)?),
         Named(name) | Data(name, _) => {
             let prefix = format!("#{name}::");
-            if !parents.insert(name.clone()) {
-                return Ok(format!("['named',{}]", quote(name)));
+            // A recursive edge must reuse the exact specialization. An
+            // outer Box<Box<Int>> is distinct from its child Box<Int>.
+            if let Some(slot) = parents.iter().position(|outer| outer == ty) {
+                return Ok(format!("['recursive',{slot}]"));
             }
+            // Changing the parameter on every recursive step can produce
+            // an infinite family of successively larger specializations.
+            if !ty.within_budget() {
+                return Err("runtime type expansion limit".into());
+            }
+            let slot = parents.len();
+            parents.push(ty.clone());
             let mut variants = vec![];
             for (key, f) in idx
                 .range(prefix.clone()..)
@@ -92,11 +95,15 @@ fn build(
                     payload.join(",")
                 ))
             }
-            parents.remove(name);
+            parents.pop();
             if variants.is_empty() {
                 format!("['named',{}]", quote(name))
             } else {
-                format!("['variant',{},+{{{}}}]", quote(name), variants.join(","))
+                format!(
+                    "['variant',{},+{{{}}},{slot}]",
+                    quote(name),
+                    variants.join(",")
+                )
             }
         }
         _ => return Err(format!("no executable contract for {}", ty.notation())),

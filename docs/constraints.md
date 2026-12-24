@@ -52,4 +52,38 @@ kataron-check --verify proof.json example/extension/constraints.pl
 
 Each source obligation has a position, a goal and a derivation. Verification reconstructs the current declarations, substitutions, local assumptions and observations. It rejects missing obligations, changed sites, fabricated steps and invalid premise references. A source certificate can justify static judgments. Skipping a runtime check additionally requires evidence for the actual operation or function being executed.
 
+## Worked proofs
+
+Run the following commands from the repository root with `kataron-check` on `PATH`. Each example uses only its own declarations or rules.
+
+```sh
+kataron-check --no-project-rules --strict --prove example/proofs/logic.pl > logic.json
+kataron-check --no-project-rules --strict --verify logic.json example/proofs/logic.pl
+for model in adder river; do
+    file="example/proofs/$model.json"
+    kataron-check --no-project-rules --rules "$file" --prove > "$model-proof.json"
+    kataron-check --no-project-rules --rules "$file" --verify "$model-proof.json"
+done
+```
+
+### Higher-order proofs and local assumptions
+
+`example/proofs/logic.pl` starts with six proof terms. For instance, `bind` sequences two computations that receive continuations. The first computation supplies an `A`, the second uses it to obtain a computation for `B`, and the final continuation consumes that `B`. The checker validates these functions as terms during declaration checking.
+
+The five exported certificates belong to the subsequent `auto_prove()` declarations. They use recursive instances for arrays and pairs, two levels of implication, a disjunction with a conjunction in its second branch, and a function subtype with record width and effect inclusion. `TreeOK<Bool>` is available inside one implication. Adding a separate `def leak: TreeOK<Bool> = auto_prove();` fails. Run `cargo test --test proof_terms` to exercise scope, invalid terms and individual changes to the certificate steps.
+
+### A circuit built from NAND
+
+`example/proofs/adder.json` starts from the four rows of the NAND truth table. A half adder produces a sum bit and the complement of its carry. Two half adders and another NAND produce a full adder. The low half feeds its carry into the high half, first for two bits and then for four.
+
+An `add4` row contains two operands, carry in, sum and carry out. Four-bit words use two pairs of bits, most significant first. The two supplied goals are `15 + 0 + 1 = 16` and `9 + 11 + 1 = 21`. The finite-model test compares the entire derived relation against integer arithmetic, exports and replays a certificate for each of the 512 input combinations, and checks that incorrect carry wiring invalidates the evidence.
+
+### Crossing the river
+
+`example/proofs/river.json` records the bank of the farmer, wolf, goat and cabbage, in that order. The farmer may cross alone or take one passenger from the same bank. Every state must leave the goat supervised or alone. The supplied certificate establishes a path of seven crossings.
+
+Minimality is checked separately. The test enumerates all 16 states by bit masks, compares all 10 safe states and 20 legal directed moves with the derived relations, and compares the reachable states at each exact distance from zero through seven. The destination first appears at seven. The absence of a shorter path is a finite enumeration result.
+
+Run `cargo test --lib rules::tests` for both finite models.
+
 See [refinements](syntax.md#refinements-and-contracts), [proof terms](syntax.md#proof-terms) and [provider trust](rules.md#proofs-and-trust).

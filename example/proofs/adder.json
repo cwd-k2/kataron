@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "rules": [
+    {"name":"nand00", "body":[], "head":["nand","0","0","1"]},
+    {"name":"nand01", "body":[], "head":["nand","0","1","1"]},
+    {"name":"nand10", "body":[], "head":["nand","1","0","1"]},
+    {"name":"nand11", "body":[], "head":["nand","1","1","0"]},
+    {
+      "name":"half adder",
+      "body":[
+        ["nand","?a","?b","?n"],
+        ["nand","?a","?n","?u"],
+        ["nand","?b","?n","?v"],
+        ["nand","?u","?v","?s"]
+      ],
+      "head":["half","?a","?b","?s","?n"]
+    },
+    {
+      "name":"full adder",
+      "body":[
+        ["half","?a","?b","?x","?n"],
+        ["half","?x","?cin","?s","?m"],
+        ["nand","?n","?m","?cout"]
+      ],
+      "head":["add1","?a","?b","?cin","?s","?cout"]
+    },
+    {
+      "name":"two bits",
+      "body":[
+        ["add1","?al","?bl","?cin","?sl","?mid"],
+        ["add1","?ah","?bh","?mid","?sh","?cout"]
+      ],
+      "head":["add2",["?ah","?al"],["?bh","?bl"],"?cin",["?sh","?sl"],"?cout"]
+    },
+    {
+      "name":"four bits",
+      "body":[
+        ["add2","?al","?bl","?cin","?sl","?mid"],
+        ["add2","?ah","?bh","?mid","?sh","?cout"]
+      ],
+      "head":["add4",["?ah","?al"],["?bh","?bl"],"?cin",["?sh","?sl"],"?cout"]
+    }
+  ],
+  "goals":[
+    ["add4",[["1","1"],["1","1"]],[["0","0"],["0","0"]],"1",[["0","0"],["0","0"]],"1"],
+    ["add4",[["1","0"],["0","1"]],[["1","0"],["1","1"]],"1",[["0","1"],["0","1"]],"1"]
+  ]
+}
