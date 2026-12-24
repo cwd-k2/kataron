@@ -158,9 +158,9 @@ native(SV *ref)
         RETVAL
 
 bool
-_apply_proof(SV *ref, SV *name, SV *shape)
+_apply_proof(SV *ref, SV *name, SV *shape, SV *pads = &PL_sv_undef)
     CODE:
-        RETVAL = k_apply_proof(aTHX_ ref, name, shape);
+        RETVAL = k_apply_proof(aTHX_ ref, name, shape, pads);
     OUTPUT:
         RETVAL
 
@@ -185,5 +185,19 @@ elision(SV *ref)
         SV **plan = k_installed(aTHX_ ref);
         if (!plan || !SvOK(plan[K_PROOF])) XSRETURN_UNDEF;
         RETVAL = newSVsv(plan[K_PROOF]);
+    OUTPUT:
+        RETVAL
+
+SV *
+pads(SV *ref)
+    CODE:
+        SV **plan = k_installed(aTHX_ ref);
+        AV *out = newAV();
+        RETVAL = newRV_noinc((SV *)out);
+        if (plan && SvROK(plan[K_PADS])) {
+            AV *pads = (AV *)SvRV(plan[K_PADS]);
+            for (SSize_t i = 0; i < av_count(pads); i++)
+                av_push(out, newRV_noinc((SV *)newHVhv((HV *)SvRV(AvARRAY(pads)[i]))));
+        }
     OUTPUT:
         RETVAL

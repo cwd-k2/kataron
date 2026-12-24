@@ -31,7 +31,7 @@ CHECK {
         ok !Kataron::Magic::_apply_proof(\&above, 'main::above', $shape), "reject $shape";
     }
     ok !Kataron::Magic::_apply_proof(\&above, 'main::other', 'Bool Int : p0 i3 gt');
-    Kataron::Compiler::_install(q|{"version":1,"returns":[{"function":"main::above","file":"elsewhere.pl","shape":"Bool Int : p0 i3 gt"}]}|);
+    Kataron::Compiler::_install(q|{"version":2,"functions":[{"function":"main::above","file":"elsewhere.pl","shape":"Bool Int : p0 i3 gt"}]}|);
     is Kataron::Magic::elision(\&above), undef, 'the same name in another source is insufficient';
 }
 for my $cv (\&wider, \&width, \&present, \&above, \&earlier, \&equal, \&total, \&invert) {

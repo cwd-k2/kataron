@@ -1,4 +1,4 @@
-//! Export a proven return only when its inputs and operation can be matched
+//! Export a proof only when its inputs and operation can be matched
 //! against the live CV. Types come from the final analysis, never a second
 //! expression evaluator. No caller-provided assumptions cross this boundary.
 use crate::{
@@ -14,6 +14,18 @@ pub struct RuntimeProof {
     pub file: String,
     pub function: String,
     pub shape: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pads: Vec<Local>,
+}
+
+/// Source identity and the initializer's inferred type. Perl supplies the
+/// actual PAD offset only after matching every instruction in the body.
+#[derive(Debug, serde::Serialize)]
+pub struct Local {
+    pub name: String,
+    pub start: usize,
+    pub inferred: String,
+    pub declared: Option<String>,
 }
 
 pub(crate) fn collect(
@@ -51,15 +63,12 @@ pub(crate) fn collect(
             {
                 continue;
             }
-            let Some(expr) = result(sub) else { continue };
-            let Some(ty) = types.get(&expr.span()) else {
-                continue;
-            };
-            if let Some(shape) = witness(f, sub, expr, ty) {
+            if let Some((shape, pads)) = witness(f, sub, &types) {
                 proofs.push(RuntimeProof {
                     file: file.clone(),
                     function,
                     shape,
+                    pads,
                 });
             }
         }
@@ -67,48 +76,156 @@ pub(crate) fn collect(
     proofs
 }
 
-fn result(sub: Expr<'_>) -> Option<Expr<'_>> {
-    let body = sub.field("body")?.children();
-    let [stmt] = body.as_slice() else { return None };
-    let mut expr = stmt.first()?;
-    if expr.kind() == "return_expression" {
-        expr = expr.first()?;
-    }
-    Some(expr)
+fn primitive(t: &Ty) -> bool {
+    matches!(t, Ty::Int | Ty::Num | Ty::Str | Ty::Bool)
 }
 
-fn witness(f: &Function, sub: Expr<'_>, expr: Expr<'_>, ty: &Ty) -> Option<String> {
-    use Ty::*;
+struct Slot {
+    operand: String,
+    contract: Option<Ty>,
+}
+
+type Slots<'a> = BTreeMap<&'a str, Slot>;
+type Types<'a> = HashMap<&'a crate::Span, &'a Ty>;
+
+fn witness(f: &Function, sub: Expr<'_>, types: &Types<'_>) -> Option<(String, Vec<Local>)> {
     let sig = &f.sig;
-    // No references, overloaded operators, dynamic validators or assumptions.
     if !f.annotated
-        || sig.args.is_empty()
         || f.minimum != sig.args.len()
         || !sig.requires.is_empty()
-        || !sig.args.iter().all(|t| matches!(t, Int | Num | Str | Bool))
-        || !matches!(sig.ret, Int | Num | Str | Bool)
-        || crate::subtype::check(ty, &sig.ret, &[], None) != Verdict::Ok
+        || !sig.args.iter().all(primitive)
+        || !primitive(&sig.ret)
     {
         return None;
     }
-
-    let ops = operations(sub, expr, &sig.ret)?;
-    let args = sig
-        .args
-        .iter()
+    let body = sub.field("body")?.children();
+    let (tail, stores) = body.split_last()?;
+    let mut expr = tail.first()?;
+    if expr.kind() == "return_expression" {
+        expr = expr.first()?;
+    }
+    let ty = types.get(&expr.span())?;
+    if crate::subtype::check(ty, &sig.ret, &[], None) != Verdict::Ok {
+        return None;
+    }
+    let mut slots = BTreeMap::new();
+    for (i, p) in index::params(sub).iter().enumerate() {
+        slots.insert(
+            p.child("scalar")?.text(),
+            Slot {
+                operand: format!("p{i}"),
+                contract: None,
+            },
+        );
+    }
+    let mut pads = Vec::new();
+    let mut ops = String::new();
+    // Only a complete, straight-line body can prove the absence of aliases.
+    // No skipped statements, other attributes, or calls between stores.
+    for stmt in stores {
+        store(*stmt, types, &mut slots, &mut pads, &mut ops)?;
+    }
+    // XS already validates standalone constants when constructing the CV.
+    if pads.is_empty() && (sig.args.is_empty() || expr.kind() == "number") {
+        return None;
+    }
+    ops.push_str(&operations(&slots, expr, &sig.ret)?);
+    let contract = std::iter::once(&sig.ret)
+        .chain(&sig.args)
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join(" ");
-    Some(format!("{} {args} : {ops}", sig.ret))
+    Some((format!("{contract} : {ops}"), pads))
 }
 
-fn operations(sub: Expr<'_>, expr: Expr<'_>, result: &Ty) -> Option<String> {
-    let params = index::params(sub);
+fn local_type(attrs: Expr<'_>) -> Option<Ty> {
+    let attrs = attrs.children();
+    let [attr] = attrs.as_slice() else {
+        return None;
+    };
+    if attr.get("name") != "T" {
+        return None;
+    }
+    crate::signature::primitive(attr.get("value"))
+}
+
+fn store<'a>(
+    stmt: Expr<'a>,
+    types: &Types,
+    slots: &mut Slots<'a>,
+    pads: &mut Vec<Local>,
+    ops: &mut String,
+) -> Option<()> {
+    let assign = stmt.first()?;
+    if stmt.kind() != "expression_statement"
+        || stmt.children().len() != 1
+        || assign.kind() != "assignment_expression"
+        || assign.get("operator") != "="
+    {
+        return None;
+    }
+    let lhs = assign.field("left")?;
+    let rhs = assign.field("right")?;
+    let actual = *types.get(&rhs.span())?;
+    let intro = lhs.kind() == "variable_declaration";
+    let (var, declared) = if intro {
+        let var = lhs.field("variable")?;
+        if lhs.text().split_whitespace().next()? != "my" || slots.contains_key(var.text()) {
+            return None;
+        }
+        let ty = match lhs.field("attributes") {
+            Some(attrs) => Some(local_type(attrs)?),
+            None => None,
+        };
+        (var, ty)
+    } else {
+        // Only an annotated local has a store contract. Never modify an input.
+        (lhs, Some(slots.get(lhs.text())?.contract.clone()?))
+    };
+    let target = declared.as_ref().unwrap_or(actual);
+    if var.kind() != "scalar"
+        || !var.text().is_ascii()
+        || !primitive(actual)
+        || !primitive(target)
+        || crate::subtype::check(actual, target, &[], None) != Verdict::Ok
+    {
+        return None;
+    }
+    // Num arithmetic may promote, even when flow analysis predicts Int.
+    // A copied local must satisfy the target at its storage bound too.
+    if let Some(bound) = slots.get(rhs.text()).and_then(|s| s.contract.as_ref()) {
+        if crate::subtype::check(bound, target, &[], None) != Verdict::Ok {
+            return None;
+        }
+    }
+    ops.push_str(&operations(slots, rhs, target)?);
+    if intro {
+        let attr = declared
+            .as_ref()
+            .map_or("-".into(), |ty| format!("T({ty})"));
+        ops.push_str(&format!(" my {} {attr} ; ", var.text()));
+        slots.insert(
+            var.text(),
+            Slot {
+                operand: format!("l{}", pads.len()),
+                contract: declared.clone(),
+            },
+        );
+        pads.push(Local {
+            name: var.text().into(),
+            start: var.span().start,
+            inferred: actual.to_string(),
+            declared: declared.map(|t| t.to_string()),
+        });
+    } else {
+        ops.push_str(&format!(" set {} ; ", slots[var.text()].operand));
+    }
+    Some(())
+}
+
+fn operations(slots: &Slots<'_>, expr: Expr<'_>, result: &Ty) -> Option<String> {
     let operand = |e: Expr<'_>| match e.kind() {
-        "scalar" => params
-            .iter()
-            .position(|p| p.child("scalar").is_some_and(|v| v.text() == e.text()))
-            .map(|i| format!("p{i}")),
+        "scalar" => slots.get(e.text()).map(|s| s.operand.clone()),
         "number" => e
             .text()
             .parse::<u32>()
@@ -120,7 +237,7 @@ fn operations(sub: Expr<'_>, expr: Expr<'_>, result: &Ty) -> Option<String> {
     // Translate syntax to stock Perl op names. An arithmetic Int result
     // alone does not guarantee that Perl cannot promote it on overflow.
     Some(match expr.kind() {
-        "scalar" => operand(expr)?,
+        "scalar" | "number" => operand(expr)?,
         "logical_not_expression" | "unary_expression"
             if matches!(expr.get("operator"), "!" | "not") =>
         {

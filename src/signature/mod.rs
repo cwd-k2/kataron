@@ -60,7 +60,7 @@ pub(crate) fn scoped_value(s: &str, names: &Names, vars: &[String]) -> Parse<Ty>
     }
     Ok(t)
 }
-fn primitive(n: &str) -> Option<Ty> {
+pub(crate) fn primitive(n: &str) -> Option<Ty> {
     Some(match n {
         "Int" => Int,
         "Num" => Num,

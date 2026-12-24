@@ -60,3 +60,63 @@ fn checker_errors_release_no_partial_proofs() {
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("TypeMismatch"));
 }
+
+#[test]
+fn pad_witness_keeps_statement_order_source_offsets_and_storage_bounds() {
+    let text = r#"use Kataron -runtime;
+# 変数
+sub scale :T(Int -> Num) ($n) {
+    my $x :T(Num) = $n;
+    my $factor = 3;
+    $x = $x * $factor;
+    return $x
+}
+sub fixed :T(-> Int) () { my $x :T(Int) = 42; $x }
+"#;
+    let mut ws = Workspace::default();
+    ws.insert("locals.pl", text.into());
+    let (reports, proofs) = ws.analyze_runtime();
+    assert!(reports["locals.pl"].issues.is_empty());
+    assert_eq!(proofs.len(), 2);
+    assert_eq!(
+        proofs[0].shape,
+        "Num Int : p0 my $x T(Num) ; i3 my $factor - ; l0 l1 multiply set l0 ; l0"
+    );
+    let pads = &proofs[0].pads;
+    assert_eq!(pads.len(), 2);
+    assert_eq!(pads[0].start, text.find("$x").unwrap());
+    assert_eq!(pads[0].declared.as_deref(), Some("Num"));
+    assert_eq!(pads[0].inferred, "Int");
+    assert_eq!(pads[1].start, text.find("$factor").unwrap());
+    assert_eq!(pads[1].declared, None);
+    assert_eq!(proofs[1].shape, "Int : i42 my $x T(Int) ; l0");
+}
+
+#[test]
+fn no_partial_pad_proof_for_escapes_shadowing_or_promotion() {
+    let mut ws = Workspace::default();
+    ws.insert(
+        "fallback.pl",
+        r#"
+sub escape :T(Int -> Int) ($n) { my $x :T(Int) = $n; my $ref = \$x; $x }
+sub shadow :T(Int -> Int) ($n) { my $x :T(Int) = $n; my $x :T(Int) = 2; $x }
+sub promote :T(Int -> Int) ($n) { my $x :T(Int) = $n + 1; $x }
+sub narrow :T(Int -> Int) ($n) { my $x :T(Num) = $n + 1; my $y :T(Int) = $x; $y }
+sub mutate :T(Int -> Int) ($n) { my $x :T(Int) = $n; $n = $x; $x }
+sub condition :T(Int -> Int) ($n) { my $x :T(Int) = $n; $x = 1 if $n; $x }
+sub generic :T(a -> a) ($n) { my $x :T(a) = $n; $x }
+sub callback :T(Int -> Int) ($n) { my $x :T(Int) = $n; external($x); $x }
+"#
+        .into(),
+    );
+    let (reports, proofs) = ws.analyze_runtime();
+    assert!(
+        reports["fallback.pl"]
+            .issues
+            .iter()
+            .all(|i| i.code == "Unchecked"),
+        "{:?}",
+        reports["fallback.pl"].issues
+    );
+    assert!(proofs.is_empty(), "{proofs:?}");
+}

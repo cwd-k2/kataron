@@ -139,7 +139,7 @@ fn run() -> Result<u8, String> {
         )
     }
     if runtime && errors == 0 {
-        println!("{}", json!({"version":1,"returns":proofs}));
+        println!("{}", json!({"version":2,"functions":proofs}));
     }
     Ok(u8::from(errors != 0))
 }

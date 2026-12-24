@@ -3,7 +3,7 @@
 static const struct CodeMagicFunctions k_code;
 #define K_CODE ((const struct MagicFunctions *)&k_code)
 enum { K_SAFE = 1, K_PENDING, K_INSTALLED };
-enum { K_NAME, K_PARAMS, K_CURRENT_GV, K_PARAMS_GV, K_PROOF, K_RESULT, K_ARGS };
+enum { K_NAME, K_PARAMS, K_CURRENT_GV, K_PARAMS_GV, K_PADS, K_PROOF, K_RESULT, K_ARGS };
 
 #include "proof.h"
 
@@ -78,7 +78,8 @@ static bool k_prepare(pTHX_ CV *cv, SV *name, SV *params, SV **types, size_t n)
                           : newSV(0));
     av_push(plan, generic ? SvREFCNT_inc((SV *)gv_fetchpvs("Kataron::Runtime::parameters", GV_ADD, SVt_PV))
                           : newSV(0));
-    av_push(plan, newSV(0));
+    av_push(plan, newSV(0)); /* K_PADS */
+    av_push(plan, newSV(0)); /* K_PROOF */
     for (size_t i = 0; i <= n; ++i) av_push(plan, newSVsv(types[i]));
     MgAUXSV_set(mg, (SV *)plan);
     MgPRIV(mg) = K_PENDING;
@@ -175,16 +176,19 @@ static OP *k_result(pTHX)
 
 /* Up to CHECK the ordinary exit remains checked, including BEGIN calls.
  * Never replace another extension's dispatcher or change argument checks. */
-static bool k_apply_proof(pTHX_ SV *ref, SV *name, SV *shape)
+static bool k_apply_proof(pTHX_ SV *ref, SV *name, SV *shape, SV *pads)
 {
     SV **plan = k_installed(aTHX_ ref);
-    if (PL_phase != PERL_PHASE_CHECK || !plan || SvOK(plan[K_PROOF]) ||
+    if (PL_phase != PERL_PHASE_CHECK || !plan || SvOK(plan[K_PROOF]) || SvOK(plan[K_PADS]) ||
         SvOK(plan[K_PARAMS]) || !sv_eq(name, plan[K_NAME])) return FALSE;
     CV *cv = (CV *)SvRV(ref);
     OP *entry = k_statement(CvSTART(cv)), *end = CvROOT(cv);
-    if (!entry || entry->op_type != OP_MULTIPARAM || entry->op_ppaddr != k_arguments ||
+    if (!entry || entry->op_type != OP_MULTIPARAM || !SvPOK(shape)) return FALSE;
+    struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXx(entry)->op_aux;
+    if ((aux->n_positional ? entry->op_ppaddr != k_arguments : !k_stock(entry, OP_MULTIPARAM)) ||
         !end || end->op_type != OP_LEAVESUB || end->op_ppaddr != k_result ||
-        !k_matches_proof(aTHX_ cv, entry, plan, shape)) return FALSE;
+        !k_matches_proof(aTHX_ cv, entry, plan, shape, pads)) return FALSE;
+    if (SvOK(plan[K_PADS])) return TRUE; /* Stores only. Keep the exit check. */
     sv_setpvs(plan[K_PROOF], "rust");
     end->op_ppaddr = PL_ppaddr[OP_LEAVESUB];
     return TRUE;

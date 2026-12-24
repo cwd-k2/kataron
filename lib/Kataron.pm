@@ -1,9 +1,16 @@
 package Kataron;
 use v5.40;
-our $VERSION = '0.204';
+our $VERSION = '0.205';
 use Kataron::Compiler ();
 use Kataron::Declarations ();
-my %packages;
+my (%packages, %scalar_hooks);
+
+# Bypassing attributes::import must not suppress another attribute handler.
+sub _owns_scalar_hook ($pkg) {
+    no strict 'refs';
+    my $hook = *{"${pkg}::MODIFY_SCALAR_ATTRIBUTES"}{CODE} // return;
+    return $scalar_hooks{$pkg} && $scalar_hooks{$pkg} == $hook;
+}
 
 sub import ($class, @opts) {
     my ($pkg, $file) = caller;
@@ -46,6 +53,7 @@ sub import ($class, @opts) {
             }
             return $previous && @rest ? $previous->($target,$ref,@rest) : @rest;
         };
+        $scalar_hooks{$pkg} = *{$hook}{CODE} if $kind eq 'SCALAR' && !$previous;
     }
 }
 

@@ -50,10 +50,10 @@ sub _install ($json) {
     require Cwd;
     my $doc = JSON::PP::decode_json($json);
     die "Kataron: invalid runtime proof response\n"
-        unless ref($doc) eq 'HASH' && ($doc->{version} // '') eq '1' && ref($doc->{returns}) eq 'ARRAY';
+        unless ref($doc) eq 'HASH' && ($doc->{version} // '') eq '2' && ref($doc->{functions}) eq 'ARRAY';
     my %paths;
-    for my $proof ($doc->{returns}->@*) {
-        die "Kataron: malformed return proof\n" unless ref($proof) eq 'HASH'
+    for my $proof ($doc->{functions}->@*) {
+        die "Kataron: malformed function proof\n" unless ref($proof) eq 'HASH'
             && !grep { !defined || ref } $proof->@{qw(function file shape)};
         my ($name, $file, $shape) = $proof->@{qw(function file shape)};
         no strict 'refs';
@@ -63,7 +63,14 @@ sub _install ($json) {
         next unless $runtime{$source};
         my $actual = $paths{$source} //= Cwd::abs_path($source);
         next unless defined $actual && $actual eq $file;
-        Kataron::Magic::_apply_proof($cv, $name, $shape);
+        my $pads = $proof->{pads};
+        if (defined $pads) {
+            die "Kataron: malformed pad proof\n" unless ref($pads) eq 'ARRAY' && @$pads
+                && !grep { ref($_) ne 'HASH' || !defined $_->{name} } @$pads;
+            my ($pkg) = $name =~ /^(.*)::/;
+            next unless defined $pkg && Kataron::_owns_scalar_hook($pkg);
+        }
+        Kataron::Magic::_apply_proof($cv, $name, $shape, $pads);
     }
 }
 

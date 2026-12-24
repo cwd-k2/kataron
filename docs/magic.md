@@ -77,6 +77,71 @@ For `positive`, the checker emits `Bool Int : p0 i0 gt`. The result and input co
 
 The supported subset is a named, fixed-arity function on `Int`, `Num`, `Str` and `Bool` with one expression or one final return. It includes direct projection, numeric and string comparisons, `defined`, `length`, logical negation and addition, subtraction or multiplication returning `Num`. Operands are direct parameters or small decimal integer constants. Arithmetic returning `Int` retains validation because Perl may promote the result. The Rust solver owns widening such as `Int` to `Num`, so `-runtime` alone now keeps that check. Calls, mutable containers, user predicates and type variables stay outside this export. Effects and source obligations remain static.
 
+## Lexical scalars and PAD slots
+
+In a saved file, combine both options to match a local declaration against
+the compiled function during CHECK.
+
+```perl
+use v5.40;
+use Kataron -check, -runtime;
+
+sub scale :T(Int -> Num) ($n) {
+    my $x :T(Num) = $n;
+    my $factor = 3;
+    $x = $x * $factor;
+    return $x
+}
+
+say scale(14);
+use Data::Dumper ();
+say Data::Dumper::Dumper(Kataron::Magic::pads(\&scale));
+```
+
+`pads` returns a snapshot in declaration order, or an empty array reference
+when no mapping was installed. Each entry relates a source name and
+zero-based byte offset (`start`) to the CV's actual pad index (`slot`).
+`inferred` describes the initializer. `declared` is the storage bound, or
+undef for an unannotated local. For example, the initial value of `$x` is
+an Int, while the variable accepts any Num. Temporary slots can separate
+consecutive declarations. No live scalar or stack frame is saved.
+
+The checker's version 2 response contains a `functions` array. A function
+with a `pads` list carries a whole-body witness for its stores. For example,
+`p0 my $x T(Num) ; i3 my $factor - ; l0 l1 multiply set l0 ; l0` uses
+parameter zero, the constant 3 and two local ordinals. Rust uses the final
+expression types and the subtype solver. XS matches the running CV's
+parameter positions, [PAD names](https://perldoc.perl.org/5.45.6/perlapi#CvPADLIST),
+attribute operands, reads and destinations. A multiplication can write
+directly into a lexical instead of using a separate store op.
+
+Only after the complete instruction sequence matches does XS bypass the
+[run-time attribute call](https://perldoc.perl.org/5.45.6/attributes) for
+each verified declaration. Perl still introduces, initializes, assigns and
+clears the lexical. The function keeps its entry and result checks.
+`Kataron::Magic::elision` reports only result checks. Calls before CHECK
+still take the ordinary path.
+
+The optimization covers straight-line bodies of named, typed subs with
+fixed positional signatures, including empty signatures. Locals must have
+simple ASCII names, a supported initializer and at most one primitive
+`:T(Int)`, `:T(Num)`, `:T(Str)` or `:T(Bool)` attribute. Typical sources
+are parameters, earlier locals, small integer literals, comparisons,
+`length` and arithmetic stored as Num. Further writes must target annotated
+locals and every write must be proved. Integer arithmetic can promote, so
+an inferred Int alone cannot justify an Int store.
+
+A mismatch leaves **all** the declarations in that CV unchanged. Escaped
+references, captures, shadowing, branches, recursive calls, unknown code,
+generic or compound contracts, taint mode and other scalar attribute
+handlers fall back. Top-level lexicals also retain the original behavior.
+For these cases `tie` protects the old value when an assignment fails.
+[ScalarVar post_set](https://perldoc.perl.org/5.45.6/perlapi#struct-ScalarVarMagicFunctions)
+runs after a write and cannot supply this guarantee. As with return proofs,
+the trusted code includes the checker and the Perl interpreter. Replacing
+attribute handlers after CHECK or editing the pad or optree through
+external XS is outside this model.
+
 ## Nominal scalars
 
 An Int or Str newtype, including a transparent alias resolving to one, is an ordinary non-reference scalar. The constructor validates the base, then attaches ScalarValue Magic with the package-qualified name and a snapshot of the payload. Other bases still use a checked reference wrapper. Tagged data remains a separate representation.
@@ -84,7 +149,7 @@ An Int or Str newtype, including a transparent alias resolving to one, is an ord
 - Signed integer snapshots use the inline Magic key. Numeric text, dualvars, strings and large unsigned integers keep a shared scalar snapshot. Propagation searches for an existing value and a reusable mutation watcher in one pass.
 - Copying a value carries its identity into arguments, returns, arrays and hash values. The constructor and extractor are XSUBs with their own CODE Magic. Extraction leaves the source intact. A plain signed integer can be returned directly in a fresh scalar. If other magic is present, the extractor copies the scalar and removes only Kataron's magic. This preserves taint and fetches tied input once.
 - An ordinary scalar with equal contents or a different nominal type fails the contract. Generic bindings include the nominal identity. Primitive contracts require explicit extraction.
-- Propagation skips Perl's temporary operator annotations. Arithmetic and concatenation produce ordinary values in the tested cases. An associated ScalarVar post-write hook invalidates the identity after an in-place change. Typed variable assignments still use `tie` to reject a bad write before replacing the previous value.
+- Propagation skips Perl's temporary operator annotations. Arithmetic and concatenation produce ordinary values in the tested cases. An associated ScalarVar post-write hook invalidates the identity after an in-place change. Assignments that require a dynamic check use `tie` to reject a bad write before replacing the previous value.
 - A scalar is visible to ordinary Perl operators. The contract cannot prevent arbitrary untyped Perl or third-party XS from changing it. Do not rely on an identity surviving serialization, hash keys, or foreign conversions. Reconstruct a validated value on entry.
 
 ### Repeated integer stores
@@ -99,6 +164,26 @@ Initial binding, different brands, taint mode, tied variables, read-only values,
 perl -Mblib tools/bench-runtime.pl
 perl -Mblib -MKataron=-check tools/bench-runtime.pl
 ```
+
+### Local initialization and reassignment in 0.205
+
+The two local cases run 20,000 calls per sample. Both have the same input
+and result contracts. The typed case initializes a Num from an Int,
+multiplies it by two into the same slot and returns it. On Linux x86-64,
+threaded Perl 5.45.6 with Value Magic and `-O2`, three alternating runs
+gave these process CPU timings per call. Each run used one warmup and the
+median of seven samples. Startup and CHECK are excluded.
+
+| Mode | Median | Range of run medians |
+| --- | ---: | ---: |
+| Typed local with `-runtime` (tie) | 26,221 ns | 26,139–29,814 ns |
+| Typed local with both options (matched) | 197 ns | 179–302 ns |
+| Plain local with both options | 193 ns | 188–211 ns |
+
+This measures the entire call, including the attribute handling avoided in
+the matched case. It does not isolate the cost of a single STORE.
+
+### Return checks and ID copies in 0.204
 
 Linux x86-64, threaded Perl 5.45.6 with Value Magic and `-O2`. The baseline is `e363fdc`. Each build used the same script, interpreter and CPU affinity. Each run warmed up once and took the median of seven samples of 500,000 iterations. Cells show the median of five alternating runs in process CPU ns/op. The copy loops alternate two distinct values and count both assignments. Compilation and checker startup are excluded.
 

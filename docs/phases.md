@@ -10,7 +10,7 @@ A provider can compute a theory once per build. A source snapshot adds its own d
 | BEGIN during initial compilation | Already compiled code, schemas, constants | Compute and register facts and clauses. Copy terms on registration. |
 | UNITCHECK during initial compilation | The completed compilation unit | Finish local rule generation and declare closed goals. Other units may still register premises. |
 | import from use | The importing package and file | Register caller-specific clauses or include the consumer in a check. |
-| CHECK | All initial units have compiled | With `-check`, freeze registrations and run one check on saved inputs. With `-runtime`, apply [matching return proofs](magic.md#rust-return-proofs) after the checker succeeds. Registration during CHECK is an error regardless of block order. |
+| CHECK | All initial units have compiled | With `-check`, freeze registrations and run one check on saved inputs. With `-runtime`, apply [return proofs](magic.md#rust-return-proofs) and [lexical store proofs](magic.md#lexical-scalars-and-pad-slots) after the checker succeeds. Registration during CHECK is an error regardless of block order. |
 | INIT | Successful initial compilation, before the ordinary program body | No new static assumptions. |
 | RUN | Values, effects, dynamic loads | Execute the application and any runtime contracts. A build script may write the collected theory to disk here. |
 | END | Program termination | No static work. |
