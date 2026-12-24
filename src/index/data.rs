@@ -59,6 +59,7 @@ pub(super) fn register(
             }
         }
         let constructor = Function {
+            widened: false,
             mutates: Default::default(),
             def: Location {
                 file: path.into(),
@@ -70,6 +71,7 @@ pub(super) fn register(
             annotated: true,
             explicit_effects: true,
             sig: Sig {
+                implicit_args: false,
                 requires: vec![],
                 vars: params.clone(),
                 args: payload,

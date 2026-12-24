@@ -108,7 +108,11 @@ impl Sig {
         }
         s.push_str(&format!(
             "({}) -> {}",
-            list(&self.args),
+            if self.implicit_args {
+                "...".into()
+            } else {
+                list(&self.args)
+            },
             self.ret.notation()
         ));
         if !self.requires.is_empty() {

@@ -738,3 +738,34 @@ fn editor_rechecks_proofs_and_import_flags_without_executing_the_file() {
         );
     }
 }
+
+#[test]
+fn latin1_pod_after_end_is_static_only() {
+    let path = std::env::temp_dir().join(format!("kataron-pod-{}.pm", std::process::id()));
+    fs::write(&path,b"package Sample; sub answer { 42 }\n__END__\n=head1 NAME\n\n=encoding ISO8859-1\n\nBj\xf8rn\n").unwrap();
+    let run = |arg| {
+        Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+            .args(["--no-project-rules", arg])
+            .arg(&path)
+            .output()
+            .unwrap()
+    };
+    let out = run("--types");
+    assert!(out.status.success(), "{:?}", out.stderr);
+    assert!(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("answer: [Pure]() -> Int")
+    );
+    assert!(!run("--format").status.success());
+    assert!(!run("--emit-perl").status.success());
+    fs::write(
+        &path,
+        b"my $x = <<'TEXT';\n__END__\n=encoding ISO8859-1\nTEXT\nmy $s = '\xff';\n",
+    )
+    .unwrap();
+    assert!(!run("--types").status.success());
+    fs::write(&path, b"__DATA__\n=encoding ISO8859-1\n\xff").unwrap();
+    assert!(!run("--types").status.success());
+    fs::remove_file(path).unwrap();
+}

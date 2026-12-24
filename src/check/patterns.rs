@@ -33,6 +33,14 @@ impl Check<'_> {
             )
         });
         let inputs = annotation.as_ref().map_or(params, |sig| &sig.args);
+        // Each anonymous sub owns its own @_, even inside another sub.
+        self.env.remove(&Binding::Named("@_".into()));
+        let implicit = annotation.is_none() && n.child("signature").is_none();
+        self.body.open_arguments = implicit && inputs.is_empty();
+        if implicit && !inputs.is_empty() {
+            args.extend_from_slice(inputs);
+            self.bind_arguments(n, inputs);
+        }
         for (i, p) in parameters.iter().enumerate() {
             let t = inputs.get(i).cloned().unwrap_or(Unknown);
             if let Some(v) = p.child("scalar") {
@@ -57,6 +65,7 @@ impl Check<'_> {
             self.given = given;
         }
         let mut sig = annotation.unwrap_or(Sig {
+            implicit_args: implicit && args.is_empty(),
             requires: vec![],
             args,
             vars: vec![],

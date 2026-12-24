@@ -177,6 +177,9 @@ fn run() -> Result<u8, String> {
         if !ws.docs.contains_key(file) {
             return Err("entry point missing".into());
         }
+        if ws.docs[file].recoded() {
+            return Err("Perl output requires a UTF-8 source file, including documentation".into());
+        }
         if execute == "--format" {
             print!("{}", ws.docs[file].formatted());
             return Ok(0);

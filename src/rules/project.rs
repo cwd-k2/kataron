@@ -66,6 +66,7 @@ fn observations(
 
 fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
     Function {
+        widened: false,
         mutates: Default::default(),
         def,
         minimum,
@@ -74,6 +75,7 @@ fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
         annotated: true,
         explicit_effects: false,
         sig: Sig {
+            implicit_args: false,
             requires: vec![],
             args,
             ret,

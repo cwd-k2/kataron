@@ -9,6 +9,7 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
         implicit_parameters(n)
     };
     let mut sig = Sig {
+        implicit_args: false,
         vars: vec![],
         requires: vec![],
         args: vec![Unknown; vars.len()],
@@ -106,10 +107,12 @@ pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
     vars
 }
 
-pub(crate) fn result_bound(sig: &mut Sig, body: Ty) {
+pub(crate) fn result_bound(f: &mut Function, body: Ty) {
     // Avoid retaining an exponentially growing result for recursive
     // structural calls. Callers will see an unchecked result.
-    sig.ret = if body.within_budget() { body } else { Unknown };
+    // Once widened, never restart the same growth from Unknown in this snapshot.
+    f.widened |= !body.within_budget();
+    f.sig.ret = if f.widened { Unknown } else { body };
 }
 
 // Walk only unresolved call edges. A successful declaration supplies a

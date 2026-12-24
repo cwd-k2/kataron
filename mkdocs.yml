@@ -25,6 +25,7 @@ nav:
       - Rule providers: rules.md
   - Implementation:
       - Standalone tools and ecosystem: ecosystem.md
+      - Checking real Perl libraries: perl-corpus.md
       - Typing and grammar: typing.md
       - Compilation phases: phases.md
       - Architecture and tests: architecture.md

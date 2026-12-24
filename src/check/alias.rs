@@ -27,16 +27,26 @@ impl Check<'_> {
         self.env.get_mut(&key).unwrap().origins = ids;
     }
     pub(super) fn bound(&self, n: Expr<'_>) -> Option<&Ty> {
-        let slot = self.env.get(&self.program.binding(n))?;
+        self.binding_bound(&self.program.binding(n))
+    }
+    pub(super) fn binding_bound(&self, binding: &Binding) -> Option<&Ty> {
+        let slot = self.env.get(binding)?;
         self.out
             .storage
             .get(&slot.def.start)
             .or_else(|| slot.origins.iter().find_map(|i| self.out.storage.get(i)))
     }
-    pub(super) fn written(&mut self, base: Expr<'_>, key: Option<&str>, value: &Ty) {
-        let Some(slot) = self.env.get(&self.program.binding(base)) else {
+    pub(super) fn write_binding(
+        &mut self,
+        binding: Binding,
+        key: Option<&str>,
+        value: &Ty,
+        element: bool,
+    ) {
+        let Some(slot) = self.env.get(&binding) else {
             return;
         };
+        let extend = element && self.binding_bound(&binding).is_none();
         let ids = slot.origins.clone();
         self.body.writes.extend(&ids);
         self.body.facts = Default::default();
@@ -48,9 +58,9 @@ impl Check<'_> {
             match &mut slot.current {
                 Record(fs) | Open(fs, _) => {
                     if let Some(name) = key {
-                        if let Some((v, optional)) = fs.get_mut(name.trim_matches(['\'', '"'])) {
-                            *v = value.clone();
-                            *optional = false;
+                        let key = name.trim_matches(['\'', '"']);
+                        if fs.contains_key(key) || extend && crate::rules::identifier(key) {
+                            fs.insert(key.to_owned(), (value.clone(), false));
                         }
                     } else {
                         slot.current = Unknown
@@ -58,7 +68,10 @@ impl Check<'_> {
                 }
                 ScalarRef(t) => **t = value.clone(),
                 Array(t) | Hash(t) if value.uncertain() => **t = Unknown,
-                Array(_) | Hash(_) | TupleRef(_) => {}
+                Array(_) | Hash(_) | TupleRef(_) | Tuple(_) => {}
+                // A write through an unknown reference does not give the
+                // container the type of its new element.
+                _ if element => slot.current = Unknown,
                 _ => slot.current = value.clone(),
             }
         }

@@ -538,3 +538,150 @@ fn recursive_effects_can_shrink_after_an_editor_change() {
     );
     assert!(snapshot.reports["app.pl"].issues.is_empty());
 }
+
+#[test]
+fn implicit_argument_tails_and_list_producers() {
+    let r = report(
+        r#"
+        sub config { my ($self, %opts) = @_; $self->{tag} = 1; delete $self->{old}; $self->{name} = $opts{name}; }
+        sub unpacked { my $class = shift; my ($k,$value) = @_; $value->{id} }
+        sub direct { my %args = @_; $args{flag} }
+        my ($key, $row) = external(); my $id = $row->{id};
+        my ($one, $missing) = (1);
+        my $count = (my @list = (1,2)); my $matches = grep { $_ } @list;
+    "#,
+    );
+    for (name, expected) in [
+        ("%opts", "Hash<Unchecked>"),
+        ("%args", "Hash<Unchecked>"),
+        ("$value", "Unchecked"),
+        ("$row", "Unchecked"),
+        ("$missing", "Undef"),
+        ("$count", "Int"),
+        ("$matches", "Int"),
+    ] {
+        assert_eq!(inferred(&r, name), expected, "{name}");
+    }
+    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert_eq!(r.issues[0].message, "unresolved call to external");
+}
+
+#[test]
+fn aggregate_writes_respect_sigils_and_declared_shapes() {
+    let r = report(
+        r#"
+        my $item=42; my %item: Hash<Int> = (); my @item: Array<Int> = (1);
+        $item{$row->{key}} = 'bad'; $item[0] = 'bad'; delete $item{unused};
+        my $same = $item; my $field = $item{foo};
+        my $r = {a => 1}; my $alias = $r; $alias->{b} = "new"; my $b = $r->{b};
+        my $closed: +{a: Int} = +{a=>1}; $closed->{b} = 1;
+        my $typo = $r->{missing};
+    "#,
+    );
+    assert_eq!(inferred(&r, "$same"), "Int");
+    assert_eq!(inferred(&r, "$field"), "Int | Undef");
+    assert_eq!(inferred(&r, "$b"), "Str");
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        [
+            "TypeMismatch",
+            "TypeMismatch",
+            "UnknownField",
+            "UnknownField"
+        ],
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn implicit_callbacks_own_their_arguments() {
+    let r = report(
+        r#"
+        my $cb = sub { my ($x) = @_; 42 }; my $answer = $cb->(1,2);
+        my $apply: (Int) -> Int = sub { my $n = shift; $n };
+        my $bad: (Str) -> Int = sub { my $s = shift; $s };
+        my $fixed = sub ($v: Int): Int { $v }; $fixed->(1,2);
+    "#,
+    );
+    assert_eq!(inferred(&r, "$answer"), "Int");
+    assert_eq!(inferred(&r, "$n"), "Int");
+    assert_eq!(inferred(&r, "$s"), "Str");
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch", "ArityMismatch"],
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn bare_constants_and_custom_imports_remain_distinct_from_literals() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Dynamic.pm",
+        "package Dynamic; our @EXPORT_OK=qw(one); sub import { }".into(),
+    );
+    w.insert(
+        "app.pl",
+        r#"use Dynamic qw(-types); sub VALUE(){42}
+        my $known = VALUE + 3; my $unknown = OTHER + 1; my $bad = 'literal' + 1;"#
+            .into(),
+    );
+    let r = &w.analyze()["app.pl"];
+    assert_eq!(inferred(r, "$known"), "Int");
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["Unchecked", "Unchecked", "TypeMismatch"],
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn duplicate_bodies_and_growing_recursion_do_not_poison_other_files() {
+    let mut w = Workspace::default();
+    w.insert("a.pm", "package A; sub own { 1 }".into());
+    w.insert("b.pm", "package A; sub own { 'two' }".into());
+    w.insert(
+        "c.pm",
+        "package C; sub nested { [nested()] } sub count { 1 }".into(),
+    );
+    let mut s = w.snapshot();
+    assert!(
+        s.reports["b.pm"]
+            .issues
+            .iter()
+            .any(|d| d.code == "DuplicateDefinition")
+    );
+    assert!(
+        s.reports["c.pm"]
+            .issues
+            .iter()
+            .any(|d| d.code == "Unchecked")
+    );
+    assert_eq!(inferred(&s.reports["c.pm"], "count"), "[Pure]() -> Int");
+    assert!(s.reports.values().all(|r| {
+        r.issues
+            .iter()
+            .all(|d| d.message != "inference did not converge")
+    }));
+    w.insert(
+        "c.pm",
+        "package C; sub nested { 42 } sub count { 1 }".into(),
+    );
+    s.update(&w, "c.pm");
+    assert_eq!(s.reports["c.pm"].symbols, w.analyze()["c.pm"].symbols);
+    assert!(s.reports["c.pm"].issues.is_empty());
+}
+
+#[test]
+fn joined_arrays_are_indexed_in_each_branch() {
+    let r = report(
+        "my @items=(1); if ($flag) { push @items, 's' } my $first=$items[0]; my $last=$items[-1]; my $maybe=$items[1];",
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert_eq!(inferred(&r, "$first"), "Int");
+    assert_eq!(inferred(&r, "$last"), "Int | Str");
+    assert_eq!(inferred(&r, "$maybe"), "Str | Undef");
+}

@@ -93,6 +93,7 @@ The optional [object adapter](example/extension/objects.pl) also needs Moo and M
 - [Sharing types](docs/extensions.md), [gradual adoption](docs/tools.md#gradual-adoption) and [providers](docs/rules.md)
 - [Typing](docs/typing.md), [phases](docs/phases.md), [architecture](docs/architecture.md) and [native runtime](docs/magic.md)
 - [Workspace benchmark and ecosystem](docs/ecosystem.md)
+- [Checking Mojolicious, Type-Tiny and DBI](docs/perl-corpus.md)
 
 ## Verification
 

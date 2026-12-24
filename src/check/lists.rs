@@ -26,6 +26,27 @@ impl Check<'_> {
     }
     pub(super) fn scalar(&mut self, n: Expr<'_>) -> Ty {
         let ty = self.expr(n);
+        // A list assignment in a condition yields the RHS count, including
+        // when the LHS is a destructuring declaration.
+        let mut inner = n;
+        while inner.kind() == "parenthesized_expression" {
+            let Some(child) = inner.first() else {
+                break;
+            };
+            inner = child;
+        }
+        if ty != Never
+            && inner.kind() == "assignment_expression"
+            && inner.field("left").is_some_and(|l| match l.kind() {
+                "array" | "hash" | "parenthesized_expression" | "list_expression" => true,
+                "variable_declaration" => l
+                    .field("variable")
+                    .is_none_or(|v| matches!(v.kind(), "array" | "hash")),
+                _ => false,
+            })
+        {
+            return Int;
+        }
         if let Context(scalar, _) = ty {
             return *scalar;
         }
@@ -116,7 +137,7 @@ impl Check<'_> {
             self.sequence(n.list())
         } else if matches!(
             n.kind(),
-            "array" | "array_deref_expression" | "slice_expression"
+            "array" | "array_deref_expression" | "slice_expression" | "map_grep_expression"
         ) {
             match self.list_value(n) {
                 Tuple(ts) => Tuple(ts),
@@ -142,12 +163,28 @@ impl Check<'_> {
             _ => vec![].into_iter(),
         };
         let mut extra = match &result {
+            // A single unresolved producer can return more than one slot.
+            Tuple(xs)
+                if xs == &[Unknown]
+                    && r.is_some_and(|src| src.kind().ends_with("_call_expression")) =>
+            {
+                Some(Unknown)
+            }
+            Tuple(_) if self.body.open_arguments && r.is_some_and(|src| src.text() == "@_") => {
+                Some(Unknown)
+            }
             Array(t) => Some(t.as_ref().clone().nullable()),
             Unknown => Some(Unknown),
             _ => None,
         };
         for var in l.children() {
-            let value = if var.kind() == "array" {
+            let value = if var.kind() == "hash" {
+                // A hash consumes every remaining key/value pair. An implicit
+                // argument tuple describes only the known positional prefix.
+                slots = Vec::new().into_iter();
+                extra = None;
+                Hash(Box::new(Unknown))
+            } else if var.kind() == "array" {
                 match extra.take() {
                     Some(t) => t.array(),
                     None => Tuple(slots.by_ref().collect()),

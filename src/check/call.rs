@@ -151,7 +151,11 @@ impl Check<'_> {
                     return t;
                 }
             }
-            let recv = self.expr(receiver);
+            let recv = if receiver.kind() == "bareword" {
+                Str
+            } else {
+                self.expr(receiver)
+            };
             let pkg = match (receiver.kind(), receiver.text(), &recv) {
                 ("bareword", s, _) => Some(s.to_owned()),
                 (_, "$self" | "$class", _) => Some(self.pkg.clone()),
@@ -173,7 +177,10 @@ impl Check<'_> {
             if let Some(var) = n.first() {
                 let callee = self.expr(var);
                 match callee {
-                    Fn(sig) => Some((sig.args.len(), *sig)),
+                    Fn(sig) => {
+                        variadic = sig.implicit_args;
+                        Some((if variadic { 0 } else { sig.args.len() }, *sig))
+                    }
                     Var(_) => self.given.iter().find_map(|j| match j {
                         crate::types::Judgment::Subtype(left, Fn(sig)) if *left == callee => {
                             Some((sig.args.len(), *sig.clone()))
@@ -358,6 +365,7 @@ impl Check<'_> {
             // Publish the final type after rules that depend on argument types.
             let signature = resolved.as_ref().map(|(_, s)| s.clone()).or_else(|| {
                 inferred.clone().map(|ret| crate::types::Sig {
+                    implicit_args: false,
                     requires: vec![],
                     vars: vec![],
                     args: args.iter().map(|(_, t)| t.clone()).collect(),
@@ -511,7 +519,12 @@ impl Check<'_> {
                 if name == "delete" {
                     if let Some(field) = nodes.first() {
                         if let Some(base) = field.first() {
-                            self.written(base, field.field("key").map(|k| k.text()), &Undef)
+                            self.write_binding(
+                                self.element_binding(*field, base),
+                                field.field("key").map(|k| k.text()),
+                                &Undef,
+                                true,
+                            )
                         }
                     }
                     Unknown

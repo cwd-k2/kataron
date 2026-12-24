@@ -54,8 +54,8 @@ impl Workspace {
                 }
             }
         } else {
-            let text = fs::read_to_string(&path)?;
-            self.insert(&path.to_string_lossy(), text)
+            let doc = Document::read(&path)?;
+            self.docs.insert(path.to_string_lossy().into_owned(), doc);
         }
         Ok(())
     }
@@ -121,7 +121,8 @@ impl Workspace {
         // Propagate through forward and recursive calls. A provisional
         // empty row must never survive an unfinished inference pass.
         let limit = idx.len().clamp(2, 256);
-        for pass in 0..=limit {
+        // One extra bounded round lets callers see widened recursive results.
+        for pass in 0..=2 * limit {
             let mut changed = false;
             for (path, doc) in &self.docs {
                 let updates = check::file(
@@ -132,7 +133,14 @@ impl Workspace {
                     &idx,
                     &mut Default::default(),
                 );
-                for (k, v) in updates {
+                for (k, mut v) in updates {
+                    // Acyclic dependencies have had a full pass per symbol.
+                    // Stop retaining still-changing results, even on projects
+                    // too small to hit the structural budget first.
+                    if pass == limit && idx.get(&k).is_some_and(|f| f.sig.ret != v.sig.ret) {
+                        v.widened = true;
+                        v.sig.ret = crate::types::Ty::Unknown;
+                    }
                     if idx.get(&k) != Some(&v) {
                         idx.insert(k, v);
                         changed = true
@@ -142,7 +150,7 @@ impl Workspace {
             if !changed {
                 break;
             }
-            if pass == limit {
+            if pass == 2 * limit {
                 for f in idx.values_mut().filter(|f| !f.explicit_effects) {
                     f.sig.effects = None;
                 }
@@ -251,7 +259,8 @@ impl Snapshot {
             // effect row after the last effectful operation was deleted.
             let needs_fresh_inference = old.iter().any(|(k, f)| {
                 self.resolved.get(k).is_some_and(|s| {
-                    s.sig.args != f.sig.args
+                    s.widened
+                        || s.sig.args != f.sig.args
                         || !f.explicit_effects && s.sig.effects != f.sig.effects
                 })
             });

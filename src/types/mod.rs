@@ -107,6 +107,8 @@ impl Judgment {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sig {
+    /// Perl closures without signatures accept an open argument list.
+    pub implicit_args: bool,
     pub requires: Vec<Judgment>,
     pub vars: Vec<String>,
     pub args: Vec<Ty>,

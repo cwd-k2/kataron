@@ -6,7 +6,7 @@ use kataron::{
 };
 use lsp_server::{Connection, Message, Notification, Response};
 use serde_json::{Value as Json, json};
-use std::{collections::BTreeMap, error::Error, fs};
+use std::{collections::BTreeMap, error::Error};
 use url::Url;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[derive(Default)]
@@ -116,8 +116,8 @@ impl Server {
             }
             "textDocument/didClose" => {
                 self.open.remove(&file);
-                if let Ok(text) = fs::read_to_string(&file) {
-                    self.ws.insert(&file, text)
+                if let Ok(doc) = Document::read(std::path::Path::new(&file)) {
+                    self.ws.docs.insert(file.clone(), doc);
                 } else {
                     self.ws.docs.remove(&file);
                 }

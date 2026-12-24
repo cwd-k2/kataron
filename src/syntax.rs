@@ -10,6 +10,7 @@ use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 pub struct Document {
     pub text: String,
     tree: Tree,
+    recoded: bool,
     surface: Option<Surface>,
     lines: Vec<usize>,
     packages: std::sync::OnceLock<Vec<(usize, String)>>,
@@ -26,6 +27,49 @@ fn lines(text: &str) -> Vec<usize> {
         .collect()
 }
 impl Document {
+    /// Decode non-UTF-8 documentation only when Perl has stopped parsing
+    /// code. A marker inside a string or heredoc is not a boundary.
+    pub fn read(path: &std::path::Path) -> std::io::Result<Self> {
+        match String::from_utf8(std::fs::read(path)?) {
+            Ok(text) => Ok(Self::new(text)),
+            Err(err) => {
+                let first = err.utf8_error().valid_up_to();
+                let bytes = err.as_bytes();
+                let tree = parser().parse(bytes, None).expect("parser initialized");
+                let root = tree.root_node();
+                let marker = root.named_children(&mut root.walk()).find(|n| {
+                    n.kind() == "eof_marker"
+                        && n.end_byte() <= first
+                        && &bytes[n.byte_range()] == b"__END__"
+                });
+                if let Some(marker) = marker {
+                    let start = marker.end_byte();
+                    let tail: String = bytes[start..].iter().copied().map(char::from).collect();
+                    let encoding = tail
+                        .lines()
+                        .find_map(|line| line.strip_prefix("=encoding "));
+                    if encoding.is_some_and(|s| {
+                        let name = s.trim();
+                        name.eq_ignore_ascii_case("ISO8859-1")
+                            || name.eq_ignore_ascii_case("ISO-8859-1")
+                    }) {
+                        let mut text = std::str::from_utf8(&bytes[..start]).unwrap().to_owned();
+                        text.push_str(&tail);
+                        let mut doc = Self::new(text);
+                        doc.recoded = true;
+                        return Ok(doc);
+                    }
+                }
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    err.utf8_error(),
+                ))
+            }
+        }
+    }
+    pub fn recoded(&self) -> bool {
+        self.recoded
+    }
     pub fn new(text: String) -> Self {
         let (tree, surface) = match surface::parse(&text) {
             Some((tree, s)) => (tree, Some(s)),
@@ -37,6 +81,7 @@ impl Document {
         Self {
             lines: lines(&text),
             packages: Default::default(),
+            recoded: false,
             text,
             tree,
             surface,

@@ -31,6 +31,7 @@ struct Slot {
 type Env = BTreeMap<Binding, Slot>;
 #[derive(Default)]
 struct Body {
+    open_arguments: bool,
     writes: BTreeSet<usize>,
     expected: Option<Ty>,
     facts: order::Facts,
@@ -129,19 +130,13 @@ pub(crate) fn file(
                     c.body.expected = Some(f.sig.ret.clone());
                 }
                 if n.child("signature").is_none() && !f.annotated {
+                    c.body.open_arguments = true;
                     let vars = index::implicit_parameters(n);
                     for (i, v) in vars.iter().enumerate() {
                         c.body.inputs.insert(v.span().start, i);
                     }
                     if !vars.is_empty() {
-                        c.env.insert(
-                            Binding::Named("@_".into()),
-                            Slot {
-                                origins: Default::default(),
-                                def: name.span(),
-                                current: Tuple(f.sig.args.clone()),
-                            },
-                        );
+                        c.bind_arguments(name, &f.sig.args);
                     }
                 }
                 for (i, param) in index::params(n).iter().enumerate() {
@@ -182,7 +177,7 @@ pub(crate) fn file(
                 }
                 if infer_result {
                     index::infer::result_bound(
-                        &mut f.sig,
+                        &mut f,
                         c.body.returns.iter().cloned().fold(tail, Ty::join),
                     );
                 }
@@ -192,7 +187,18 @@ pub(crate) fn file(
                     f.sig.effects = (!c.body.uncertain).then(|| c.body.effects.clone());
                 }
                 c.symbol(name, Fn(Box::new(f.sig.clone())), f.def.clone(), true);
-                updates.insert(id, f);
+                // A duplicate declaration already has a diagnostic. Only the
+                // indexed body may publish a result for this name.
+                if f.def.file == path && f.def.span == name.span() {
+                    if f.widened {
+                        c.out.emit(
+                            name.span(),
+                            "Unchecked",
+                            "inferred result exceeds inference budget",
+                        );
+                    }
+                    updates.insert(id, f);
+                }
                 c.given.clear();
                 c.params.clear();
                 c.body = old;
@@ -211,6 +217,16 @@ pub(crate) fn file(
     updates
 }
 impl Check<'_> {
+    fn bind_arguments(&mut self, site: Expr<'_>, inputs: &[Ty]) {
+        self.env.insert(
+            Binding::Named("@_".into()),
+            Slot {
+                origins: Default::default(),
+                def: site.span(),
+                current: Tuple(inputs.to_vec()),
+            },
+        );
+    }
     fn symbol(&mut self, n: Expr<'_>, ty: Ty, def: Location, declaration: bool) {
         self.out.symbols.push(Symbol {
             name: n.text().into(),

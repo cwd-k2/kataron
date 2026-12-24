@@ -182,6 +182,7 @@ impl Ty {
 impl Sig {
     pub fn subst(&self, m: &Bindings) -> Self {
         Self {
+            implicit_args: self.implicit_args,
             requires: self.requires.iter().map(|j| j.subst(m)).collect(),
             vars: vec![],
             args: self.args.iter().map(|t| t.subst(m)).collect(),

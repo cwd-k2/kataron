@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Function {
+    pub widened: bool,
     pub mutates: std::collections::BTreeSet<usize>,
     pub def: Location,
     pub parameters: Vec<String>,
@@ -176,6 +177,7 @@ pub(crate) fn collect<'a>(
             .insert(
                 id.clone(),
                 Function {
+                    widened: false,
                     mutates: Default::default(),
                     def,
                     parameters: ps

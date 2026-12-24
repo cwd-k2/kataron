@@ -16,6 +16,7 @@ pub(crate) struct Library {
     public: BTreeSet<String>,
     defaults: BTreeSet<String>,
     listed: bool,
+    static_exports: bool,
     exports: BTreeSet<String>,
 }
 pub(crate) type Libraries = BTreeMap<String, Library>;
@@ -92,6 +93,8 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
                 symbols.insert(sym.name.clone(), sym);
             }
             let mut lib = Library {
+                static_exports: !names.is_empty()
+                    || uses(root, pkg).any(|n| n.get("module") == "Exporter"),
                 names,
                 symbols,
                 ..Default::default()
@@ -176,6 +179,14 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
             if !lib.public.contains(key)
                 && (lib.names.contains_key(key) || lib.listed && !lib.exports.contains(key))
             {
+                if !lib.static_exports {
+                    out.emit(
+                        qw.unwrap_or(n).span(),
+                        "Unchecked",
+                        format!("dynamic import {module}::{key}"),
+                    );
+                    continue;
+                }
                 out.blocked_imports
                     .insert((n.span().start, key.to_string()));
                 out.emit(

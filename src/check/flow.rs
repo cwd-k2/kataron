@@ -140,7 +140,8 @@ impl Check<'_> {
             {
                 let field = ir.inputs[0];
                 if let Some(base) = field.first() {
-                    if let Some(slot) = self.env.get_mut(&self.program.binding(base)) {
+                    let binding = self.element_binding(field, base);
+                    if let Some(slot) = self.env.get_mut(&binding) {
                         if let Record(fs) | Open(fs, _) = &mut slot.current {
                             if let Some((v, opt)) =
                                 fs.get_mut(field.get("key").trim_matches(['\'', '"']))

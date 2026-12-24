@@ -275,6 +275,7 @@ pub(crate) fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Si
         .map(|s| effect(s, names, &scope))
         .transpose()?;
     Ok(Sig {
+        implicit_args: false,
         vars,
         requires,
         args,
@@ -671,6 +672,7 @@ impl Parser<'_> {
         let ret = self.contract()?;
         self.vars.truncate(old);
         Ok(Fn(Box::new(Sig {
+            implicit_args: false,
             args,
             ret,
             effects,
