@@ -4,8 +4,9 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 
 | Module | Responsibility |
 | --- | --- |
-| xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks |
-| xs/proof.h | Local identity checks and matching Rust evidence against finalized ops |
+| xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
+| xs/proof.h | Local identity checks and shared CV inspection helpers |
+| xs/witness.h | Compare Rust evidence with the finalized instructions without changing the CV |
 | xs/pads.h | Bind lexical ordinals to PADNAME entries and bypass verified variable attributes |
 | xs/contracts.h | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
 | xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
@@ -19,7 +20,9 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/extension.rs | Library exports, explicit imports and literal names |
 | src/types/effects.rs | Symbolic rows, substitution, union and inclusion under assumptions |
 | src/check/effects.rs | Body traces, effect propagation and call instantiation evidence |
-| src/runtime.rs | Export proven results and lexical stores from final inferred types for XS |
+| src/runtime/mod.rs | Select eligible functions and export runtime proofs |
+| src/runtime/witness.rs | Link resolved declarations to parameters and locals and check stores against their bounds |
+| src/runtime/ops.rs | Encode supported expressions as instruction sequences |
 | src/subtype.rs | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
 | src/obligation.rs | Source propositions, obligation collection and discharge after inference stabilizes |
 | lib/Kataron/Rules.pm | Compile-time registration, adapter source tracking and JSON export |
@@ -36,8 +39,10 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/workspace.rs | File collection, cross-file resolution, analysis snapshots and invalidation |
 | src/bin/kataron-check | Terminal diagnostics, project and source proof modes |
 | src/bin/kataron-lsp | Document updates and editor queries including proof hover |
-| lib/Kataron.pm | Import options and attribute handlers |
+| lib/Kataron.pm | Import options and exports |
+| lib/Kataron/Attributes.pm | Install attribute handlers and check hook ownership |
 | lib/Kataron/Compiler.pm | Source registration, CHECK scheduling and the CLI bridge |
+| lib/Kataron/RuntimeProof.pm | Validate proof records, resolve their source files and dispatch to XS |
 | lib/Kataron/Declarations.pm | Register type definitions and install nominal constructors and extractors |
 | lib/Kataron/Template.pm | Simultaneous substitution for generic aliases and tagged payloads |
 | lib/Kataron/Registry.pm and Library.pm | Per-package definitions, checked constructors and compile-time imports |
@@ -47,6 +52,12 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 ## Following one signature
 
 The Perl compiler delivers the text of `:T` to the package attribute hook. With `-runtime`, the Perl parser turns this into validators. The Rust analyzer reads the same text from the syntax tree. It separates named definitions from per-call substitutions. Input positions introduce variables and the result and requirements reuse them. A callback keeps its enclosing variables. The call pass specializes the signature, checks the arguments and records obligations. The final pass attaches evidence to the same report used by the CLI and LSP.
+
+## From a lexical declaration to a PAD slot
+
+The checker records storage bounds in each file's `Report.storage`, keyed by the declaration's starting byte. Flow analysis tracks the current value type separately. A read or write points to its resolved definition. The proof encoder uses that location to select a parameter or local ordinal, so it can reuse the checker's binding and type decisions.
+
+At CHECK, Perl validates the required fields of the complete response before dispatching individual functions. XS builds a temporary map between local ordinals and PAD offsets while inspecting each CV. Only a complete match allows installation. The CV retains a snapshot of the matched metadata. The temporary map is discarded before normal execution.
 
 ## Declaration boundary
 

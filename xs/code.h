@@ -1,4 +1,4 @@
-/* Immutable plan on the CV. The two GVs are interpreter-local handles
+/* CV plan finalized at CHECK. The two GVs are interpreter-local handles
  * for the same dynamically scoped bindings used by annotated locals. */
 static const struct CodeMagicFunctions k_code;
 #define K_CODE ((const struct MagicFunctions *)&k_code)
@@ -6,6 +6,8 @@ enum { K_SAFE = 1, K_PENDING, K_INSTALLED };
 enum { K_NAME, K_PARAMS, K_CURRENT_GV, K_PARAMS_GV, K_PADS, K_PROOF, K_RESULT, K_ARGS };
 
 #include "proof.h"
+#include "pads.h"
+#include "witness.h"
 
 static OP *k_return(pTHX);
 
@@ -186,11 +188,17 @@ static bool k_apply_proof(pTHX_ SV *ref, SV *name, SV *shape, SV *pads)
     if (!entry || entry->op_type != OP_MULTIPARAM || !SvPOK(shape)) return FALSE;
     struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXx(entry)->op_aux;
     if ((aux->n_positional ? entry->op_ppaddr != k_arguments : !k_stock(entry, OP_MULTIPARAM)) ||
-        !end || end->op_type != OP_LEAVESUB || end->op_ppaddr != k_result ||
-        !k_matches_proof(aTHX_ cv, entry, plan, shape, pads)) return FALSE;
-    if (SvOK(plan[K_PADS])) return TRUE; /* Stores only. Keep the exit check. */
-    sv_setpvs(plan[K_PROOF], "rust");
-    end->op_ppaddr = PL_ppaddr[OP_LEAVESUB];
+        !end || end->op_type != OP_LEAVESUB || end->op_ppaddr != k_result) return FALSE;
+
+    k_pad_map map = {0};
+    if (!k_init_pads(aTHX_ &map, cv, pads) ||
+        !k_matches_proof(aTHX_ cv, entry, plan, shape, &map)) return FALSE;
+    if (map.size) {
+        k_install_pads(aTHX_ plan, &map); /* Stores only. Keep the exit check. */
+    } else {
+        sv_setpvs(plan[K_PROOF], "rust");
+        end->op_ppaddr = PL_ppaddr[OP_LEAVESUB];
+    }
     return TRUE;
 }
 

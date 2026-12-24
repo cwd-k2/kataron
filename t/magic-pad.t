@@ -29,6 +29,7 @@ sub copy_pair :T(Int, Int -> Int) ($a, $b) {
     $x = $y;
     $x
 }
+sub isolated :T(Int -> Int) ($n) { my $v :T(Int) = $n; $v }
 sub fixed :T(-> Int) () { my $x :T(Int) = 42; $x }
 sub flag :T(Int -> Bool) ($n) { my $v :T(Bool) = $n > 0; $v }
 sub size_of :T(Str -> Int) ($s) { my $n :T(Int) = length $s; $n }
@@ -52,6 +53,13 @@ CHECK {
         'PADNAME must match the declaration';
     is copy_pair(4, 8), 8;
     is $ties, 3, 'a late mismatch leaves both declarations tied';
+
+    my $record = { name => '$v', inferred => 'Int', declared => 'Int', start => 1 };
+    ok Kataron::Magic::_apply_proof(\&isolated, 'main::isolated',
+        'Int Int : p0 my $v T(Int) ; l0', [$record]), 'complete lexical witness matches';
+    ok !exists $record->{slot}, 'matching does not mutate input records';
+    $record->{name} = 'changed';
+    is Kataron::Magic::pads(\&isolated)->[0]{name}, '$v', 'the CV owns its snapshot';
 }
 
 my $map = Kataron::Magic::pads(\&scale);

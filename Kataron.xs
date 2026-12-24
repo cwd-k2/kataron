@@ -192,12 +192,7 @@ SV *
 pads(SV *ref)
     CODE:
         SV **plan = k_installed(aTHX_ ref);
-        AV *out = newAV();
-        RETVAL = newRV_noinc((SV *)out);
-        if (plan && SvROK(plan[K_PADS])) {
-            AV *pads = (AV *)SvRV(plan[K_PADS]);
-            for (SSize_t i = 0; i < av_count(pads); i++)
-                av_push(out, newRV_noinc((SV *)newHVhv((HV *)SvRV(AvARRAY(pads)[i]))));
-        }
+        AV *records = plan && SvROK(plan[K_PADS]) ? (AV *)SvRV(plan[K_PADS]) : NULL;
+        RETVAL = k_pad_snapshot(aTHX_ records, NULL);
     OUTPUT:
         RETVAL

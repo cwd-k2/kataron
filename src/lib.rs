@@ -40,6 +40,9 @@ pub struct Report {
     pending: Vec<obligation::Obligation>,
     pub evidence: Vec<Evidence>,
     pub issues: Vec<Diagnostic>,
+    // Storage bounds belong to declarations. The flow environment holds
+    // only the current type of each visible binding.
+    pub(crate) storage: BTreeMap<usize, Ty>,
     pub symbols: Vec<Symbol>,
     pub expressions: Vec<(Span, Ty)>,
 }

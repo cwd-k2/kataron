@@ -120,3 +120,19 @@ sub callback :T(Int -> Int) ($n) { my $x :T(Int) = $n; external($x); $x }
     );
     assert!(proofs.is_empty(), "{proofs:?}");
 }
+
+#[test]
+fn local_operands_belong_to_the_resolved_declaration_in_each_file() {
+    let mut ws = Workspace::default();
+    for (file, pkg, ty) in [("A.pm", "A", "Int"), ("B.pm", "B", "Str")] {
+        ws.insert(
+            file,
+            format!("package {pkg}; sub f :T({ty} -> {ty}) ($a) {{ my $v :T({ty}) = $a; $v }}"),
+        );
+    }
+    let (_, proofs) = ws.analyze_runtime();
+    assert_eq!(proofs.len(), 2);
+    assert_eq!(proofs[0].pads[0].start, proofs[1].pads[0].start);
+    assert_eq!(proofs[0].pads[0].declared.as_deref(), Some("Int"));
+    assert_eq!(proofs[1].pads[0].declared.as_deref(), Some("Str"));
+}

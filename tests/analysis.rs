@@ -220,3 +220,33 @@ fn edits_recompute_inferred_effects() {
     assert_eq!(snapshot.reports["b"].issues[0].code, "EffectMismatch");
     assert!(snapshot.reports["a"].issues.is_empty());
 }
+
+#[test]
+fn storage_bounds_follow_declarations_through_shadowing_and_unknown_calls() {
+    let src = r#"
+        my $x :T(Num) = 1;
+        if (1) { my $x :T(Str) = "text"; $x = 2 }
+        external($x);
+        my $after = $x;
+        $x = 1.25;
+    "#;
+    let r = report(src);
+    let diagnostics: Vec<_> = r.issues.iter().map(|i| i.code).collect();
+    assert_eq!(diagnostics, ["TypeMismatch", "Unchecked"]);
+    assert!(
+        r.symbols
+            .iter()
+            .any(|s| s.name == "$after" && s.ty == Ty::Num)
+    );
+    assert_eq!(
+        r.symbols
+            .iter()
+            .rev()
+            .find(|s| s.name == "$x")
+            .unwrap()
+            .def
+            .span
+            .start,
+        src.find("$x").unwrap()
+    );
+}

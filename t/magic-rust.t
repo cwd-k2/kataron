@@ -31,8 +31,18 @@ CHECK {
         ok !Kataron::Magic::_apply_proof(\&above, 'main::above', $shape), "reject $shape";
     }
     ok !Kataron::Magic::_apply_proof(\&above, 'main::other', 'Bool Int : p0 i3 gt');
-    Kataron::Compiler::_install(q|{"version":2,"functions":[{"function":"main::above","file":"elsewhere.pl","shape":"Bool Int : p0 i3 gt"}]}|);
+    require Kataron::RuntimeProof;
+    my $runtime = { +__FILE__ => 1 };
+    my $first = {function => 'main::above', file => 'elsewhere.pl', shape => 'Bool Int : p0 i3 gt'};
+    my $batch = {version => 2, functions => [$first]};
+    Kataron::RuntimeProof::install(JSON::PP::encode_json($batch), $runtime);
     is Kataron::Magic::elision(\&above), undef, 'the same name in another source is insufficient';
+
+    $first->{file} = Cwd::abs_path(__FILE__);
+    push $batch->{functions}->@*, { %$first, pads => [{name => '$x'}] };
+    eval { Kataron::RuntimeProof::install(JSON::PP::encode_json($batch), $runtime) };
+    like $@, qr/malformed pad proof/, 'incomplete later record rejects the response';
+    is Kataron::Magic::elision(\&above), undef, 'earlier CV untouched on malformed response';
 }
 for my $cv (\&wider, \&width, \&present, \&above, \&earlier, \&equal, \&total, \&invert) {
     is Kataron::Magic::elision($cv), 'rust', 'CHECK matched the installed CV';

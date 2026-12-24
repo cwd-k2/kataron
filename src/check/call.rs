@@ -360,7 +360,12 @@ impl Check<'_> {
         self.body.uncertain = true;
         for (arg, _) in args {
             if let Some(v) = self.env.get_mut(arg.text()) {
-                v.current = v.declared.clone().unwrap_or(Unknown)
+                v.current = self
+                    .out
+                    .storage
+                    .get(&v.def.start)
+                    .cloned()
+                    .unwrap_or(Unknown)
             }
         }
         self.out.emit(n.span(), "Unchecked", message);

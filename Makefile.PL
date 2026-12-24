@@ -17,6 +17,6 @@ WriteMakefile(
     AUTHOR => 'cwd-k2',
     LICENSE => 'mit',
     MIN_PERL_VERSION => 'v5.45.6',
-    depend => { 'Kataron$(OBJ_EXT)' => 'xs/code.h xs/proof.h xs/pads.h xs/value.h xs/contracts.h' },
+    depend => { 'Kataron$(OBJ_EXT)' => join(' ', sort glob 'xs/*.h') },
     TEST_REQUIRES => { 'Test::More' => 0 },
 );

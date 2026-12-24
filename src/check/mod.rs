@@ -17,8 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 struct Slot {
-    def: Location,
-    declared: Option<Ty>,
+    def: crate::Span,
     current: Ty,
 }
 type Env = BTreeMap<String, Slot>;
@@ -150,27 +149,35 @@ impl Check<'_> {
         })
     }
     fn define(&mut self, n: Expr<'_>, declared: Option<Ty>, current: Ty) {
-        let def = Location {
-            file: self.path.into(),
-            span: n.span(),
-        };
-        self.symbol(n, current.clone(), def.clone(), true);
-        self.env.insert(
-            n.text().into(),
-            Slot {
-                def,
-                declared,
-                current,
+        let def = n.span();
+        if let Some(bound) = declared {
+            self.out.storage.insert(def.start, bound);
+        }
+        self.symbol(
+            n,
+            current.clone(),
+            Location {
+                file: self.path.into(),
+                span: def.clone(),
             },
+            true,
         );
+        self.env.insert(n.text().into(), Slot { def, current });
     }
     fn read(&mut self, n: Expr<'_>) -> Ty {
-        if let Some(slot) = self.env.get(n.text()).cloned() {
-            self.symbol(n, slot.current.clone(), slot.def, false);
-            slot.current
-        } else {
-            Unknown
-        }
+        let Some(slot) = self.env.get(n.text()).cloned() else {
+            return Unknown;
+        };
+        self.symbol(
+            n,
+            slot.current.clone(),
+            Location {
+                file: self.path.into(),
+                span: slot.def,
+            },
+            false,
+        );
+        slot.current
     }
     fn expect(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
         match crate::subtype::check(got, want, &self.given, None) {

@@ -307,11 +307,10 @@ impl Check<'_> {
         }
         if element {
             self.check_arg(r, &target, &t, "element assignment")
-        } else if let Some(slot) = self.env.get(l.text()).cloned() {
-            if let Some(want) = &slot.declared {
-                self.check_arg(r, want, &t, "assignment")
-            }
-            let next = if let Some(want) = slot.declared {
+        } else if let Some(slot) = self.env.get(l.text()) {
+            let declared = self.out.storage.get(&slot.def.start).cloned();
+            let next = if let Some(want) = declared {
+                self.check_arg(r, &want, &t, "assignment");
                 if want.accepts(&t) != Verdict::Ok
                     || matches!(want, Array(_) | Hash(_) | Record(_) | Open(..))
                 {

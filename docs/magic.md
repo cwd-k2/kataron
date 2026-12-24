@@ -72,7 +72,7 @@ perl -Mblib -MKataron=-check example/magic.pl
 For `positive`, the checker emits `Bool Int : p0 i0 gt`. The result and input contracts come first. The operation reads parameter zero, reads the literal integer zero and performs a numeric greater-than comparison. After CHECK, `Kataron::Magic::elision(\&positive)` returns `rust`. Arity and input checks still run.
 
 1. Rust uses the final inferred expression type and the existing subtype solver with no extra assumptions. A diagnostic in the function excludes it. Any checker error prevents the batch from being published.
-2. The existing CHECK subprocess sends versioned JSON directly to Perl. The checker executable is trusted. There is no saved proof cache or second checker invocation. The standalone `--prove` and `--verify` commands continue to handle source obligations separately.
+2. The existing CHECK subprocess sends versioned JSON directly to Perl. Perl validates the required fields of every record before installing any proof. The checker executable is trusted. There is no saved proof cache or second checker invocation. The standalone `--prove` and `--verify` commands continue to handle source obligations separately.
 3. Perl matches the canonical file and qualified function name. XS compares the installed contract, parameter slots, literal values, stock dispatch pointers and final executable sequence. Only the local `leavesub` pointer changes. A mismatch keeps the runtime check. Calls during BEGIN execute before this optimization.
 
 The supported subset is a named, fixed-arity function on `Int`, `Num`, `Str` and `Bool` with one expression or one final return. It includes direct projection, numeric and string comparisons, `defined`, `length`, logical negation and addition, subtraction or multiplication returning `Num`. Operands are direct parameters or small decimal integer constants. Arithmetic returning `Int` retains validation because Perl may promote the result. The Rust solver owns widening such as `Int` to `Num`, so `-runtime` alone now keeps that check. Calls, mutable containers, user predicates and type variables stay outside this export. Effects and source obligations remain static.
@@ -104,7 +104,9 @@ zero-based byte offset (`start`) to the CV's actual pad index (`slot`).
 `inferred` describes the initializer. `declared` is the storage bound, or
 undef for an unannotated local. For example, the initial value of `$x` is
 an Int, while the variable accepts any Num. Temporary slots can separate
-consecutive declarations. No live scalar or stack frame is saved.
+consecutive declarations. The CV stores its own copy of these fields.
+Editing the input records or the returned snapshot cannot change that copy.
+No live scalar or stack frame is saved.
 
 The checker's version 2 response contains a `functions` array. A function
 with a `pads` list carries a whole-body witness for its stores. For example,
