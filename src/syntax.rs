@@ -107,6 +107,9 @@ pub(crate) struct Expr<'a> {
     surface: Option<&'a Surface>,
 }
 impl<'a> Expr<'a> {
+    pub(crate) fn id(self) -> usize {
+        self.node.id()
+    }
     pub fn kind(self) -> &'static str {
         self.node.kind()
     }

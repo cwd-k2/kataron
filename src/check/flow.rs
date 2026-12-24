@@ -2,22 +2,21 @@ use super::*;
 impl Check<'_> {
     pub(super) fn block(&mut self, n: Expr<'_>, tail: bool) -> Ty {
         let saved = self.env.clone();
-        let stmts: Vec<_> = n
-            .children()
-            .into_iter()
-            .filter(|s| !s.declaration())
-            .collect();
+        let block = self.program.instruction(n);
+        let stmts = &block.inputs;
         let mut ty = Undef;
         for (i, stmt) in stmts.iter().enumerate() {
             let last = tail && i + 1 == stmts.len();
-            if stmt.kind() == "conditional_statement" {
+            if matches!(
+                self.program.instruction(*stmt).op,
+                Op::Branch {
+                    statement: true,
+                    ..
+                }
+            ) {
                 ty = self.branch(*stmt, last)
             } else {
-                let expr = if stmt.kind() == "expression_statement" {
-                    stmt.first().unwrap_or(*stmt)
-                } else {
-                    *stmt
-                };
+                let expr = *stmt;
                 ty = self.expr(expr);
                 if last && ty != Never {
                     self.check_result(Some(expr), expr, &ty, false)
@@ -96,20 +95,19 @@ impl Check<'_> {
         }
     }
     pub(super) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
-        let (var, present) = match cond.kind() {
-            "func1op_call_expression" if cond.get("function") == "defined" => (cond.first(), truth),
-            "scalar" if truth => (Some(cond), true),
-            "logical_not_expression" | "unary_expression"
-                if matches!(cond.get("operator"), "!" | "not") =>
-            {
-                if let Some(arg) = cond.first() {
-                    self.refine(arg, !truth)
+        let ir = self.program.instruction(cond);
+        let (var, present) = match ir.op {
+            Op::Builtin("defined") => (ir.inputs.first().copied(), truth),
+            Op::Read(_) if truth => (Some(cond), true),
+            Op::Unary("!" | "not") => {
+                if let Some(arg) = ir.inputs.first() {
+                    self.refine(*arg, !truth)
                 }
                 return;
             }
             _ => return,
         };
-        if let Some(slot) = var.and_then(|x| self.env.get_mut(x.text())) {
+        if let Some(slot) = var.and_then(|x| self.env.get_mut(&self.program.binding(x))) {
             slot.current = if present {
                 slot.current.defined()
             } else {
@@ -138,37 +136,19 @@ impl Check<'_> {
         }
     }
     pub(super) fn branch(&mut self, n: Expr<'_>, tail: bool) -> Ty {
-        let Some(cond) = n.field("condition") else {
+        let branch = self.program.instruction(n);
+        let &[cond, yes, ref rest @ ..] = branch.inputs.as_slice() else {
             return Unknown;
         };
+        let inverted = matches!(branch.op, Op::Branch { inverted: true, .. });
         self.expr(cond);
         let base = self.env.clone();
-        let post = n.kind() == "postfix_conditional_expression";
-        let unless = if post {
-            n.first().is_some_and(|x| {
-                n.text()[x.span().end - n.span().start..]
-                    .trim_start()
-                    .starts_with("unless")
-            })
-        } else {
-            n.text().starts_with("unless")
-        };
-        self.refine(cond, !unless);
-        let a = if let Some(block) = n.field("block") {
-            self.block(block, tail)
-        } else if let Some(e) = n.field("consequent").or_else(|| n.first()) {
-            self.expr(e)
-        } else {
-            Unknown
-        };
+        self.refine(cond, !inverted);
+        let a = self.arm(yes, tail);
         let left = std::mem::replace(&mut self.env, base.clone());
-        self.refine(cond, unless);
-        let b = if let Some(alt) = n.field("alternative") {
-            self.expr(alt)
-        } else if let Some(other) = n.child("elsif") {
-            self.branch(other, tail)
-        } else if let Some(block) = n.child("else").and_then(|e| e.field("block")) {
-            self.block(block, tail)
+        self.refine(cond, inverted);
+        let b = if let Some(no) = rest.first() {
+            self.arm(*no, tail)
         } else {
             if tail {
                 self.check_result(None, n, &Undef, false)
@@ -177,5 +157,15 @@ impl Check<'_> {
         };
         self.merge(base, left, self.env.clone(), &a, &b);
         a.join(b)
+    }
+
+    fn arm(&mut self, n: Expr<'_>, tail: bool) -> Ty {
+        match self.program.instruction(n).op {
+            Op::Block => self.block(n, tail),
+            Op::Branch {
+                statement: true, ..
+            } => self.branch(n, tail),
+            _ => self.expr(n),
+        }
     }
 }

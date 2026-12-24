@@ -15,20 +15,29 @@ sub enable ($file) {
     }
 }
 
+sub _input ($data) {
+    require File::Temp;
+    my $file = File::Temp->new(UNLINK => 1);
+    binmode $file;
+    print {$file} $data or die "Kataron: writing checker input: $!";
+    close $file or die "Kataron: closing checker input: $!";
+    return $file;
+}
+
 sub _check () {
     Kataron::Rules::_freeze() if defined &Kataron::Rules::_freeze;
     my @paths = sort keys %{ { %files, %dependencies } };
     die "Kataron: -check needs saved files\n" if grep { !-f $_ } @paths;
     my $exe = $ENV{KATARON_CHECK_BIN} // 'kataron-check';
-    my (@args, $rules);
+    my (@args, $rules, $ops);
+    if (defined &Kataron::Optree::export_json && defined(my $json = Kataron::Optree::export_json(\%files))) {
+        $ops = _input($json);
+        push @args, '--perl-ops', $ops->filename;
+    }
     if (defined &Kataron::Rules::_registered && Kataron::Rules::_registered()) {
         # Never replace a project's on-disk rules with the subset of modules
         # loaded in one compilation. The checker merges both sets for this run.
-        require File::Temp;
-        $rules = File::Temp->new(UNLINK => 1);
-        binmode $rules;
-        print {$rules} Kataron::Rules::rules_json() or die "Kataron: writing rules: $!";
-        close $rules or die "Kataron: closing rules: $!";
+        $rules = _input(Kataron::Rules::rules_json());
         push @args, '--rules', $rules->filename;
     }
     if (grep { $runtime{$_} } @paths) {

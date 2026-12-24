@@ -1,0 +1,123 @@
+//! One executable IR. Operands are ordered, with an origin for each node.
+//! The source frontend keeps exact sites for diagnostics and rule providers.
+//! The Perl frontend uses indices in a postorder stream until linking.
+mod perl;
+mod source;
+use crate::syntax::Expr;
+pub(crate) use perl::Compiled;
+use std::collections::HashMap;
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub(crate) enum Op<'a> {
+    Block,
+    Read(&'a str),
+    Number(&'a str),
+    String(&'a str),
+    Bool(bool),
+    Undef,
+    Unary(&'a str),
+    Binary(&'a str),
+    Builtin(&'a str),
+    Call(&'a str),
+    Declare,
+    Assign(&'a str),
+    Return,
+    Branch { inverted: bool, statement: bool },
+    Select,
+    // Constructs requiring additional source metadata, e.g. a method
+    // invocation, are handled by the source-specific adapters.
+    Source,
+}
+
+#[derive(Clone)]
+pub(crate) struct Instruction<'a, T> {
+    pub op: Op<'a>,
+    pub inputs: Vec<T>,
+}
+
+pub(crate) type Inst<'a> = Instruction<'a, Expr<'a>>;
+
+#[derive(Default)]
+pub(crate) struct Program<'a> {
+    code: HashMap<usize, Inst<'a>>,
+    pads: HashMap<usize, usize>,
+    pub compiled: Vec<String>,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Binding {
+    Named(String),
+    Pad(usize),
+}
+
+impl<'a> Program<'a> {
+    // The checker restores its environment at each sub boundary. PAD
+    // offsets are local to that environment, even across recursive calls.
+    pub fn binding(&self, var: Expr<'_>) -> Binding {
+        match self.pads.get(&var.id()) {
+            Some(&slot) => Binding::Pad(slot),
+            None => Binding::Named(var.text().into()),
+        }
+    }
+
+    pub fn lower(root: Expr<'a>, file: &str, compiled: &'a Compiled) -> Self {
+        let mut program = Self::default();
+        for (pkg, sub) in crate::index::declarations(root) {
+            let (Some(name), Some(body)) = (sub.field("name"), sub.field("body")) else {
+                continue;
+            };
+            let id = crate::index::qualify(pkg, name.text());
+            if let Some(linked) = compiled.link(file, &id, sub, body) {
+                program.pads.extend(linked.pads);
+                program.code.extend(linked.code);
+                program.compiled.push(id);
+                continue;
+            }
+            let mut pending = vec![body];
+            while let Some(site) = pending.pop() {
+                let inst = source::lower(site);
+                pending.extend(inst.inputs.iter().copied());
+                program.code.insert(site.id(), inst);
+            }
+        }
+        program
+    }
+
+    pub fn instruction<'s>(&'s self, site: Expr<'s>) -> std::borrow::Cow<'s, Inst<'s>> {
+        match self.code.get(&site.id()) {
+            Some(inst) => std::borrow::Cow::Borrowed(inst),
+            None => std::borrow::Cow::Owned(source::lower(site)),
+        }
+    }
+}
+
+// The same vocabulary is used in the OP reader and the proof writer.
+const BINARY: &[(&str, &str)] = &[
+    ("==", "eq"),
+    ("!=", "ne"),
+    ("<", "lt"),
+    ("<=", "le"),
+    (">", "gt"),
+    (">=", "ge"),
+    ("eq", "seq"),
+    ("ne", "sne"),
+    ("lt", "slt"),
+    ("le", "sle"),
+    ("gt", "sgt"),
+    ("ge", "sge"),
+    ("+", "add"),
+    ("-", "subtract"),
+    ("*", "multiply"),
+    ("/", "divide"),
+    ("%", "modulo"),
+    ("**", "pow"),
+    ("&&", "and"),
+    ("||", "or"),
+    ("//", "dor"),
+];
+fn binary_symbol(name: &str) -> Option<&'static str> {
+    BINARY.iter().find(|(_, op)| *op == name).map(|(s, _)| *s)
+}
+pub(crate) fn binary_name(symbol: &str) -> Option<&'static str> {
+    BINARY.iter().find(|(s, _)| *s == symbol).map(|(_, op)| *op)
+}

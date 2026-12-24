@@ -4,6 +4,7 @@
 #include "xs/value.h"
 #include "xs/contracts.h"
 #include "xs/code.h"
+#include "xs/optree.h"
 
 static Perl_keyword_plugin_t next_keyword;
 
@@ -194,5 +195,18 @@ pads(SV *ref)
         SV **plan = k_installed(aTHX_ ref);
         AV *records = plan && SvROK(plan[K_PADS]) ? (AV *)SvRV(plan[K_PADS]) : NULL;
         RETVAL = k_pad_snapshot(aTHX_ records, NULL);
+    OUTPUT:
+        RETVAL
+
+SV *
+_optree(SV *ref)
+    CODE:
+        if (!SvROK(ref) || SvTYPE(SvRV(ref)) != SVt_PVCV) XSRETURN_UNDEF;
+        AV *out = newAV();
+        if (!k_export_cv(aTHX_ (CV *)SvRV(ref), out)) {
+            SvREFCNT_dec(out);
+            XSRETURN_UNDEF;
+        }
+        RETVAL = newRV_noinc((SV *)out);
     OUTPUT:
         RETVAL

@@ -10,6 +10,7 @@ mod rules;
 use crate::{
     Location, Report, Symbol,
     index::{self, Index, qualify},
+    ir::{Binding, Op, Program},
     syntax::Expr,
     types::{Bindings, Effects, Names, Ty, Ty::*, Verdict},
 };
@@ -20,7 +21,7 @@ struct Slot {
     def: crate::Span,
     current: Ty,
 }
-type Env = BTreeMap<String, Slot>;
+type Env = BTreeMap<Binding, Slot>;
 #[derive(Default)]
 struct Body {
     expected: Option<Ty>,
@@ -31,6 +32,7 @@ struct Body {
 }
 struct Check<'a> {
     path: &'a str,
+    program: &'a Program<'a>,
     pkg: String,
     idx: &'a Index,
     names: &'a Names,
@@ -49,12 +51,14 @@ pub(crate) fn file(
     path: &str,
     root: Expr<'_>,
     scope: &index::Scope<'_>,
+    program: &Program<'_>,
     idx: &Index,
     out: &mut Report,
 ) -> Index {
     let mut updates = Index::new();
     let mut c = Check {
         path,
+        program,
         pkg: "main".into(),
         idx,
         names: &scope.names,
@@ -162,10 +166,11 @@ impl Check<'_> {
             },
             true,
         );
-        self.env.insert(n.text().into(), Slot { def, current });
+        self.env
+            .insert(self.program.binding(n), Slot { def, current });
     }
     fn read(&mut self, n: Expr<'_>) -> Ty {
-        let Some(slot) = self.env.get(n.text()).cloned() else {
+        let Some(slot) = self.env.get(&self.program.binding(n)).cloned() else {
             return Unknown;
         };
         self.symbol(

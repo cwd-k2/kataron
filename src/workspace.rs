@@ -13,8 +13,13 @@ use std::{
 pub struct Workspace {
     pub docs: BTreeMap<String, Document>,
     rules: Arc<crate::rules::Rules>,
+    compiled: crate::ir::Compiled,
 }
 impl Workspace {
+    pub fn load_perl_ops(&mut self, json: &[u8]) -> Result<(), String> {
+        self.compiled = crate::ir::Compiled::parse(json)?;
+        Ok(())
+    }
     pub fn set_rules(&mut self, rules: crate::rules::Rules) {
         self.rules = Arc::new(rules);
     }
@@ -57,20 +62,24 @@ impl Workspace {
         self.snapshot().reports
     }
     pub fn analyze_runtime(&self) -> (Reports, Vec<crate::RuntimeProof>) {
-        let snapshot = self.snapshot();
-        let proofs = crate::runtime::collect(&self.docs, &snapshot.reports, &snapshot.resolved);
+        let mut proofs = vec![];
+        let snapshot = self.build(None, Some(&mut proofs));
         (snapshot.reports, proofs)
     }
     pub fn snapshot(&self) -> Snapshot {
-        self.build(None)
+        self.build(None, None)
     }
     pub fn verify_sources(&self, proofs: &crate::Certificates) -> Result<Reports, String> {
         if !self.docs.keys().eq(proofs.keys()) {
             return Err("proofs cover different source files".into());
         }
-        Ok(self.build(Some(proofs)).reports)
+        Ok(self.build(Some(proofs), None).reports)
     }
-    fn build(&self, supplied: Option<&crate::Certificates>) -> Snapshot {
+    fn build(
+        &self,
+        supplied: Option<&crate::Certificates>,
+        output: Option<&mut Vec<crate::RuntimeProof>>,
+    ) -> Snapshot {
         let mut reports = Reports::new();
         let local = self.rules.with_source(&self.docs, &mut reports);
         let rules = local.as_ref().unwrap_or(&self.rules);
@@ -84,6 +93,16 @@ impl Workspace {
                 index::collect(path, doc.root(), &mut idx, out, &libraries, rules),
             );
         }
+        let programs: BTreeMap<_, _> = self
+            .docs
+            .iter()
+            .map(|(path, doc)| {
+                (
+                    path,
+                    crate::ir::Program::lower(doc.root(), path, &self.compiled),
+                )
+            })
+            .collect();
         let declared = idx.clone();
         // Resolve forward calls without relying on file order. Cycles stay unchecked.
         for _ in 0..=idx.len().min(12) {
@@ -93,6 +112,7 @@ impl Workspace {
                     path,
                     doc.root(),
                     &types[path],
+                    &programs[path],
                     &idx,
                     &mut Default::default(),
                 );
@@ -109,10 +129,14 @@ impl Workspace {
         }
         for (path, doc) in &self.docs {
             let out = reports.get_mut(path).unwrap();
-            check::file(path, doc.root(), &types[path], &idx, out);
+            check::file(path, doc.root(), &types[path], &programs[path], &idx, out);
+            out.compiled = programs[path].compiled.clone();
             out.finish(rules, supplied.map(|files| files[path].as_slice()));
             out.issues.sort_by_key(|d| d.span.start);
             out.issues.dedup();
+        }
+        if let Some(output) = output {
+            *output = crate::runtime::collect(&self.docs, &reports, &idx, &programs);
         }
         Snapshot {
             rules: self.rules.clone(),
@@ -183,7 +207,16 @@ impl Snapshot {
                 .map(|(k, f)| (k.clone(), f.clone()))
                 .collect();
             if old == local {
-                let updates = check::file(changed, doc.root(), &names, &self.resolved, &mut report);
+                let program = crate::ir::Program::lower(doc.root(), changed, &ws.compiled);
+                let updates = check::file(
+                    changed,
+                    doc.root(),
+                    &names,
+                    &program,
+                    &self.resolved,
+                    &mut report,
+                );
+                report.compiled = program.compiled;
                 if updates
                     .iter()
                     .all(|(name, f)| self.resolved.get(name) == Some(f))

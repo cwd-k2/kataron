@@ -1,5 +1,9 @@
 //! Encode only executable forms that XS can identify after optimization.
-use crate::{syntax::Expr, types::Ty};
+use crate::{
+    ir::{Op, Program},
+    syntax::Expr,
+    types::Ty,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Operand {
@@ -16,56 +20,35 @@ impl std::fmt::Display for Operand {
 }
 
 pub(super) fn encode(
+    program: &Program<'_>,
     expr: Expr<'_>,
     result: &Ty,
     resolve: impl Fn(Expr<'_>) -> Option<Operand>,
 ) -> Option<String> {
-    let operand = |e: Expr<'_>| match e.kind() {
-        "scalar" => Some(resolve(e)?.to_string()),
-        "number" => e
-            .text()
+    let operand = |e: Expr<'_>| match program.instruction(e).op {
+        Op::Read(_) => Some(resolve(e)?.to_string()),
+        Op::Number(text) => text
             .parse::<u32>()
             .ok()
-            .filter(|n| n.to_string() == e.text())
+            .filter(|n| n.to_string() == text)
             .map(|n| format!("i{n}")),
         _ => None,
     };
-    // Translate syntax to stock Perl op names. An arithmetic Int result
-    // alone does not guarantee that Perl cannot promote it on overflow.
-    Some(match expr.kind() {
-        "scalar" | "number" => operand(expr)?,
-        "logical_not_expression" | "unary_expression"
-            if matches!(expr.get("operator"), "!" | "not") =>
-        {
-            format!("{} not", operand(expr.first()?)?)
-        }
-        "func1op_call_expression" if matches!(expr.get("function"), "length" | "defined") => {
-            format!("{} {}", operand(expr.first()?)?, expr.get("function"))
-        }
-        "binary_expression" | "equality_expression" | "relational_expression" => {
-            let op = match expr.get("operator") {
-                "==" => "eq",
-                "!=" => "ne",
-                "<" => "lt",
-                "<=" => "le",
-                ">" => "gt",
-                ">=" => "ge",
-                "eq" => "seq",
-                "ne" => "sne",
-                "lt" => "slt",
-                "le" => "sle",
-                "gt" => "sgt",
-                "ge" => "sge",
-                "+" if *result == Ty::Num => "add",
-                "-" if *result == Ty::Num => "subtract",
-                "*" if *result == Ty::Num => "multiply",
+    let ir = program.instruction(expr);
+    Some(match (ir.op, ir.inputs.as_slice()) {
+        (Op::Read(_) | Op::Number(_), []) => operand(expr)?,
+        (Op::Unary("!" | "not"), [x]) => format!("{} not", operand(*x)?),
+        (Op::Builtin(name @ ("defined" | "length")), [x]) => format!("{} {name}", operand(*x)?),
+        (Op::Binary(symbol), [left, right]) => {
+            // Arithmetic may promote on overflow, even for two Int operands.
+            match symbol {
+                "+" | "-" | "*" if *result == Ty::Num => {}
+                "==" | "!=" | "<" | "<=" | ">" | ">=" | "eq" | "ne" | "lt" | "le" | "gt" | "ge" => {
+                }
                 _ => return None,
-            };
-            format!(
-                "{} {} {op}",
-                operand(expr.field("left")?)?,
-                operand(expr.field("right")?)?
-            )
+            }
+            let op = crate::ir::binary_name(symbol)?;
+            format!("{} {} {op}", operand(*left)?, operand(*right)?)
         }
         _ => return None,
     })

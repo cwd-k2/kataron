@@ -33,6 +33,7 @@ pub(crate) fn collect(
     docs: &BTreeMap<String, Document>,
     reports: &Reports,
     functions: &Index,
+    programs: &BTreeMap<&String, crate::ir::Program<'_>>,
 ) -> Vec<RuntimeProof> {
     if reports
         .values()
@@ -43,7 +44,7 @@ pub(crate) fn collect(
     let mut proofs = Vec::new();
     for (file, doc) in docs {
         let report = &reports[file];
-        let facts = witness::Facts::new(report, file);
+        let facts = witness::Facts::new(report, file, &programs[file]);
         for (pkg, sub) in index::declarations(doc.root()) {
             let Some(name) = sub.field("name") else {
                 continue;

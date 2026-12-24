@@ -7,20 +7,23 @@ use super::{
 use crate::{
     Report, Span,
     index::{self, Function},
+    ir::{Op, Program},
     syntax::Expr,
     types::{Ty, Verdict},
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(super) struct Facts<'a> {
+    program: &'a Program<'a>,
     types: HashMap<&'a Span, &'a Ty>,
     definitions: HashMap<&'a Span, usize>,
     storage: &'a BTreeMap<usize, Ty>,
 }
 
 impl<'a> Facts<'a> {
-    pub fn new(report: &'a Report, file: &str) -> Self {
+    pub fn new(report: &'a Report, file: &str, program: &'a Program<'a>) -> Self {
         Self {
+            program,
             types: report.expressions.iter().map(|(s, t)| (s, t)).collect(),
             definitions: report
                 .symbols
@@ -42,12 +45,19 @@ impl<'a> Facts<'a> {
         {
             return None;
         }
-        let body = sub.field("body")?.children();
-        let (tail, stores) = body.split_last()?;
-        let mut result = expression(*tail)?;
-        if result.kind() == "return_expression" {
-            result = result.first()?;
+        let block = sub.field("body")?;
+        let ir = self.program.instruction(block);
+        let body = &ir.inputs;
+        if body.len() != block.children().len() {
+            return None;
         }
+        let (tail, stores) = body.split_last()?;
+        let tail_op = self.program.instruction(*tail);
+        let result = if tail_op.op == Op::Return {
+            *tail_op.inputs.first()?
+        } else {
+            *tail
+        };
         // XS checks standalone constants at CV construction time.
         if stores.is_empty() && (sig.args.is_empty() || result.kind() == "number") {
             return None;
@@ -67,18 +77,10 @@ impl<'a> Facts<'a> {
             cv.bind(param.child("scalar")?, Operand::Parameter(i))?;
         }
         for stmt in stores {
-            cv.store(expression(*stmt)?)?;
+            cv.store(*stmt)?;
         }
         cv.emit(result, Some(&sig.ret))?;
         Some((cv.shape, cv.pads))
-    }
-}
-
-fn expression(stmt: Expr<'_>) -> Option<Expr<'_>> {
-    let children = stmt.children();
-    match children.as_slice() {
-        [e] if stmt.kind() == "expression_statement" => Some(*e),
-        _ => None,
     }
 }
 
@@ -94,7 +96,7 @@ struct Witness<'a, 's> {
     shape: String,
 }
 
-impl<'a, 's> Witness<'a, 's> {
+impl<'a: 's, 's> Witness<'a, 's> {
     fn bind(&mut self, var: Expr<'s>, operand: Operand) -> Option<()> {
         // Reject shadowing in this subset. Names never select an operand.
         if var.kind() != "scalar" || !self.names.insert(var.text()) {
@@ -110,7 +112,7 @@ impl<'a, 's> Witness<'a, 's> {
         if !primitive(actual) || !primitive(target) || target.accepts(actual) != Verdict::Ok {
             return None;
         }
-        let ops = ops::encode(expr, target, |e| {
+        let ops = ops::encode(self.facts.program, expr, target, |e| {
             let def = self.facts.definitions.get(&e.span())?;
             self.operands.get(def).copied()
         })?;
@@ -119,16 +121,14 @@ impl<'a, 's> Witness<'a, 's> {
     }
 
     fn store(&mut self, assign: Expr<'s>) -> Option<()> {
-        if assign.kind() != "assignment_expression" || assign.get("operator") != "=" {
+        let program = self.facts.program;
+        let ir = program.instruction(assign);
+        let (Op::Assign("="), &[lhs, rhs]) = (ir.op, ir.inputs.as_slice()) else {
             return None;
-        }
-        let lhs = assign.field("left")?;
-        let rhs = assign.field("right")?;
-        match lhs.kind() {
-            "variable_declaration" if lhs.text().split_whitespace().next()? == "my" => {
-                self.declare(lhs, rhs)
-            }
-            "scalar" => {
+        };
+        match program.instruction(lhs).op {
+            Op::Declare if lhs.text().split_whitespace().next()? == "my" => self.declare(lhs, rhs),
+            Op::Read(_) => {
                 let start = self.facts.definitions.get(&lhs.span())?;
                 let dest @ Operand::Local(_) = *self.operands.get(start)? else {
                     return None;

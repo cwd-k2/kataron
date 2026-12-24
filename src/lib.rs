@@ -2,6 +2,7 @@
 mod check;
 mod extension;
 mod index;
+mod ir;
 mod obligation;
 pub mod rules;
 mod runtime;
@@ -37,6 +38,8 @@ pub struct Diagnostic {
 }
 #[derive(Default, Debug)]
 pub struct Report {
+    /// Function bodies successfully linked to Perl OP/PAD instructions.
+    pub compiled: Vec<String>,
     pending: Vec<obligation::Obligation>,
     pub evidence: Vec<Evidence>,
     pub issues: Vec<Diagnostic>,

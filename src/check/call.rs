@@ -12,15 +12,17 @@ impl Check<'_> {
             .or_else(|| self.idx.get(&format!("{}::{name}", self.pkg)))
             .cloned()
     }
-    pub(super) fn call(&mut self, n: Expr<'_>) -> Ty {
+    pub(super) fn call<'s>(&mut self, n: Expr<'s>, direct: Option<(&str, &[Expr<'s>])>) -> Ty {
         let method = n.kind() == "method_call_expression";
-        let name = if method {
+        let name = if let Some((name, _)) = direct {
+            name
+        } else if method {
             n.get("method")
         } else {
             n.get("function")
         };
-        let nodes = if n.kind() == "func1op_call_expression" {
-            n.children()
+        let nodes = if let Some((_, args)) = direct {
+            args.to_vec()
         } else {
             n.field("arguments").map_or_else(Vec::new, Expr::list)
         };
@@ -359,7 +361,7 @@ impl Check<'_> {
     fn unresolved(&mut self, n: Expr<'_>, args: &[(Expr<'_>, Ty)], message: String) -> Ty {
         self.body.uncertain = true;
         for (arg, _) in args {
-            if let Some(v) = self.env.get_mut(arg.text()) {
+            if let Some(v) = self.env.get_mut(&self.program.binding(*arg)) {
                 v.current = self
                     .out
                     .storage

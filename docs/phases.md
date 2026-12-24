@@ -35,9 +35,10 @@ The CLI, the CHECK subprocess and each LSP workspace share this sequence. The cu
 
 1. **Compile the theory.** Merge manifest and source clauses by rule name, validate patterns, then derive the closure of project facts. Resolve aliases and discharge every closed goal. A goal cannot borrow an observation from a convenient call site.
 2. **Build the index.** Read source libraries and declarations. Add observations for one top-level declaration to a fresh copy of the closure. Replay the derivations, then publish its generated bindings together. Temporary relations stay local.
-3. **Determine argument context.** At an eligible call, use the target, known arity and literals to select a signature. This gives a callback its parameter types before its body is checked. An explicit source contract takes priority.
-4. **Synthesize the result.** Check the arguments once. Recompute the local closure with the available argument types when a provider uses them. Replay conclusions, check the signature and any derived return type, and publish the final type to editor queries. A late signature cannot retroactively change how a callback was typed.
-5. **Propagate and report.** The workspace's bounded iteration for return types and effects can revisit bodies. Each visit starts with fresh local observations. Report errors, uncertainty and symbols for this snapshot.
+3. **Lower executable bodies.** Build a [common program](architecture.md#two-inputs-to-one-checker) for each document. When CHECK supplies OP/PAD data, link eligible bodies to their source sites. Reuse the program across inference passes.
+4. **Determine argument context.** At an eligible call, use the target, known arity and literals to select a signature. This gives a callback its parameter types before its body is checked. An explicit source contract takes priority.
+5. **Synthesize the result.** Check the arguments once. Recompute the local closure with the available argument types when a provider uses them. Replay conclusions, check the signature and any derived return type, and publish the final type to editor queries. A late signature cannot retroactively change how a callback was typed.
+6. **Propagate and report.** The workspace's bounded iteration for return types and effects can revisit bodies. Each visit starts with fresh local observations. Report errors, uncertainty and symbols for this snapshot.
 
 A closure within one context is monotone. Switching documents, refining the input types or replacing a provider can invalidate earlier conclusions. Local facts are discarded between queries. A manifest change rebuilds the full analysis, including unsaved buffers.
 

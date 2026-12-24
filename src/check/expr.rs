@@ -17,24 +17,71 @@ impl Check<'_> {
         ty
     }
     fn eval(&mut self, n: Expr<'_>) -> Ty {
-        let first = || n.first();
-        match n.kind() {
-            "anonymous_subroutine_expression" => self.closure(n, &[]),
-            "number" => {
-                if n.text().starts_with("0x") || !n.text().contains(['.', 'e', 'E']) {
+        let ir = self.program.instruction(n);
+        let args = ir.inputs.as_slice();
+        match ir.op {
+            Op::Number(text) => {
+                if text.starts_with("0x") || !text.contains(['.', 'e', 'E']) {
                     Int
                 } else {
                     Num
                 }
             }
-            "string_literal"
-            | "interpolated_string_literal"
-            | "autoquoted_bareword"
-            | "bareword" => Str,
-            "undef_expression" => Undef,
-            "boolean" | "boolean_literal" => Bool,
-            "scalar" if n.text().starts_with("$ENV") => Str.nullable(),
-            "scalar" => self.read(n),
+            Op::String(_) => Str,
+            Op::Undef => Undef,
+            Op::Bool(_) => Bool,
+            Op::Read(name) if name.starts_with("$ENV") => Str.nullable(),
+            Op::Read(_) => self.read(n),
+            Op::Declare => self.declare(n, None),
+            Op::Assign(operator) => match args {
+                [l, r] => self.assign(n, *l, *r, operator),
+                _ => Unknown,
+            },
+            Op::Binary(op) => {
+                let &[a, b] = args else { return Unknown };
+                let left = self.expr(a);
+                if left == Never {
+                    return Never;
+                }
+                let short = matches!(op, "&&" | "and" | "||" | "or" | "//");
+                let old = short.then(|| self.env.clone());
+                if short && op != "//" {
+                    self.refine(a, matches!(op, "&&" | "and"))
+                }
+                let right = self.expr(b);
+                if let Some(old) = old {
+                    self.merge(old.clone(), old, self.env.clone(), &left, &right);
+                } else if right == Never {
+                    return Never;
+                }
+                self.binary(n, op, left, right)
+            }
+            Op::Unary(op) => {
+                let t = args.first().map_or(Unknown, |e| self.expr(*e));
+                match op {
+                    "!" | "not" => Bool,
+                    "+" => t,
+                    "-" => rules::negate(t, &self.given),
+                    _ => Unknown,
+                }
+            }
+            Op::Builtin(name) | Op::Call(name) => self.call(n, Some((name, args))),
+            Op::Branch { .. } | Op::Select => self.branch(n, false),
+            Op::Block => self.block(n, false),
+            Op::Return => {
+                let val = args.first().copied();
+                let t = val.map_or(Undef, |e| self.expr(e));
+                self.check_result(val, n, &t, true);
+                Never
+            }
+            Op::Source => self.source_expr(n),
+        }
+    }
+
+    fn source_expr(&mut self, n: Expr<'_>) -> Ty {
+        let first = || n.first();
+        match n.kind() {
+            "anonymous_subroutine_expression" => self.closure(n, &[]),
             "array" | "array_deref_expression" => {
                 self.array_type(n);
                 Int
@@ -48,63 +95,13 @@ impl Check<'_> {
                 .map(|x| self.expr(x))
                 .last()
                 .unwrap_or(Undef),
-            "variable_declaration" => self.declare(n, None),
-            "assignment_expression" => self.assign(n),
             "anonymous_array_expression" => self.elements(first()).array(),
             "anonymous_hash_expression" => self.record(first().map_or_else(Vec::new, Expr::list)),
             "refgen_expression" if first().is_some_and(|x| x.kind() == "hash") => {
                 self.read(first().unwrap())
             }
             "hash_element_expression" | "array_element_expression" => self.element(n, false),
-            "binary_expression"
-            | "equality_expression"
-            | "relational_expression"
-            | "lowprec_logical_expression" => {
-                let (Some(a), Some(b)) = (n.field("left"), n.field("right")) else {
-                    return Unknown;
-                };
-                let left = self.expr(a);
-                if left == Never {
-                    return Never;
-                }
-                let op = n.get("operator");
-                let old = self.env.clone();
-                if matches!(op, "&&" | "and" | "||" | "or") {
-                    self.refine(a, matches!(op, "&&" | "and"))
-                }
-                let right = self.expr(b);
-                if matches!(op, "&&" | "and" | "||" | "or" | "//") {
-                    self.merge(old.clone(), old, self.env.clone(), &left, &right);
-                } else if right == Never {
-                    return Never;
-                }
-                self.binary(n, n.get("operator"), left, right)
-            }
-            "logical_not_expression" | "unary_expression" => {
-                let t = first().map_or(Unknown, |e| self.expr(e));
-                match n.get("operator") {
-                    "!" | "not" => Bool,
-                    "+" => t,
-                    "-" => rules::negate(t, &self.given),
-                    _ => Unknown,
-                }
-            }
-            "conditional_statement"
-            | "postfix_conditional_expression"
-            | "conditional_expression" => self.branch(n, false),
-            "block" => self.block(n, false),
-            "return_expression" => {
-                let val = first();
-                let t = val.map_or(Undef, |e| self.expr(e));
-                self.check_result(val, n, &t, true);
-                Never
-            }
-            "method_call_expression"
-            | "function_call_expression"
-            | "ambiguous_function_call_expression"
-            | "func1op_call_expression"
-            | "func0op_call_expression"
-            | "coderef_call_expression" => self.call(n),
+            "method_call_expression" | "coderef_call_expression" => self.call(n, None),
             "refgen_expression" if first().is_some_and(|x| x.kind() == "function") => {
                 let name = first().unwrap();
                 if let Some(f) = self.lookup(name.text().trim_start_matches('&')) {
@@ -217,7 +214,7 @@ impl Check<'_> {
                 "%"
             };
             self.env
-                .get(&format!("{sigil}{}", &name[1..]))
+                .get(&Binding::Named(format!("{sigil}{}", &name[1..])))
                 .map(|s| s.current.clone())
                 .unwrap_or(Unknown)
         } else {
@@ -273,10 +270,7 @@ impl Check<'_> {
             }
         }
     }
-    fn assign(&mut self, n: Expr<'_>) -> Ty {
-        let (Some(l), Some(r)) = (n.field("left"), n.field("right")) else {
-            return Unknown;
-        };
+    fn assign(&mut self, n: Expr<'_>, l: Expr<'_>, r: Expr<'_>, operator: &str) -> Ty {
         if l.kind() == "variable_declaration" {
             return self.declare(l, Some(r));
         }
@@ -297,17 +291,15 @@ impl Check<'_> {
         } else {
             self.read(l)
         };
-        if n.get("operator") != "=" {
-            t = self.binary(
-                n,
-                n.get("operator").trim_end_matches('='),
-                target.clone(),
-                t,
-            )
+        if operator != "=" {
+            t = self.binary(n, operator.trim_end_matches('='), target.clone(), t)
         }
         if element {
-            self.check_arg(r, &target, &t, "element assignment")
-        } else if let Some(slot) = self.env.get(l.text()) {
+            self.check_arg(r, &target, &t, "element assignment");
+            return t;
+        }
+        let binding = self.program.binding(l);
+        if let Some(slot) = self.env.get(&binding) {
             let declared = self.out.storage.get(&slot.def.start).cloned();
             let next = if let Some(want) = declared {
                 self.check_arg(r, &want, &t, "assignment");
@@ -321,7 +313,7 @@ impl Check<'_> {
             } else {
                 t.clone()
             };
-            self.env.get_mut(l.text()).unwrap().current = next;
+            self.env.get_mut(&binding).unwrap().current = next;
         }
         t
     }

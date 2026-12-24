@@ -6,6 +6,7 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | --- | --- |
 | xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
 | xs/proof.h | Local identity checks and shared CV inspection helpers |
+| xs/optree.h and lib/Kataron/Optree.pm | Export structural OP children, fixed signature slots and PAD names for the CHECK subprocess |
 | xs/witness.h | Compare Rust evidence with the finalized instructions without changing the CV |
 | xs/pads.h | Bind lexical ordinals to PADNAME entries and bypass verified variable attributes |
 | xs/contracts.h | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
@@ -14,6 +15,9 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/syntax/surface.rs | Normalize declaration operands for Tree-sitter and map byte boundaries back to the original file |
 | src/rules/source.rs | Compile inline clauses into the same theory as provider manifests |
 | src/syntax.rs | Tree-sitter document, typed access to nodes, syntax recovery, byte ranges, UTF-16 and incremental edits |
+| src/ir/mod.rs | Common executable instructions, operands and binding identities for a document |
+| src/ir/source.rs | Lower Tree-sitter expressions and retain source sites |
+| src/ir/perl.rs | Lower Perl postorder records and link complete bodies to source sites |
 | src/signature/ and lib/Kataron/Syntax.pm | Static and runtime parsers for :T and declaration strings, tested against a common corpus |
 | src/types/ | Value types, definitions, unions and three-way verdicts. instantiate.rs handles substitution and display.rs handles rendering |
 | src/index/ | Package and function indexing. declarations.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
@@ -53,6 +57,16 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 
 The Perl compiler delivers the text of `:T` to the package attribute hook. With `-runtime`, the Perl parser turns this into validators. The Rust analyzer reads the same text from the syntax tree. It separates named definitions from per-call substitutions. Input positions introduce variables and the result and requirements reuse them. A callback keeps its enclosing variables. The call pass specializes the signature, checks the arguments and records obligations. The final pass attaches evidence to the same report used by the CLI and LSP.
 
+## Two inputs to one checker
+
+The standalone CLI and LSP lower Tree-sitter expressions to instructions with ordered inputs. At CHECK, both `-check` and `-check, -runtime` can also supply compiled function bodies. XS walks structural children of each eligible named `:T` sub, including both arms of a branch. It exports a postorder stream with operand counts and PAD identities. A fused arithmetic write and an explicit scalar store both become assignments. No frame values are read. The compiler passes the versioned JSON in a temporary file via `--perl-ops FILE` to the same checker process.
+
+Rust reconstructs instructions from the stream and associates operands with exact source locations. It checks the file, qualified name, signature, declarations, attributes, operators and operand order before choosing an entire body. Matched lexicals use CV-local PAD indices in the flow environment. The same checker handles expression types, calls, refinements, joins and returns for both inputs. The runtime proof writer consumes that program and the final report. Installing an optimization still requires a separate match against the live executable ops.
+
+The compiled subset includes required positional signatures, scalar declarations and writes, simple literals, arithmetic, comparisons, `defined`, `length`, direct calls within a package, conditional blocks, guards, ternaries and returns. Unsupported ops, ambiguous shadowing and mismatches such as constant folding fall back to source for the whole sub. Source-only constructs such as method calls and container access use syntax adapters. Saved source is still parsed for declarations, project rules, diagnostics, source alignment and fallback. This is not an OP-only file checker.
+
+`Report.compiled` lists linked functions. With `--verbose`, the CLI prints these names on stderr with a `[Perl OP/PAD]` marker. See `tests/ir.rs` for parity checks against live Perl and for stale input cases.
+
 ## From a lexical declaration to a PAD slot
 
 The checker records storage bounds in each file's `Report.storage`, keyed by the declaration's starting byte. Flow analysis tracks the current value type separately. A read or write points to its resolved definition. The proof encoder uses that location to select a parameter or local ordinal, so it can reuse the checker's binding and type decisions.
@@ -69,7 +83,7 @@ The standalone frontend checks candidate ranges against statement boundaries and
 
 The [project rules](rules.md) are immutable during analysis. See [compilation and inference phases](phases.md) for the order of evaluation. Replacing them invalidates all cached declarations and diagnostics. The library pass reads self-contained type libraries first. An edit to a library rebuilds the snapshot, including its consumers. The initial declaration pass collects declarations before checking bodies. Inferred results and effects are propagated with a bounded iteration. Each edit updates the syntax tree. When file declarations and resolved exports including definition locations are unchanged, only that file's report is replaced. Other changes rebuild the workspace snapshot. Function bodies are the source of return and effect constraints. Symbol locations identify declarations independently of spelling.
 
-The parser adapter currently exposes nodes to the expression walker. Type relations and operator rules do not depend on Tree-sitter. The CLI and editor share these rules, source ranges and diagnostic codes. A separate execution of Perl to reconstruct an OP tree is unnecessary.
+IR nodes retain source sites for contextual checks, provider arguments and navigation. Replacing a document rebuilds its program. Type relations and operator rules do not depend on Tree-sitter. The CLI and editor share these rules, source ranges and diagnostic codes. Neither starts a Perl interpreter.
 
 ## Development policy
 

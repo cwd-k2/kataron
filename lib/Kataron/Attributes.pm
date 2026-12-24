@@ -16,6 +16,10 @@ sub install ($pkg, $opts) {
             my @rest;
             for my $a (@attrs) {
                 if ($a =~ /\AT\((.+)\)\z/s) {
+                    if ($kind eq 'CODE' && $opts->{'-check'} && ${^GLOBAL_PHASE} eq 'START') {
+                        require Kataron::Optree;
+                        Kataron::Optree::register($ref);
+                    }
                     Kataron::Runtime::attach($types, $target, $ref, $kind, $1) if $opts->{'-runtime'};
                 } else { push @rest, $a }
             }

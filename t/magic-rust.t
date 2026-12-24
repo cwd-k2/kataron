@@ -32,7 +32,7 @@ CHECK {
     }
     ok !Kataron::Magic::_apply_proof(\&above, 'main::other', 'Bool Int : p0 i3 gt');
     require Kataron::RuntimeProof;
-    my $runtime = { +__FILE__ => 1 };
+    my $runtime = { (__FILE__) => 1 };
     my $first = {function => 'main::above', file => 'elsewhere.pl', shape => 'Bool Int : p0 i3 gt'};
     my $batch = {version => 2, functions => [$first]};
     Kataron::RuntimeProof::install(JSON::PP::encode_json($batch), $runtime);

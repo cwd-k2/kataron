@@ -23,6 +23,7 @@ fn run() -> Result<u8, String> {
     let mut project_rules = true;
     let mut action = None;
     let mut runtime = false;
+    let mut perl_ops = None;
     let mut argv = std::env::args().skip(1);
     let mut options = true;
     while let Some(arg) = argv.next() {
@@ -33,7 +34,7 @@ fn run() -> Result<u8, String> {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "kataron-check [--json | --runtime-proofs] [--strict] [--verbose] [--root DIR] [--rules FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR ...]"
+                    "kataron-check [--json | --runtime-proofs] [--strict] [--verbose] [--root DIR] [--rules FILE] [--perl-ops FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR ...]"
                 );
                 return Ok(0);
             }
@@ -51,6 +52,7 @@ fn run() -> Result<u8, String> {
                     argv.next().ok_or("--verify needs a proof file")?.into(),
                 ))
             }
+            "--perl-ops" => perl_ops = Some(argv.next().ok_or("--perl-ops needs an input file")?),
             "--runtime-proofs" => runtime = true,
             "--strict" => strict = true,
             "--rules" => rule_paths.push(argv.next().ok_or("--rules needs a manifest")?.into()),
@@ -69,6 +71,13 @@ fn run() -> Result<u8, String> {
         return Err("--runtime-proofs requires source paths and its own output stream".into());
     }
     let mut ws = Workspace::default();
+    if let Some(input) = perl_ops {
+        if action.is_some() || paths.is_empty() {
+            return Err("--perl-ops requires source files in check mode".into());
+        }
+        let bytes = std::fs::read(&input).map_err(|e| format!("{input}: {e}"))?;
+        ws.load_perl_ops(&bytes)?;
+    }
     let manifest = PathBuf::from(MANIFEST);
     if project_rules && manifest.try_exists().map_err(|e| e.to_string())? {
         rule_paths.push(manifest)
@@ -97,6 +106,11 @@ fn run() -> Result<u8, String> {
         (ws.analyze(), vec![])
     };
     for (path, report) in reports {
+        if verbose {
+            for name in &report.compiled {
+                eprintln!("{path}: {name} [Perl OP/PAD]");
+            }
+        }
         let doc = &ws.docs[&path];
         for d in report.issues {
             let hint = d.code == "Unchecked";
