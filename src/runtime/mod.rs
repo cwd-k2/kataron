@@ -2,6 +2,7 @@
 //! against the live CV. Types come from the final analysis, never a second
 //! expression evaluator. No caller-provided assumptions cross this boundary.
 mod emit;
+mod filter;
 mod generate;
 mod ops;
 mod schema;

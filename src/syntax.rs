@@ -2,7 +2,7 @@ mod contract;
 mod editor;
 mod surface;
 use crate::{Report, Span};
-pub(crate) use contract::{Contracts, Header};
+pub(crate) use contract::{Contracts, Header, variants};
 use surface::Surface;
 use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 

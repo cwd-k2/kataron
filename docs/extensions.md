@@ -6,6 +6,8 @@ Use one package per module. Put public names in literal Exporter lists. The stat
 
 ```kataron
 package Local::Types;
+use Kataron;
+use Exporter 'import';
 our @EXPORT = qw(Id);
 our @EXPORT_OK = qw(User Box);
 def Id: Type = Int;
@@ -18,6 +20,7 @@ def Internal: Type = Str;
 In another file in the same project, request the names you need.
 
 ```kataron
+use Kataron;
 use Local::Types qw(User Box);
 my $row: Box<User> = +{ value => +{ id => 42 } };
 ```
@@ -37,6 +40,7 @@ These examples use [standalone syntax](syntax.md). A package switch starts a sep
 The module in `example/extension/NetworkTypes.pm` defines a value predicate and exports three public types. Its consumer in `example/extension/server.pl` checks inclusion and uses a fallback port. Run from the checkout root.
 
 ```sh
+perl -Iexample/extension example/extension/server.pl
 kataron-check --strict --types example/extension/NetworkTypes.pm example/extension/server.pl
 kataron-check --strict --run --root example/extension --rules kataron.rules.json example/extension/server.pl
 ```

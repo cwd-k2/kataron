@@ -1,16 +1,53 @@
 #include "EXTERN.h"
 #include "perl.h"
 #include "XSUB.h"
+#include "xs/keywords.h"
+#ifdef KATARON_MAGIC
 #include "xs/value.h"
 #include "xs/contracts.h"
 #include "xs/code.h"
 #include "xs/optree.h"
+#endif
 
-MODULE = Kataron PACKAGE = Kataron::Magic
+MODULE = Kataron PACKAGE = Kataron
 PROTOTYPES: DISABLE
 
 BOOT:
+    wrap_keyword_plugin(kt_keyword, &kt_next);
+#ifdef KATARON_MAGIC
     Perl_blockhook_register(aTHX_ &k_hooks);
+#endif
+
+SV *
+_remaining()
+    CODE:
+        if (!PL_parser) croak("Kataron: no active compilation unit");
+        /* Keep the DATA handle positioned on the first payload byte. */
+        for (;;) {
+            STRLEN before = PL_parser->bufend - PL_parser->bufptr;
+            if (!lex_next_chunk(LEX_KEEP_PREVIOUS)) break;
+            const char *line = PL_parser->bufptr + before;
+            STRLEN size = PL_parser->bufend - line;
+            if ((size >= 8 && memEQ(line, "__DATA__", 8) && (size == 8 || isSPACE(line[8]))) ||
+                (size >= 7 && memEQ(line, "__END__", 7) && (size == 7 || isSPACE(line[7]))))
+                break;
+        }
+        RETVAL = newSVpvn(PL_parser->bufptr, PL_parser->bufend - PL_parser->bufptr);
+    OUTPUT:
+        RETVAL
+
+void
+_replace(SV *source)
+    CODE:
+        STRLEN len;
+        const char *bytes = SvPV(source,len);
+        if (!PL_parser) croak("Kataron: no active compilation unit");
+        lex_unstuff(PL_parser->bufend);
+        lex_stuff_pvn(bytes,len,lex_bufutf8() ? LEX_STUFF_UTF8 : 0);
+
+#ifdef KATARON_MAGIC
+
+MODULE = Kataron PACKAGE = Kataron::Magic
 
 SV *
 _scalar_factory(SV *name, SV *operation)
@@ -103,3 +140,5 @@ _optree(SV *ref)
         RETVAL = newRV_noinc((SV *)out);
     OUTPUT:
         RETVAL
+
+#endif

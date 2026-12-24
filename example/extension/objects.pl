@@ -1,4 +1,5 @@
 use v5.40;
+use Kataron;
 use NetworkTypes qw(Port);
 use Endpoint;
 use Service;

@@ -83,26 +83,7 @@ impl Workspace {
         } else {
             (self.snapshot(), vec![])
         };
-        for (file, r) in &snap.reports {
-            if let Some(d) = r.issues.iter().find(|d| {
-                strict
-                    || if runtime_only {
-                        matches!(
-                            d.code,
-                            "InvalidSignature" | "InvalidType" | "Syntax" | "DuplicateDefinition"
-                        )
-                    } else {
-                        d.code != "Unchecked"
-                    }
-            }) {
-                return Err(format!(
-                    "{file}:{} [{}] {}",
-                    self.docs[file].position(d.span.start).0 + 1,
-                    d.code,
-                    d.message
-                ));
-            }
-        }
+        self.validate_emission(&snap, strict, runtime_only)?;
         let mut modules = BTreeMap::new();
         for (file, doc) in &self.docs {
             if file == path || !file.ends_with(".pm") {
@@ -157,21 +138,7 @@ impl Workspace {
         let body = self.perl_unit(path, &snap, native)?;
         if native {
             let mut prelude = String::from("use v5.40; use Kataron::Runtime;\n");
-            if !proofs.is_empty() {
-                let records =
-                    serde_json::to_string(&serde_json::json!({"version":2,"functions":proofs}))
-                        .map_err(|e| e.to_string())?;
-                let files = self
-                    .docs
-                    .keys()
-                    .map(|k| format!("{}=>1", quote(k)))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                prelude += &format!(
-                    "use Kataron::RuntimeProof (); CHECK {{ Kataron::RuntimeProof::install({},+{{{files}}}) }}\n",
-                    quote(&records)
-                );
-            }
+            prelude += &self.proof_prelude(proofs)?;
             return Ok(format!("{prelude}{loader}\n{body}"));
         }
         Ok(format!(
@@ -183,6 +150,75 @@ impl Workspace {
         path: &str,
         snap: &crate::workspace::Snapshot,
         native: bool,
+    ) -> Result<String, String> {
+        let module = self.docs.keys().position(|s| s == path).unwrap();
+        let body = self.perl_body(path, snap, native, module, 0)?;
+        if native {
+            if path.contains(['\n', '\r', '"']) {
+                return Err("invalid native source path".into());
+            }
+            return Ok(format!(
+                "use v5.40; use Kataron::Runtime;\n#line 1 \"{path}\"\n{body}"
+            ));
+        }
+        Ok(format!("use v5.40;\n#line 1\n{body}"))
+    }
+    pub(crate) fn validate_emission(
+        &self,
+        snap: &crate::workspace::Snapshot,
+        strict: bool,
+        runtime_only: bool,
+    ) -> Result<(), String> {
+        for (file, r) in &snap.reports {
+            if let Some(d) = r.issues.iter().find(|d| {
+                strict
+                    || if runtime_only {
+                        matches!(
+                            d.code,
+                            "InvalidSignature" | "InvalidType" | "Syntax" | "DuplicateDefinition"
+                        )
+                    } else {
+                        d.code != "Unchecked"
+                    }
+            }) {
+                return Err(format!(
+                    "{file}:{} [{}] {}",
+                    self.docs[file].position(d.span.start).0 + 1,
+                    d.code,
+                    d.message
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn proof_prelude(&self, proofs: Vec<crate::RuntimeProof>) -> Result<String, String> {
+        let mut prelude = String::new();
+        if !proofs.is_empty() {
+            let records =
+                serde_json::to_string(&serde_json::json!({"version":2,"functions":proofs}))
+                    .map_err(|e| e.to_string())?;
+            let files = self
+                .docs
+                .keys()
+                .map(|k| format!("{}=>1", quote(k)))
+                .collect::<Vec<_>>()
+                .join(",");
+            prelude += &format!(
+                "use Kataron::RuntimeProof (); CHECK {{ Kataron::RuntimeProof::install({},+{{{files}}}) }}\n",
+                quote(&records)
+            );
+        }
+        Ok(prelude)
+    }
+
+    pub(crate) fn perl_body(
+        &self,
+        path: &str,
+        snap: &crate::workspace::Snapshot,
+        native: bool,
+        module: usize,
+        start: usize,
     ) -> Result<String, String> {
         let doc = &self.docs[path];
         let root = doc.root();
@@ -198,13 +234,15 @@ impl Workspace {
         if let Some(c) = root.contracts() {
             edits.erase.extend(c.erasures.clone());
         }
-        let module = self.docs.keys().position(|s| s == path).unwrap();
         let mut pkg = "main";
         let mut dictionaries = BTreeMap::new();
         let mut callees = BTreeMap::new();
         for node in root.children() {
             if node.kind() == "package_statement" && node.child("block").is_none() {
                 pkg = node.get("name");
+                if node.span().end <= start {
+                    continue;
+                }
                 if native && node.field("body").is_none() {
                     edits.at(node.span().end, " use Kataron::Runtime; ".into());
                 }
@@ -252,16 +290,9 @@ impl Workspace {
             };
             emitter.walk(node, &[], 0, "+{}")?;
         }
-        let body = edits.apply(&doc.text);
-        if native {
-            if path.contains(['\n', '\r', '"']) {
-                return Err("invalid native source path".into());
-            }
-            return Ok(format!(
-                "use v5.40; use Kataron::Runtime;\n#line 1 \"{path}\"\n{body}"
-            ));
-        }
-        Ok(format!("use v5.40;\n#line 1\n{body}"))
+        let mut body = edits.apply(&doc.text);
+        body.drain(..start);
+        Ok(body)
     }
 }
 struct Emitter<'a> {

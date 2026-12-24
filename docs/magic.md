@@ -2,6 +2,8 @@
 
 ## Build and run
 
+Direct execution with `use Kataron;` is unchecked on both stock Perl and Magic v2 Perl. To request contracts use `use Kataron ':runtime';` or `use Kataron qw(:check :runtime);` with `kataron-check` available. See [direct execution](tools.md#direct-execution). The build enables the native backend when Perl is at least 5.45.6 with value magic and taint support. Other builds use the portable runtime. The guarantees below describe execution with contracts enabled.
+
 The standalone compiler emits ordinary Perl 5.40+ and embeds its contract evaluator.
 
 ```sh

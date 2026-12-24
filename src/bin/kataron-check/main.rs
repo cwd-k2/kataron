@@ -18,6 +18,17 @@ fn main() -> ExitCode {
     }
 }
 fn run() -> Result<u8, String> {
+    if std::env::args().nth(1).as_deref() == Some("--perl-filter") {
+        let src = std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?;
+        let args = std::env::args().skip(2).collect::<Vec<_>>();
+        let mut ws = Workspace::default();
+        let manifest = std::path::Path::new(MANIFEST);
+        if manifest.is_file() {
+            ws.set_rules(Rules::load(manifest)?);
+        }
+        print!("{}", ws.emit_filter(&args, &src)?);
+        return Ok(0);
+    }
     let (mut strict, mut json, mut verbose) = (false, false, false);
     let mut paths = vec![];
     let mut types = false;

@@ -7,6 +7,9 @@ publish = false
 license = "MIT"
 description = "Static type analysis and language server for Perl"
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
 tree-sitter = "0.25.10"
 ts-parser-perl = "=2.1.4"

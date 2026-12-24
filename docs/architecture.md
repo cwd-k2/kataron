@@ -1,9 +1,11 @@
 # Architecture
 
-The Rust library is the only static checker. The Perl distribution builds its own XS extension and uses core modules. Static analysis never imports the program it reads.
+The Rust library is the only static checker. The Perl distribution links the shared C scanner into a small XS extension. The Rust library builds that scanner independently through Cargo. The extension has no Rust dependency. Static analysis never imports the program it reads.
 
 | Module | Responsibility |
 | --- | --- |
+| syntax/scan.c and scan.h | Locate annotation ranges and constructor payloads for both frontends |
+| xs/keywords.h | Handle lexical keywords and runtime declarations in the live Perl parser |
 | xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
 | xs/proof.h | Local identity checks and shared CV inspection helpers |
 | xs/optree.h and lib/Kataron/Optree.pm | Export structural OP children, fixed signature slots and PAD names at CHECK |
@@ -47,7 +49,8 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/workspace.rs | File collection, cross-file resolution, analysis snapshots and invalidation |
 | src/bin/kataron-check | Terminal diagnostics, project and source proof modes |
 | src/bin/kataron-lsp | Document updates and editor queries including proof hover |
-| lib/Kataron.pm | Load XS for generated native Perl |
+| lib/Kataron.pm | Enable lexical syntax and choose opt-in checks |
+| lib/Kataron/Checked.pm and src/runtime/filter.rs | Pass the remaining compilation unit to the existing checker for explicit flags |
 | src/runtime/emit/native.rs | Select eligible signatures and emit private CV and lexical metadata |
 | lib/Kataron/Runtime.pm | Install native plans, scalar guards and tagged scalar constructors |
 | lib/Kataron/RuntimeProof.pm | Validate complete proof batches and source identity before dispatch to XS |

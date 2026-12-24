@@ -29,6 +29,23 @@ The unresolved call and unverified initializer produce `Unchecked`. Both initial
 
 Use `--verbose` during adoption and `--strict` to require all reported checks to succeed. JSON and the language server expose unchecked sites even when the CLI hides hints. Static analysis inserts no casts or runtime guards. Use the standalone runner for inline contracts.
 
+## Direct execution
+
+Place `use Kataron;` before the first annotation in each Perl file. Run it with `perl script.pl` after installing the [Perl extension](index.md). The XS keyword hook handles annotated `my` and `sub`, including closures, generics, effects and `where`. It skips static definitions and proofs, installs value constructors and executable predicates, and supports `match` and `decide`. It leaves normal Perl argument binding, evaluation order, phases and module loading in place. `no Kataron;` disables the syntax hook in the current lexical scope.
+
+For checks, replace the import at the top of the file. Set up any `use lib` paths first.
+
+| Import | Static errors | Runtime contracts | Requirements |
+| --- | --- | --- | --- |
+| `use Kataron;` | No | No | Perl extension |
+| `use Kataron ':check';` | Yes | No | Extension and checker |
+| `use Kataron ':runtime';` | Declaration errors only | Yes | Extension and checker |
+| `use Kataron qw(:check :runtime);` | Yes | Yes | Extension and checker |
+
+Each flagged import invokes `kataron-check` at compile time on the rest of the compilation unit. It must be on `PATH` or specified by `KATARON_CHECK_BIN`. Use one flagged import per file. Literal Kataron providers are read from filesystem entries in `@INC`. Perl still loads the modules and each module chooses its own flags. The checker reads `kataron.rules.json` from the working directory when present. Use the CLI with `--root` for a project-wide check, including ordinary Perl dependencies.
+
+`validate<T>($x)` and `resolve<T>()` require runtime descriptors or dictionaries. Calling either without `:runtime` raises a missing-type-information error. Defining a function that contains either operation is allowed. With `:runtime`, validation returns `Ok` or `Err` according to the value. Dictionary lookup uses the same resolution as the CLI. A stock Perl build uses the portable checks. [Magic v2](magic.md) adds native guards. Enabling both flags also permits verified check elimination during CHECK.
+
 ## Running inline contracts
 
 ```sh

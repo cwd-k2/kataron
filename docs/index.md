@@ -1,6 +1,12 @@
 # Getting started
 
-Kataron infers types from ordinary Perl and accepts explicit contracts. Install the checker and language server from the checkout with Rust 1.85+, Cargo and a C compiler.
+Kataron infers types from ordinary Perl and accepts explicit contracts. To run annotated files directly, build the XS extension with Perl 5.40+, development headers, a C compiler and Make.
+
+```sh
+perl Makefile.PL && make && make test && make install
+```
+
+To check programs or use the language server, install the commands with Rust 1.85+, Cargo and a C compiler.
 
 ```sh
 cargo install --locked --path .
@@ -14,7 +20,6 @@ The fixture contains two ordinary Perl modules and a test. The checker reads the
 Save this as `demo.pl`.
 
 ```kataron
-use v5.40;
 use Kataron;
 
 sub port_or_default($port: Int | Undef = undef): Int {
@@ -25,19 +30,20 @@ say port_or_default(0);
 say port_or_default();
 ```
 
-`Int | Undef` permits a missing value. The default permits omission of the argument. Perl's defined-or operator preserves zero. Passing `'http'` produces a type error at the call.
+`Int | Undef` permits a missing value. The default permits omission of the argument. Perl's defined-or operator preserves zero. With static checking enabled, passing `'http'` produces a type error at the call.
 
 ```sh
+perl demo.pl
 kataron-check --strict --explain demo.pl
-kataron-check --run demo.pl
 ```
 
-The second command uses Perl 5.40+ and prints 0 and 8080. You can also inspect the generated program with `kataron-check --emit-perl demo.pl`.
+The first command prints 0 and 8080. The second checks the source without executing it. See [direct execution](tools.md#direct-execution) for opt-in checks. You can also inspect the generated program with `kataron-check --emit-perl demo.pl`.
 
 ## Choose the entry point
 
 | Command | Executes project code | Purpose |
 | --- | --- | --- |
+| `perl demo.pl` | Yes | Run with the installed syntax extension |
 | `kataron-check --types` | No | List declarations and their inferred types |
 | `kataron-lsp` | No | Edit source over stdio |
 | `kataron-check --format` | No | Print normalized annotation spacing |

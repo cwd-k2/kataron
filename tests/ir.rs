@@ -163,6 +163,29 @@ fn native_uses_the_same_reference_and_shipped_programs() {
         );
     }
 }
+#[test]
+fn perl_reads_the_same_examples_and_reference_without_the_compiler() {
+    for &(name, expected) in common::PROGRAMS {
+        let out = Command::new("perl")
+            .args(["-Mblib", "-Iexample/extension"])
+            .arg(format!("example/{name}.pl"))
+            .env("KATARON_CHECK_BIN", "missing-checker")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && out.stderr.is_empty(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), expected, "{name}");
+    }
+    for (i, program) in common::reference().into_iter().enumerate() {
+        let output = run_perl(&format!("use Kataron;\n{program}"));
+        if i == 6 {
+            assert_eq!(output, "n=42\n")
+        }
+    }
+}
 fn run_perl(src: &str) -> String {
     use std::{io::Write, process::Stdio};
     let mut child = Command::new("perl")

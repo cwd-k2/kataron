@@ -107,26 +107,7 @@ pub(super) fn collect(
         if !rest.is_empty() || !extension::valid_name(name) {
             return Err("invalid data head".into());
         }
-        let mut variants = vec![];
-        let mut depth = 0;
-        let mut prev = 0;
-        for (i, b) in rhs.bytes().chain(std::iter::once(b'|')).enumerate() {
-            match b {
-                b'(' => depth += 1,
-                b')' => depth -= 1,
-                b'|' if depth == 0 => {
-                    let s = rhs[prev..i].trim();
-                    let pos =
-                        span.start + text.len() - rhs.len() + i - rhs[prev..i].trim_start().len();
-                    variants.push((pos..pos + s.len(), s));
-                    prev = i + 1;
-                }
-                _ => {}
-            }
-        }
-        if depth != 0 {
-            return Err("unbalanced constructor".into());
-        }
+        let variants = crate::syntax::variants(rhs, span.start + text.len() - rhs.len())?;
         let data_name = name.to_owned();
         data::register(
             (path, pkg),

@@ -3,7 +3,6 @@
 Kataron checks Perl programs, infers types across local modules and provides a language server. Add annotations to the boundaries that matter. The checker and editor never load the application.
 
 ```perl
-use v5.40;
 use Kataron;
 
 def Pair<A: Type, B: Type>: Type = +{ first: A, second: B };
@@ -23,7 +22,19 @@ The result has type `Pair<Str, Int>`. The program prints `42`. The [complete exa
 
 ## Install and run
 
-From this checkout, install both commands with Rust 1.85+, Cargo and a C compiler. Execution requires Perl 5.40+.
+Build the Perl extension with Perl 5.40+, its development headers, Make and a C compiler. Use the same Perl for installation and execution.
+
+```sh
+perl Makefile.PL
+make
+make test
+make install
+perl example/generics.pl
+```
+
+You can also run `perl -Mblib example/generics.pl` immediately after `make`. The default `use Kataron;` enables signatures, `say` and the Kataron syntax in the current lexical scope. Perl runs the original file without a transpilation step, Rust linkage, an external command or implicit type checks. For example, `my $n: Int = 'wrong';` runs as an ordinary assignment.
+
+For static analysis, the language server or opt-in checking, install the commands with Rust 1.85+, Cargo and a C compiler.
 
 ```sh
 cargo install --locked --path .
@@ -33,6 +44,15 @@ kataron-check --run example/generics.pl
 kataron-check --emit-perl example/result.pl > compiled.pl
 perl compiled.pl
 ```
+
+| Import in a Perl file | Behavior of `perl script.pl` |
+| --- | --- |
+| `use Kataron;` | Read annotations and run ordinary Perl |
+| `use Kataron ':check';` | Also reject static errors during compilation |
+| `use Kataron ':runtime';` | Install runtime contracts and enable `validate` and `resolve` |
+| `use Kataron qw(:check :runtime);` | Both checks, with verified check elimination where supported |
+
+The flags require `kataron-check`. A [Magic v2 build](docs/magic.md) adds native guards and proof installation. See [direct execution](docs/tools.md#direct-execution) for the behavior of type-directed operations.
 
 The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
 
@@ -56,6 +76,7 @@ Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them,
 Run extension examples from the checkout root. The included rule manifest covers the provider-defined relations.
 
 ```sh
+perl -Iexample/extension example/extension/server.pl
 kataron-check --strict --rules kataron.rules.json --root example/extension --run example/extension/server.pl
 ```
 

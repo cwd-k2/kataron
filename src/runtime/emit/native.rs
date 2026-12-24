@@ -24,6 +24,7 @@ impl Emitter<'_> {
         if n.field("name").is_none() {
             self.edits.at(id, "+".into());
         }
+        let key = format!("{}_{id}", self.module);
         let qualified = quote(&index::qualify(self.pkg, name));
         let vars = sig
             .vars
@@ -38,11 +39,11 @@ impl Emitter<'_> {
             .join(",");
         self.edits.at(
             self.statement,
-            format!("BEGIN {{ Kataron::Runtime::plan({id},{qualified},[{vars}],{types}) }} "),
+            format!("BEGIN {{ Kataron::Runtime::plan('{key}',{qualified},[{vars}],{types}) }} "),
         );
         self.edits.at(
             n.field("name").map_or(id + 3, |name| name.span().end),
-            format!(" :KataronPlan({id}) "),
+            format!(" :KataronPlan({key}) "),
         );
         Ok(())
     }

@@ -1,6 +1,8 @@
 package Kataron::Runtime;
 use v5.40;
 use Kataron ();
+die "Kataron: native output requires a Magic v2 build (see docs/magic.md)\n"
+    unless defined &Kataron::Magic::native;
 use Kataron::Optree ();
 use Kataron::Boundary ();
 *matches = \&Kataron::Boundary::matches;
@@ -54,7 +56,7 @@ sub import ($class) {
         *{$hook} = sub ($target, $ref, @attrs) {
             my @rest;
             for (@attrs) {
-                if ($kind eq 'CODE' && /\AKataronPlan\((\d+)\)\z/) {
+                if ($kind eq 'CODE' && /\AKataronPlan\((\d+_\d+)\)\z/) {
                     attach($ref,$1);
                 } elsif ($kind eq 'SCALAR' && /\AKataronSlot\((Int|Num|Str|Bool|Undef)\)\z/) {
                     tie $$ref, 'Kataron::Runtime::Scalar', [$1], {};

@@ -1,6 +1,6 @@
 # Kataron syntax
 
-The CLI and LSP check this notation directly. The standalone suite exercises the examples below, with earlier type and predicate declarations in scope where needed. The [standalone runner](tools.md#running-inline-contracts) also compiles and runs the examples on Perl 5.40+. Only the final generator needs an explicit materialization step. See [runtime checks](magic.md) for the guarantees at each boundary.
+For [direct execution](tools.md#direct-execution), start each file with `use Kataron;` and run `perl script.pl`. Use `:runtime` for explicit validation and dictionary resolution. The CLI and LSP check this notation directly. The standalone suite exercises the examples below, with earlier type and predicate declarations in scope where needed. The [standalone runner](tools.md#running-inline-contracts) also compiles and runs the examples on Perl 5.40+. Only the final generator needs an explicit materialization step. See [runtime checks](magic.md) for the guarantees at each boundary.
 
 ## Read a signature
 

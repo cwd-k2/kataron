@@ -39,7 +39,8 @@ sub install ($json, $runtime) {
         my $source = B::svref_2object($cv)->FILE;
         next unless $runtime->{$source};
         my $actual = $paths{$source} //= Cwd::abs_path($source);
-        next unless defined $actual && $actual eq $file;
+        my $expected = $paths{$file} //= Cwd::abs_path($file);
+        next unless defined $actual && defined $expected && $actual eq $expected;
         if ($pads) {
             my ($pkg) = $name =~ /^(.*)::/;
             next unless defined $pkg && Kataron::Runtime::owns_scalar_hook($pkg);

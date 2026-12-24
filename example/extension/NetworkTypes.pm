@@ -1,6 +1,7 @@
 package NetworkTypes;
 use v5.40;
 use Kataron;
+use Exporter 'import';
 
 our @EXPORT_OK = qw(Port SystemPort MaybePort);
 def IsPort($n: Int): Prop = 1 <= $n && $n <= 65535;

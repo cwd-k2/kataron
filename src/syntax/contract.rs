@@ -41,238 +41,145 @@ impl Edit {
         }
     }
 }
-struct Scan<'a> {
-    src: &'a str,
-    pos: usize,
+// Mirrors syntax/scan.h. A successful probe contains only spans into the
+// supplied suffix. Names and type judgments stay in the Rust frontend.
+#[repr(C)]
+#[derive(Clone, Default)]
+struct Part {
+    kind: usize,
+    start: usize,
+    end: usize,
+    key: usize,
 }
-impl<'a> Scan<'a> {
-    fn rest(&self) -> &'a str {
-        &self.src[self.pos..]
-    }
-    fn skip(&mut self) {
-        loop {
-            let rest = self.rest().trim_start();
-            self.pos = self.src.len() - rest.len();
-            if !rest.starts_with('#') {
-                break;
-            }
-            self.pos += rest.find('\n').unwrap_or(rest.len());
+unsafe extern "C" {
+    fn kt_variant(src: *const u8, size: usize, next: *mut usize, out: *mut Part) -> i32;
+    fn kt_scan(
+        word: *const u8,
+        len: usize,
+        src: *const u8,
+        size: usize,
+        out: *mut Part,
+        capacity: usize,
+        end: *mut usize,
+    ) -> i32;
+}
+pub(crate) fn variants(rhs: &str, offset: usize) -> Result<Vec<(Span, &str)>, String> {
+    let mut pos = 0;
+    let mut result = Vec::new();
+    loop {
+        let mut p = Part::default();
+        // SAFETY: the input slice is borrowed for this call only. Each
+        // output is a separate writable local of the declared C layout.
+        if unsafe { kt_variant(rhs.as_ptr(), rhs.len(), &mut pos, &mut p) } == 0 {
+            return Err("invalid constructor list".into());
+        }
+        result.push((offset + p.start..offset + p.end, &rhs[p.start..p.end]));
+        if pos == rhs.len() {
+            return Ok(result);
         }
     }
-    fn take(&mut self, s: &str) -> bool {
-        self.skip();
-        if self.rest().starts_with(s) {
-            self.pos += s.len();
-            true
-        } else {
-            false
+}
+fn probe(src: &str, at: usize, word: &str, parts: &mut Vec<Part>) -> Option<Edit> {
+    let base = at + word.len();
+    let tail = &src[base..];
+    let mut end = 0;
+    let count = loop {
+        // SAFETY: the two slices outlive the call, lengths are byte counts,
+        // and the writable array and end offset are exclusive. Nothing escapes.
+        let n = unsafe {
+            kt_scan(
+                word.as_ptr(),
+                word.len(),
+                tail.as_ptr(),
+                tail.len(),
+                parts.as_mut_ptr(),
+                parts.len(),
+                &mut end,
+            )
+        };
+        match n {
+            -2 => parts.resize(parts.len() * 2, Part::default()),
+            ..=0 => return None,
+            n => break n as usize,
         }
-    }
-    fn ident(&mut self) -> &'a str {
-        let s = self.rest();
-        let n = s
-            .bytes()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == b'_')
-            .count();
-        self.pos += n;
-        &s[..n]
-    }
-    // Delimiters inside a refinement are Perl comparisons, not type arguments.
-    fn until(&mut self, stops: &[u8], angles: bool) -> Option<&'a str> {
-        let start = self.pos;
-        let mut stack = vec![];
-        while let Some(&c) = self.rest().as_bytes().first() {
-            if stack.is_empty()
-                && stops.contains(&c)
-                && !(c == b'{' && self.src[..self.pos].trim_end().ends_with('+'))
-            {
-                break;
-            }
-            if c == b'#' {
-                self.skip();
+    };
+    let kind = match word {
+        "sub" => "sub",
+        "my" => "my",
+        "where" => "where",
+        "resolve" | "validate" => "validate",
+        _ => "term",
+    };
+    let mut e = Edit::new(at, kind);
+    e.end = base + end;
+    for part in &parts[..count] {
+        let range = base + part.start..base + part.end;
+        let raw = &src[range.clone()];
+        match part.kind as u8 {
+            b'_' => {
+                e.header.args.push(None);
                 continue;
             }
-            if c == b';' && !stack.contains(&b'}') && stops != b"}" {
-                break;
+            b'v' | b':' => {
+                let value = clean(raw[1..].trim());
+                let key = if part.key == usize::MAX {
+                    at
+                } else {
+                    base + part.key
+                };
+                e.vars.push((key, value.clone()));
+                if part.kind == b':' as usize {
+                    e.header.args.push(Some(value))
+                }
             }
-            if self.rest().starts_with("->") {
-                self.pos += 2;
+            b'<' | b'[' | b'(' => {
+                let v = clean(raw[1..raw.len() - 1].trim());
+                if kind == "validate" {
+                    e.header.result = Some(v)
+                } else if raw.starts_with('<') {
+                    e.header.binders.push(v)
+                } else if raw.starts_with('[') {
+                    e.header.effects = Some(v)
+                } else {
+                    e.header.premises.push(v)
+                }
+                if kind == "where" {
+                    continue;
+                }
+            }
+            b'r' => {
+                let result = raw.strip_prefix(':');
+                let tail = clean(result.unwrap_or(raw).trim());
+                let (ret, premise) = tail
+                    .match_indices("where")
+                    .find(|(i, _)| {
+                        (*i == 0 || tail[..*i].ends_with(char::is_whitespace))
+                            && tail[*i + 5..].starts_with(char::is_whitespace)
+                    })
+                    .map_or((tail.as_str(), None), |(i, _)| {
+                        (&tail[..i], Some(&tail[i + 5..]))
+                    });
+                if result.is_some() {
+                    e.header.result = Some(ret.trim().into())
+                }
+                if let Some(p) = premise {
+                    e.header.premises.push(p.trim().into())
+                }
+            }
+            b'd' | b'w' => {
+                e.end = range.end;
+                e.erase.push(at..e.end);
                 continue;
             }
-            self.pos += 1;
-            match c {
-                b'\'' | b'"' => loop {
-                    let b = *self.src.as_bytes().get(self.pos)?;
-                    self.pos += 1;
-                    if b == c {
-                        break;
-                    }
-                    if b == b'\\' {
-                        self.pos += 1;
-                        if self.pos > self.src.len() {
-                            return None;
-                        }
-                    }
-                },
-                b'(' => stack.push(b')'),
-                b'[' => stack.push(b']'),
-                b'{' => stack.push(b'}'),
-                b'<' if angles
-                    && !stack.contains(&b'}')
-                    && !self.rest().starts_with('=')
-                    && !(stops == b"{;"
-                        && self.src[start..self.pos].contains("where")
-                        && self.src[start..self.pos].contains('$')) =>
-                {
-                    stack.push(b'>')
-                }
-                _ if stack.last() == Some(&c) => {
-                    stack.pop();
-                }
-                b')' | b']' | b'}' => return None,
-                _ => {}
+            b'}' => {
+                e.erase.push(range.start..range.start + 1);
+                continue;
             }
-            while !self.src.is_char_boundary(self.pos) {
-                self.pos += 1
-            }
+            _ => unreachable!(),
         }
-        stack.is_empty().then(|| self.src[start..self.pos].trim())
+        e.erase.push(range);
     }
-    fn group(&mut self, open: &str, close: &str) -> Option<&'a str> {
-        if !self.take(open) {
-            return None;
-        }
-        let v = self.until(close.as_bytes(), true)?;
-        self.take(close).then_some(v)
-    }
-    fn annotation(&mut self, e: &mut Edit, key: usize, stops: &[u8]) -> Option<Option<String>> {
-        self.skip();
-        let start = self.pos;
-        if self.rest().starts_with("::") || !self.take(":") {
-            return Some(None);
-        }
-        let raw = self.until(stops, true)?;
-        if matches!(raw, "shared" | "unique" | "lvalue" | "method") {
-            return None;
-        }
-        let value = clean(raw);
-        e.erase.push(start..self.pos);
-        e.vars.push((key, value.clone()));
-        Some(Some(value))
-    }
-    fn binding(&mut self, at: usize, sub: bool) -> Option<Edit> {
-        let mut e = Edit::new(at, if sub { "sub" } else { "my" });
-        self.skip();
-        if sub {
-            self.ident();
-            while self.take("::") {
-                self.ident();
-            }
-            let start = self.pos;
-            if let Some(v) = self.group("<", ">") {
-                e.header.binders.push(clean(v))
-            }
-            if let Some(v) = self.group("[", "]") {
-                e.header.effects = Some(clean(v))
-            }
-            if self.pos > start && !self.src[start..self.pos].trim().is_empty() {
-                e.erase.push(start..self.pos)
-            }
-        }
-        if self.take("(") {
-            while !self.take(")") {
-                let key = self.pos;
-                if self.take("$") || self.take("@") || self.take("%") {
-                    self.ident();
-                } else if !self.take("undef") {
-                    return None;
-                }
-                let arg = self.annotation(&mut e, key, b"=,)")?;
-                e.header.args.push(arg);
-                if self.take("=") {
-                    self.until(b",)", false)?;
-                }
-                if !self.take(",") {
-                    if !self.take(")") {
-                        return None;
-                    }
-                    break;
-                }
-            }
-            if sub {
-                self.skip();
-                let start = self.pos;
-                let result = self.take(":");
-                if result || self.rest().starts_with("where") {
-                    let tail = clean(self.until(b"{;", true)?);
-                    let (ret, premise) = tail
-                        .match_indices("where")
-                        .find(|(at, _)| {
-                            (*at == 0 || tail[..*at].ends_with(char::is_whitespace))
-                                && tail[*at + 5..].starts_with(char::is_whitespace)
-                        })
-                        .map_or((tail.as_str(), None), |(at, _)| {
-                            (&tail[..at], Some(&tail[at + 5..]))
-                        });
-                    if result {
-                        e.header.result = Some(ret.trim().into())
-                    }
-                    if let Some(p) = premise {
-                        e.header.premises.push(p.trim().into())
-                    }
-                    e.erase.push(start..self.pos);
-                }
-            } else {
-                self.annotation(&mut e, at, b"=;}")?;
-            }
-        } else if !sub {
-            let key = self.pos;
-            if !(self.take("$") || self.take("@") || self.take("%")) {
-                return None;
-            }
-            self.ident();
-            self.annotation(&mut e, key, b"=;}")?;
-        }
-        e.end = self.pos;
-        (!e.erase.is_empty()).then_some(e)
-    }
-    fn validation(&mut self, at: usize) -> Option<Edit> {
-        let start = self.pos;
-        let ty = self.group("<", ">")?;
-        let mut e = Edit::new(at, "validate");
-        e.header.result = Some(ty.into());
-        e.erase.push(start..self.pos);
-        e.end = self.pos;
-        self.take("(").then_some(e)
-    }
-    fn term(&mut self, at: usize, word: &str) -> Option<Edit> {
-        self.skip();
-        let mut e = Edit::new(at, word_kind(word));
-        if word == "where" {
-            if let Some(v) = self.group("<", ">") {
-                e.header.binders.push(clean(v))
-            }
-            e.header.premises.push(clean(self.group("(", ")")?));
-            if !self.take("{") {
-                return None;
-            }
-            e.erase.push(at..self.pos);
-            e.end = self.pos;
-            self.until(b"}", false)?;
-            e.erase.push(self.pos..self.pos + 1);
-            if !self.take("}") {
-                return None;
-            }
-        } else {
-            let raw = self.until(b";}", false)?;
-            if !raw.contains('=') || raw.starts_with("=>") || raw.starts_with('(') {
-                return None;
-            }
-            e.end = self.pos;
-            e.erase.push(at..self.pos);
-        }
-        Some(e)
-    }
+    Some(e)
 }
 fn clean(s: &str) -> String {
     let mut bytes = s.as_bytes().to_vec();
@@ -303,9 +210,6 @@ fn clean(s: &str) -> String {
     }
     String::from_utf8(bytes).unwrap()
 }
-fn word_kind(s: &str) -> &'static str {
-    if s == "where" { "where" } else { "term" }
-}
 fn mask(src: &str, edits: &[Edit]) -> String {
     let mut buf = src.as_bytes().to_vec();
     for edit in edits {
@@ -331,34 +235,34 @@ pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
         return None;
     }
     let mut edits = vec![];
-    let mut scan = Scan { src, pos: 0 };
-    while let Some(i) = scan.rest().find(|c: char| c.is_ascii_alphabetic()) {
-        scan.pos += i;
-        let at = scan.pos;
-        let word = scan.ident();
-        if at > 0 && src.as_bytes()[at - 1].is_ascii_alphanumeric() {
+    let mut pos = 0;
+    let mut parts = vec![Part::default(); 16];
+    while let Some(i) = src[pos..].find(|c: char| c.is_ascii_alphabetic()) {
+        let at = pos + i;
+        pos = at
+            + src[at..]
+                .bytes()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == b'_')
+                .count();
+        let word = &src[at..pos];
+        if at > 0
+            && (src.as_bytes()[at - 1].is_ascii_alphanumeric()
+                || b"$@%&_:".contains(&src.as_bytes()[at - 1]))
+        {
             continue;
         }
-        if at > 0 && b"$@%&_:".contains(&src.as_bytes()[at - 1]) {
-            continue;
-        }
-        let mut probe = Scan { ..scan };
-        let edit = match word {
-            "validate" | "resolve" => probe.validation(at),
-            "sub" | "my" => probe.binding(at, word == "sub"),
+        match word {
+            "validate" | "resolve" | "sub" | "my" => {}
             "def" | "impl" | "data" | "where"
                 if src[..at]
                     .trim_end_matches([' ', '\t', '\r'])
                     .ends_with([';', '{', '}', '\n'])
-                    || src[..at].trim().is_empty() =>
-            {
-                probe.term(at, word)
-            }
-            _ => None,
-        };
-        if let Some(edit) = edit {
-            scan.pos = edit.end;
-            edits.push(edit)
+                    || src[..at].trim().is_empty() => {}
+            _ => continue,
+        }
+        if let Some(edit) = probe(src, at, word, &mut parts) {
+            pos = edit.end;
+            edits.push(edit);
         }
     }
     if edits.is_empty() {
