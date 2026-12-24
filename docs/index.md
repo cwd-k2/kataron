@@ -62,3 +62,4 @@ Put Cargo's bin directory on PATH. Run MakeMaker with the Perl interpreter that 
 - [Effects](effects.md) covers callbacks, user-defined labels and evidence.
 - [Tools](tools.md) covers diagnostics, CLI flags and editor support.
 - [Constraints and proofs](constraints.md) shows a working proof provider.
+- [Provisional syntax](provisional-syntax.md) describes the design adopted for future implementation.

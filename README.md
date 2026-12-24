@@ -49,6 +49,7 @@ The [generic example](example/generics.pl) prints `42` and `0`. It defines a pai
 | Configure the editor or interpret diagnostics | [Tools](docs/tools.md) |
 | Understand inference and its limits | [Typing](docs/typing.md) and [compilation phases](docs/phases.md) |
 | Change the analyzer or Perl distribution | [Architecture and tests](docs/architecture.md) |
+| Review the proposed language design | [Provisional syntax](docs/provisional-syntax.md) |
 
 ## Verification
 
