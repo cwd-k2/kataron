@@ -19,6 +19,8 @@ pub(crate) enum Op<'a> {
     Binary(&'a str),
     Builtin(&'a str),
     Call(&'a str),
+    ArrayRef,
+    HashRef,
     Declare,
     Assign(&'a str),
     Return,

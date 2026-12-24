@@ -8,15 +8,34 @@ fn parser<'a>(s: &'a str, names: &'a Names, vars: &[String]) -> Parser<'a> {
     p.vars = vars.to_vec();
     p
 }
+pub(crate) fn arity(kind: &str) -> Option<usize> {
+    let (input, output) = kind.split_once("->")?;
+    if output.trim() != "Type" {
+        return None;
+    }
+    let input = input.trim();
+    let params = super::parts(
+        input
+            .strip_prefix('(')
+            .and_then(|v| v.strip_suffix(')'))
+            .unwrap_or(input),
+        ",",
+    );
+    params.iter().all(|s| *s == "Type").then_some(params.len())
+}
 pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
     let mut vars = vec![];
     for g in groups {
-        for param in g.split(',') {
+        for param in super::parts(g, ",") {
             let (name, kind) = param.split_once(':').ok_or("expected name: kind")?;
             let name = name.trim();
+            let prefix_owned;
             let prefix = match kind.trim() {
                 "Type" => "",
-                "Type -> Type" => "^",
+                k if arity(k).is_some() => {
+                    prefix_owned = "^".repeat(arity(k).unwrap());
+                    prefix_owned.as_str()
+                }
                 "Prop" => "?",
                 "Effect" => "!",
                 "Row" => "..",
@@ -35,10 +54,17 @@ pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
     Ok(vars)
 }
 pub(crate) fn value(s: &str, names: &Names, vars: &[String]) -> Parse<Ty> {
+    let (ty, req) = constrained(s, names, vars)?;
+    if let Some(g) = req.first() {
+        return Err(format!("type requires proof of {}", g.notation()));
+    }
+    Ok(ty)
+}
+pub(crate) fn constrained(s: &str, names: &Names, vars: &[String]) -> Parse<(Ty, Vec<Judgment>)> {
     let mut p = parser(s, names, vars);
     let t = p.contract()?;
     p.end()?;
-    Ok(t)
+    Ok((t, p.obligations))
 }
 pub(crate) fn effect(s: &str, names: &Names, vars: &[String]) -> Parse<Effects> {
     let mut p = parser(s, names, vars);
@@ -47,6 +73,61 @@ pub(crate) fn effect(s: &str, names: &Names, vars: &[String]) -> Parse<Effects> 
     Ok(e)
 }
 pub(crate) fn goals(s: &str, names: &Names, vars: &[String]) -> Parse<Vec<Judgment>> {
+    formula(s, names, vars, 0)
+}
+fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judgment>> {
+    if depth >= 40 {
+        return Err("logical nesting limit".into());
+    }
+    let s = s.trim();
+    let nested = |part: &str| formula(part, names, vars, depth + 1);
+    for ops in ["|", "&,"] {
+        let parts = super::parts(s, ops);
+        if parts.len() > 1 {
+            let arms = parts.into_iter().map(nested).collect::<Parse<Vec<_>>>()?;
+            return Ok(if ops == "|" {
+                vec![Judgment::Or(arms)]
+            } else {
+                arms.into_iter().flatten().collect()
+            });
+        }
+    }
+    if let Some(inner) = s.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+        return nested(inner);
+    }
+    if let Some(body) = s.strip_prefix("Implies<").and_then(|s| s.strip_suffix('>')) {
+        let parts = super::parts(body, ",");
+        let [a, b] = parts.as_slice() else {
+            return Err("expected two propositions".into());
+        };
+        return Ok(vec![Judgment::Implies(nested(a)?, nested(b)?)]);
+    }
+    if let Some((name, v)) = s.strip_suffix(')').and_then(|s| s.split_once('(')) {
+        if let Some(Static(t)) = names.get(name.trim()).map(|d| &d.body) {
+            if let Term::Predicate(domain, p) = t.as_ref() {
+                let v = v.trim();
+                let literal = if v.parse::<i128>().is_ok() {
+                    Int
+                } else if v.len() >= 2
+                    && v.starts_with(['\'', '"'])
+                    && v.as_bytes().first() == v.as_bytes().last()
+                {
+                    Str
+                } else {
+                    return Err("expected literal predicate argument".into());
+                };
+                if domain.accepts(&literal) != crate::types::Verdict::Ok {
+                    return Err("wrong predicate domain".into());
+                }
+                return Ok(vec![Judgment::Decision(name.into(), p.clone(), v.into())]);
+            }
+        }
+    }
+    if let Some(Static(t)) = names.get(s).map(|d| &d.body) {
+        if let Term::Proposition(gs) = t.as_ref() {
+            return Ok(gs.clone());
+        }
+    }
     let mut p = parser(s, names, vars);
     let mut result = vec![];
     loop {
@@ -79,7 +160,8 @@ pub(crate) fn goals(s: &str, names: &Names, vars: &[String]) -> Parse<Vec<Judgme
                     });
                     args.push(if ctor {
                         Named(p.name()?)
-                    } else if e {
+                    } else if e || key == "IsDisjoint" && matches!(args.first(), Some(EffectSet(_)))
+                    {
                         EffectSet(p.effect_union()?)
                     } else {
                         p.contract()?
@@ -95,6 +177,7 @@ pub(crate) fn goals(s: &str, names: &Names, vars: &[String]) -> Parse<Vec<Judgme
             if let Some(Definition {
                 body: Static(term),
                 params,
+                ..
             }) = names.get(name)
             {
                 if let Term::Proposition(gs) = term.as_ref() {
@@ -118,13 +201,14 @@ pub(crate) fn goals(s: &str, names: &Names, vars: &[String]) -> Parse<Vec<Judgme
         }
     }
     p.end()?;
+    result.extend(p.obligations);
     Ok(result)
 }
 pub(crate) fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Sig> {
     let mut binders = vec![];
     let mut derived = vec![];
     for group in &h.binders {
-        for binding in group.split(',') {
+        for binding in super::parts(group, ",") {
             let (v, kind) = binding.split_once(':').ok_or("expected name: kind")?;
             let mut base = None;
             for part in kind.split('&') {
@@ -157,18 +241,30 @@ pub(crate) fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Si
             requires.extend(goals(clause, names, &scope)?)
         }
     }
+    let mut parse_type = |s: &str| -> Parse<Ty> {
+        let (ty, goals) = constrained(s, names, &scope)?;
+        for goal in goals {
+            if !requires.contains(&goal) {
+                requires.push(goal)
+            }
+        }
+        if matches!(ty, Storage(_)) {
+            return Err("a container parameter requires a reference".into());
+        }
+        Ok(ty)
+    };
     let args = h
         .args
         .iter()
         .map(|arg| match arg {
-            Some(s) => input(value(s, names, &scope)?),
+            Some(s) => input(parse_type(s)?),
             None => Ok(Unknown),
         })
         .collect::<Parse<_>>()?;
     let ret = h
         .result
         .as_ref()
-        .map(|s| value(s, names, &scope))
+        .map(|s| parse_type(s))
         .transpose()?
         .unwrap_or(Unknown);
     let effects = h
@@ -186,7 +282,9 @@ pub(crate) fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Si
     })
 }
 fn input(t: Ty) -> Parse<Ty> {
-    if t == Void {
+    if matches!(t, Storage(_)) {
+        Err("container storage cannot occupy a scalar slot".into())
+    } else if t == Void {
         Err("Void is only a return contract".into())
     } else {
         Ok(t)
@@ -216,20 +314,29 @@ impl Parser<'_> {
                 break;
             }
             let rhs = self.effect_atom()?;
-            if !result.vars.is_empty() || !rhs.vars.is_empty() {
-                return Err("effect subtraction and intersection require concrete bounds".into());
+            result = result.product(rhs, intersection);
+            if result.cost() > 1024 {
+                return Err("effect expression limit".into());
             }
-            result
-                .labels
-                .retain(|v| rhs.labels.contains(v) == intersection);
         }
         Ok(result)
     }
     fn effect_atom(&mut self) -> Parse<Effects> {
+        if self.eat("(") {
+            if self.depth >= 48 {
+                return Err("effect nesting limit".into());
+            }
+            self.depth += 1;
+            let e = self.effect_union()?;
+            self.need(")")?;
+            self.depth -= 1;
+            return Ok(e);
+        }
         let key = self.qualified()?;
         if let Some(Definition {
             body: Static(s),
             params,
+            ..
         }) = self.names.get(&key)
         {
             if let Term::EffectFunction(body) = s.as_ref() {
@@ -261,10 +368,25 @@ impl Parser<'_> {
         } else if let Some(Definition {
             body: EffectSet(row),
             params,
+            ..
         }) = self.names.get(&key)
         {
             if !params.is_empty() {
-                return Err(format!("{key} expects effect arguments"));
+                self.need("<")?;
+                let mut bindings = Bindings::new();
+                for (i, name) in params.iter().enumerate() {
+                    if !name.starts_with('!') {
+                        return Err("expected effect binder".into());
+                    }
+                    if i > 0 {
+                        self.need(",")?
+                    }
+                    bindings.insert(name.clone(), EffectSet(self.effect_union()?));
+                }
+                self.need(">")?;
+                return row
+                    .subst(&bindings)
+                    .ok_or_else(|| "unbound effect variable".into());
             }
             row.clone()
         } else if self.vars.contains(&key)
@@ -293,21 +415,7 @@ impl Parser<'_> {
         let mut t = self.static_atom()?;
         while self.eat("&") {
             let other = self.static_atom()?;
-            t = match (t, other) {
-                (Record(mut a), Record(b)) => {
-                    for (k, v) in b {
-                        if a.insert(k.clone(), v.clone()).is_some_and(|old| old != v) {
-                            return Err(format!("conflicting field {k}"));
-                        }
-                    }
-                    Record(a)
-                }
-                (Constraint(a, p), Constraint(b, q)) if a == b => {
-                    Constraint(a, format!("{p} && {q}"))
-                }
-                (a, b) if a == b => a,
-                (a, b) => return Err(format!("unsupported intersection of {a} and {b}")),
-            }
+            t = t.meet(other);
         }
         Ok(t)
     }
@@ -348,11 +456,22 @@ impl Parser<'_> {
             let name = self.qualified()?;
             if self.vars.contains(&name) {
                 Var(name)
-            } else if self.vars.contains(&format!("^{name}")) {
+            } else if let Some(key) = self
+                .vars
+                .iter()
+                .find(|v| v.starts_with('^') && v.trim_start_matches('^') == name)
+                .cloned()
+            {
                 self.need("<")?;
-                let arg = self.contract()?;
+                let mut args = vec![];
+                for i in 0..key.len() - name.len() {
+                    if i > 0 {
+                        self.need(",")?
+                    }
+                    args.push(self.contract()?);
+                }
                 self.need(">")?;
-                Apply(format!("^{name}"), Box::new(arg))
+                Apply(key, args)
             } else if name == "ValidationError" {
                 Named(name)
             } else if let Some(t) = primitive(&name) {
@@ -374,7 +493,9 @@ impl Parser<'_> {
                     "Tuple" => Tuple(args),
                     "TupleRef" => TupleRef(args),
                     _ if args.len() != 1 => return Err(format!("{name} expects one argument")),
-                    "Array" | "ArrayRef" => args.remove(0).array(),
+                    "Array" => Storage(Box::new(args.remove(0).array())),
+                    "Hash" => Storage(Box::new(Hash(Box::new(args.remove(0))))),
+                    "ArrayRef" => args.remove(0).array(),
                     "ScalarRef" => ScalarRef(Box::new(args.remove(0))),
                     _ => Hash(Box::new(args.remove(0))),
                 }
@@ -387,6 +508,7 @@ impl Parser<'_> {
                     return Err(format!("{name} is an effect"));
                 }
                 if def.params.is_empty() {
+                    self.obligations.extend(def.requires.clone());
                     def.body.clone()
                 } else {
                     self.need("<")?;
@@ -396,7 +518,7 @@ impl Parser<'_> {
                             self.need(",")?
                         }
                         let arg = if v.starts_with('^') {
-                            self.constructor()?
+                            self.constructor(v.bytes().take_while(|b| *b == b'^').count())?
                         } else if v.starts_with('!') {
                             EffectSet(self.effect_union()?)
                         } else if v.starts_with("..") {
@@ -411,6 +533,8 @@ impl Parser<'_> {
                         bindings.insert(v.clone(), arg);
                     }
                     self.need(">")?;
+                    self.obligations
+                        .extend(def.requires.iter().map(|g| g.subst(&bindings)));
                     let t = def.instantiate(&bindings)?;
                     if t.uncertain() {
                         return Err(format!("could not instantiate {name}"));
@@ -457,8 +581,8 @@ impl Parser<'_> {
             Ok(base)
         }
     }
-    fn constructor(&mut self) -> Parse<Ty> {
-        let name = self.name()?;
+    fn constructor(&mut self, arity: usize) -> Parse<Ty> {
+        let name = self.qualified()?;
         let f = if name == "def" {
             self.need("<")?;
             let (s, rest) = self.s.split_once('>').ok_or("expected >")?;
@@ -470,10 +594,15 @@ impl Parser<'_> {
             let body = self.contract()?;
             self.vars.truncate(old);
             self.need("}")?;
-            Definition { params, body }
+            Definition {
+                params,
+                body,
+                requires: vec![],
+            }
         } else if matches!(name.as_str(), "ArrayRef" | "HashRef" | "ScalarRef") {
             let t = Var("A".into());
             Definition {
+                requires: vec![],
                 params: vec!["A".into()],
                 body: match name.as_str() {
                     "ArrayRef" => t.array(),
@@ -487,11 +616,14 @@ impl Parser<'_> {
                 .ok_or_else(|| format!("unknown constructor {name}"))?
                 .clone()
         };
-        if f.params.len() != 1
-            || f.params[0].starts_with(['!', '.', '^', '?'])
+        if f.params.len() != arity
+            || !f.requires.is_empty()
+            || f.params.iter().any(|p| p.starts_with(['!', '.', '^', '?']))
             || matches!(f.body, Static(_) | EffectSet(_))
         {
-            return Err("expected Type -> Type".into());
+            return Err(format!(
+                "expected an unconstrained constructor of arity {arity}"
+            ));
         }
         Ok(Constructor(Box::new(f)))
     }

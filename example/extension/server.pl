@@ -1,13 +1,15 @@
 use v5.40;
-use Kataron -check, -runtime;
+use Kataron;
 use NetworkTypes qw(Port SystemPort MaybePort);
 
-prove SystemPort <: Num;
-prove Port <: MaybePort;
+def numeric: IsSubtype<SystemPort, Num> = auto_prove();
+def optional: IsSubtype<Port, MaybePort> = auto_prove();
 
-sub listen_port :T(MaybePort -> Port) ($port) {
-    $port // Port(8080)
+sub listen_port[Pure]($port: MaybePort): Port {
+    return $port if defined $port;
+    return 8080;
 }
 
-say listen_port(SystemPort(443));
+my $https: SystemPort = 443;
+say listen_port($https);
 say listen_port(undef);

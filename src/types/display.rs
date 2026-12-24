@@ -15,7 +15,7 @@ impl fmt::Display for Ty {
                     .collect::<Vec<_>>();
                 write!(f, "{}({})", n, args.join(", "))
             }
-            Apply(n, t) => write!(f, "{n}<{t}>"),
+            Apply(n, t) => write!(f, "{}<{}>", n.trim_start_matches('^'), rendered(t, ", ")),
             Constructor(_) => write!(f, "Type -> Type"),
             Static(s) => write!(
                 f,
@@ -81,6 +81,18 @@ impl fmt::Display for Sig {
 impl fmt::Display for Judgment {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            Self::Decision(n, p, v) => write!(f, "{n}({v}) [{p}]"),
+            Self::Or(arms) => write!(
+                f,
+                "({})",
+                arms.iter()
+                    .map(|xs| rendered(xs, " & "))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            ),
+            Self::Implies(a, b) => {
+                write!(f, "Implies<{}, {}>", rendered(a, " & "), rendered(b, " & "))
+            }
             Self::Effects(Some(a), Some(b)) => write!(f, "{a} <: {b}"),
             Self::Effects(..) => write!(f, "unknown effect bound"),
             Self::Condition(c) => write!(f, "{c}"),

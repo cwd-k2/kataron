@@ -1,8 +1,11 @@
 package NetworkTypes;
 use v5.40;
-use Kataron::Library;
+use Kataron;
 
-refine Port = Int where sub ($n) { 1 <= $n && $n <= 65535 };
-refine SystemPort = Port where sub ($n) { $n < 1024 };
-type MaybePort = Port?;
+our @EXPORT_OK = qw(Port SystemPort MaybePort);
+def IsPort($n: Int): Prop = 1 <= $n && $n <= 65535;
+def Port: Type = Int { IsPort($_) };
+def SystemPort: Type = Port { $_ < 1024 };
+def MaybePort: Type = Port | Undef;
+sub check_port[Pure]($n: Port): Port { $n }
 1;

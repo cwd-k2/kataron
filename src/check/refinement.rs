@@ -52,15 +52,51 @@ pub(crate) fn decide(predicate: &str, subject: &str) -> Option<bool> {
     Some(true)
 }
 impl Check<'_> {
+    fn literal_decision(&self, mut n: Expr<'_>, p: &str) -> Option<bool> {
+        if let Some(result) = decide(p, n.text()) {
+            return Some(result);
+        }
+        if n.text().starts_with('+') {
+            n = n.first()?;
+        }
+        let instruction = self.program.instruction(n);
+        let mut test = p.to_owned();
+        match instruction.op {
+            crate::ir::Op::ArrayRef
+                if instruction.inputs.iter().all(|v| {
+                    matches!(v.kind(), "number" | "scalar" | "undef")
+                        || crate::extension::literal(*v).is_some()
+                }) =>
+            {
+                test = test.replace("scalar @$_", &instruction.inputs.len().to_string());
+            }
+            crate::ir::Op::HashRef if instruction.inputs.len() % 2 == 0 => {
+                let mut fields = BTreeMap::new();
+                for pair in instruction.inputs.chunks_exact(2) {
+                    let key = crate::extension::literal(pair[0])?;
+                    if !crate::rules::identifier(key) || pair[1].text().parse::<i128>().is_err() {
+                        return None;
+                    }
+                    fields.insert(key, pair[1].text());
+                }
+                for (key, v) in fields {
+                    test = test.replace(&format!("$_->{{{key}}}"), v)
+                }
+            }
+            _ => return None,
+        }
+        decide(&test, "")
+    }
     pub(super) fn refinement(&mut self, n: Expr<'_>, base: &Ty, p: &str, got: &Ty, context: &str) {
+        let before = self.out.issues.len();
         self.check_arg(n, base, got, context);
-        if base.accepts(got) == Verdict::Error {
+        if self.out.issues.len() != before {
             return;
         }
         if self.known(n, p, got) {
             return;
         }
-        match decide(p, n.text()) {
+        match self.literal_decision(n, p) {
             Some(true) => {}
             Some(false) => self.out.emit(
                 n.span(),

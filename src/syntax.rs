@@ -1,4 +1,5 @@
 mod contract;
+mod editor;
 mod surface;
 use crate::{Report, Span};
 pub(crate) use contract::{Contracts, Header};
@@ -11,6 +12,7 @@ pub struct Document {
     tree: Tree,
     surface: Option<Surface>,
     lines: Vec<usize>,
+    packages: std::sync::OnceLock<Vec<(usize, String)>>,
 }
 fn parser() -> Parser {
     let mut p = Parser::new();
@@ -34,6 +36,7 @@ impl Document {
         };
         Self {
             lines: lines(&text),
+            packages: Default::default(),
             text,
             tree,
             surface,
@@ -81,6 +84,7 @@ impl Document {
             new_end_position: Point::default(),
         };
         self.text.replace_range(span, replacement);
+        self.packages.take();
         self.lines = lines(&self.text);
         change.new_end_position = self.point(change.new_end_byte);
         if let Some((tree, surface)) = surface::parse(&self.text) {
@@ -135,6 +139,12 @@ impl<'a> Expr<'a> {
         self.surface.map(|s| &s.contracts)
     }
     pub fn header(self) -> Option<&'a Header> {
+        if !matches!(
+            self.kind(),
+            "subroutine_declaration_statement" | "anonymous_subroutine_expression"
+        ) {
+            return None;
+        }
         self.contracts()?.subs.get(&self.span().start)
     }
     pub fn contract(self) -> Option<&'a str> {

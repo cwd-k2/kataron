@@ -66,6 +66,7 @@ fn observations(
 
 fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
     Function {
+        mutates: Default::default(),
         def,
         minimum,
         parameters: vec![],

@@ -22,10 +22,11 @@ run = [
   "cargo test --locked",
   "make test",
   "cargo run --locked --bin kataron-check -- --strict example",
-  "perl -Mblib example/ports.pl",
-  "perl -Mblib example/result.pl",
-  "perl -Mblib example/generics.pl",
-  "perl -Mblib example/magic.pl",
+  "target/debug/kataron-check --strict --run example/ports.pl",
+  "target/debug/kataron-check --strict --run example/result.pl",
+  "target/debug/kataron-check --strict --run example/generics.pl",
+  "target/debug/kataron-check --strict --run example/magic.pl",
+  "target/debug/kataron-check --strict --run example/types.pl",
 ]
 
 [tasks.rules]

@@ -66,7 +66,7 @@ fn recursive_instances_cannot_leak_between_calls_or_functions() {
     let printable = |r: &kataron::Report| {
         r.evidence
             .iter()
-            .filter(|p| p.goal.starts_with("Printable("))
+            .filter(|p| p.goal.starts_with("Printable<"))
             .count()
     };
     assert_eq!(printable(report), 2, "{report:?}");
@@ -111,8 +111,8 @@ fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
     assert!(!valid(&fabricated));
     // Preserve byte offsets while changing the available premise.
     let changed = workspace(&s.replace(
-        "Str where Printable(a)) ($x) {\n    display",
-        "Str where Different(a)) ($x) {\n    display",
+        "Str where Printable<T> {\n    display",
+        "Str where Different<T> {\n    display",
     ));
     assert!(
         !changed.verify_sources(&original).unwrap()["app.pl"]
@@ -134,7 +134,7 @@ fn project_and_source_queries_use_the_same_horn_proof() {
     assert!(Rules::parse([manifest.to_string().as_bytes()]).is_err());
 }
 #[test]
-fn source_cli_proofs_and_live_check_match_without_a_saved_manifest() {
+fn source_cli_proofs_and_inline_execution_agree() {
     let exe = env!("CARGO_BIN_EXE_kataron-check");
     let src = "example/extension/constraints.pl";
     let out = Command::new(exe).args(["--prove", src]).output().unwrap();
@@ -153,18 +153,10 @@ fn source_cli_proofs_and_live_check_match_without_a_saved_manifest() {
     fs::write(&file, "{}").unwrap();
     assert!(!run().status.success());
     fs::remove_file(file).unwrap();
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let run = Command::new("perl")
-        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
-        .current_dir(std::env::temp_dir())
-        .arg("-I")
-        .arg(root.join("lib"))
-        .arg("-I")
-        .arg(root.join("example/extension"))
-        .arg("-c")
-        .arg(root.join(src))
-        .env("KATARON_CHECK_BIN", exe)
+    let run = Command::new(exe)
+        .args(["--strict", "--run", src])
         .output()
         .unwrap();
+    assert_eq!(run.stdout, b"value: 42\n42\n", "{run:?}");
     assert!(run.status.success(), "{run:?}");
 }

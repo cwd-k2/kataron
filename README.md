@@ -1,96 +1,92 @@
 # Kataron
 
-Static checking, optional runtime contracts and editor support for Perl. The CLI and language server share a Rust analyzer.
-
-## Standalone tools
-
-From the checkout, install both commands with Cargo (Rust 1.85+ and a C compiler).
-
-```sh
-cargo install --locked --path .
-kataron-check --strict --types --root fixtures/standalone
-```
-
-The [sample application](fixtures/standalone) contains ordinary Perl modules and a test. The analyzer reads source without loading modules, running a build or requiring XS. Run `kataron-check --verbose` in a project directory to see unresolved checks, or start `kataron-lsp` over stdio. Use `--json --types` for machine-readable positions and inferred declarations.
-
-Try an explicit contract through standard input.
-
-```sh
-echo 'sub identity<T: Type>[Pure]($x: T): T { $x } my $n = identity(42);' | kataron-check --types -
-```
-
-The [inline syntax](docs/provisional-syntax.md) is supported by the static tools. Stock Perl cannot execute these annotations. See [sharing types](docs/extensions.md) and [gradual adoption](docs/tools.md#gradual-adoption).
-
-## Optional runtime contracts
-
-The executable examples below use [Magic v2](docs/magic.md) and an XS keyword plugin on a custom Perl 5.45.6 build.
+Kataron checks Perl programs, infers types across local modules and provides a language server. Add annotations to the boundaries that matter. The checker and editor never load the application.
 
 ```perl
 use v5.40;
 use Kataron;
 
-type UserId = Int;
-data Result(a, e) = Ok(a) | Err(e);
+def Pair<A: Type, B: Type>: Type = +{ first: A, second: B };
 
-sub identity :T(a -> a) ($x) { $x }
+sub swap<A: Type, B: Type>[Pure]($p: Pair<A, B>): Pair<B, A> {
+    +{ first => $p->{second}, second => $p->{first} }
+}
 
-my $count :T(UserId) = identity(42);
-my $title :T(Str) = identity('answer');
+my $input: Pair<Int, Str> = +{ first => 42, second => 'answer' };
+my $output = swap($input);
+say $output->{second};
 ```
 
-Declarations are compiled as Perl reads the file. Use `BEGIN` for [computed declarations](docs/keywords.md#computed-declarations). The development syntax is provisional.
+The result has type `Pair<Str, Int>`. The program prints `42`. The [complete example](example/generics.pl) also constructs and matches a generic result.
 
-Here `a` stands for the caller's type. Each call makes a fresh choice. The implementation must work for every choice.
+## Install and run
 
-### Build the runtime
+From this checkout, install both commands with Rust 1.85+, Cargo and a C compiler. Execution requires Perl 5.40+.
 
-Use Rust 1.85+, Cargo, a C compiler, make, curl, tar and sha256sum. The bootstrap builds Perl 5.45.6 with Value Magic in an isolated local directory. This interpreter is experimental.
+```sh
+cargo install --locked --path .
+kataron-check --strict --types --root fixtures/standalone
+kataron-check --strict example
+kataron-check --run example/generics.pl
+kataron-check --emit-perl example/result.pl > compiled.pl
+perl compiled.pl
+```
+
+The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
+
+Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them, and `--explain --json` for proof steps and diagnostic origins. Start `kataron-lsp` over stdio.
+
+## Examples
+
+| Program | Demonstrates | Output |
+| --- | --- | --- |
+| [ports.pl](example/ports.pl) | Defaults and `Undef` | 0 and 8080 |
+| [types.pl](example/types.pl) | Structural types and callbacks | 3 |
+| [generics.pl](example/generics.pl) | Type parameters and results | 42 and 0 |
+| [result.pl](example/result.pl) | Nested matching | user 42 and no user |
+| [magic.pl](example/magic.pl) | Checked projections and nominal data | 42 |
+| [server.pl](example/extension/server.pl) | Imported refinements | 443 and 8080 |
+| [constraints.pl](example/extension/constraints.pl) | Recursive evidence | value: 42 and 42 |
+| [effects.pl](example/extension/effects.pl) | Effect polymorphism and open rows | 42 |
+| [settings.pl](example/extension/settings.pl) | Literal-dependent results | localhost:8080 and 8080 |
+| [nested.pl](example/extension/nested.pl) | A recursive inference rule | 42 and ok |
+
+Run extension examples from the checkout root. The included rule manifest covers the provider-defined relations.
+
+```sh
+kataron-check --strict --rules kataron.rules.json --root example/extension --run example/extension/server.pl
+```
+
+The optional [object adapter](example/extension/objects.pl) also needs Moo and Mouse.
+
+## Reference
+
+- [Getting started](docs/index.md), [keywords](docs/keywords.md) and [types](docs/types.md)
+- [Generics](docs/generics.md), [effects](docs/effects.md) and [proofs](docs/constraints.md)
+- [Sharing types](docs/extensions.md), [gradual adoption](docs/tools.md#gradual-adoption) and [providers](docs/rules.md)
+- [Typing](docs/typing.md), [phases](docs/phases.md), [architecture](docs/architecture.md) and [native runtime](docs/magic.md)
+- [Workspace benchmark and ecosystem](docs/ecosystem.md)
+
+## Verification
+
+The standalone suite needs no XS build. Run the executable examples with Perl 5.40+.
+
+```sh
+cargo fmt --check
+cargo test --locked --test standalone --test invariants --test executable
+cargo test --locked --test tools standalone_
+cargo run --locked --release --example bench_workspace -- 500
+```
+
+For the full integration suite, use the same interpreter for building and loading XS.
 
 ```sh
 sh tools/build-perl.sh
 export PATH="$PWD/local/perl/bin:$PATH"
 perl Makefile.PL && make
 cargo build --locked
-target/debug/kataron-check --strict example
-perl -Mblib example/generics.pl
-perl -Mblib example/magic.pl
-```
-
-The [generic example](example/generics.pl) prints `42` and `0`. It defines a pair and a result type, swaps the pair, and handles success and failure. This is the development branch. No compatibility layer is installed.
-
-| I want to… | Start here |
-| --- | --- |
-| Install Kataron and check a file | [Getting started](docs/index.md) |
-| Look up an attribute, helper or import | [Keywords and API](docs/keywords.md) |
-| Choose a type or compare two forms | [Type reference](docs/types.md) |
-| Write a polymorphic function or define a type family | [Generics](docs/generics.md) |
-| Preserve extra record fields | [Open rows](docs/generics.md#open-record-rows) |
-| Infer callback effects and verify their bounds | [Effects](docs/effects.md) |
-| Require evidence at calls or inspect a proof | [Constraints and proofs](docs/constraints.md) |
-| Share types with Moo, Mouse or another library | [Extensions](docs/extensions.md) |
-| Teach the checker about a Perl DSL | [Rule providers](docs/rules.md) |
-| Configure the editor or interpret diagnostics | [Tools](docs/tools.md) |
-| Understand inference and its limits | [Typing](docs/typing.md) and [compilation phases](docs/phases.md) |
-| Change the analyzer or Perl distribution | [Architecture and tests](docs/architecture.md) |
-| Look up standalone syntax | [Provisional syntax](docs/provisional-syntax.md) |
-| Review the standalone and CPAN adoption plan | [Perl ecosystem](docs/ecosystem.md) |
-
-## Verification
-
-Run the standalone acceptance tests without building the runtime.
-
-```sh
-cargo test --locked --test standalone
-cargo test --locked --test tools standalone_
-```
-
-For the whole suite use the runtime PATH above. Run `mise run bench` for the [runtime measurements](docs/magic.md#measurements).
-
-```sh
-perl Makefile.PL && make
-cargo fmt --check
 cargo test --locked
 make test
 ```
 
-`mise run test` also checks the examples. The integration suite starts the CLI and LSP and exercises the Perl CHECK bridge. Moo and Mouse are optional test dependencies.
+The development branch targets the current [Kataron syntax](docs/syntax.md).

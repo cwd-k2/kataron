@@ -123,10 +123,10 @@ fn effect_certificates_cover_source_calls_rule_steps_and_obligations() {
         .map(|(k, r)| (k, r.evidence))
         .collect();
     let xs = &proof["app.pl"];
-    assert!(
-        xs.iter()
-            .any(|x| x.goal.contains("remote ![Audit, Network]"))
-    );
+    assert!(xs.iter().any(|x| {
+        x.goal
+            .contains("remote IsSubset<Audit | Network, Audit | Network>")
+    }));
     let verify = |p: &Certificates| w.verify_sources(p).unwrap()["app.pl"].issues.is_empty();
     assert!(verify(&proof));
     for rule in [
@@ -158,10 +158,7 @@ fn effect_certificates_cover_source_calls_rule_steps_and_obligations() {
             .issues
             .is_empty()
     );
-    assert!(
-        codes(&EXAMPLE.replace("Int ![Audit, Network]", "Int ![Network]"))
-            .contains(&"EffectMismatch")
-    );
+    assert!(codes(&EXAMPLE.replace("[Audit | Network]", "[Network]")).contains(&"EffectMismatch"));
     assert!(
         codes(&EXAMPLE.replace("local_only(sub { apply", "local_only(sub { say 1; apply"))
             .contains(&"Unproven")

@@ -9,6 +9,7 @@ impl Effects {
             .iter()
             .chain(&self.vars)
             .cloned()
+            .chain(self.products.iter().map(|term| term.notation()))
             .collect::<Vec<_>>()
             .join(" | ")
     }
@@ -24,6 +25,13 @@ impl Ty {
     pub fn notation(&self) -> String {
         match self {
             Unknown => "Unchecked".into(),
+            Context(s, l) => format!("scalar {} / list {}", s.notation(), l.notation()),
+            Storage(t) => match &**t {
+                Array(e) => format!("Array<{}>", e.notation()),
+                Hash(e) => format!("Hash<{}>", e.notation()),
+                _ => t.notation(),
+            },
+            Intersection(ts) => ts.iter().map(Ty::notation).collect::<Vec<_>>().join(" & "),
             Tuple(ts) => format!("Tuple<{}>", list(ts)),
             TupleRef(ts) => format!("TupleRef<{}>", list(ts)),
             Array(t) => format!("ArrayRef<{}>", t.notation()),
@@ -64,7 +72,16 @@ impl Sig {
                 .vars
                 .iter()
                 .map(|v| {
-                    if let Some(e) = v.strip_prefix('!') {
+                    if v.starts_with('^') {
+                        let name = v.trim_start_matches('^');
+                        let n = v.len() - name.len();
+                        let input = if n == 1 {
+                            "Type".to_owned()
+                        } else {
+                            format!("({})", vec!["Type"; n].join(", "))
+                        };
+                        format!("{name}: {input} -> Type")
+                    } else if let Some(e) = v.strip_prefix('!') {
                         format!("{e}: Effect")
                     } else if let Some(r) = v.strip_prefix("..") {
                         format!("{r}: Row")
@@ -89,20 +106,35 @@ impl Sig {
                 &self
                     .requires
                     .iter()
-                    .map(|g| match g {
-                        Judgment::Predicate(n, ts) => format!("{n}<{}>", list(ts)),
-                        Judgment::Subtype(a, b) => {
-                            format!("IsSubtype<{}, {}>", a.notation(), b.notation())
-                        }
-                        Judgment::Effects(Some(a), Some(b)) => {
-                            format!("IsSubset<{}, {}>", a.notation(), b.notation())
-                        }
-                        _ => g.to_string(),
-                    })
+                    .map(Judgment::notation)
                     .collect::<Vec<_>>()
                     .join(" & "),
             )
         }
         s
+    }
+}
+
+impl Judgment {
+    pub fn notation(&self) -> String {
+        fn all(gs: &[Judgment]) -> String {
+            gs.iter()
+                .map(Judgment::notation)
+                .collect::<Vec<_>>()
+                .join(" & ")
+        }
+        match self {
+            Self::Predicate(n, ts) => format!("{n}<{}>", list(ts)),
+            Self::Subtype(a, b) => format!("IsSubtype<{}, {}>", a.notation(), b.notation()),
+            Self::Effects(Some(a), Some(b)) => {
+                format!("IsSubset<{}, {}>", a.notation(), b.notation())
+            }
+            Self::Or(arms) => format!(
+                "({})",
+                arms.iter().map(|g| all(g)).collect::<Vec<_>>().join(" | ")
+            ),
+            Self::Implies(a, b) => format!("Implies<{}, {}>", all(a), all(b)),
+            _ => self.to_string(),
+        }
     }
 }

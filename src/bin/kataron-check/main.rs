@@ -1,3 +1,4 @@
+mod execute;
 mod proof;
 use kataron::{
     Workspace,
@@ -20,12 +21,15 @@ fn run() -> Result<u8, String> {
     let (mut strict, mut json, mut verbose) = (false, false, false);
     let mut paths = vec![];
     let mut types = false;
+    let mut explain = false;
     let mut stdin = false;
     let mut root = None;
     let mut rule_paths = Vec::<PathBuf>::new();
     let mut project_rules = true;
     let mut action = None;
     let mut runtime = false;
+    let mut executable = None;
+    let mut program_args = vec![];
     let mut perl_ops = None;
     let mut argv = std::env::args().skip(1);
     let mut options = true;
@@ -37,13 +41,19 @@ fn run() -> Result<u8, String> {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "kataron-check [--json | --runtime-proofs] [--strict] [--verbose] [--types] [--root DIR] [--rules FILE] [--perl-ops FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR|- ...]"
+                    "kataron-check [--json | --runtime-proofs | --emit-perl | --run | --materialize | --format] [--explain] [--strict] [--verbose] [--types] [--root DIR] [--rules FILE] [--perl-ops FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR|- ...] [-- PROGRAM_ARGS...]"
                 );
                 return Ok(0);
             }
             "--version" => {
                 println!("kataron-check {}", env!("CARGO_PKG_VERSION"));
                 return Ok(0);
+            }
+            "--" if executable.as_deref() == Some("--run")
+                && (stdin || paths.iter().any(|p| p.is_file())) =>
+            {
+                program_args.extend(argv);
+                break;
             }
             "--" => options = false,
             "--prove" | "--verify" if action.is_some() => {
@@ -56,6 +66,10 @@ fn run() -> Result<u8, String> {
                 ))
             }
             "--perl-ops" => perl_ops = Some(argv.next().ok_or("--perl-ops needs an input file")?),
+            "--explain" => explain = true,
+            "--emit-perl" | "--run" | "--materialize" | "--format" if executable.is_none() => {
+                executable = Some(arg)
+            }
             "--runtime-proofs" => runtime = true,
             "--types" => types = true,
             "-" if !stdin => stdin = true,
@@ -77,6 +91,22 @@ fn run() -> Result<u8, String> {
         }
     }
 
+    if explain && (runtime || executable.is_some() || action.is_some() || perl_ops.is_some()) {
+        return Err("--explain requires static check mode".into());
+    }
+    if executable.is_some()
+        && (json
+            || runtime
+            || types
+            || action.is_some()
+            || perl_ops.is_some()
+            || paths.len() + usize::from(stdin) != 1 + usize::from(root.is_some())
+            || paths
+                .iter()
+                .any(|p| !p.is_file() && Some(p) != root.as_ref()))
+    {
+        return Err("execution or Perl output requires a single source file or -".into());
+    }
     if (types || stdin) && (action.is_some() || runtime || perl_ops.is_some()) {
         return Err("--types and - require static check mode".into());
     }
@@ -91,6 +121,12 @@ fn run() -> Result<u8, String> {
         let bytes = std::fs::read(&input).map_err(|e| format!("{input}: {e}"))?;
         ws.load_perl_ops(&bytes)?;
     }
+    let entry = paths
+        .iter()
+        .find(|p| p.is_file())
+        .and_then(|p| p.canonicalize().ok())
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| "<stdin>".into());
     let manifest = root.unwrap_or_default().join(MANIFEST);
     if project_rules && manifest.try_exists().map_err(|e| e.to_string())? {
         rule_paths.push(manifest)
@@ -116,6 +152,27 @@ fn run() -> Result<u8, String> {
             std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?,
         )
     }
+    if let Some(execute) = executable {
+        let file = &entry;
+        if !ws.docs.contains_key(file) {
+            return Err("entry point missing".into());
+        }
+        if execute == "--format" {
+            print!("{}", ws.docs[file].formatted());
+            return Ok(0);
+        }
+        if execute == "--materialize" {
+            print!("{}", ws.docs[file].materialize()?);
+            return Ok(0);
+        }
+        let src = ws.emit_checked_perl(file, strict)?;
+        if execute == "--emit-perl" {
+            print!("{src}");
+            return Ok(0);
+        }
+        return execute::run(file, &src, &program_args);
+    }
+    let mut traces = vec![];
     let mut symbols = vec![];
     let mut errors = 0;
     let mut unchecked = 0;
@@ -154,7 +211,39 @@ fn run() -> Result<u8, String> {
                 }
             }
         }
-        for d in report.issues {
+        if explain {
+            for evidence in &report.evidence {
+                let (line, col) = doc.position(evidence.span.start);
+                if json {
+                    traces.push(json!({"file":path,"line":line+1,"column":col+1,"goal":evidence.goal,"steps":evidence.steps}))
+                } else {
+                    println!(
+                        "{path}:{}:{} {} [{}]",
+                        line + 1,
+                        col + 1,
+                        evidence.goal,
+                        evidence
+                            .steps
+                            .iter()
+                            .filter_map(|s| s.rule.as_deref())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                }
+            }
+        }
+        for d in &report.issues {
+            let origin = report.origin(d).and_then(|s| {
+                let (l, c) = ws.docs.get(&s.def.file)?.position(s.def.span.start);
+                Some(format!(
+                    "{}:{}:{} {}: {}",
+                    s.def.file,
+                    l + 1,
+                    c + 1,
+                    s.name,
+                    s.notation()
+                ))
+            });
             let hint = d.code == "Unchecked";
             if hint {
                 unchecked += 1
@@ -165,7 +254,10 @@ fn run() -> Result<u8, String> {
             let (line, col) = doc.position(d.span.start);
             let (end, ec) = doc.position(d.span.end);
             if json {
-                records.push(json!({"file":path,"line":line+1,"column":col+1,"endLine":end+1,"endColumn":ec+1,"code":d.code,"message":d.message,"severity":if hint&&!strict{"hint"}else{"error"}}))
+                records.push(json!({"file":path,"line":line+1,"column":col+1,"endLine":end+1,"endColumn":ec+1,"code":d.code,"message":d.message,"severity":if hint&&!strict{"hint"}else{"error"}}));
+                if let Some(src) = origin {
+                    records.last_mut().unwrap()["origin"] = json!(src)
+                }
             } else if !hint || strict || verbose {
                 let message = format!(
                     "{}:{}:{} [{}] {}",
@@ -178,13 +270,21 @@ fn run() -> Result<u8, String> {
                 if runtime {
                     eprintln!("{message}")
                 } else {
-                    println!("{message}")
+                    println!("{message}");
+                    if explain {
+                        if let Some(src) = origin {
+                            println!("    declared at {src}")
+                        }
+                    }
                 }
             }
         }
     }
     if json {
         let mut output = json!({"files":ws.docs.len(),"errors":errors,"unchecked":unchecked,"diagnostics":records});
+        if explain {
+            output["evidence"] = json!(traces)
+        }
         if types {
             output["types"] = json!(symbols)
         }

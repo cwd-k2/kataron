@@ -18,14 +18,36 @@ impl Server {
         let Some(r) = self.analysis.reports.get(&file) else {
             return Ok(Json::Null);
         };
-        let modern = doc.extended() || !doc.text.contains(":T(");
-        let display = |s: &Symbol| {
-            if modern {
-                s.notation()
+        if m == "textDocument/formatting" {
+            let formatted = doc.formatted();
+            return Ok(if formatted == doc.text {
+                json!([])
             } else {
-                s.ty.to_string()
+                json!([{"range":range(doc,&(0..doc.text.len())),"newText":formatted}])
+            });
+        }
+        if m == "textDocument/semanticTokens/full" {
+            let mut data = vec![];
+            let mut prev = (0, 0);
+            for (span, kind) in doc.contract_tokens() {
+                let (line, col) = doc.position(span.start);
+                let kind = if r.at(span.start).is_some_and(|s| matches!(s.ty, Ty::Var(_))) {
+                    2
+                } else {
+                    kind
+                };
+                data.extend([
+                    line - prev.0,
+                    if prev.0 == line { col - prev.1 } else { col },
+                    span.len(),
+                    kind as usize,
+                    0,
+                ]);
+                prev = (line, col);
             }
-        };
+            return Ok(json!({"data":data}));
+        }
+        let display = Symbol::notation;
         let decls = || r.symbols.iter().filter(|s| s.declaration);
         if m == "textDocument/documentSymbol" {
             return Ok(Json::Array(decls().map(|s|json!({"name":s.name,"detail":display(s),"kind":kind(s),"range":range(doc,&s.span),"selectionRange":range(doc,&s.span)})).collect()));
@@ -40,23 +62,35 @@ impl Server {
         };
         if m == "textDocument/completion" {
             let mut items = BTreeMap::new();
-            for s in r.imported_types.values() {
+            let package = doc.package_at(at);
+            for s in r
+                .package_types
+                .get(package)
+                .into_iter()
+                .flat_map(|p| p.values())
+            {
                 items.insert(
                     &s.name,
                     json!({"label":s.name,"detail":display(s),"kind":7}),
                 );
             }
-            for s in decls().filter(|s| s.span.start <= at || kind(s) == 12) {
+            for s in decls().filter(|s| {
+                (s.span.start <= at || kind(s) == 12)
+                    && r.visible(s, at)
+                    && (s.name.starts_with(['$', '@', '%'])
+                        || doc.package_at(s.span.start) == package)
+            }) {
                 items.insert(
                     &s.name,
                     json!({"label":s.name,"detail":display(s),"kind":if kind(s)==12{3}else{6}}),
                 );
             }
-            for s in r
-                .symbols
-                .iter()
-                .filter(|s| !s.declaration && s.def.file != file && kind(s) == 12)
-            {
+            for s in r.symbols.iter().filter(|s| {
+                !s.declaration
+                    && s.def.file != file
+                    && kind(s) == 12
+                    && doc.package_at(s.span.start) == package
+            }) {
                 items
                     .entry(&s.name)
                     .or_insert_with(|| json!({"label":s.name,"detail":display(s),"kind":3}));
@@ -128,10 +162,10 @@ impl Server {
                     let args: Vec<_> = sig
                         .args
                         .iter()
-                        .map(|a| json!({"label":if modern{a.notation()}else{a.to_string()}}))
+                        .map(|a| json!({"label":a.notation()}))
                         .collect();
                     return Ok(
-                        json!({"signatures":[{"label":if modern{format!("{name}: {}",sig.notation())}else{format!("{name}({sig})")},"parameters":args}],"activeSignature":0,"activeParameter":active}),
+                        json!({"signatures":[{"label":format!("{name}: {}",sig.notation()),"parameters":args}],"activeSignature":0,"activeParameter":active}),
                     );
                 }
             }
@@ -159,6 +193,13 @@ impl Server {
                     lines.push(format!("{}  [{}]", e.goal, reason));
                 }
             }
+            let failure = r.issues.iter().find(|d| d.span.contains(&at));
+            if let Some(d) = failure {
+                lines.push(format!("{}: {}", d.code, d.message));
+                if let Some(source) = r.origin(d) {
+                    lines.push(format!("{} requires {}", source.name, source.notation()))
+                }
+            }
             if lines.is_empty() {
                 if let Some((site, t)) = r
                     .expressions
@@ -175,6 +216,7 @@ impl Server {
             let span = symbol
                 .map(|s| &s.span)
                 .or_else(|| proof.map(|e| &e.span))
+                .or_else(|| failure.map(|d| &d.span))
                 .unwrap();
             return Ok(
                 json!({"contents":{"kind":"plaintext","value":lines.join("\n")},"range":range(doc,span)}),
@@ -205,7 +247,14 @@ impl Server {
                 for (file,u) in uses(){
                     let prefix=if let Some(i)=u.name.rfind("::"){&u.name[..i+2]}else if u.name.starts_with(['$','@','%','&']){&u.name[..1]}else{""};
                     let replacement=format!("{prefix}{new}");
-                    if self.analysis.reports[file].symbols.iter().any(|x|x.declaration&&x.name==replacement&&x.def!=s.def){return Err((-32602,"name already declared"))}
+                    let report=&self.analysis.reports[file];
+                    let doc=&self.ws.docs[file];
+                    let pkg=doc.package_at(u.span.start);
+                    let conflict=report.symbols.iter().any(|x|x.declaration&&x.name==replacement&&x.def!=s.def
+                        && (report.visible(x,u.span.start)||u.declaration&&report.visible(u,x.span.start))
+                        && (x.name.starts_with(['$','@','%']) || doc.package_at(x.span.start)==pkg));
+                    let imported=report.package_types.get(pkg).and_then(|names|names.get(&replacement)).is_some_and(|x|x.def!=s.def);
+                    if conflict || imported{return Err((-32602,"name already declared"))}
                     changes.entry(uri(file)).or_default().push(json!({"range":range(&self.ws.docs[file],&u.span),"newText":replacement}));
                 }
                 json!({"changes":changes})

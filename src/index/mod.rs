@@ -1,6 +1,7 @@
 pub(crate) mod contract;
 mod data;
 mod declarations;
+pub(crate) mod dictionary;
 pub(crate) mod imports;
 use crate::{
     Location, Report, extension, signature,
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Function {
+    pub mutates: std::collections::BTreeSet<usize>,
     pub def: Location,
     pub parameters: Vec<String>,
     pub sig: Sig,
@@ -18,6 +20,9 @@ pub(crate) struct Function {
     pub variadic: bool,
     pub annotated: bool,
     pub explicit_effects: bool,
+}
+pub(crate) fn dictionary_key(ty: &crate::types::Ty) -> String {
+    format!("#impl:{ty:?}")
 }
 pub(crate) type Index = BTreeMap<String, Function>;
 pub(crate) fn qualify(pkg: &str, name: &str) -> String {
@@ -65,7 +70,8 @@ pub(crate) fn declarations(root: Expr<'_>) -> Vec<(&str, Expr<'_>)> {
     out
 }
 pub(crate) struct Scope<'a> {
-    pub names: Names,
+    pub packages: BTreeMap<String, Names>,
+    pub blocked: std::collections::BTreeSet<(usize, String)>,
     pub defaults: std::sync::Arc<BTreeMap<String, Vec<String>>>,
     pub projected: std::collections::BTreeSet<usize>,
     pub rules: &'a crate::rules::Rules,
@@ -80,9 +86,27 @@ pub(crate) fn collect<'a>(
 ) -> Scope<'a> {
     root.report_errors(out);
     let items = declarations(root);
-    let mut names = extension::imports(root, libs, out);
-    rules.imports(root, &mut names, out);
+    let mut packages = BTreeMap::new();
+    let statements = root.children();
+    let mut primary = "main";
+    for pkg in std::iter::once("main").chain(
+        statements
+            .iter()
+            .filter(|n| n.kind() == "package_statement")
+            .map(|n| n.get("name")),
+    ) {
+        if packages.contains_key(pkg) {
+            continue;
+        }
+        if primary == "main" {
+            primary = pkg
+        }
+        let mut names = extension::imports(root, pkg, libs, out);
+        rules.imports(root, pkg, &mut names, out);
+        packages.insert(pkg.to_owned(), names);
+    }
     for &(pkg, n) in &items {
+        let names = packages.entry(pkg.into()).or_default();
         if let Some((span, text, h)) = n.contracts().and_then(|t| t.terms.get(&n.span().start)) {
             if text.starts_with("def $")
                 || text.starts_with("impl") && text.contains('$') && text.contains("axiom()")
@@ -94,7 +118,7 @@ pub(crate) fn collect<'a>(
                 );
                 continue;
             }
-            if let Err(e) = contract::collect((path, pkg), span, text, h, &mut names, idx, out) {
+            if let Err(e) = contract::collect((path, pkg), span, text, h, names, idx, out) {
                 out.emit(span.clone(), "InvalidType", e)
             }
             continue;
@@ -106,7 +130,7 @@ pub(crate) fn collect<'a>(
                     "InvalidClaim",
                     "prove requires a static proposition",
                 ),
-                "type" => rules.generated(pkg, &mut names),
+                "type" => rules.generated(pkg, names),
                 _ => {}
             }
             continue;
@@ -115,17 +139,18 @@ pub(crate) fn collect<'a>(
             continue;
         }
         if n.get("function") == "prove" {
-            crate::obligation::claim(n, &names, out);
+            crate::obligation::claim(n, names, out);
             continue;
         }
         if n.get("function") == "data" {
-            data::collect(path, pkg, n, &mut names, idx, out);
+            data::collect(path, pkg, n, names, idx, out);
             continue;
         }
-        declarations::collect(path, pkg, n, &mut names, idx, out);
+        declarations::collect(path, pkg, n, names, idx, out);
     }
-    let projected = crate::rules::project(rules, path, root, &names, idx, out);
+    let projected = crate::rules::project(rules, path, root, &packages[primary], idx, out);
     for (pkg, n) in items {
+        let names = &packages[pkg];
         let Some(name) = n.field("name") else {
             continue;
         };
@@ -138,8 +163,8 @@ pub(crate) fn collect<'a>(
         let typed = n.header().is_some() || ann.is_some();
         let parsed = n
             .header()
-            .map(|h| signature::contract::signature(h, &names, &[]))
-            .or_else(|| ann.map(|a| signature::signature(a.get("value"), &names)));
+            .map(|h| signature::contract::signature(h, names, &[]))
+            .or_else(|| ann.map(|a| signature::signature(a.get("value"), names)));
         let sig = match parsed {
             Some(Ok(mut sig)) => {
                 // A partial contract leaves the other slots open to inference.
@@ -185,6 +210,7 @@ pub(crate) fn collect<'a>(
             .insert(
                 id.clone(),
                 Function {
+                    mutates: Default::default(),
                     def,
                     parameters: ps
                         .iter()
@@ -210,7 +236,8 @@ pub(crate) fn collect<'a>(
     }
     Scope {
         defaults: Default::default(),
-        names,
+        packages,
+        blocked: out.blocked_imports.clone(),
         projected,
         rules,
     }

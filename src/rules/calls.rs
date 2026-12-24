@@ -46,6 +46,7 @@ pub(super) fn encode(t: &Ty) -> Term {
                 }))
                 .collect(),
         ),
+        EffectSet(e) if !e.products.is_empty() => List(vec!["opaque".into(), Atom(t.to_string())]),
         EffectSet(e) => List(vec![
             "effects".into(),
             List(
@@ -63,7 +64,7 @@ pub(super) fn encode(t: &Ty) -> Term {
 }
 pub(super) fn decode(t: &Term, names: &Names) -> Result<Ty> {
     match t {
-        Atom(s) => signature::value(s, names),
+        Atom(s) => signature::contract::value(s, names, &[]),
         List(ts) => match ts.as_slice() {
             [Atom(k), v] if k == "maybe" => Ok(decode(v, names)?.nullable()),
             [Atom(k), v] if k == "array" => Ok(decode(v, names)?.array()),
@@ -130,7 +131,12 @@ impl Rules {
                 return Err("bad signature conclusion".into());
             };
             let empty = Names::new();
-            let sig = signature::signature(s.text()?, self.types.get(m.text()?).unwrap_or(&empty))?;
+            let names = self.types.get(m.text()?).unwrap_or(&empty);
+            let source = s.text()?.trim();
+            let Fn(sig) = signature::contract::value(source, names, &[])? else {
+                return Err("a rule signature requires a callable type".into());
+            };
+            let sig = *sig;
             if model.signature.replace(sig).is_some() {
                 return Err("ambiguous signature".into());
             }

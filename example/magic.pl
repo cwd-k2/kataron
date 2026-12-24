@@ -1,13 +1,17 @@
+package Example::Magic;
 use v5.40;
-use Kataron -runtime;
+use Kataron;
 
-newtype UserId = Int;
-sub unpack_id :T({id: a} -> a) ($record) { return $record->{id} }
-sub choose :T(Bool, a, a -> a) ($flag, $left, $right) { $flag ? $left : $right }
-sub positive :T(Int -> Bool) ($n) { $n > 0 }
-sub forward :T(UserId -> UserId) ($id) { $id }
+data UserId = UserId(Int);
+
+sub unpack_id<T: Type>[Pure]($record: +{ id: T }): T { return $record->{id} }
+sub choose<T: Type>[Pure]($flag: Bool, $left: T, $right: T): T {
+    $flag ? $left : $right
+}
+sub positive[Pure]($n: Int): Bool { $n > 0 }
+sub forward[Pure]($id: UserId): UserId { $id }
 
 my $external = choose(positive(41), UserId(41), UserId(0));
-my $copy = forward(unpack_id({id => $external}));
-my $increment = sub :T(Int -> Int) ($n) { $n + 1 };
-say $increment->(UserId::unwrap($copy));
+my $copy = forward(unpack_id(+{ id => $external }));
+my $increment = sub[Pure]($n: Int): Int { $n + 1 };
+say match($copy, UserId => sub ($n) { $increment->($n) });

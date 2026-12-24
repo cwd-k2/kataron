@@ -32,6 +32,7 @@ fn pattern(t: &Ty, bound: &mut bool) -> Result<Term> {
         Named(_) => Ok(calls::encode(t)),
         Array(t) => Ok(Term::List(vec!["array".into(), pattern(t, bound)?])),
         Hash(t) => Ok(Term::List(vec!["hash".into(), pattern(t, bound)?])),
+        EffectSet(e) if !e.products.is_empty() => Err("non-atomic effect in instance".into()),
         EffectSet(e) if e.labels.is_empty() && e.vars.len() == 1 => {
             *bound = true;
             Ok(Term::List(vec![
@@ -258,7 +259,10 @@ impl Rules {
                                 providers.get_or_insert_with(|| extension::exports(docs, self)),
                                 self,
                             )
-                            .names
+                            .packages
+                            .into_values()
+                            .flatten()
+                            .collect()
                         });
                         match implementation(text, h, names)
                             .and_then(|m| rules.get_or_insert_with(|| self.clone()).extend(m))

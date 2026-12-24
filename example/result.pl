@@ -1,12 +1,14 @@
 use v5.40;
-use Kataron -runtime;
+use Kataron;
 
-newtype UserId = Int;
+data UserId = UserId(Int);
 data Lookup = Found(UserId) | Missing;
 
-sub describe :T(Lookup -> Str) ($result) {
+sub describe[Pure]($result: Lookup): Str {
     match($result,
-        Found   => sub ($id) { "user " . UserId::unwrap($id) },
+        Found => sub ($id) {
+            match($id, UserId => sub ($n) { "user $n" })
+        },
         Missing => sub { "no user" },
     )
 }

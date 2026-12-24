@@ -197,7 +197,7 @@ impl Rules {
                 return Err("expected alias(module, name, type)".into());
             };
             let name = name.text()?;
-            let ty = signature::value(expr.text()?, &Names::new())?;
+            let ty = signature::contract::value(expr.text()?, &Names::new(), &[])?;
             if !extension::valid_name(name) || ty == Ty::Void {
                 return Err(format!("invalid type rule {name}"));
             }
@@ -299,12 +299,14 @@ impl Rules {
             }
         }
     }
-    pub(crate) fn imports(&self, root: Expr<'_>, names: &mut Names, out: &mut crate::Report) {
-        for n in root
-            .children()
-            .into_iter()
-            .filter(|n| n.kind() == "use_statement")
-        {
+    pub(crate) fn imports(
+        &self,
+        root: Expr<'_>,
+        package: &str,
+        names: &mut Names,
+        out: &mut crate::Report,
+    ) {
+        for n in crate::extension::uses(root, package) {
             let Some(types) = self.types.get(n.get("module")) else {
                 continue;
             };

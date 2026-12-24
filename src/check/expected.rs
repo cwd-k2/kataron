@@ -17,6 +17,11 @@ impl Check<'_> {
             want
         };
         match (n.kind(), want, got) {
+            (_, Intersection(members), _) => {
+                for member in members {
+                    self.check_arg(n, member, got, context)
+                }
+            }
             (_, Constraint(base, p), _) if want != got => self.refinement(n, base, p, got, context),
             ("parenthesized_expression", Array(elem), Array(actual)) => {
                 self.expect(n, elem, actual, context)

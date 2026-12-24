@@ -3,7 +3,12 @@
 use super::*;
 use crate::types::Sig;
 
-pub(crate) fn value(raw: &str, expected: &Ty, names: &Names) -> Result<(), String> {
+pub(crate) fn value(
+    raw: &str,
+    expected: &Ty,
+    names: &Names,
+    vars: &[String],
+) -> Result<(), String> {
     let doc = crate::Document::new(format!("{raw};"));
     let root = doc.root();
     let mut out = Report::default();
@@ -23,7 +28,7 @@ pub(crate) fn value(raw: &str, expected: &Ty, names: &Names) -> Result<(), Strin
         pkg: "main".into(),
         idx: &Index::new(),
         names,
-        params: vec![],
+        params: vars.to_vec(),
         rules: &Default::default(),
         imports: Default::default(),
         env: Env::new(),

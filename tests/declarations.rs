@@ -45,7 +45,7 @@ fn standalone_proofs_and_perl_registrations_agree() {
     let report = &w.analyze()["app.pl"];
     assert!(report.issues.is_empty(), "{report:?}");
     assert_eq!(report.evidence.len(), 5);
-    assert_eq!(report.evidence[4].goal, "main::copy_id ![]");
+    assert_eq!(report.evidence[4].goal, "main::copy_id [Pure]");
     for proof in &report.evidence[..4] {
         assert!(APP[proof.span.clone()].starts_with("prove "));
     }
@@ -202,8 +202,12 @@ END { write_rules($ARGV[0]) }
     w.insert("app.pl", src.into());
     let r = &w.analyze()["app.pl"];
     assert!(r.issues.is_empty(), "{r:?}");
-    assert!(r.evidence.iter().any(|p| p.goal == "Printable([Int])"));
-    assert!(r.evidence.iter().any(|p| p.goal == "Int <: Num"));
+    assert!(
+        r.evidence
+            .iter()
+            .any(|p| p.goal == "Printable<ArrayRef<Int>>")
+    );
+    assert!(r.evidence.iter().any(|p| p.goal == "IsSubtype<Int, Num>"));
     w.insert("app.pl", src.replace("![RemoteRead]", "![]"));
     assert_eq!(w.analyze()["app.pl"].issues[0].code, "EffectMismatch");
     fs::remove_dir_all(dir).unwrap();

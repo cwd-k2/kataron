@@ -150,9 +150,16 @@ impl Server {
                 continue;
             }
             let doc = &self.ws.docs[file];
-            let issues=self.analysis.reports[file].issues.iter().map(|d|json!({
-                "source":"kataron","code":d.code,"message":d.message,"severity":if d.code=="Unchecked"{4}else{1},"range":range(doc,&d.span)
-            })).collect::<Vec<_>>();
+            let report = &self.analysis.reports[file];
+            let issues=report.issues.iter().map(|d|{
+                let mut diagnostic=json!({"source":"kataron","code":d.code,"message":d.message,"severity":if d.code=="Unchecked"{4}else{1},"range":range(doc,&d.span)});
+                if let Some(origin)=report.origin(d){
+                    if let Some(source)=self.ws.docs.get(&origin.def.file){
+                        diagnostic["relatedInformation"]=json!([{"location":{"uri":uri(&origin.def.file),"range":range(source,&origin.def.span)},"message":format!("{}: {}",origin.name,origin.notation())}]);
+                    }
+                }
+                diagnostic
+            }).collect::<Vec<_>>();
             c.sender.send(
                 Notification::new(
                     "textDocument/publishDiagnostics".into(),
@@ -167,6 +174,8 @@ impl Server {
 fn main() -> Result<()> {
     let (c, threads) = Connection::stdio();
     let init=c.initialize(json!({
+        "documentFormattingProvider":true,
+        "semanticTokensProvider":{"legend":{"tokenTypes":["keyword","type","typeParameter"],"tokenModifiers":[]},"full":true},
         "positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":2,"save":true},
         "hoverProvider":true,"definitionProvider":true,"referencesProvider":true,
         "documentSymbolProvider":true,"completionProvider":{"triggerCharacters":[":","{","<","|"]},"renameProvider":true,"inlayHintProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]}

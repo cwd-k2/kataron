@@ -3,6 +3,40 @@ mod function;
 // Attribute bodies have their own grammar, independent of Perl tokenization.
 use crate::types::{Effects, Fields, Judgment, Names, Sig, Ty, Ty::*};
 
+// Split static lists at their own nesting level.
+pub(crate) fn parts<'a>(s: &'a str, separators: &str) -> Vec<&'a str> {
+    let mut parts = vec![];
+    let mut stack = vec![];
+    let mut start = 0;
+    let mut quote = None;
+    for (i, c) in s.char_indices() {
+        if let Some(q) = quote {
+            if c == q && !s[..i].ends_with('\\') {
+                quote = None
+            }
+            continue;
+        }
+        if stack.is_empty() && separators.contains(c) {
+            parts.push(s[start..i].trim());
+            start = i + c.len_utf8();
+            continue;
+        }
+        match c {
+            '\'' | '"' => quote = Some(c),
+            '<' if !stack.contains(&'}') => stack.push('>'),
+            '(' => stack.push(')'),
+            '{' => stack.push('}'),
+            '[' => stack.push(']'),
+            '>' if s[..i].ends_with('-') => {}
+            _ if stack.last() == Some(&c) => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+    parts.push(s[start..].trim());
+    parts
+}
 type Parse<T> = Result<T, String>;
 struct Parser<'a> {
     s: &'a str,
@@ -11,6 +45,7 @@ struct Parser<'a> {
     rows: std::collections::BTreeMap<String, Vec<String>>,
     names: &'a Names,
     depth: u8,
+    obligations: Vec<Judgment>,
 }
 pub fn signature(s: &str, names: &Names) -> Parse<Sig> {
     let mut p = Parser::new(s, names);
@@ -83,6 +118,7 @@ impl<'a> Parser<'a> {
             binding: false,
             rows: Default::default(),
             depth: 0,
+            obligations: vec![],
         }
     }
     fn eat(&mut self, t: &str) -> bool {

@@ -111,3 +111,67 @@ pub(crate) fn result_bound(sig: &mut Sig, body: Ty) {
     // structural calls. Callers will see an unchecked result.
     sig.ret = if body.within_budget() { body } else { Unknown };
 }
+
+// Walk only unresolved call edges. A successful declaration supplies a
+// cut point. An unresolved leaf is diagnosed at its original call site.
+pub(crate) fn check_cycles(
+    docs: &BTreeMap<String, crate::Document>,
+    idx: &Index,
+    reports: &mut crate::Reports,
+) {
+    let unknown = idx
+        .iter()
+        .filter(|(_, f)| f.sig.ret.uncertain() || f.sig.effects.is_none())
+        .map(|(id, f)| ((f.def.file.as_str(), f.def.span.start), id.as_str()))
+        .collect::<BTreeMap<_, _>>();
+    if unknown.is_empty() {
+        return;
+    }
+    let mut edges = BTreeMap::new();
+    for (path, doc) in docs {
+        for (_, n) in declarations(doc.root()) {
+            let (Some(name), Some(block)) = (n.field("name"), n.field("body")) else {
+                continue;
+            };
+            let Some(&id) = unknown.get(&(path.as_str(), name.span().start)) else {
+                continue;
+            };
+            let span = block.span();
+            let calls = reports[path]
+                .symbols
+                .iter()
+                .filter(|s| !s.declaration && matches!(s.ty, Fn(_)) && span.contains(&s.span.start))
+                .filter_map(|s| {
+                    unknown
+                        .get(&(s.def.file.as_str(), s.def.span.start))
+                        .copied()
+                })
+                .collect::<Vec<_>>();
+            edges.insert(id, calls);
+        }
+    }
+    for (&id, links) in &edges {
+        let mut pending = links.clone();
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(next) = pending.pop() {
+            if next == id {
+                let site = &idx[id].def;
+                let r = reports.get_mut(&site.file).unwrap();
+                r.emit(
+                    site.span.clone(),
+                    "Unchecked",
+                    format!(
+                        "recursive inference for {id} needs an explicit result or effect bound"
+                    ),
+                );
+                r.issues.sort_by_key(|d| d.span.start);
+                break;
+            }
+            if seen.insert(next) {
+                if let Some(xs) = edges.get(next) {
+                    pending.extend(xs);
+                }
+            }
+        }
+    }
+}

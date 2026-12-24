@@ -54,12 +54,41 @@ pub struct Report {
     pub issues: Vec<Diagnostic>,
     // Storage bounds belong to declarations. The flow environment holds
     // only the current type of each visible binding.
+    pub(crate) writes: BTreeMap<usize, Ty>,
     pub(crate) storage: BTreeMap<usize, Ty>,
     pub symbols: Vec<Symbol>,
+    pub(crate) blocked_imports: std::collections::BTreeSet<(usize, String)>,
+    pub scopes: BTreeMap<usize, Span>,
+    pub package_types: BTreeMap<String, BTreeMap<String, Symbol>>,
     pub imported_types: BTreeMap<String, Symbol>,
     pub expressions: Vec<(Span, Ty)>,
 }
 impl Report {
+    pub fn visible(&self, s: &Symbol, at: usize) -> bool {
+        self.scopes
+            .get(&s.def.span.start)
+            .is_none_or(|scope| scope.start <= at && at <= scope.end)
+    }
+    pub fn origin(&self, issue: &Diagnostic) -> Option<&Symbol> {
+        // Index only enclosing expressions. A nested argument belongs to
+        // the smallest call enclosing the entire failing site.
+        let enclosing = self
+            .expressions
+            .iter()
+            .filter(|(r, _)| r.start <= issue.span.start && r.end >= issue.span.end)
+            .map(|(r, _)| (r.start, r.end))
+            .collect::<BTreeMap<_, _>>();
+        self.symbols
+            .iter()
+            .filter(|s| matches!(s.ty, Ty::Fn(_)) && !s.declaration)
+            .filter_map(|s| {
+                enclosing
+                    .get(&s.span.start)
+                    .map(|end| (end - s.span.start, s))
+            })
+            .min_by_key(|(len, _)| *len)
+            .map(|(_, s)| s)
+    }
     pub fn at(&self, pos: usize) -> Option<&Symbol> {
         self.symbols
             .iter()

@@ -1,5 +1,6 @@
 mod display;
 mod effects;
+mod lattice;
 mod notation;
 pub use effects::Effects;
 mod instantiate;
@@ -13,12 +14,14 @@ pub type Bindings = BTreeMap<String, Ty>;
 pub type Names = BTreeMap<String, Definition>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Definition {
+    pub requires: Vec<Judgment>,
     pub params: Vec<String>,
     pub body: Ty,
 }
 impl From<Ty> for Definition {
     fn from(body: Ty) -> Self {
         Self {
+            requires: vec![],
             params: vec![],
             body,
         }
@@ -43,6 +46,9 @@ pub enum Ty {
     Tuple(Vec<Ty>),
     TupleRef(Vec<Ty>),
     ScalarRef(Box<Ty>),
+    Storage(Box<Ty>),
+    Context(Box<Ty>, Box<Ty>),
+    Intersection(Vec<Ty>),
     Constraint(Box<Ty>, String),
     Array(Box<Ty>),
     Hash(Box<Ty>),
@@ -50,7 +56,7 @@ pub enum Ty {
     Open(Fields, String),
     /// Only legal as a predicate argument or a substitution.
     EffectSet(Effects),
-    Apply(String, Box<Ty>),
+    Apply(String, Vec<Ty>),
     Constructor(Box<Definition>),
     Static(Box<Static>),
     Union(Vec<Ty>),
@@ -67,6 +73,9 @@ pub enum Static {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Judgment {
+    Or(Vec<Vec<Judgment>>),
+    Implies(Vec<Judgment>, Vec<Judgment>),
+    Decision(String, String, String),
     Condition(String),
     Subtype(Ty, Ty),
     Predicate(String, Vec<Ty>),
@@ -75,6 +84,16 @@ pub enum Judgment {
 impl Judgment {
     pub(crate) fn subst(&self, m: &Bindings) -> Self {
         match self {
+            Self::Decision(..) => self.clone(),
+            Self::Or(arms) => Self::Or(
+                arms.iter()
+                    .map(|xs| xs.iter().map(|g| g.subst(m)).collect())
+                    .collect(),
+            ),
+            Self::Implies(a, b) => Self::Implies(
+                a.iter().map(|g| g.subst(m)).collect(),
+                b.iter().map(|g| g.subst(m)).collect(),
+            ),
             Self::Effects(a, b) => Self::Effects(
                 a.as_ref().and_then(|s| s.subst(m)),
                 b.as_ref().and_then(|s| s.subst(m)),
@@ -191,10 +210,15 @@ impl Ty {
     pub(crate) fn uncertain(&self) -> bool {
         match self {
             Unknown => true,
-            ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => t.uncertain(),
+            Context(s, l) => s.uncertain() || l.uncertain(),
+            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => {
+                t.uncertain()
+            }
             Data(_, args) => args.iter().flatten().any(Self::uncertain),
             Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
-            Tuple(ts) | TupleRef(ts) | Union(ts) => ts.iter().any(Self::uncertain),
+            Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
+                ts.iter().any(Self::uncertain)
+            }
             Fn(s) => s.args.iter().any(Self::uncertain) || s.ret.uncertain(),
             _ => false,
         }

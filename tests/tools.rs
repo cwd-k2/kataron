@@ -37,7 +37,7 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
     let uri = Url::from_file_path(&path).unwrap().to_string();
     let prefix = "my $note = '水😀'; port(";
     let src = format!(
-        "BEGIN {{ die 'must not run' }}\nsub port :T(Int -> Int) ($x) {{ $x }}\n{prefix}'bad');\n"
+        "BEGIN {{ die 'must not run' }}\nsub port[Pure]($x: Int): Int {{ $x }}\n{prefix}'bad');\n"
     );
     fs::write(&path, &src).unwrap();
     let check = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
@@ -85,7 +85,7 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
         result(2)["contents"]["value"]
             .as_str()
             .unwrap()
-            .contains("Int -> Int")
+            .contains("(Int) -> Int")
     );
     assert_eq!(result(3)["range"]["start"]["line"], 1);
     assert_eq!(result(4).as_array().unwrap().len(), 2);
@@ -139,7 +139,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
     let lib = url("NetworkTypes.pm");
     let class = url("Endpoint.pm");
     let app = url("app.pl");
-    let types = include_str!("../example/extension/NetworkTypes.pm");
+    let types = include_str!("../t/lib/NetworkTypes.pm");
     let src =
         "use NetworkTypes qw(Port); my $e=Endpoint->new(port=>Port(80));\nmy $n :T(Int)=$e->port;";
     let open = |uri: &str, text: &str| json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"perl","version":1,"text":text}}});
@@ -206,8 +206,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
     assert_eq!(receive()["id"], 1);
     send(json!({"method":"initialized","params":{}}));
     assert_eq!(receive()["params"]["uri"], model);
-    let text =
-        "my $p :T(Int) = Local::Settings::setting('port'); Local::Settings::setting('host');";
+    let text = "my $p: Int = Local::Settings::setting('port'); Local::Settings::setting('host');";
     send(
         json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":app,"version":1,"languageId":"perl","text":text}}}),
     );
@@ -217,7 +216,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
         (
             2,
             Some(
-                r#"{"version":2,"rules":[{"name":"setting","head":["signature","Local::Settings","Str -> Str"],"body":[["call","Local::Settings::setting"]]}]}"#,
+                r#"{"version":2,"rules":[{"name":"setting","head":["signature","Local::Settings","[Pure](Str) -> Str"],"body":[["call","Local::Settings::setting"]]}]}"#,
             ),
             "TypeMismatch",
         ),
@@ -251,7 +250,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
                 receive()["result"]["contents"]["value"]
                     .as_str()
                     .unwrap()
-                    .contains("Str -> Int")
+                    .contains("(Str) -> Int")
             );
             send(
                 json!({"id":4,"method":"textDocument/signatureHelp","params":{"textDocument":{"uri":app},"position":{"line":0,"character":44}}}),
@@ -260,7 +259,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
                 receive()["result"]["signatures"][0]["label"]
                     .as_str()
                     .unwrap()
-                    .contains("Str -> Int")
+                    .contains("(Str) -> Int")
             );
         } else {
             assert_eq!(diagnostics["params"]["diagnostics"][0]["code"], code)
@@ -288,7 +287,7 @@ fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
     let uri = Url::from_file_path(temp.join("live.pl"))
         .unwrap()
         .to_string();
-    let src = "my $x :T(Int?)=Local::Nested::first_leaf([[1]]);";
+    let src = "my $x: Int | Undef=Local::Nested::first_leaf([[1]]);";
     let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":36}}});
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
@@ -309,8 +308,8 @@ fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
             .as_str()
             .unwrap()
     };
-    assert!(result(2).contains("-> Int?"), "{replies:?}");
-    assert!(result(3).contains("-> Str?"), "{replies:?}");
+    assert!(result(2).contains("-> Int | Undef"), "{replies:?}");
+    assert!(result(3).contains("-> Str | Undef"), "{replies:?}");
     let issues = |version: usize| {
         &replies
             .iter()
@@ -327,7 +326,7 @@ fn hover_explains_a_constraint_and_removes_a_stale_derivation() {
     let uri = Url::from_file_path(std::env::temp_dir().join("proof-live.pl"))
         .unwrap()
         .to_string();
-    let src = "sub f :T(a -> Num where a <: Num) ($x) { $x }\nf(1);";
+    let src = "sub f<T: Type>[Pure]($x: T): Num where IsSubtype<T, Num> { $x }\nf(1);";
     let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":1,"character":0}}});
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
@@ -348,8 +347,11 @@ fn hover_explains_a_constraint_and_removes_a_stale_derivation() {
             .as_str()
             .unwrap()
     };
-    assert!(result(2).contains("a -> Num ![] where a <: Num"));
-    assert!(result(2).contains("Int <: Num  [integer]"), "{replies:?}");
+    assert!(result(2).contains("(T) -> Num where IsSubtype<T, Num>"));
+    assert!(
+        result(2).contains("IsSubtype<Int, Num>  [integer]"),
+        "{replies:?}"
+    );
     assert!(!result(3).contains("[integer]"));
     assert!(replies.iter().any(
         |m| m["params"]["version"] == 2 && m["params"]["diagnostics"][0]["code"] == "Unproven"
@@ -361,14 +363,14 @@ fn editor_rechecks_implicit_parameters_and_type_applications() {
     let uri = Url::from_file_path(std::env::temp_dir().join("families.pl"))
         .unwrap()
         .to_string();
-    let source = "use Kataron; data Result(a, e) = Ok(a) | Err(e);\nsub wrap :T(a -> Result(a, Str)) ($x) { Ok($x) }\nmy $r :T(Result(Int, Str))=wrap(42);";
+    let source = "use Kataron; data Result<A: Type, E: Type> = Ok(A) | Err(E);\nsub wrap<A: Type>[Pure]($x: A): Result<A, Str> { Ok($x) }\nmy $r: Result<Int, Str>=wrap(42);";
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
         json!({"method":"initialized","params":{}}),
         json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":source,"languageId":"perl"}}}),
         json!({"id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":1,"character":5}}}),
         json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":source.replace("wrap(42)","wrap('wrong')")}]}}),
-        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":3},"contentChanges":[{"text":source.replace("Result(a, Str)","Result(b, Str)")}]}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":3},"contentChanges":[{"text":source.replace("Result<A, Str>","Result<B, Str>")}]}}),
         json!({"id":3,"method":"shutdown","params":null}),
         json!({"method":"exit","params":null}),
     ];
@@ -379,7 +381,7 @@ fn editor_rechecks_implicit_parameters_and_type_applications() {
     let details = replies.iter().find(|v| v["id"] == 2).unwrap()["result"]["contents"]["value"]
         .as_str()
         .unwrap();
-    assert!(details.contains("a -> main::Result(a, Str)"), "{details}");
+    assert!(details.contains("(A) -> main::Result<A, Str>"), "{details}");
     let issues = |version: usize| {
         &replies
             .iter()
@@ -402,7 +404,7 @@ fn editor_replaces_effect_evidence_on_unsaved_literal_change() {
     .unwrap();
     let root = Url::from_directory_path(&dir).unwrap().to_string();
     let uri = Url::from_file_path(dir.join("app.pl")).unwrap().to_string();
-    let src = "sub f :T(-> Int ![]) () { Service::lookup('remote') }";
+    let src = "sub f[Pure](): Int { Service::lookup('remote') }";
     let hover = |id| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":33}}});
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
@@ -424,7 +426,7 @@ fn editor_replaces_effect_evidence_on_unsaved_literal_change() {
             .unwrap()
     };
     assert!(
-        detail(2).contains("audit/remote") && detail(2).contains("![Audit, Network]"),
+        detail(2).contains("audit/remote") && detail(2).contains("[Audit | Network]"),
         "{replies:?}"
     );
     assert!(!detail(3).contains("Audit"));
@@ -640,4 +642,42 @@ fn standalone_gradual_cli_preserves_unknowns() {
         assert_eq!(r["unchecked"], 2);
         assert_eq!(r["errors"], if strict { 2 } else { 0 });
     }
+}
+#[test]
+fn standalone_generic_scope_formatting_and_color() {
+    let path = std::env::temp_dir().join(format!("kataron-edit-{}.pl", std::process::id()));
+    let uri = Url::from_file_path(path).unwrap().to_string();
+    let text = "sub id<T:Type>($item:T):T { $item }\nsub second<T:Type>($other:T):T { $other }";
+    let td = json!({"uri":uri});
+    let mut m = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":text,"languageId":"perl","version":1}}}),
+        json!({"id":2,"method":"textDocument/rename","params":{"textDocument":td,"position":{"line":0,"character":7},"newName":"A"}}),
+        json!({"id":3,"method":"textDocument/formatting","params":{"textDocument":td}}),
+        json!({"id":4,"method":"textDocument/semanticTokens/full","params":{"textDocument":td}}),
+        json!({"id":5,"method":"textDocument/completion","params":{"textDocument":td,"position":{"line":1,"character":31}}}),
+        json!({"id":6,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for msg in &mut m {
+        msg["jsonrpc"] = json!("2.0")
+    }
+    let replies = serve(&m);
+    let result = |id: i32| &replies.iter().find(|r| r["id"] == id).unwrap()["result"];
+    assert_eq!(result(2)["changes"][&uri].as_array().unwrap().len(), 3);
+    assert!(
+        result(3)[0]["newText"]
+            .as_str()
+            .unwrap()
+            .contains("<T: Type>")
+    );
+    assert!(result(4)["data"].as_array().unwrap().len() >= 30);
+    assert!(
+        !result(5)
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["label"] == "$item")
+    );
 }

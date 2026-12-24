@@ -1,10 +1,10 @@
-# Provisional Kataron syntax
+# Kataron syntax
 
-The CLI and LSP check this notation directly. The standalone suite exercises the examples below, with earlier type and predicate declarations in scope where needed. The examples illustrate static checking. Running the extended source as Perl is a separate concern. The current [XS runtime](magic.md) accepts the [attribute grammar](keywords.md).
+The CLI and LSP check this notation directly. The standalone suite exercises the examples below, with earlier type and predicate declarations in scope where needed. The [standalone runner](tools.md#running-inline-contracts) also compiles and runs the examples on Perl 5.40+. Only the final generator needs an explicit materialization step. See [runtime checks](magic.md) for the guarantees at each boundary.
 
 ## Read a signature
 
-```perl
+```kataron
 use v5.40;
 use Kataron;
 
@@ -32,11 +32,11 @@ Read `transform` from left to right. It binds two value types and one effect, pr
 | `->` | Connect inputs to an output in a type, kind or implication | `[Pure](Int) -> Str` |
 | `where` | State premises shared by a declaration or a group | `where IsSerializable<T>` |
 
-The four new keywords are `def`, `data`, `impl` and `where`. `my` and `sub` keep their Perl roles. `axiom()`, `auto_prove()`, `decide`, `validate` and `match` are built-in operations. Examples below are independent fragments and reuse names.
+The four declaration keywords are `def`, `data`, `impl` and `where`. `my` and `sub` keep their Perl roles. `axiom()`, `auto_prove()`, `decide`, `validate` and `match` are built-in operations. Examples below are independent fragments and reuse names.
 
 ## Values, arrays and tuples
 
-```perl
+```kataron
 my $inferred = 42;
 my $n: Int = 42;
 my $price: Num = 12.5;
@@ -75,14 +75,14 @@ my ($word, $number) = swap(entry());
 - `Array<T>` describes homogeneous storage. `Tuple<A, B>` describes a fixed sequence of slots in an array, argument list or list result. `swap(entry())` gets two arguments and yields `Tuple<Str, Int>`.
 - `ArrayRef<T>` and `TupleRef<A, B>` each occupy one scalar slot. Preserve a nested sequence with a reference. A list assignment from `$pair` alone receives the reference as its first item. Dereference it to obtain the slots.
 - Follow [Perl list semantics](https://perldoc.perl.org/perlsub). Ignore surplus items, fill missing scalar slots with `undef` and let the first array on the left consume the remainder. Here `@rest` has shape `Tuple<Str, Bool>`. Reject a missing item if its target excludes `Undef`.
-- A scalar read of `@pair` gives its length. A sub with only a multiple-result contract has no declared scalar result. Diagnose a scalar use of `entry()` under this proposal. Use `my ($first) = entry();` to select the first result or `[entry()]` to capture all of them.
+- A scalar read of `@pair` gives its length. A sub with only a multiple-result contract has no declared scalar result. Diagnose a scalar use of `entry()`. Use `my ($first) = entry();` to select the first result or `[entry()]` to capture all of them.
 - `Any` is the upper bound for values. `Never` describes no normal return. `Void` discards a result. `Undef` describes one value.
 
 ## Records and refinements
 
 Use `+{ ... }` for both record types and [anonymous hashes](https://perldoc.perl.org/perlref). Use `:` between a field and its type, and Perl's `=>` between a key and its value. Bare braces delimit a body or a refinement.
 
-```perl
+```kataron
 def Positive: Type = Int { $_ > 0 };
 def Even: Type = Int { $_ % 2 == 0 };
 def PositiveEven: Type = Positive & Even;
@@ -136,7 +136,7 @@ Reserve `?` for key presence. A read of `email` has type `Str | Undef` because a
 
 ## Constructors and matching
 
-```perl
+```kataron
 def Id: Type = Int;
 data UserId = UserId(Int);
 data Option<T: Type> = Some(T) | None;
@@ -159,7 +159,7 @@ sub unwrap_or<T: Type>[Pure]($option: Option<T>, $fallback: T): T {
 
 ## Named and anonymous functions
 
-```perl
+```kataron
 sub identity<T: Type>[Pure]($x: T): T { $x }
 
 def Identity: Type = <T: Type>[Pure](T) -> T;
@@ -182,7 +182,7 @@ An implementation uses `sub`. Its type omits `sub`. `Endo<Int>` fixes the argume
 
 ## Static functions and kinds
 
-```perl
+```kataron
 def Box<T: Type>: Type = +{ value: T };
 def Wrap: Type -> Type = def<T: Type> { +{ value: T } };
 def Either: (Type, Type) -> Type = def<A: Type, B: Type> { A | B };
@@ -229,7 +229,7 @@ An intersection requires one value satisfying both types. A conjunction needs ev
 
 ## Effects at the call boundary
 
-```perl
+```kataron
 def IO: Effect = axiom();
 def Network: Effect = axiom();
 def FileRead: Effect = axiom();
@@ -285,7 +285,7 @@ The union `E | F` describes possible effects without encoding order. A bound suc
 
 ## Refinements and contracts
 
-```perl
+```kataron
 def Positive: Type = Int { $_ > 0 };
 def Maximum: Type = [Pure]($x: Int, $y: Int) ->
     (Int { $_ >= $x && $_ >= $y });
@@ -315,7 +315,7 @@ Parenthesize a refined return type to distinguish its predicate from the body. T
 
 ### Runtime evidence
 
-```perl
+```kataron
 def IsPort($n: Int): Prop = 1 <= $n && $n <= 65535;
 def Port: Type = Int { IsPort($_) };
 
@@ -340,7 +340,7 @@ A literal such as `70000` refutes the contract. An unknown input leaves an oblig
 
 A refinement restricts one subject. `where` introduces premises for a declaration. A postfix clause follows the right-hand side of an expression declaration, or the complete signature before a subroutine body.
 
-```perl
+```kataron
 def IsSerializable: Type -> Prop = axiom();
 
 impl<T: Type> IsSerializable<ArrayRef<T>>
@@ -360,7 +360,7 @@ sub restricted<T: Type, E: Effect>[E]($f: [E]() -> T): T
 
 A prefix block binds its parameters once and shares its premises. These two `impl` declarations are the grouped spelling of the first two above. Use either spelling for the same rules.
 
-```perl
+```kataron
 where<T: Type> (IsSerializable<T>) {
     impl IsSerializable<ArrayRef<T>> = axiom();
     impl IsSerializable<Option<T>> = axiom();
@@ -369,7 +369,7 @@ where<T: Type> (IsSerializable<T>) {
 
 Each enclosed declaration inherits the static binders and premises. The caller or resolver must still discharge those premises after substitution. The block introduces no unconditional fact and runs no Perl branch. Here `axiom()` explicitly trusts each conditional rule. Replacing it with `auto_prove()` would require an independent derivation.
 
-```perl
+```kataron
 where<T: Type> (IsSubtype<T, Num>) {
     def Vector: Type = ArrayRef<T>;
     def Matrix: Type = ArrayRef<ArrayRef<T>>;
@@ -397,7 +397,7 @@ Nested blocks accumulate premises. In the final example, `process` is polymorphi
 
 `def` makes a term available by name. An inline term needs no declaration. `impl` makes a checked term available to implicit search by its required type or proposition. The right-hand side is checked before registration so a declaration cannot justify itself.
 
-```perl
+```kataron
 def Printable<T: Type>: Type = +{ display: [Pure](T) -> Str };
 def Comparable<T: Type>: Type = +{ compare: [Pure](T, T) -> Int };
 
@@ -418,11 +418,11 @@ sub render<T: Type>[Pure]($printer: Printable<T>, $x: T): Str {
 my $text = render(int_printer, 42);
 ```
 
-A dictionary supplies executable methods. A proposition such as `IsSerializable<Int>` alone supplies no serializer. The example passes the dictionary explicitly. The surface syntax for retrieving an implicit dictionary in a Perl body is still open.
+A dictionary supplies executable methods. A proposition such as `IsSerializable<Int>` alone supplies no serializer. The example passes the dictionary explicitly. Use `my $d = resolve<Comparable<Int>>();` to retrieve the matching implementation. Resolution compares expanded structural types. A generic head can bind its parameters from the request. Any premises are checked after substitution. Duplicate and subsumed instances are rejected when registered, and ambiguous searches fail. Declare implementations before executing a lookup in the same package.
 
 ### Proof terms
 
-```perl
+```kataron
 def Positive: Type = Int { $_ > 0 };
 def positive_is_int: IsSubtype<Positive, Int> = auto_prove();
 impl IsSubtype<Positive, Int> = positive_is_int;
@@ -458,7 +458,7 @@ In a proof position `(P) -> Q` expresses implication. A proof function must pass
 
 ## Computed declarations and implementation scope
 
-```perl
+```kataron
 def Id: Type = Int;
 
 BEGIN {
@@ -474,4 +474,4 @@ BEGIN {
 
 Use the same declaration grammar at file scope, inside subroutines and in phase blocks. Literal declarations need neither quotes nor `BEGIN`. The example uses `BEGIN` because Perl computes the names and operands.
 
-The checker reads literal declarations. The computed declarations above produce `Unchecked` because the analyzer never executes `BEGIN`. Refinement inference uses selected guards and simple comparisons. Proof lambdas support lexical variables, abstraction and application. Static dictionary checking does not provide implicit runtime dictionary lookup. Nominal runtime wrappers, evidence overlap and arbitrary Perl proofs remain outside this subset. See [type imports](extensions.md), [proof obligations](constraints.md) and [runtime checks](magic.md).
+The checker reads literal declarations. The computed declarations above produce `Unchecked` because the analyzer never executes `BEGIN`. Refinement inference uses selected guards and simple comparisons. Proof lambdas support lexical variables, abstraction and application. Use `kataron-check --materialize input.pl > frozen.pl` on a trusted source file to record scalar splices as literal declarations. The result can be checked with `--strict` and executed with `--run`. Computed declarations do not grant evidence to a static editor session. An arbitrary Perl program cannot serve as a proof term. See [type imports](extensions.md), [proof obligations](constraints.md) and [runtime checks](magic.md).

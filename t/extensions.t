@@ -1,6 +1,6 @@
 use v5.40;
 use Test::More;
-use lib 'example/extension';
+use lib 't/lib', 'example/extension';
 use Kataron -runtime;
 use NetworkTypes qw(Port SystemPort MaybePort);
 use Kataron::Adapter qw(predicate);

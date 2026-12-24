@@ -59,6 +59,7 @@ pub(super) fn register(
     names.insert(
         name.clone(),
         Definition {
+            requires: vec![],
             params: params.clone(),
             body: ty.clone(),
         },
@@ -101,6 +102,7 @@ pub(super) fn register(
             }
         }
         let constructor = Function {
+            mutates: Default::default(),
             def: Location {
                 file: path.into(),
                 span: span.clone(),

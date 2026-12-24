@@ -4,7 +4,7 @@ use Kataron::Rules qw(write_rules);
 use Local::Objects ();
 use Local::Rules ();
 use Local::Reach ();
-use Local::Nested ();
+use Local::Leaves ();
 use Local::Printable ();
 use Local::Effects ();
 

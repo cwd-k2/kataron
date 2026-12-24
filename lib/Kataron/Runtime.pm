@@ -7,64 +7,9 @@ use Kataron::Syntax ();
 use Kataron::Keyword ();
 sub type ($names, $s) { Kataron::Syntax::value($names, $s) }
 
-sub matches ($t,$v,$vars) {
-    my ($tag,$inner) = @$t;
-    if ($tag eq 'refined') {
-        return 0 unless matches($inner, $v, $vars);
-        my $copy = $v;
-        return !!$t->[2]->($copy);
-    }
-    return 1 if $tag eq 'Any';
-    return !defined $v if $tag eq 'Undef';
-    if ($tag eq 'var') {
-        # Runtime generics preserve observable categories, not scalar provenance.
-        my $cat = Kataron::Magic::_category($v);
-        return ($vars->{$inner} //= $cat) eq $cat;
-    }
-    if ($tag eq 'union') {
-        for my $member (@$t[1..$#$t]) {
-            my %local = %$vars;
-            if (matches($member,$v,\%local)) { %$vars = %local; return 1 }
-        }
-        return 0;
-    }
-    return 0 unless defined $v;
-    if ($tag eq 'named' && $t->[2]) {
-        return (Kataron::Magic::_brand($v) // '') eq $inner;
-    }
-    return (blessed($v)//'') eq $inner if $tag eq 'named';
-    return Kataron::Data::accepts($inner,$t->[2],$v,$vars) if $tag eq 'data';
-    return ref($v) eq 'CODE' if $tag eq 'CODE';
-    if ($tag eq 'record') {
-        return 0 unless ref($v) eq 'HASH';
-        if (defined(my $row = $t->[2])) {
-            my %rest = map { $_ => Kataron::Magic::_category($v->{$_}) } grep { !exists $inner->{$_} } keys %$v;
-            my $bound = $vars->{$row} //= \%rest;
-            return 0 if keys(%rest) != keys(%$bound)
-                || grep { !exists($bound->{$_}) || $bound->{$_} ne $rest{$_} } keys %rest;
-        }
-        for my $k (keys %$inner) {
-            my ($opt,$ty) = $inner->{$k}->@*;
-            next if $opt && !exists $v->{$k};
-            return 0 unless exists $v->{$k} && matches($ty,$v->{$k},$vars);
-        }
-        return 1;
-    }
-    if ($tag eq 'array' || $tag eq 'hash') {
-        return 0 unless ref($v) eq ($tag eq 'array' ? 'ARRAY' : 'HASH');
-        for ($tag eq 'array' ? @$v : values %$v) { return 0 unless matches($inner,$_,$vars) }
-        return 1;
-    }
-    return Kataron::Magic::_primitive($tag, $v)
-        if $tag eq 'Int' || $tag eq 'Num' || $tag eq 'Bool' || $tag eq 'Str';
-    return 0;
-}
-
-sub check ($t,$v,$vars,$where) {
-    my $label = $t->[0] eq 'refined' ? $t->[3] : $t->[0];
-    die "Kataron: $where expected $label\n" unless matches($t,$v,$vars);
-}
-
+use Kataron::Boundary ();
+*matches = \&Kataron::Boundary::matches;
+*check = \&Kataron::Boundary::check;
 # Compile fixed-shape checks once. Keep the source descriptor for tied
 # containers and for types with user predicates or transactional bindings.
 sub _native_type ($t, $generic) {

@@ -5,28 +5,30 @@ use super::*;
 impl Check<'_> {
     pub(super) fn annotation(&mut self, n: Expr<'_>) -> Option<Ty> {
         let s = n.contract()?;
-        let t = crate::signature::contract::value(s, self.names, &self.params).and_then(|t| {
-            let ok = match n.kind() {
-                "array" => matches!(t, Array(_) | Tuple(_)) && !s.starts_with("ArrayRef<"),
-                "hash" => matches!(t, Hash(_) | Record(_)) && !s.starts_with("HashRef<"),
-                "variable_declaration" => matches!(t, Tuple(_)),
-                _ => {
-                    !matches!(t, Void | Tuple(_))
-                        && !s.starts_with("Array<")
-                        && !s.starts_with("Hash<")
+        let t = crate::signature::contract::constrained(s, self.names, &self.params).and_then(
+            |(t, goals)| {
+                for g in goals {
+                    self.out.require(n.span(), &g, &self.given);
                 }
-            };
-            if ok {
-                Ok(t)
-            } else {
-                Err(format!("invalid {s} contract for {}", n.kind()))
-            }
-        });
+                match (n.kind(), t) {
+                    ("array", Storage(t)) if matches!(*t, Array(_)) => Ok(*t),
+                    ("hash", Storage(t)) if matches!(*t, Hash(_)) => Ok(*t),
+                    ("array" | "variable_declaration", t @ Tuple(_)) | ("hash", t @ Record(_)) => {
+                        Ok(t)
+                    }
+                    ("scalar", t) if !matches!(t, Storage(_) | Void | Tuple(_)) => Ok(t),
+                    _ => Err(format!("invalid {s} contract for {}", n.kind())),
+                }
+            },
+        );
         t.map_err(|e| self.out.emit(n.span(), "InvalidType", e))
             .ok()
     }
     pub(super) fn scalar(&mut self, n: Expr<'_>) -> Ty {
         let ty = self.expr(n);
+        if let Context(scalar, _) = ty {
+            return *scalar;
+        }
         if matches!(ty, Tuple(_)) {
             self.out.emit(
                 n.span(),
@@ -54,7 +56,10 @@ impl Check<'_> {
             "slice_expression" => self.slice(n),
             "map_grep_expression" => self.map_list(n),
             "parenthesized_expression" | "list_expression" => self.sequence(n.list()),
-            _ => self.expr(n),
+            _ => match self.expr(n) {
+                Context(_, list) => *list,
+                t => t,
+            },
         }
     }
     pub(super) fn sequence(&mut self, nodes: Vec<Expr<'_>>) -> Ty {
@@ -205,6 +210,7 @@ impl Check<'_> {
         let old = self.env.insert(
             key.clone(),
             Slot {
+                origins: Default::default(),
                 def: cb.span(),
                 current: element.clone(),
             },

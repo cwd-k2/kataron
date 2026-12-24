@@ -38,6 +38,17 @@ static bool k_export_tree(pTHX_ CV *cv, AV *out, OP *op, unsigned depth)
         return !op->op_private && k_emit_pad(cv, out, "padsv", op->op_targ, NULL);
     case OP_CONST: {
         SV *v = k_literal(aTHX_ cv, op);
+        if (!v && (op->op_private & OPpCONST_BARE)) {
+            /* Bare hash keys may use a shared, writable constant pad.
+             * Copy the key as data only. Never use it as a proof. */
+            v = cSVOPx(op)->op_sv;
+#ifdef USE_ITHREADS
+            if (!v) v = PAD_BASE_SV(CvPADLIST(cv), op->op_targ);
+#endif
+            if (!v || SvMAGICAL(v) || SvROK(v) || !SvPOK(v)) return FALSE;
+            av_push(k_emit_op(out, "string", 0), newSVpvn(SvPVX(v), SvCUR(v)));
+            return TRUE;
+        }
         if (!v) return FALSE;
         if (k_plain_iv(aTHX_ v))
             av_push(k_emit_op(out, name, 0), newSVpvf("%" IVdf, SvIVX(v)));
@@ -76,9 +87,11 @@ static bool k_export_tree(pTHX_ CV *cv, AV *out, OP *op, unsigned depth)
             !(kid->op_flags & OPf_KIDS) || OpSIBLING(kid)) return FALSE;
         kid = cUNOPx(kid)->op_first;
         break;
+    case OP_ANONLIST: case OP_ANONHASH:
     case OP_RETURN: case OP_COND_EXPR: case OP_AND: case OP_OR: case OP_DOR:
         break;
     case OP_UNDEF: case OP_DEFINED: case OP_LENGTH: case OP_NOT: case OP_NEGATE:
+    case OP_UC: case OP_LC: case OP_INT: case OP_SQRT: case OP_ORD: case OP_REF:
     case OP_ADD: case OP_SUBTRACT: case OP_MULTIPLY: case OP_DIVIDE:
     case OP_MODULO: case OP_POW: case OP_LT: case OP_LE: case OP_GT: case OP_GE:
     case OP_EQ: case OP_NE: case OP_SLT: case OP_SLE: case OP_SGT: case OP_SGE:

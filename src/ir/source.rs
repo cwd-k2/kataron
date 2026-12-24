@@ -18,6 +18,21 @@ pub(super) fn lower(n: Expr<'_>) -> Inst<'_> {
             }
             Op::Block
         }
+        "unary_expression"
+            if n.get("operator") == "+"
+                && n.first()
+                    .is_some_and(|v| v.kind() == "anonymous_hash_expression") =>
+        {
+            return lower(n.first().unwrap());
+        }
+        "anonymous_hash_expression" | "anonymous_array_expression" => {
+            inputs = n.first().map_or_else(Vec::new, Expr::list);
+            if n.kind() == "anonymous_hash_expression" {
+                Op::HashRef
+            } else {
+                Op::ArrayRef
+            }
+        }
         "number" => Op::Number(n.text()),
         "scalar" => Op::Read(n.text()),
         "string_literal" | "interpolated_string_literal" | "autoquoted_bareword" | "bareword" => {
@@ -59,7 +74,7 @@ pub(super) fn lower(n: Expr<'_>) -> Inst<'_> {
         }
         "variable_declaration" => Op::Declare,
         "return_expression" => {
-            inputs.extend(n.first());
+            inputs = n.first().map_or_else(Vec::new, Expr::list);
             Op::Return
         }
         "conditional_statement"

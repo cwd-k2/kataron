@@ -1,19 +1,18 @@
 use v5.40;
-use Kataron -check, -runtime;
-use Local::Printable ();
+use Kataron;
 
-prove Printable([[Int]]);
-prove (Num -> Int) <: (Int -> Num);
+def nested: Printable<ArrayRef<ArrayRef<Int>>> = auto_prove();
+def variance: IsSubtype<[Pure](Num) -> Int, [Pure](Int) -> Num> = auto_prove();
 
-sub twice :T(a -> Num where a <: Num) ($x) {
+sub twice<T: Type>[Pure]($x: T): Num where IsSubtype<T, Num> {
     $x + $x
 }
 
-sub display :T(a -> Str where Printable(a)) ($x) {
+sub display<T: Type>[Pure]($x: T): Str where Printable<T> {
     "value: $x"
 }
 
-sub label :T(a -> Str where Printable(a)) ($x) {
+sub label<T: Type>[Pure]($x: T): Str where Printable<T> {
     display($x)
 }
 

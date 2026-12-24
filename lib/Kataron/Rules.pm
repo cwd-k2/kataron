@@ -10,9 +10,11 @@ use File::Temp ();
 our @EXPORT_OK = qw(add_fact add_rule add_goal add_effect add_instance include_source write_rules rules_json);
 sub import ($class, @names) {
     my $pkg = caller;
-    require Kataron::Keyword;
     my $keyword = qr/\A(?:instance|effect|fact|rule|goal)\z/;
-    Kataron::Keyword::enable(grep { /$keyword/ } @names);
+    if (my @keywords = grep { /$keyword/ } @names) {
+        require Kataron::Keyword;
+        Kataron::Keyword::enable(@keywords);
+    }
     @names = grep { !/$keyword/ } @names;
     if (@names && $names[0] eq '-adapter') {
         shift @names;

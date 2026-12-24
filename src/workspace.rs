@@ -1,3 +1,4 @@
+mod dependencies;
 use crate::{
     Document, Reports, check, extension,
     index::{self, Index},
@@ -12,7 +13,7 @@ use std::{
 #[derive(Default)]
 pub struct Workspace {
     pub docs: BTreeMap<String, Document>,
-    rules: Arc<crate::rules::Rules>,
+    pub(crate) rules: Arc<crate::rules::Rules>,
     compiled: crate::ir::Compiled,
 }
 impl Workspace {
@@ -145,10 +146,13 @@ impl Workspace {
             out.issues.sort_by_key(|d| d.span.start);
             out.issues.dedup();
         }
+        index::infer::check_cycles(&self.docs, &idx, &mut reports);
         if let Some(output) = output {
             *output = crate::runtime::collect(&self.docs, &reports, &idx, &programs);
         }
         Snapshot {
+            dependencies: dependencies::collect(self),
+            rechecked: self.docs.keys().cloned().collect(),
             defaults,
             rules: self.rules.clone(),
             source_rules: local.is_some(),
@@ -170,13 +174,15 @@ impl Workspace {
 /// Body edits that change neither can reuse every other file's diagnostics.
 #[derive(Default)]
 pub struct Snapshot {
+    dependencies: dependencies::Graph,
+    pub rechecked: std::collections::BTreeSet<String>,
     defaults: Arc<BTreeMap<String, Vec<String>>>,
-    rules: Arc<crate::rules::Rules>,
+    pub(crate) rules: Arc<crate::rules::Rules>,
     source_rules: bool,
     library_files: std::collections::BTreeSet<String>,
-    libraries: extension::Libraries,
+    pub(crate) libraries: extension::Libraries,
     declared: Index,
-    resolved: Index,
+    pub(crate) resolved: Index,
     pub reports: Reports,
 }
 impl Snapshot {
@@ -185,10 +191,12 @@ impl Snapshot {
             && Arc::ptr_eq(&self.rules, &ws.rules)
             && self.reports.contains_key(changed)
             && ws.docs.contains_key(changed)
-            && !self
-                .reports
-                .values()
-                .any(|r| r.issues.iter().any(|d| d.code == "DuplicateDefinition"))
+            && !self.reports.values().any(|r| {
+                r.issues.iter().any(|d| {
+                    matches!(d.code, "DuplicateDefinition" | "InferenceCycle")
+                        || d.message.starts_with("recursive inference")
+                })
+            })
         {
             let doc = &ws.docs[changed];
             if doc
@@ -199,7 +207,7 @@ impl Snapshot {
                 || extension::library(doc.root()).is_some()
                 || self.library_files.contains(changed)
             {
-                *self = ws.snapshot();
+                self.refresh(ws, changed);
                 return false;
             }
             let mut report = crate::Report::default();
@@ -242,20 +250,33 @@ impl Snapshot {
                     &mut report,
                 );
                 report.compiled = program.compiled;
-                if updates
-                    .iter()
-                    .all(|(name, f)| self.resolved.get(name) == Some(f))
+                // A new call edge can close an inference cycle even when
+                // seeding the body with its old result appears to converge.
+                let called = |r: &crate::Report| {
+                    r.symbols
+                        .iter()
+                        .filter(|s| !s.declaration && matches!(s.ty, crate::types::Ty::Fn(_)))
+                        .map(|s| (s.def.file.clone(), s.def.span.start, s.span.start))
+                        .collect::<Vec<_>>()
+                };
+                if (old.is_empty() || called(&report) == called(&self.reports[changed]))
+                    && updates
+                        .iter()
+                        .all(|(name, f)| self.resolved.get(name) == Some(f))
                 {
                     index::imports::links(changed, doc, &self.resolved, &mut report);
                     report.finish(&self.rules, None);
                     report.issues.sort_by_key(|d| d.span.start);
                     report.issues.dedup();
+                    self.dependencies
+                        .insert(changed.to_string(), dependencies::Facts::read(doc));
+                    self.rechecked = std::collections::BTreeSet::from([changed.to_owned()]);
                     self.reports.insert(changed.into(), report);
                     return true;
                 }
             }
         }
-        *self = ws.snapshot();
+        self.refresh(ws, changed);
         false
     }
 }

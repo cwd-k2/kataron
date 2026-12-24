@@ -1,3 +1,4 @@
+mod alias;
 mod call;
 mod effects;
 mod expected;
@@ -23,12 +24,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 struct Slot {
+    origins: BTreeSet<usize>,
     def: crate::Span,
     current: Ty,
 }
 type Env = BTreeMap<Binding, Slot>;
 #[derive(Default)]
 struct Body {
+    writes: BTreeSet<usize>,
     expected: Option<Ty>,
     facts: order::Facts,
     inputs: BTreeMap<usize, usize>,
@@ -69,7 +72,7 @@ pub(crate) fn file(
         program,
         pkg: "main".into(),
         idx,
-        names: &scope.names,
+        names: &scope.packages["main"],
         params: vec![],
         rules: scope.rules,
         imports: BTreeMap::new(),
@@ -84,11 +87,15 @@ pub(crate) fn file(
         match n.kind() {
             "package_statement" => {
                 c.pkg = n.get("name").into();
+                c.names = &scope.packages[&c.pkg];
                 c.imports.clear();
             }
             "use_statement" => {
                 if let Some(q) = n.child("quoted_word_list") {
                     for f in q.get("content").split_whitespace() {
+                        if scope.blocked.contains(&(n.span().start, f.into())) {
+                            continue;
+                        }
                         c.imports.insert(f.into(), qualify(n.get("module"), f));
                     }
                 } else if let Some(defaults) = scope.defaults.get(n.get("module")) {
@@ -130,6 +137,7 @@ pub(crate) fn file(
                         c.env.insert(
                             Binding::Named("@_".into()),
                             Slot {
+                                origins: Default::default(),
                                 def: name.span(),
                                 current: Tuple(f.sig.args.clone()),
                             },
@@ -157,6 +165,16 @@ pub(crate) fn file(
                     }
                 }
                 let tail = c.block(block, true);
+                f.mutates = index::params(n)
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, p)| {
+                        c.body
+                            .writes
+                            .contains(&p.child("scalar")?.span().start)
+                            .then_some(i)
+                    })
+                    .collect();
                 for (&i, ty) in &c.body.constraints {
                     if let Some(arg) = f.sig.args.get_mut(i) {
                         *arg = ty.clone()
@@ -217,8 +235,14 @@ impl Check<'_> {
             },
             true,
         );
-        self.env
-            .insert(self.program.binding(n), Slot { def, current });
+        self.env.insert(
+            self.program.binding(n),
+            Slot {
+                origins: BTreeSet::from([def.start]),
+                def,
+                current,
+            },
+        );
     }
     fn read(&mut self, n: Expr<'_>) -> Ty {
         let Some(slot) = self.env.get(&self.program.binding(n)).cloned() else {

@@ -24,7 +24,14 @@ pub(super) fn collect(
     if kind == "type" {
         let result = header(key, names).and_then(|(name, params)| {
             let body = signature::scoped_value(raw, names, &params)?;
-            Ok((name, Definition { params, body }))
+            Ok((
+                name,
+                Definition {
+                    params,
+                    body,
+                    requires: vec![],
+                },
+            ))
         });
         match result {
             Ok((name, def)) => {
@@ -73,6 +80,7 @@ pub(super) fn collect(
                 .insert(
                     id.clone(),
                     Function {
+                        mutates: Default::default(),
                         def,
                         sig,
                         parameters: vec![],
@@ -97,6 +105,7 @@ pub(super) fn collect(
             idx.insert(
                 format!("{id}::unwrap"),
                 Function {
+                    mutates: Default::default(),
                     def: def.clone(),
                     parameters: vec![],
                     variadic: false,
@@ -115,6 +124,7 @@ pub(super) fn collect(
             idx.insert(
                 id,
                 Function {
+                    mutates: Default::default(),
                     def,
                     parameters: vec![],
                     variadic: false,

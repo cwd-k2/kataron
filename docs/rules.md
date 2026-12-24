@@ -1,24 +1,24 @@
 # Writing analysis rules in Perl
 
-`Kataron::Rules` exports three primitives. `fact` gives a named assumption, `rule` gives a conclusion followed by its premises, and `goal` requests a derivation of a closed judgment. The [instance helper](constraints.md#from-instances-to-clauses) compiles type predicates to these clauses. Perl generates the theory. The CLI and LSP apply it as data. See [compilation and inference phases](phases.md).
+A trusted provider builds a finite collection of facts, rules and goals. Static tools consume the saved manifest as data. Use [inline declarations](constraints.md#from-instances-to-clauses) for a proposition that fits directly into the type system.
 
 ## A complete theory
 
 ```perl
 use v5.40;
-use Kataron::Rules qw(fact rule goal write_rules);
+use Kataron::Rules qw(add_fact add_rule add_goal write_rules);
 
-fact Parse = edge(source, tree);
-fact Resolve = edge(tree, index);
-rule Direct = path(?x, ?y) where edge(?x, ?y);
-rule Extend = path(?x, ?z) where path(?x, ?y), edge(?y, ?z);
-goal path(source, index);
+BEGIN {
+    add_fact 'Parse', [edge => 'source', 'tree'];
+    add_fact 'Resolve', [edge => 'tree', 'index'];
+    add_rule 'Direct', [path => '?x', '?y'], [edge => '?x', '?y'];
+    add_rule 'Extend', [path => '?x', '?z'], [path => '?x', '?y'], [edge => '?y', '?z'];
+    add_goal [path => 'source', 'index'];
+}
 write_rules();
 ```
 
-Save as `kataron.rules.pl` in a separate project and run `perl kataron.rules.pl` with Kataron installed. The two edges justify a direct path and an extension. Removing the second edge leaves the goal unproved. The checker has no built-in knowledge of paths.
-
-An application can write these declarations directly after `use Kataron;`. Analyzed source files share one theory. A standalone provider can import the desired keywords with `use Kataron::Rules qw(fact rule goal);`. Declaration names begin with an uppercase letter. Arguments can be identifiers, qualified names, nonnegative integers, variables such as `?x`, or nested applications. Scalar operands such as `instance Printable($t);` work in a compile-time loop. For arbitrary nested arrays or string atoms use the term builders `add_fact`, `add_rule` and `add_goal` from `Kataron::Rules`.
+Run the provider with `perl -Ilib` from a checkout or with the Perl modules installed. The first edge yields a direct path. The second extends it. Removing the second edge leaves the requested goal unproved.
 
 In the underlying Perl API a judgment is a nonempty list beginning with a fixed relation name. Terms are strings or nested lists. Perl converts numbers to strings. In patterns a string starting with a question mark followed by more characters is a variable, scoped to one clause. Repetition requires structural equality. Every conclusion variable must occur in a premise. Facts and goals must be ground. Names are global across providers, so prefix reusable rules and private relations. Identical clauses with the same name coalesce. Conflicting definitions fail.
 
@@ -26,7 +26,7 @@ The engine derives consequences of positive Horn clauses until no new judgment i
 
 ## Recursive type inference
 
-The provider in `example/extension/Local/Nested.pm` restricts recursive construction to shapes demanded by the input. Its central rules are as follows.
+The provider in `example/extension/Local/Leaves.pm` restricts recursive construction to shapes demanded by the input. Its central rules are as follows.
 
 ```perl
 use Kataron::Rules qw(add_fact add_rule);
@@ -46,7 +46,7 @@ UNITCHECK {
 }
 ```
 
-The provider defines the meaning of `leaf`. Its final clause connects that relation to a function result. It infers `Int?` for `[[42]]` and `Str?` for `[[['ok']]]`. The question mark accounts for empty arrays. Omitting the demand premise from step would generate deeper arrays forever.
+The provider defines the meaning of `leaf`. Its final clause connects that relation to a function result. It infers `Int | Undef` for `[[42]]` and `Str | Undef` for `[[['ok']]]`. The union accounts for empty arrays. Omitting the demand premise from step would generate deeper arrays forever.
 
 ## Source interface
 
@@ -73,7 +73,7 @@ Each local analysis starts from the closed theory and observations for just one 
 
 Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New effect labels and their inference rules use the existing interface. New kinds of source observation require changes in Rust. Project relations can be defined freely.
 
-Express static aliases with `add_fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `add_rule 'port', [signature => 'Settings', 'Str -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
+Express static aliases with `add_fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `add_rule 'port', [signature => 'Settings', '[Pure](Str) -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
 
 ## Framework adapters
 
@@ -93,9 +93,8 @@ Here `column count => (kind => 'whole')` in a consumer of Schema describes a req
 ## Proofs and trust
 
 ```sh
-perl Makefile.PL && make
 cargo build --locked
-perl -Mblib kataron.rules.pl
+perl -Ilib kataron.rules.pl
 target/debug/kataron-check --prove > proof.json
 target/debug/kataron-check --verify proof.json
 target/debug/kataron-check --strict example
@@ -114,7 +113,6 @@ Version 2 JSON contains `version`, `rules` and optional `goals`. Each rule has `
 | Consumer | Input |
 | --- | --- |
 | kataron-check | Current directory's kataron.rules.json plus repeatable `--rules FILE`. Pass `--no-project-rules` to suppress automatic loading. |
-| use Kataron -check | The same sources plus a temporary snapshot of the compilation's registrations. No project writes. |
 | kataron-lsp | Workspace root's kataron.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
 
 Replacement invalidates the workspace including open buffers. Removal clears the model. Invalid manifests produce InvalidRules in the editor and exit status 2 in the CLI. The combined manifest limit is 1 MiB. Each solve allows 4,096 rows and 100,000 rule and join checks. Each clause has at most 16 premises. Judgments allow 32 entries including the relation, nesting depth 24 and 8,192 total nodes plus string bytes. Exceeding a limit is an error. Proof files for replay are limited to 16 MiB.

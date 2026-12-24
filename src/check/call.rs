@@ -40,6 +40,33 @@ impl Check<'_> {
                 }
             }
         }
+        if !method && name == "resolve" {
+            if let Some(raw) = n
+                .contracts()
+                .and_then(|s| s.validations.get(&n.span().start))
+            {
+                if !nodes.is_empty() {
+                    self.out.emit(
+                        n.span(),
+                        "ArityMismatch",
+                        "resolve takes no value arguments",
+                    )
+                }
+                match crate::signature::contract::value(raw, self.names, &self.params) {
+                    Ok(t) => match index::dictionary::resolve(self.names, &t) {
+                        Ok((_, goals)) => {
+                            for goal in goals {
+                                self.out.require(n.span(), &goal, &self.given)
+                            }
+                            return t;
+                        }
+                        Err(e) => self.out.emit(n.span(), "Unproven", e),
+                    },
+                    Err(e) => self.out.emit(n.span(), "InvalidType", e),
+                }
+                return Unknown;
+            }
+        }
         if !method && name == "validate" {
             if let Some(raw) = n
                 .contracts()
@@ -105,6 +132,7 @@ impl Check<'_> {
             }
             return Int;
         }
+        let mut mutates = BTreeSet::new();
         let mut parameters = vec![];
         let mut unmatched = false;
         let mut variadic = false;
@@ -137,6 +165,7 @@ impl Check<'_> {
                     if let Some(key) = n.field("method") {
                         self.symbol(key, Fn(Box::new(f.sig.clone())), f.def.clone(), false)
                     }
+                    mutates.clone_from(&f.mutates);
                     variadic = f.variadic;
                     (f.minimum, f.sig.clone())
                 })
@@ -159,6 +188,7 @@ impl Check<'_> {
         } else {
             let local = self.lookup(name);
             if let Some(f) = &local {
+                mutates.clone_from(&f.mutates);
                 parameters = f.parameters.clone()
             }
             let qualified = self
@@ -235,6 +265,25 @@ impl Check<'_> {
             } else {
                 self.expr(x)
             };
+            let actual = if matches!(
+                actual,
+                Record(_) | Open(..) | ScalarRef(_) | Array(_) | Hash(_) | TupleRef(_)
+            ) && !actual.uncertain()
+            {
+                // A guard narrows a read. Passing a mutable reference uses
+                // its invariant storage type, even while the guard holds.
+                self.bound(x)
+                    .filter(|t| {
+                        matches!(
+                            t,
+                            Record(_) | Open(..) | ScalarRef(_) | Array(_) | Hash(_) | TupleRef(_)
+                        )
+                    })
+                    .cloned()
+                    .unwrap_or(actual)
+            } else {
+                actual
+            };
             if actual == Void {
                 self.out.emit(
                     x.span(),
@@ -245,6 +294,11 @@ impl Check<'_> {
             if actual == Never {
                 return Never;
             }
+            let actual = if let Context(_, list) = actual {
+                *list
+            } else {
+                actual
+            };
             if let Tuple(ts) = actual {
                 args.extend(ts.into_iter().map(|t| (x, t)));
             } else {
@@ -402,12 +456,24 @@ impl Check<'_> {
                 }
             }
             for (i, ((node, actual), expected)) in args.iter().zip(&applied.args).enumerate() {
+                let specialized;
+                let expected = if let Constraint(base, p) = expected {
+                    specialized = Constraint(base.clone(), order::apply(p, &parameters, &args));
+                    &specialized
+                } else {
+                    expected
+                };
                 self.check_arg(
                     *node,
                     expected,
                     actual,
                     &format!("argument {} of {name}", i + 1),
                 )
+            }
+            for i in mutates {
+                if let Some((arg, actual)) = args.get(i) {
+                    self.escaped(*arg, !actual.uncertain())
+                }
             }
             if let Some(t) = inferred {
                 self.expect(n, &applied.ret, &t, "derived result");
@@ -443,6 +509,11 @@ impl Check<'_> {
         match name {
             "defined" | "exists" | "delete" => {
                 if name == "delete" {
+                    if let Some(field) = nodes.first() {
+                        if let Some(base) = field.first() {
+                            self.written(base, field.field("key").map(|k| k.text()), &Undef)
+                        }
+                    }
                     Unknown
                 } else {
                     Bool
@@ -476,14 +547,7 @@ impl Check<'_> {
         self.body.uncertain = true;
         self.body.facts = Default::default();
         for (arg, _) in args {
-            if let Some(v) = self.env.get_mut(&self.program.binding(*arg)) {
-                v.current = self
-                    .out
-                    .storage
-                    .get(&v.def.start)
-                    .cloned()
-                    .unwrap_or(Unknown)
-            }
+            self.escaped(*arg, false);
         }
         self.out.emit(n.span(), "Unchecked", message);
         Unknown

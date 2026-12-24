@@ -18,6 +18,7 @@ pub(crate) struct Contracts {
     pub terms: BTreeMap<usize, (Span, String, Header)>,
     pub regions: Vec<Span>,
     pub validations: BTreeMap<usize, String>,
+    pub erasures: Vec<Span>,
 }
 #[derive(Clone)]
 struct Edit {
@@ -267,7 +268,11 @@ impl<'a> Scan<'a> {
             if !raw.contains('=') || raw.starts_with("=>") || raw.starts_with('(') {
                 return None;
             }
-            if word == "data" && !raw.contains('<') && self.src.contains("Kataron") {
+            if word == "data"
+                && raw
+                    .split_once('=')
+                    .is_some_and(|(head, _)| head.contains('(') && !head.contains('<'))
+            {
                 return None;
             }
             e.end = self.pos;
@@ -346,7 +351,7 @@ pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
         }
         let mut probe = Scan { ..scan };
         let edit = match word {
-            "validate" => probe.validation(at),
+            "validate" | "resolve" => probe.validation(at),
             "sub" | "my" => probe.binding(at, word == "sub"),
             "def" | "impl" | "data" | "where"
                 if src[..at]
@@ -390,6 +395,7 @@ pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
     let mut table = Contracts::default();
     let mut scopes: Vec<(usize, Header)> = vec![];
     for e in edits {
+        table.erasures.extend(e.erase.iter().cloned());
         scopes.retain(|(end, _)| *end > e.anchor);
         if e.kind == "where" {
             scopes.push((e.erase[1].start, e.header));

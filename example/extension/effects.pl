@@ -1,28 +1,29 @@
 package Example::Effects;
 use v5.40;
-use Kataron -check, -runtime;
-use Local::Effects ();
+use Kataron;
 
-prove ![Network] <: ![Audit, Network];
-prove Cacheable(![Audit]);
+def Network: Effect = axiom();
+def Audit: Effect = axiom();
+def allowed: IsSubset<Network, Audit | Network> = auto_prove();
+def cache: Cacheable<Audit> = auto_prove();
 
-sub apply :T(a, (a -> b !e) -> b !e) ($x, $f) {
+sub apply<A: Type, B: Type, E: Effect>[E]($x: A, $f: [E](A) -> B): B {
     $f->($x)
 }
 
-sub local_only :T((-> a !e) -> a !e where Offline(!e)) ($f) {
+sub local_only<A: Type, E: Effect>[E]($f: [E]() -> A): A where Offline<E> {
     $f->()
 }
 
-sub remote :T(-> Int ![Audit, Network]) () {
+sub remote[Audit | Network](): Int {
     Service::lookup('remote')
 }
 
-sub keep :T({id: Int, ..r} -> {id: Int, ..r}) ($row) {
+sub keep<R: Row>[Pure]($row: +{ id: Int, ..R }): +{ id: Int, ..R } {
     $row
 }
 
 my %entry = (id => 1, title => 'Kataron');
 my $row = keep(\%entry);
-my $title :T(Str) = $row->{title};
+my $title: Str = $row->{title};
 say local_only(sub { apply(41, sub ($n) { $n + 1 }) });

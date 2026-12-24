@@ -35,9 +35,15 @@ The first acceptance case is `fixtures/standalone`. Run `kataron-check --strict 
   obligations across the boundary. Explain the failed obligation and its
   source. After an edit, compare editor diagnostics with a fresh CLI run.
 - Document static installation separately from running extended syntax.
-  Keep the [provisional syntax](provisional-syntax.md), runtime validation
+  Keep the [Kataron syntax](syntax.md), runtime validation
   and [Magic optimizations](magic.md) opt-in. Test the executable Perl path
   separately on its supported interpreter.
+
+### Reproducible workspace measurement
+
+`cargo run --locked --release --example bench_workspace -- 500` builds 500 independent provider and consumer pairs in memory. It alternates a public alias between compatible and incompatible types 40 times. Each edit must revisit exactly the changed pair. The last incremental report is compared with a complete rebuild.
+
+One Linux release run on 1,000 files took 161 ms for initial parsing and analysis. The median update was 2.58 ms and the 95th percentile was 10.69 ms. Peak resident memory before the verification rebuild was 28,504 KiB. The valid fixture had zero diagnostics and all 20 injected mismatches were detected. This synthetic workload measures isolated edits. It does not estimate accuracy on arbitrary applications or include editor transport time.
 
 ## 2. Make library coverage independently maintainable
 

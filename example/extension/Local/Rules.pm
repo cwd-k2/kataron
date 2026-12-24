@@ -9,10 +9,10 @@ BEGIN {
     add_rule 'settings/recognize', ['recognize'], $setting;
     my %schema = (port => 'Count', host => 'Str');
     for my $key (sort keys %schema) {
-        add_rule "settings/$key", [signature => $module, "Str -> $schema{$key} ![]"],
+        add_rule "settings/$key", [signature => $module, "[Pure](Str) -> $schema{$key}"],
             $setting, [literal => 0, $key];
     }
-    add_rule 'settings/first', [signature => $module, '[t] -> t? ![]'],
+    add_rule 'settings/first', [signature => $module, '<T: Type>[Pure](ArrayRef<T>) -> T | Undef'],
         [call => 'Local::Settings::first'];
 }
 1;

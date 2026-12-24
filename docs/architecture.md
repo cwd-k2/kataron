@@ -18,12 +18,16 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/ir/mod.rs | Common executable instructions, operands and binding identities for a document |
 | src/ir/source.rs | Lower Tree-sitter expressions and retain source sites |
 | src/ir/perl.rs | Lower Perl postorder records and link complete bodies to source sites |
-| src/signature/ and lib/Kataron/Syntax.pm | Static and runtime parsers for :T and declaration strings, tested against a common corpus |
+| src/signature/ and lib/Kataron/Syntax.pm | Inline contracts and native descriptor parsing |
 | src/types/ | Value types, definitions, unions and three-way verdicts. instantiate.rs handles substitution and display.rs handles rendering |
 | src/index/ | Package and function indexing. declarations.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
 | src/extension.rs | Library exports, explicit imports and literal names |
 | src/types/effects.rs | Symbolic rows, substitution, union and inclusion under assumptions |
 | src/check/effects.rs | Body traces, effect propagation and call instantiation evidence |
+| src/runtime/emit.rs and schema.rs | Lower contracts and local modules using resolved declarations and storage bounds |
+| src/runtime/generate.rs | Materialize scalar splices from trusted compile-time generators |
+| lib/Kataron/Boundary.pm | Match descriptors and enforce runtime contracts on stock Perl |
+| src/workspace/dependencies.rs | Invalidate changed providers, consumers and their previous dependency edges |
 | src/runtime/mod.rs | Select eligible functions and export runtime proofs |
 | src/runtime/witness.rs | Link resolved declarations to parameters and locals and check stores against their bounds |
 | src/runtime/ops.rs | Encode supported expressions as instruction sequences |
@@ -55,15 +59,15 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 
 ## Following one signature
 
-The Perl compiler delivers the text of `:T` to the package attribute hook. With `-runtime`, the Perl parser turns this into validators. The Rust analyzer reads the same text from the syntax tree. It separates named definitions from per-call substitutions. Input positions introduce variables and the result and requirements reuse them. A callback keeps its enclosing variables. The call pass specializes the signature, checks the arguments and records obligations. The final pass attaches evidence to the same report used by the CLI and LSP.
+The frontend extracts static binders, parameters, an optional result and premises from a header. The type parser separates definitions from call substitutions. A callback can capture outer variables. The call pass specializes the signature and records obligations. The final pass attaches evidence to the same report used by the CLI and LSP. The runtime descriptor builder consumes resolved types without reparsing their source spelling.
 
 ## Two inputs to one checker
 
-The standalone CLI and LSP lower Tree-sitter expressions to instructions with ordered inputs. At CHECK, both `-check` and `-check, -runtime` can also supply compiled function bodies. XS walks structural children of each eligible named `:T` sub, including both arms of a branch. It exports a postorder stream with operand counts and PAD identities. A fused arithmetic write and an explicit scalar store both become assignments. No frame values are read. The compiler passes the versioned JSON in a temporary file via `--perl-ops FILE` to the same checker process.
+The standalone CLI and LSP lower Tree-sitter expressions to instructions with ordered inputs. At CHECK, the native backend can also supply compiled function bodies. XS walks structural children of each eligible named sub, including both arms of a branch. It exports a postorder stream with operand counts and PAD identities. A fused arithmetic write and an explicit scalar store both become assignments. No frame values are read. The compiler passes the versioned JSON in a temporary file via `--perl-ops FILE` to the same checker process.
 
 Rust reconstructs instructions from the stream and associates operands with exact source locations. It checks the file, qualified name, signature, declarations, attributes, operators and operand order before choosing an entire body. Matched lexicals use CV-local PAD indices in the flow environment. The same checker handles expression types, calls, refinements, joins and returns for both inputs. The runtime proof writer consumes that program and the final report. Installing an optimization still requires a separate match against the live executable ops.
 
-The compiled subset includes required positional signatures, scalar declarations and writes, simple literals, arithmetic, comparisons, `defined`, `length`, direct calls within a package, conditional blocks, guards, ternaries and returns. Unsupported ops, ambiguous shadowing and mismatches such as constant folding fall back to source for the whole sub. Source-only constructs such as method calls and container access use syntax adapters. Saved source is still parsed for declarations, project rules, diagnostics, source alignment and fallback. This is not an OP-only file checker.
+The compiled subset includes required positional signatures, scalar declarations and writes, simple literals, anonymous arrays and hashes, multiple return operands, arithmetic, comparisons, `defined`, `length`, `uc`, direct calls within a package, conditional blocks, guards, ternaries and returns. Unsupported ops, ambiguous shadowing and mismatches such as constant folding fall back to source for the whole sub. Source-only constructs such as method calls and container access use syntax adapters. Saved source is still parsed for declarations, project rules, diagnostics, source alignment and fallback. This is not an OP-only file checker.
 
 `Report.compiled` lists linked functions. With `--verbose`, the CLI prints these names on stderr with a `[Perl OP/PAD]` marker. See `tests/ir.rs` for parity checks against live Perl and for stale input cases.
 
@@ -81,9 +85,7 @@ The standalone frontend checks candidate ranges against statement boundaries and
 
 ## Reanalysis
 
-The [project rules](rules.md) are immutable during analysis. See [compilation and inference phases](phases.md) for the order of evaluation. Replacing them invalidates all cached declarations and diagnostics. The library pass reads self-contained type libraries first. An edit to a library rebuilds the snapshot, including its consumers. The initial declaration pass collects declarations before checking bodies. Inferred results and effects are propagated with a bounded iteration. Each edit updates the syntax tree. When file declarations and resolved exports including definition locations are unchanged, only that file's report is replaced. Other changes rebuild the workspace snapshot. Function bodies are the source of return and effect constraints. Symbol locations identify declarations independently of spelling.
-
-IR nodes retain source sites for contextual checks, provider arguments and navigation. Replacing a document rebuilds its program. Type relations and operator rules do not depend on Tree-sitter. The CLI and editor share these rules, source ranges and diagnostic codes. Neither starts a Perl interpreter.
+The [project rules](rules.md) are immutable during analysis. Replacing them invalidates cached declarations and diagnostics. The index collects declarations before checking bodies. Inferred signatures and writes propagate with bounded iteration. A local change that preserves declarations and dependencies can replace one report. The dependency algorithm below covers changes that also affect consumers.
 
 ## Development policy
 
@@ -94,3 +96,15 @@ Keep a single current grammar. When syntax or APIs change, migrate implementatio
 Run `mise run test` or the explicit commands in the README. The Perl and Rust parsers share t/fixtures/types.json. Operator fixtures specify inputs and results independently of the parser. Rust integration tests start both binaries over real process boundaries and exercise CHECK, UTF-16 positions and stale changes. Perl tests cover scalar stores, result count, argument checks and constructor dispatch.
 
 Sources include [Perl context](https://perldoc.perl.org/perldata#Context), [attributes](https://perldoc.perl.org/attributes), [Perl operators](https://perldoc.perl.org/perlop), the [Perl grammar](https://github.com/tree-sitter-perl/tree-sitter-perl) and the [language server protocol](https://microsoft.github.io/language-server-protocol/).
+
+## Standalone execution and invalidation
+
+The syntax frontend records annotation ranges alongside the Perl tree. The index resolves package names, constructor arities, conditional aliases and dictionary heads. Each use supplies fresh arguments. Generic dictionaries must match the complete requested type after substitution. A second candidate fails resolution. User-defined rules remain in source declarations or manifests.
+
+The checker keeps storage contracts separate from current facts. A direct reference or alias shares its source origins. Branch joins retain possible origins. A write updates the affected slots and invalidates dependent facts. Unresolved calls invalidate escaped references. The analysis distinguishes tuple results from array references and selects the appropriate result for a recognized `wantarray` branch.
+
+The emitter uses resolved types and original ranges to generate Perl. The descriptor builder and runtime matcher share the same vocabulary with the Perl fallback used by XS. A direct projection can reuse a checked parameter, including a generic or compound value. A forwarding function can reuse a result from a known local sub when the live code reference matches the checked definition and the result contract agrees. A changed callee takes the checked path. The XS proof installer independently checks live operations for attribute contracts.
+
+An edit first attempts a local recheck. If signatures or call dependencies change, the workspace walks the connected component of both the old and new provider graphs. These graphs include unresolved reads so a new declaration can correct an earlier diagnostic. Global rules, compiled input and ambiguous definitions can trigger a complete rebuild.
+
+Symbolic effect intersection and difference are decided pointwise, including a fresh label for all labels not mentioned in the query. The bounded search supports at most 14 independent effect variables and has a work budget. Exceeding either limit leaves the obligation unproved. Logical disjunction and implication are checked against scoped premises. Source replay reconstructs the same obligations and proof steps.

@@ -42,7 +42,31 @@ pub(super) fn collect(
         let (_, vars, target) = head(target, h)?;
         let target = target.trim();
         if let Ok(expected) = value(target, names, &vars) {
-            dictionary(rhs, &expected, names)?;
+            dictionary(rhs, &expected, names, &vars)?;
+            if vars.iter().any(|param| !expected.mentions(param)) {
+                return Err("dictionary parameter missing from head".into());
+            }
+            let mut requires = vec![];
+            for premise in &h.premises {
+                requires.extend(goals(premise, names, &vars)?)
+            }
+            let key = super::dictionary_key(&expected);
+            if super::dictionary::overlap(names, &expected, &vars) || names.contains_key(&key) {
+                out.emit(
+                    span.clone(),
+                    "OverlappingImpl",
+                    format!("multiple dictionaries for {target}"),
+                );
+            } else {
+                names.insert(
+                    key,
+                    Definition {
+                        params: vars,
+                        requires,
+                        body: Static(Box::new(Term::Value(expected))),
+                    },
+                );
+            }
         } else if let Some((name, arg)) = target.strip_suffix(')').and_then(|s| s.split_once('(')) {
             let Some(Static(s)) = names.get(name).map(|d| &d.body) else {
                 return Err("unknown value predicate".into());
@@ -125,6 +149,10 @@ pub(super) fn collect(
         });
         return Ok(());
     }
+    let mut requires = vec![];
+    for premise in &h.premises {
+        requires.extend(goals(premise, names, &params)?);
+    }
     let body = if let Some((param, rest)) = rest.strip_prefix('(').and_then(|s| s.split_once(')')) {
         if rest.trim() != ": Prop" {
             return Err("expected : Prop".into());
@@ -136,13 +164,13 @@ pub(super) fn collect(
             .ok_or("expected a classification after :")?
             .trim();
         match kind {
-            "Type -> Type" | "(Type, Type) -> Type" | "Effect -> Effect" => {
+            k if arity(k).is_some() || k == "Effect -> Effect" => {
                 let (params_text, tail) = rhs
                     .strip_prefix("def<")
                     .and_then(|s| s.split_once('>'))
                     .ok_or("expected anonymous def")?;
                 params = parameters(&[params_text.into()])?;
-                if params.len() != kind.matches("Type").count().saturating_sub(1).max(1)
+                if params.len() != arity(kind).unwrap_or(1)
                     || params
                         .iter()
                         .any(|p| p.starts_with('!') != kind.starts_with("Effect"))
@@ -173,7 +201,17 @@ pub(super) fn collect(
                     .ok_or("expected parameter")?;
                 predicate(param, braces(tail)?, names)?
             }
-            "Type" => value(rhs, names, &params)?,
+            "Type" => {
+                let (rhs, suffix) = rhs
+                    .rsplit_once(" where ")
+                    .map_or((rhs, None), |(a, b)| (a, Some(b)));
+                if let Some(p) = suffix {
+                    requires.extend(goals(p, names, &params)?)
+                }
+                let (ty, pending) = constrained(rhs, names, &params)?;
+                requires.extend(pending);
+                ty
+            }
             "Effect" => EffectSet(if rhs == "axiom()" {
                 Effects::label(name)
             } else {
@@ -206,7 +244,7 @@ pub(super) fn collect(
             }
             _ => {
                 let expected = value(kind, names, &params)?;
-                dictionary(rhs, &expected, names)?;
+                dictionary(rhs, &expected, names, &params)?;
                 Static(Box::new(Term::Value(expected)))
             }
         }
@@ -221,7 +259,14 @@ pub(super) fn collect(
         ty: body.clone(),
         declaration: true,
     });
-    names.insert(name.into(), Definition { params, body });
+    names.insert(
+        name.into(),
+        Definition {
+            params,
+            body,
+            requires,
+        },
+    );
     Ok(())
 }
 
@@ -244,12 +289,56 @@ fn predicate(param: &str, rhs: &str, names: &Names) -> Result<Ty, String> {
         return Err("invalid predicate parameter".into());
     }
     let ty = value(domain, names, &[])?;
-    Ok(Static(Box::new(Term::Predicate(
-        ty,
-        rhs.replace(var.trim(), "$_"),
-    ))))
+    let mut parts = vec![];
+    let conjunction = rhs.replace("&&", "&");
+    let conjuncts = conjunction.split('&').collect::<Vec<_>>();
+    // Logical conjunction of predicate applications is distinct from a
+    // bitwise operation in a scalar refinement.
+    let named = conjuncts
+        .iter()
+        .all(|part| part.trim().ends_with(')') && part.trim().starts_with(char::is_uppercase));
+    let clauses = if named {
+        conjuncts
+    } else {
+        rhs.split("&&").collect()
+    };
+    for clause in clauses {
+        let clause = clause.trim();
+        if let Some((name, argument)) = clause.strip_suffix(')').and_then(|s| s.split_once('(')) {
+            if argument.trim() == var.trim() {
+                if let Some(Static(t)) = names.get(name.trim()).map(|d| &d.body) {
+                    if let Term::Predicate(domain, p) = t.as_ref() {
+                        if domain.accepts(&ty) != crate::types::Verdict::Ok {
+                            return Err("wrong predicate domain".into());
+                        }
+                        parts.push(p.clone());
+                        continue;
+                    }
+                }
+            }
+        }
+        let mut body = String::new();
+        let mut text = clause;
+        while let Some((before, after)) = text.split_once(var.trim()) {
+            body.push_str(before);
+            body.push_str(
+                if after.starts_with(|c: char| c == '_' || c.is_ascii_alphanumeric()) {
+                    var.trim()
+                } else {
+                    "$_"
+                },
+            );
+            text = after;
+        }
+        body.push_str(text);
+        parts.push(body);
+    }
+    if parts.iter().map(String::len).sum::<usize>() > 65536 {
+        return Err("predicate expansion limit".into());
+    }
+    Ok(Static(Box::new(Term::Predicate(ty, parts.join(" && ")))))
 }
-fn dictionary(rhs: &str, target: &Ty, names: &Names) -> Result<(), String> {
+fn dictionary(rhs: &str, target: &Ty, names: &Names, vars: &[String]) -> Result<(), String> {
     if let Some(Static(s)) = names.get(rhs).map(|d| &d.body) {
         if let Term::Value(t) = s.as_ref() {
             if t == target {
@@ -261,7 +350,7 @@ fn dictionary(rhs: &str, target: &Ty, names: &Names) -> Result<(), String> {
     if !rhs.starts_with("+{") {
         return Err("expected a dictionary value".into());
     }
-    crate::check::terms::value(rhs, target, names)
+    crate::check::terms::value(rhs, target, names, vars)
 }
 use crate::types::Judgment;
 fn evidence(name: &str, names: &Names) -> Result<Vec<Judgment>, String> {

@@ -80,8 +80,10 @@ impl Check<'_> {
             Op::Builtin(name) | Op::Call(name) => self.call(n, Some((name, args))),
             Op::Branch { .. } | Op::Select => self.branch(n, false),
             Op::Block => self.block(n, false),
+            Op::ArrayRef => self.capture(n, false),
+            Op::HashRef => self.record(args.to_vec()),
             Op::Return => {
-                let val = args.first().copied();
+                let val = n.first();
                 let t = val.map_or(Undef, |e| self.result(e));
                 self.check_result(val, n, &t, true);
                 Never
@@ -110,7 +112,6 @@ impl Check<'_> {
                 .map(|x| self.expr(x))
                 .last()
                 .unwrap_or(Undef),
-            "anonymous_array_expression" => self.capture(n, false),
             "map_grep_expression" => self.map_list(n),
             "slice_expression" => self.list_value(n),
             "refgen_expression" if first().is_some_and(|x| x.kind() == "scalar") => {
@@ -127,7 +128,6 @@ impl Check<'_> {
                     t => t,
                 }
             }
-            "anonymous_hash_expression" => self.record(first().map_or_else(Vec::new, Expr::list)),
             "refgen_expression" if first().is_some_and(|x| x.kind() == "hash") => {
                 self.read(first().unwrap())
             }
@@ -294,6 +294,14 @@ impl Check<'_> {
         } else {
             self.expr(base)
         };
+        let container = if write {
+            self.bound(base)
+                .filter(|t| matches!(t, Record(_) | Open(..) | Array(_) | Hash(_) | TupleRef(_)))
+                .cloned()
+                .unwrap_or(container)
+        } else {
+            container
+        };
         if let Some(i) = n.field("index") {
             let t = self.expr(i);
             self.expect(i, &Int, &t, "index")
@@ -372,7 +380,17 @@ impl Check<'_> {
         if l.kind() == "scalar_deref_expression" || l.text().starts_with("$$") {
             let target = self.scalar(l);
             self.check_arg(r, &target, &t, "reference assignment");
+            self.out.writes.insert(l.span().start, target);
             self.body.facts = Default::default();
+            if let Some(base) = l.first().and_then(|x| {
+                if x.kind() == "scalar" {
+                    Some(x)
+                } else {
+                    x.first()
+                }
+            }) {
+                self.written(base, None, &t)
+            }
             return t;
         }
         if t == Never {
@@ -396,6 +414,10 @@ impl Check<'_> {
         }
         if element {
             self.check_arg(r, &target, &t, "element assignment");
+            self.out.writes.insert(l.span().start, target);
+            if let Some(base) = l.first() {
+                self.written(base, l.field("key").map(|k| k.text()), &t)
+            }
             return t;
         }
         self.body.facts.invalidate(l.text());
@@ -414,6 +436,7 @@ impl Check<'_> {
                 t.clone()
             };
             self.env.get_mut(&binding).unwrap().current = next;
+            self.alias(l, r);
         }
         t
     }
@@ -480,6 +503,9 @@ impl Check<'_> {
             }
         }
         self.define(var, annotation, t.clone());
+        if let Some(rhs) = rhs {
+            self.alias(var, rhs)
+        }
         t
     }
 }

@@ -180,6 +180,13 @@ impl Check<'_> {
     pub(super) fn merge(&mut self, base: Env, a: Env, b: Env, ta: &Ty, tb: &Ty) {
         self.env = base;
         for (k, slot) in &mut self.env {
+            for (env, ret) in [(&a, ta), (&b, tb)] {
+                if *ret != Never {
+                    if let Some(other) = env.get(k) {
+                        slot.origins.extend(&other.origins)
+                    }
+                }
+            }
             let get = |env: &Env| {
                 env.get(k)
                     .filter(|s| s.def == slot.def)
@@ -209,6 +216,17 @@ impl Check<'_> {
         let &[cond, yes, ref rest @ ..] = branch.inputs.as_slice() else {
             return Unknown;
         };
+        if branch.op == Op::Select
+            && matches!(cond.text(), "wantarray" | "wantarray()")
+            && rest.len() == 1
+        {
+            let prior = self.env.clone();
+            let list = self.list_value(yes);
+            let left = std::mem::replace(&mut self.env, prior.clone());
+            let scalar = self.scalar(rest[0]);
+            self.merge(prior, left, self.env.clone(), &list, &scalar);
+            return Context(Box::new(scalar), Box::new(list));
+        }
         let inverted = matches!(branch.op, Op::Branch { inverted: true, .. });
         self.expr(cond);
         let base = self.env.clone();

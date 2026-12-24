@@ -38,6 +38,9 @@ struct Record {
 }
 
 impl Compiled {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
     pub fn parse(json: &[u8]) -> Result<Self, String> {
         let batch: Batch =
             serde_json::from_slice(json).map_err(|e| format!("invalid Perl OP input: {e}"))?;
@@ -113,10 +116,14 @@ fn lower(rows: &[Record]) -> Option<Body<'_>> {
             ("string", 0) => Op::String(row.value.as_deref()?),
             ("const", 0) => Op::Number(row.value.as_deref()?),
             ("block", _) => Op::Block,
-            ("return", 0 | 1) => Op::Return,
+            ("return", _) => Op::Return,
+            ("anonlist", _) => Op::ArrayRef,
+            ("anonhash", _) => Op::HashRef,
             ("entersub", _) => Op::Call(row.value.as_deref()?),
             ("assign", 2) => Op::Assign("="),
-            ("defined" | "length", 1) => Op::Builtin(&row.name),
+            ("defined" | "length" | "uc" | "lc" | "int" | "sqrt" | "ord" | "ref", 1) => {
+                Op::Builtin(&row.name)
+            }
             ("not", 1) => Op::Unary("!"),
             ("negate", 1) => Op::Unary("-"),
             ("cond_expr", 3) if ops[inputs[1]].op == Op::Block => Op::Branch {

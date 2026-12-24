@@ -66,6 +66,24 @@ impl Solver<'_> {
             (Unknown, _) | (_, Unknown) => return Unchecked,
             _ if a == b => ("identity", Ok),
             (Int, Num) => ("integer", Ok),
+            (_, Intersection(ts)) => (
+                "intersection introduction",
+                ts.iter().fold(Ok, |v, t| v.and(premise(self, a, t))),
+            ),
+            (Intersection(ts), _) => {
+                let mut best = Error;
+                for t in ts {
+                    match premise(self, t, b) {
+                        Ok => {
+                            best = Ok;
+                            break;
+                        }
+                        Unchecked => best = Unchecked,
+                        _ => {}
+                    }
+                }
+                ("intersection elimination", best)
+            }
             (Union(ts), _) => (
                 "union elimination",
                 ts.iter().fold(Ok, |v, t| v.and(premise(self, t, b))),

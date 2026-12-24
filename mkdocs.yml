@@ -7,10 +7,13 @@ theme:
     - navigation.sections
     - navigation.indexes
     - search.suggest
+markdown_extensions:
+  - pymdownx.highlight
+  - pymdownx.superfences
 nav:
   - Getting started: index.md
   - Language:
-      - Standalone syntax: provisional-syntax.md
+      - Standalone syntax: syntax.md
       - Keywords and API: keywords.md
       - Types: types.md
       - Generics: generics.md

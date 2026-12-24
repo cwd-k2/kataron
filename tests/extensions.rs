@@ -1,6 +1,6 @@
 use kataron::Workspace;
 use std::process::Command;
-const LIB: &str = include_str!("../example/extension/NetworkTypes.pm");
+const LIB: &str = include_str!("../t/lib/NetworkTypes.pm");
 fn setup(src: &str) -> Workspace {
     let mut ws = Workspace::default();
     ws.set_rules(
@@ -126,7 +126,7 @@ fn real_perl_compile_checks_claims_in_imported_libraries() {
         .unwrap();
         let out = Command::new("perl")
             .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
-            .args(["-Ilib", "-Iexample/extension", "-c"])
+            .args(["-Ilib", "-It/lib", "-Iexample/extension", "-c"])
             .arg(&path)
             .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
             .output()

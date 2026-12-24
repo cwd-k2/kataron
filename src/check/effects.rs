@@ -49,7 +49,7 @@ impl Check<'_> {
         let Some(actual) = &applied.effects else {
             return;
         };
-        let goal = format!("{name} {actual}");
+        let goal = format!("{name} [{}]", actual.notation());
         steps.push(Step {
             judgment: vec![
                 "apply".into(),
@@ -69,7 +69,7 @@ impl Check<'_> {
     pub(super) fn check_effects(&mut self, site: Expr<'_>, name: &str, bound: Option<&Effects>) {
         let got = &self.body.effects;
         let mut steps = std::mem::take(&mut self.body.sources);
-        let goal = format!("{name} {got}");
+        let goal = format!("{name} [{}]", got.notation());
         steps.push(Step {
             judgment: vec!["effects".into(), name.into(), Term::Atom(got.to_string())],
             rule: Some("effect union".into()),
@@ -80,7 +80,11 @@ impl Check<'_> {
                 self.out.emit(
                     site.span(),
                     "EffectMismatch",
-                    format!("{name} needs {got}, allowed {max}"),
+                    format!(
+                        "{name} needs [{}], allowed [{}]",
+                        got.notation(),
+                        max.notation()
+                    ),
                 );
                 return;
             };
@@ -102,7 +106,10 @@ impl Check<'_> {
         }
         self.out.evidence.push(Evidence {
             span: site.span(),
-            goal: bound.map_or_else(|| goal.clone(), |max| format!("{goal} <: {max}")),
+            goal: bound.map_or_else(
+                || goal.clone(),
+                |max| format!("{name} IsSubset<{}, {}>", got.notation(), max.notation()),
+            ),
             steps,
         });
     }

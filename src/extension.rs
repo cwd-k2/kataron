@@ -16,6 +16,8 @@ pub(crate) struct Library {
     public: BTreeSet<String>,
     defaults: BTreeSet<String>,
     dedicated: bool,
+    listed: bool,
+    exports: BTreeSet<String>,
 }
 pub(crate) type Libraries = BTreeMap<String, Library>;
 
@@ -85,8 +87,10 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
         for pkg in ready {
             let (path, root) = pending.remove(pkg).unwrap();
             let mut report = Report::default();
-            let names =
-                index::collect(path, root, &mut Index::new(), &mut report, &libs, rules).names;
+            let names = index::collect(path, root, &mut Index::new(), &mut report, &libs, rules)
+                .packages
+                .remove(pkg)
+                .unwrap_or_default();
             let mut symbols = report.imported_types;
             for sym in report
                 .symbols
@@ -104,6 +108,9 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
             let mut listed = false;
             for (default, words) in root.children().into_iter().filter_map(export_list) {
                 listed = true;
+                lib.listed = true;
+                lib.exports
+                    .extend(words.text().split_whitespace().map(str::to_owned));
                 for key in words
                     .text()
                     .split_whitespace()
@@ -116,20 +123,26 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
                 }
             }
             if lib.dedicated && !listed {
-                lib.public.extend(lib.names.keys().cloned());
+                lib.public
+                    .extend(lib.names.keys().filter(|k| !k.starts_with('#')).cloned());
             }
             libs.insert(pkg.into(), lib);
         }
     }
     libs
 }
-pub(crate) fn imports(root: Expr<'_>, libs: &Libraries, out: &mut Report) -> Names {
+pub(crate) fn uses<'a>(root: Expr<'a>, package: &'a str) -> impl Iterator<Item = Expr<'a>> {
+    let mut pkg = "main";
+    root.children().into_iter().filter(move |n| {
+        if n.kind() == "package_statement" {
+            pkg = n.get("name");
+        }
+        pkg == package && n.kind() == "use_statement"
+    })
+}
+pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut Report) -> Names {
     let mut local = Names::new();
-    for n in root
-        .children()
-        .into_iter()
-        .filter(|n| n.kind() == "use_statement")
-    {
+    for n in uses(root, package) {
         let module = n.get("module");
         let Some(lib) = libs.get(module) else {
             continue;
@@ -164,14 +177,16 @@ pub(crate) fn imports(root: Expr<'_>, libs: &Libraries, out: &mut Report) -> Nam
             }
             local.insert(name.clone(), lib.names[key].clone());
             if let Some(s) = lib.symbols.get(key) {
-                out.imported_types.insert(
-                    name.clone(),
-                    Symbol {
-                        name,
-                        declaration: false,
-                        ..s.clone()
-                    },
-                );
+                let sym = Symbol {
+                    name: name.clone(),
+                    declaration: false,
+                    ..s.clone()
+                };
+                out.package_types
+                    .entry(package.into())
+                    .or_default()
+                    .insert(name.clone(), sym.clone());
+                out.imported_types.insert(name, sym);
             }
         };
         for key in &lib.public {
@@ -181,11 +196,17 @@ pub(crate) fn imports(root: Expr<'_>, libs: &Libraries, out: &mut Report) -> Nam
             bind(key, (*key).into())
         }
         for key in keys {
-            if !lib.public.contains(key) && (lib.dedicated || lib.names.contains_key(key)) {
+            if !lib.public.contains(key)
+                && (lib.dedicated
+                    || lib.names.contains_key(key)
+                    || lib.listed && !lib.exports.contains(key))
+            {
+                out.blocked_imports
+                    .insert((n.span().start, key.to_string()));
                 out.emit(
                     qw.unwrap_or(n).span(),
                     "InvalidType",
-                    format!("no exported type {module}::{key}"),
+                    format!("no exported symbol {module}::{key}"),
                 )
             }
         }

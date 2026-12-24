@@ -126,7 +126,7 @@ use Kataron::Rules qw(add_rule);
 BEGIN {{
     my %schema = (port => 'Int');
     for my $key (keys %schema) {{
-        add_rule "setting/$key", [signature => 'Local::Settings', "Str -> $schema{{$key}}"],
+        add_rule "setting/$key", [signature => 'Local::Settings', "[Pure](Str) -> $schema{{$key}}"],
             [call => 'Local::Settings::setting'], [literal => 0, $key];
     }}
 }}

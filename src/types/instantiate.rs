@@ -3,6 +3,35 @@ use super::*;
 impl Ty {
     pub fn bind(&self, actual: &Self, map: &mut Bindings) {
         match (self, actual) {
+            (Apply(key, args), _) => {
+                let params = (0..args.len()).map(|i| format!("P{i}")).collect::<Vec<_>>();
+                let vars = params.iter().cloned().map(Var).collect::<Vec<_>>();
+                let (body, values) = match actual {
+                    Array(t) if vars.len() == 1 => (vars[0].clone().array(), vec![t.as_ref()]),
+                    Hash(t) if vars.len() == 1 => {
+                        (Hash(Box::new(vars[0].clone())), vec![t.as_ref()])
+                    }
+                    ScalarRef(t) if vars.len() == 1 => {
+                        (ScalarRef(Box::new(vars[0].clone())), vec![t.as_ref()])
+                    }
+                    TupleRef(ts) if vars.len() == ts.len() => (TupleRef(vars), ts.iter().collect()),
+                    Data(n, ts) if ts.len() == vars.len() && ts.iter().all(Option::is_some) => (
+                        Data(n.clone(), vars.into_iter().map(Some).collect()),
+                        ts.iter().flatten().collect(),
+                    ),
+                    _ => return,
+                };
+                map.entry(key.clone()).or_insert_with(|| {
+                    Constructor(Box::new(Definition {
+                        params,
+                        body,
+                        requires: vec![],
+                    }))
+                });
+                for (arg, v) in args.iter().zip(values) {
+                    arg.bind(v, map)
+                }
+            }
             (Var(v), _) if *actual != Unknown => {
                 map.entry(v.clone()).or_insert_with(|| actual.clone());
             }
@@ -66,15 +95,20 @@ impl Ty {
     }
     pub fn subst(&self, map: &Bindings) -> Self {
         match self {
-            Apply(name, t) => {
+            Apply(name, args) => {
                 let Some(Constructor(f)) = map.get(name) else {
                     return Unknown;
                 };
-                let Some(key) = f.params.first() else {
+                if args.len() != f.params.len() {
                     return Unknown;
-                };
-                f.instantiate(&Bindings::from([(key.clone(), t.subst(map))]))
-                    .unwrap_or(Unknown)
+                }
+                let bindings = f
+                    .params
+                    .iter()
+                    .cloned()
+                    .zip(args.iter().map(|t| t.subst(map)))
+                    .collect();
+                f.instantiate(&bindings).unwrap_or(Unknown)
             }
             EffectSet(es) => es.subst(map).map_or(Unknown, EffectSet),
             Open(fs, r) => {
@@ -108,6 +142,9 @@ impl Ty {
             ),
             Tuple(ts) => Tuple(ts.iter().map(|t| t.subst(map)).collect()),
             TupleRef(ts) => TupleRef(ts.iter().map(|t| t.subst(map)).collect()),
+            Intersection(xs) => xs.iter().map(|t| t.subst(map)).fold(Any, Ty::meet),
+            Context(s, l) => Context(Box::new(s.subst(map)), Box::new(l.subst(map))),
+            Storage(t) => Storage(Box::new(t.subst(map))),
             ScalarRef(t) => ScalarRef(Box::new(t.subst(map))),
             Constraint(t, p) => Constraint(Box::new(t.subst(map)), p.clone()),
             Array(t) => t.subst(map).array(),
@@ -158,10 +195,13 @@ impl Ty {
     pub(crate) fn mentions(&self, name: &str) -> bool {
         match self {
             Var(n) => n == name,
-            Apply(_, t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.mentions(name),
+            Context(s, l) => s.mentions(name) || l.mentions(name),
+            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.mentions(name),
             Fn(sig) => sig.args.iter().any(|t| t.mentions(name)) || sig.ret.mentions(name),
             Data(_, args) => args.iter().flatten().any(|t| t.mentions(name)),
-            Tuple(ts) | TupleRef(ts) | Union(ts) => ts.iter().any(|t| t.mentions(name)),
+            Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
+                ts.iter().any(|t| t.mentions(name))
+            }
             Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.mentions(name)),
             _ => false,
         }
@@ -191,15 +231,18 @@ impl Ty {
         *remaining -= 1;
         let mut child = |t: &Ty| t.fits(map, depth + 1, remaining);
         match self {
+            Context(s, l) => child(s) && child(l),
             Var(n) => map
                 .get(n)
                 .is_none_or(|t| t.fits(&Bindings::new(), depth, remaining)),
-            Apply(_, t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => {
+            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => {
                 child(t)
             }
             Fn(sig) => sig.args.iter().all(&mut child) && child(&sig.ret),
             Data(_, args) => args.iter().flatten().all(child),
-            Tuple(ts) | TupleRef(ts) | Union(ts) => ts.iter().all(child),
+            Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
+                ts.iter().all(child)
+            }
             Open(fs, _) | Record(fs) => fs.values().all(|(t, _)| child(t)),
             _ => true,
         }

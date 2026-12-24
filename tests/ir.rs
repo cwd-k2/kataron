@@ -22,6 +22,9 @@ sub reuse :T(Int -> Int) ($n) { identity($n) }
 sub label :T(Bool -> Str) ($flag) { $flag ? 'yes' : 'no' }
 sub nullable :T(Bool -> Int?) ($flag) { $flag ? 1 : undef }
 sub alias_ref :T(Int -> Int) ($n) { my $x :T(Int) = $n; my $r = \$x; $x }
+sub arr :T(Int -> [Int]) ($x) { [$x,42] }
+sub rec :T(Int -> {id:Int}) ($x) { +{id=>$x} }
+sub upper :T(Str -> Str) ($x) { uc($x) }
 sub folded :T(Int -> Int) ($x) { $x + (2 * 3) }
 CHECK { print Kataron::Optree::export_json({ (__FILE__) => 1 }) }
 "#;
@@ -66,7 +69,10 @@ fn live_perl_and_tree_sitter_agree_on_sites_flow_calls_and_proofs() {
                 "main::identity",
                 "main::reuse",
                 "main::label",
-                "main::nullable"
+                "main::nullable",
+                "main::arr",
+                "main::rec",
+                "main::upper"
             ]
         );
         assert_eq!(report.issues, before[&path].issues);
