@@ -1,6 +1,6 @@
 package Local::Objects;
 use v5.40;
-use Kataron::Rules -adapter, qw(add_rule add_fact);
+use Kataron::Rules qw(add_rule add_fact);
 
 BEGIN {
     add_fact 'moo',   [framework => 'Moo',   'moo_isa'];

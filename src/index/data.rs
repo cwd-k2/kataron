@@ -1,48 +1,9 @@
 //! Register the family once and a polymorphic signature per constructor.
 use super::*;
-pub(super) fn collect(
-    path: &str,
-    pkg: &str,
-    n: Expr<'_>,
-    names: &mut Names,
-    idx: &mut Index,
-    out: &mut Report,
-) {
-    let args = n.field("arguments").map(Expr::list).unwrap_or_default();
-    if args.len() < 2 {
-        out.emit(
-            n.span(),
-            "InvalidType",
-            "expected data Name = Constructor(type) | Other",
-        );
-        return;
-    }
-    let (name, params) = match header(args[0], names) {
-        Ok(pair) => pair,
-        Err(e) => {
-            out.emit(args[0].span(), "InvalidType", e);
-            return;
-        }
-    };
-    let variants = args[1..]
-        .iter()
-        .map(|arg| (arg.span(), extension::literal(*arg).unwrap_or("").trim()))
-        .collect();
-    register(
-        (path, pkg),
-        (name, params),
-        variants,
-        false,
-        names,
-        idx,
-        out,
-    );
-}
 pub(super) fn register(
     (path, pkg): (&str, &str),
     (name, params): (String, Vec<String>),
     variants: Vec<(crate::Span, &str)>,
-    modern: bool,
     names: &mut Names,
     idx: &mut Index,
     out: &mut Report,
@@ -80,11 +41,7 @@ pub(super) fn register(
         let payload = if raw == "()" {
             vec![]
         } else {
-            match if modern {
-                signature::contract::value(raw, names, &params)
-            } else {
-                signature::scoped_value(raw, names, &params)
-            } {
+            match signature::contract::value(raw, names, &params) {
                 Ok(t) => vec![t],
                 Err(e) => {
                     out.emit(site, "InvalidType", e);

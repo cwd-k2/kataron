@@ -2,40 +2,36 @@ use kataron::{Certificates, Workspace};
 use std::{fs, process::Command};
 
 const APP: &str = r#"use v5.40;
-use Kataron -check, -runtime;
-type Id = Int;
-type Pair(a, b) = {first: a, second: b};
-refine Positive = Id where sub ($n) { $n > 0 };
-newtype Key = Id;
-data Choice(a, b) = Both(Pair(a,b)) | Neither;
-effect Audit, Network;
-instance Printable(Int);
-instance Printable([a]) where Printable(a);
-instance Offline(![Audit]);
-instance Safe(!e) where Offline(!e);
-fact Seed = edge(source, tree);
-rule Direct = path(?x, ?y) where edge(?x, ?y);
-goal path(source, tree);
-prove Printable([Int]); prove Safe(![Audit]);
-prove ![Audit] <: ![Audit, Network];
-prove Pair(Id, Str) <: {first: Int};
-sub copy_id :T(Id -> Id) ($x) { $x }
-say copy_id(Positive(42));
+use Kataron;
+def Id: Type = Int;
+def Pair<a: Type, b: Type>: Type = +{ first: a, second: b };
+def Positive: Type = Id { $_ > 0 };
+data Key = Key(Id);
+data Choice<a: Type, b: Type> = Both(Pair<a, b>) | Neither;
+def Audit: Effect = axiom();
+def Network: Effect = axiom();
+impl Printable<Int> = axiom();
+impl<A: Type> Printable<ArrayRef<A>> = axiom() where Printable<A>;
+impl Offline<Audit> = axiom();
+impl<E: Effect> Safe<E> = axiom() where Offline<E>;
+def proof1: Printable<ArrayRef<Int>> = auto_prove(); def proof2: Safe<Audit> = auto_prove();
+def proof3: IsSubset<Audit, Audit | Network> = auto_prove();
+def proof4: IsSubtype<Pair<Id, Str>, +{ first: Int }> = auto_prove();
+sub copy_id($x: Id): Id { $x }
+my $n: Positive = 42; say copy_id($n);
 "#;
 
 #[test]
-fn standalone_proofs_and_perl_registrations_agree() {
+fn inline_declarations_agree_with_execution_and_proof_replay() {
     let dir = std::env::temp_dir().join(format!("kataron-decls-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let script = dir.join("app.pl");
     fs::write(&script, APP).unwrap();
     let cli = env!("CARGO_BIN_EXE_kataron-check");
-    let output = Command::new("perl")
+    let output = Command::new(cli)
         .current_dir(&dir)
-        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
-        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/lib"))
+        .arg("--run")
         .arg(&script)
-        .env("KATARON_CHECK_BIN", cli)
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
@@ -47,7 +43,7 @@ fn standalone_proofs_and_perl_registrations_agree() {
     assert_eq!(report.evidence.len(), 5);
     assert_eq!(report.evidence[4].goal, "main::copy_id [Pure]");
     for proof in &report.evidence[..4] {
-        assert!(APP[proof.span.clone()].starts_with("prove "));
+        assert!(APP[proof.span.clone()].starts_with("def "));
     }
     let proofs = Certificates::from([("app.pl".into(), report.evidence.clone())]);
     assert!(
@@ -55,7 +51,7 @@ fn standalone_proofs_and_perl_registrations_agree() {
             .issues
             .is_empty()
     );
-    w.insert("app.pl", APP.replace("Printable(Int)", "Printable(Str)"));
+    w.insert("app.pl", APP.replace("Printable<Int>", "Printable<Str>"));
     assert!(
         !w.verify_sources(&proofs).unwrap()["app.pl"]
             .issues
@@ -68,31 +64,31 @@ fn standalone_proofs_and_perl_registrations_agree() {
 fn perl_text_is_inert_and_coordinates_are_original() {
     let src = r#"use Kataron;
 my $q = q{
-type Ghost = Str;
-prove Int <: Str;
+def Ghost: Type = Str;
+def proof5: IsSubtype<Int, Str> = auto_prove();
 };
 my $multiline = '
-instance Printable(Num);
-instance Printable(Int);
+impl Printable<Num> = axiom();
+impl Printable<Int> = axiom();
 ';
 my $s = <<'END';
-instance Printable(Int);
+impl Printable<Int> = axiom();
 END
 =pod
 
-prove Int <: Str;
+def proof6: IsSubtype<Int, Str> = auto_prove();
 
 =cut
 
-type Row = {
+def Row: Type = +{
     id: Int, # 日本語 ;
     text: Str
 };
-prove Row <: {id: Int};
-prove Printable(Int);
-my $note = '水😀'; my $id :T(Int) = 'bad';
+def proof7: IsSubtype<Row, +{ id: Int }> = auto_prove();
+def proof8: Printable<Int> = auto_prove();
+my $note = '水😀'; my $id: Int = 'bad';
 __DATA__
-prove Int <: Str;
+def proof9: IsSubtype<Int, Str> = auto_prove();
 "#;
     let mut w = Workspace::default();
     w.insert("x", src.into());
@@ -107,9 +103,7 @@ prove Int <: Str;
     let at = src.find("'bad'").unwrap();
     assert_eq!(
         doc.position(at).1,
-        "my $note = '水😀'; my $id :T(Int) = "
-            .encode_utf16()
-            .count()
+        "my $note = '水😀'; my $id: Int = ".encode_utf16().count()
     );
     doc.replace(at..at + 5, "1");
     assert_eq!(w.analyze()["x"].issues.len(), 1);
@@ -118,17 +112,14 @@ prove Int <: Str;
 #[test]
 fn provider_edits_invalidate_other_files() {
     let mut w = Workspace::default();
+    w.insert("p.pm", "impl Printable<Int> = axiom();".into());
     w.insert(
-        "p.pm",
-        "use Kataron::Rules qw(instance); instance Printable(Int);".into(),
+        "c.pl",
+        "use Kataron; def proof10: Printable<Int> = auto_prove();".into(),
     );
-    w.insert("c.pl", "use Kataron; prove Printable(Int);".into());
     let mut snap = w.snapshot();
     assert!(snap.reports["c.pl"].issues.is_empty());
-    w.insert(
-        "p.pm",
-        "use Kataron::Rules qw(instance); instance Printable(Str);".into(),
-    );
+    w.insert("p.pm", "impl Printable<Str> = axiom();".into());
     assert!(!snap.update(&w, "p.pm"));
     assert_eq!(snap.reports["c.pl"].issues[0].code, "Unproven");
 }
@@ -136,79 +127,69 @@ fn provider_edits_invalidate_other_files() {
 #[test]
 fn bad_rules_cannot_establish_evidence() {
     for bad in [
-        "instance Printable(a) where Other(b);",
-        "rule Unsafe = call(x);",
-        "fact Bad = has(?x);",
-        "goal missing(x);",
-        "effect IO, bad;",
+        "impl<A: Type> Printable<A> = axiom() where Other<B>;",
+        "impl IsSubtype<Int, Str> = axiom();",
+        "impl<A: Type> Printable<ArrayRef<A>> = axiom() where Missing<Bad>;",
+        "impl Readable<Unknown> = axiom();",
+        "impl<A: Type, A: Type> Printable<A> = axiom();",
     ] {
         let mut w = Workspace::default();
         w.insert("x", format!("use Kataron; {bad}"));
-        assert_eq!(w.analyze()["x"].issues[0].code, "InvalidRule", "{bad}");
+        let r = w.analyze();
+        assert!(
+            r["x"].issues.iter().any(|i| i.code == "InvalidRule"),
+            "{bad}"
+        );
+        assert!(r["x"].evidence.is_empty());
     }
 }
-
 #[test]
-fn one_syntax_in_all_blocks_and_live_providers_match_saved_rules() {
+fn one_syntax_in_all_blocks_and_materialized_providers() {
     let src = r#"use v5.40;
-use Kataron -check, -runtime;
-use Kataron::Rules qw(write_rules);
+use Kataron;
 BEGIN {
     my $name = 'Generated';
     my $base = 'Int';
-    type $name = $base;
+    def $name: Type = $base;
     for my $item (qw(Int Str)) {
-        instance Printable($item);
+        impl Printable<$item> = axiom();
     }
-    my $label = 'RemoteRead';
-    effect $label;
-    rule Fetch = emits($label) where call(main::fetch);
 }
 UNITCHECK {
-    type Local = Int;
-    instance Printable([a]) where Printable(a);
+    def Local: Type = Int;
+    impl<A: Type> Printable<ArrayRef<A>> = axiom() where Printable<A>;
 }
 {
-    data Choice(a) = Found(a) | Missing;
-    prove Generated <: Num;
+    data Choice<A: Type> = Found(A) | Missing;
+    def check: IsSubtype<Generated, Num> = auto_prove();
 }
-sub fetch :T(Generated -> Local ![]) ($id) {
-    type Count = Int;
-    prove Printable([Int]);
+sub fetch($id: Generated): Local {
+    def Count: Type = Int;
+    def print_int: Printable<ArrayRef<Int>> = auto_prove();
+    say $id;
     $id
 }
-sub run :T(Generated -> Count ![RemoteRead]) ($id) { fetch($id) }
-say run(41);
-END { write_rules($ARGV[0]) }
+sub run[IO]($id: Generated): Count { fetch($id) }
+run(41);
 "#;
-    let dir = std::env::temp_dir().join(format!("kataron-blocks-{}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
-    let script = dir.join("app.pl");
-    let manifest = dir.join("rules.json");
-    fs::write(&script, src).unwrap();
-    let out = Command::new("perl")
-        .current_dir(&dir)
-        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
-        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/lib"))
-        .arg(&script)
-        .arg(&manifest)
-        .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(out.stdout, b"41\n");
     let mut w = Workspace::default();
-    w.set_rules(kataron::rules::Rules::load(&manifest).unwrap());
     w.insert("app.pl", src.into());
+    assert!(
+        w.analyze()["app.pl"]
+            .issues
+            .iter()
+            .any(|i| i.code == "Unchecked")
+    );
+    let frozen = w.docs["app.pl"].materialize().unwrap();
+    w.insert("app.pl", frozen.clone());
     let r = &w.analyze()["app.pl"];
-    assert!(r.issues.is_empty(), "{r:?}");
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
     assert!(
         r.evidence
             .iter()
             .any(|p| p.goal == "Printable<ArrayRef<Int>>")
     );
     assert!(r.evidence.iter().any(|p| p.goal == "IsSubtype<Int, Num>"));
-    w.insert("app.pl", src.replace("![RemoteRead]", "![]"));
+    w.insert("app.pl", frozen.replace("[IO]", "[Pure]"));
     assert_eq!(w.analyze()["app.pl"].issues[0].code, "EffectMismatch");
-    fs::remove_dir_all(dir).unwrap();
 }

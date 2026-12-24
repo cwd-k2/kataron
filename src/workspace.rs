@@ -63,9 +63,13 @@ impl Workspace {
         self.snapshot().reports
     }
     pub fn analyze_runtime(&self) -> (Reports, Vec<crate::RuntimeProof>) {
+        let (snapshot, proofs) = self.runtime_snapshot();
+        (snapshot.reports, proofs)
+    }
+    pub(crate) fn runtime_snapshot(&self) -> (Snapshot, Vec<crate::RuntimeProof>) {
         let mut proofs = vec![];
         let snapshot = self.build(None, Some(&mut proofs));
-        (snapshot.reports, proofs)
+        (snapshot, proofs)
     }
     pub fn snapshot(&self) -> Snapshot {
         self.build(None, None)
@@ -114,8 +118,10 @@ impl Workspace {
             })
             .collect();
         let declared = idx.clone();
-        // Resolve forward calls without relying on file order. Cycles stay unchecked.
-        for _ in 0..=idx.len().min(64) {
+        // Propagate through forward and recursive calls. A provisional
+        // empty row must never survive an unfinished inference pass.
+        let limit = idx.len().clamp(2, 256);
+        for pass in 0..=limit {
             let mut changed = false;
             for (path, doc) in &self.docs {
                 let updates = check::file(
@@ -135,6 +141,14 @@ impl Workspace {
             }
             if !changed {
                 break;
+            }
+            if pass == limit {
+                for f in idx.values_mut().filter(|f| !f.explicit_effects) {
+                    f.sig.effects = None;
+                }
+                for r in reports.values_mut() {
+                    r.emit(0..0, "Unchecked", "inference did not converge");
+                }
             }
         }
         for (path, doc) in &self.docs {
@@ -233,12 +247,15 @@ impl Snapshot {
                 .collect();
             // A previous body may have imposed constraints on its inputs.
             // Rebuild from declarations so removing a use can remove its bound.
-            let inferred_inputs = old.iter().any(|(k, f)| {
-                self.resolved
-                    .get(k)
-                    .is_some_and(|s| s.sig.args != f.sig.args)
+            // A recursive call can also reintroduce the previous body's
+            // effect row after the last effectful operation was deleted.
+            let needs_fresh_inference = old.iter().any(|(k, f)| {
+                self.resolved.get(k).is_some_and(|s| {
+                    s.sig.args != f.sig.args
+                        || !f.explicit_effects && s.sig.effects != f.sig.effects
+                })
             });
-            if old == local && defaults == *self.defaults && !inferred_inputs {
+            if old == local && defaults == *self.defaults && !needs_fresh_inference {
                 names.defaults = self.defaults.clone();
                 let program = crate::ir::Program::lower(doc.root(), changed, &ws.compiled);
                 let updates = check::file(

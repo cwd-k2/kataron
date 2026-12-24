@@ -132,7 +132,6 @@ pub(super) fn collect(
             (path, pkg),
             (name.into(), params),
             variants,
-            true,
             names,
             idx,
             out,

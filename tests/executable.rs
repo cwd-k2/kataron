@@ -1,3 +1,4 @@
+mod common;
 use std::{
     io::Write,
     process::{Command, Output, Stdio},
@@ -25,20 +26,7 @@ fn ok(mode: &str, src: &str) -> String {
 }
 #[test]
 fn all_reference_fragments_run() {
-    let examples = include_str!("../docs/syntax.md")
-        .split("```kataron\n")
-        .skip(1)
-        .map(|s| s.split("```").next().unwrap())
-        .collect::<Vec<_>>();
-    for (i, part) in examples.iter().enumerate() {
-        let prefix = match i {
-            8..=10 => {
-                "data Option<T: Type> = Some(T) | None; data Result<T: Type,E: Type> = Ok(T) | Err(E);\n"
-            }
-            13 => "def IsPositive($n: Int): Prop = $n > 0;\n",
-            _ => "",
-        };
-        let mut program = format!("{prefix}{part}");
+    for (i, mut program) in common::reference().into_iter().enumerate() {
         if i == 14 {
             program = ok("--materialize", &program);
             assert!(program.contains("def RequestId: Type = Int"));
@@ -191,18 +179,7 @@ fn run_preserves_arguments_and_input() {
 }
 #[test]
 fn shipped_programs() {
-    for (file, expected) in [
-        ("generics", "42\n0\n"),
-        ("ports", "0\n8080\n"),
-        ("types", "3\n"),
-        ("result", "user 42\nno user\n"),
-        ("magic", "42\n"),
-        ("extension/server", "443\n8080\n"),
-        ("extension/effects", "42\n"),
-        ("extension/constraints", "value: 42\n42\n"),
-        ("extension/nested", "42\nok\n"),
-        ("extension/settings", "localhost:8080\n8080\n"),
-    ] {
+    for &(file, expected) in common::PROGRAMS {
         let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
             .args([
                 "--strict",

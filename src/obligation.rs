@@ -1,32 +1,9 @@
 //! Source claims and instantiated function requirements share a proof context.
 use crate::{
     Evidence, Report, Span,
-    extension::literal,
     rules::Rules,
-    signature,
-    syntax::Expr,
-    types::{Judgment, Names, Verdict},
+    types::{Judgment, Verdict},
 };
-
-pub(crate) fn claim(n: Expr<'_>, names: &Names, out: &mut Report) {
-    let args = n.field("arguments").map(Expr::list).unwrap_or_default();
-    let [arg] = args.as_slice() else {
-        out.emit(
-            n.span(),
-            "InvalidClaim",
-            "prove takes one literal proposition",
-        );
-        return;
-    };
-    match literal(*arg)
-        .ok_or_else(|| "expected a literal proposition".to_owned())
-        .and_then(|s| signature::judgment(s, names))
-    {
-        Ok(goal) => out.require(n.span(), &goal, &[]),
-        Err(e) => out.emit(n.span(), "InvalidClaim", e),
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct Obligation {
     span: Span,

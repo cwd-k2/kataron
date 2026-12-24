@@ -6,21 +6,21 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | --- | --- |
 | xs/code.h | [CODE Magic](magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
 | xs/proof.h | Local identity checks and shared CV inspection helpers |
-| xs/optree.h and lib/Kataron/Optree.pm | Export structural OP children, fixed signature slots and PAD names for the CHECK subprocess |
+| xs/optree.h and lib/Kataron/Optree.pm | Export structural OP children, fixed signature slots and PAD names at CHECK |
 | xs/witness.h | Compare Rust evidence with the finalized instructions without changing the CV |
 | xs/pads.h | Bind lexical ordinals to PADNAME entries and bypass verified variable attributes |
 | xs/contracts.h | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
 | xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
-| Kataron.xs and lib/Kataron/Keyword.pm | Lexical declaration handling and dispatch to the Perl API |
-| src/syntax/surface.rs | Normalize declaration operands for Tree-sitter and map byte boundaries back to the original file |
+| Kataron.xs | Load the Magic block hook and expose the native runtime API |
+| src/syntax/contract.rs and surface.rs | Recognize contracts at Perl syntax nodes and preserve byte offsets in the parser buffer |
 | src/rules/source.rs | Compile inline clauses into the same theory as provider manifests |
 | src/syntax.rs | Tree-sitter document, typed access to nodes, syntax recovery, byte ranges, UTF-16 and incremental edits |
 | src/ir/mod.rs | Common executable instructions, operands and binding identities for a document |
 | src/ir/source.rs | Lower Tree-sitter expressions and retain source sites |
 | src/ir/perl.rs | Lower Perl postorder records and link complete bodies to source sites |
-| src/signature/ and lib/Kataron/Syntax.pm | Inline contracts and native descriptor parsing |
+| src/signature/ | Parse types, binders, propositions and effect expressions |
 | src/types/ | Value types, definitions, unions and three-way verdicts. instantiate.rs handles substitution and display.rs handles rendering |
-| src/index/ | Package and function indexing. declarations.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
+| src/index/ | Package and function indexing. contract.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
 | src/extension.rs | Library exports, explicit imports and literal names |
 | src/types/effects.rs | Symbolic rows, substitution, union and inclusion under assumptions |
 | src/check/effects.rs | Body traces, effect propagation and call instantiation evidence |
@@ -33,7 +33,7 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/runtime/ops.rs | Encode supported expressions as instruction sequences |
 | src/subtype.rs | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
 | src/obligation.rs | Source propositions, obligation collection and discharge after inference stabilizes |
-| lib/Kataron/Rules.pm | Compile-time registration, adapter source tracking and JSON export |
+| lib/Kataron/Rules.pm | Compile-time provider registration and JSON export |
 | src/rules/mod.rs | Manifest validation, project closure, aliases and proof obligations |
 | src/rules/logic.rs | First-order terms, positive clauses, bounded search and derivation replay |
 | src/rules/project.rs | Source observations and projection of generated bindings |
@@ -47,15 +47,11 @@ The Rust library is the only static checker. The Perl distribution builds its ow
 | src/workspace.rs | File collection, cross-file resolution, analysis snapshots and invalidation |
 | src/bin/kataron-check | Terminal diagnostics, project and source proof modes |
 | src/bin/kataron-lsp | Document updates and editor queries including proof hover |
-| lib/Kataron.pm | Import options and exports |
-| lib/Kataron/Attributes.pm | Install attribute handlers and check hook ownership |
-| lib/Kataron/Compiler.pm | Source registration, CHECK scheduling and the CLI bridge |
-| lib/Kataron/RuntimeProof.pm | Validate proof records, resolve their source files and dispatch to XS |
-| lib/Kataron/Declarations.pm | Register type definitions and install nominal constructors and extractors |
-| lib/Kataron/Template.pm | Simultaneous substitution for generic aliases and tagged payloads |
-| lib/Kataron/Registry.pm and Library.pm | Per-package definitions, checked constructors and compile-time imports |
-| lib/Kataron/Adapter.pm | Boolean predicates, throwing Moo validators and Mouse constraints |
-| lib/Kataron/Runtime.pm and Data.pm | Value validators, subroutine wrappers, scalar stores and tagged values |
+| lib/Kataron.pm | Load XS for generated native Perl |
+| src/runtime/emit/native.rs | Select eligible signatures and emit private CV and lexical metadata |
+| lib/Kataron/Runtime.pm | Install native plans, scalar guards and tagged scalar constructors |
+| lib/Kataron/RuntimeProof.pm | Validate complete proof batches and source identity before dispatch to XS |
+| example/extension/Local/Validators.pm | Delegate object validation to a checked Perl boundary |
 
 ## Following one signature
 
@@ -63,7 +59,7 @@ The frontend extracts static binders, parameters, an optional result and premise
 
 ## Two inputs to one checker
 
-The standalone CLI and LSP lower Tree-sitter expressions to instructions with ordered inputs. At CHECK, the native backend can also supply compiled function bodies. XS walks structural children of each eligible named sub, including both arms of a branch. It exports a postorder stream with operand counts and PAD identities. A fused arithmetic write and an explicit scalar store both become assignments. No frame values are read. The compiler passes the versioned JSON in a temporary file via `--perl-ops FILE` to the same checker process.
+The standalone CLI and LSP lower Tree-sitter expressions to instructions with ordered inputs. At CHECK, the native backend can also supply compiled function bodies. XS walks structural children of each eligible named sub, including both arms of a branch. It exports a postorder stream with operand counts and PAD identities. A fused arithmetic write and an explicit scalar store both become assignments. No frame values are read. To replay an exported operation stream, pass the versioned JSON to `kataron-check --perl-ops FILE` alongside the original sources.
 
 Rust reconstructs instructions from the stream and associates operands with exact source locations. It checks the file, qualified name, signature, declarations, attributes, operators and operand order before choosing an entire body. Matched lexicals use CV-local PAD indices in the flow environment. The same checker handles expression types, calls, refinements, joins and returns for both inputs. The runtime proof writer consumes that program and the final report. Installing an optimization still requires a separate match against the live executable ops.
 
@@ -79,9 +75,9 @@ At CHECK, Perl validates the required fields of the complete response before dis
 
 ## Declaration boundary
 
-The XS extension uses [wrap_keyword_plugin](https://perldoc.perl.org/perlapi#wrap_keyword_plugin) with lexical hints. It accepts declarations in statement position in any enabled lexical scope. The lexer reads a restricted operand and [parse_fullstmt](https://perldoc.perl.org/perlapi#parse_fullstmt) compiles a helper import immediately for static declarations. A scalar splice instead compiles a registration call executed by the enclosing block. Perl parses the predicate following `where` in a refinement. The hook delegates ordinary calls and hash keys to Perl. No source filter or application-wide text replacement runs in Perl. The keyword API is experimental. Rebuild and test against each supported interpreter.
+Rust parses all source contracts, including those used by native execution. A temporary buffer masks annotation ranges without changing byte offsets. Tree-sitter verifies their positions and the editor retains the original text. Literal declarations go to the index. Only explicit materialization runs a trusted generator.
 
-The standalone frontend checks candidate ranges against statement boundaries and lexically scoped imports. It handles the development syntax by introducing literal operands in a private parser buffer. The editor retains original text and UTF-16 positions. Documents containing declarations are reparsed on edit. Changing an inline rule rebuilds the theory across the workspace. Explicit instances and rule names are trusted inputs, just like manifest entries.
+Both emitters use the same resolved signatures and descriptors. Native output contains private attributes that link a CV or lexical slot to generated metadata. The source checker rejects these attributes in user input. The XS block hook prepares eligible CVs during Perl compilation. At CHECK the runtime can install a verified witness. Complex signatures such as tuple returns and callback parameters use the shared Perl boundary.
 
 ## Reanalysis
 
@@ -93,7 +89,7 @@ Keep a single current grammar. When syntax or APIs change, migrate implementatio
 
 ## Validation
 
-Run `mise run test` or the explicit commands in the README. The Perl and Rust parsers share t/fixtures/types.json. Operator fixtures specify inputs and results independently of the parser. Rust integration tests start both binaries over real process boundaries and exercise CHECK, UTF-16 positions and stale changes. Perl tests cover scalar stores, result count, argument checks and constructor dispatch.
+Run `mise run test` or the explicit commands in the README. The type parser round-trips t/fixtures/types.json. The stock and native emitters run the same reference fragments and example programs. Operator fixtures specify inputs and results independently of the parser. Rust integration tests start both binaries over real process boundaries and exercise CHECK, UTF-16 positions and stale changes. Perl tests cover scalar stores, result count, argument checks and constructor dispatch.
 
 Sources include [Perl context](https://perldoc.perl.org/perldata#Context), [attributes](https://perldoc.perl.org/attributes), [Perl operators](https://perldoc.perl.org/perlop), the [Perl grammar](https://github.com/tree-sitter-perl/tree-sitter-perl) and the [language server protocol](https://microsoft.github.io/language-server-protocol/).
 

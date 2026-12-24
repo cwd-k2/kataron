@@ -1,16 +1,17 @@
+use lib 't/lib';
+use Native qw(--runtime-only);
 use v5.40;
 use Test::More;
 my @warnings;
 BEGIN { $SIG{__WARN__} = sub { push @warnings, @_ } }
 use Kataron;
-use Kataron -runtime;
+use Kataron;
 use Kataron;
 BEGIN { $SIG{__WARN__} = 'DEFAULT' }
 is_deeply \@warnings, [], 'repeated imports do not redefine the helpers';
-sub read_int :T(Int -> Int) ($n) { $n }
+sub read_int($n: Int): Int { $n }
 eval { read_int('oops') };
-like $@, qr/argument 1 expected Int/, 'runtime option is retained';
-eval q{ package Local::Existing; sub type { 42 } use Kataron; };
-is $@, '', 'keywords leave subroutine names available';
-is Local::Existing::type(), 42, 'existing implementation is preserved';
+like $@, qr/argument 1 expected Int/, 'runtime check is retained';
+sub type { 42 }
+is type(),42,'ordinary Perl names are available';
 done_testing;

@@ -18,47 +18,49 @@ fn codes(s: &str) -> Vec<&'static str> {
 #[test]
 fn structural_propositions_use_the_assignment_relation() {
     let s = r#"use Kataron;
-        prove Int <: Num;
-        prove Int? <: (Str | Num)?;
-        prove {x: Int, y: Str} <: {x: Int};
-        prove (Num -> Int ![]) <: (Int -> Num ![IO]);
-        prove [Int] <: [Num];
-        prove (Int -> Num) <: (Num -> Int);
-        prove (Int -> Num ![IO]) <: (Int -> Num ![]);
-        prove (Int -> Num) <: (Int -> Num ![]);
-        prove {} <: {x?: Int};"#;
+        def proof1: IsSubtype<Int, Num> = auto_prove();
+        def proof2: IsSubtype<Int | Undef, Str | Num | Undef> = auto_prove();
+        def proof3: IsSubtype<+{ x: Int, y: Str }, +{ x: Int }> = auto_prove();
+        def proof4: IsSubtype<[Pure](Num) -> Int, [IO](Int) -> Num> = auto_prove();
+        def proof5: IsSubtype<ArrayRef<Int>, ArrayRef<Num>> = auto_prove();
+        def proof6: IsSubtype<(Int) -> Num, (Num) -> Int> = auto_prove();
+        def proof7: IsSubtype<[IO](Int) -> Num, [Pure](Int) -> Num> = auto_prove();
+        def proof8: IsSubtype<(Int) -> Num, [Pure](Int) -> Num> = auto_prove();
+        def proof9: IsSubtype<+{}, +{ x?: Int }> = auto_prove();"#;
     let r = workspace(s).analyze();
     assert_eq!(r["app.pl"].evidence.len(), 4, "{r:?}");
     assert_eq!(codes(s), ["Unproven"; 5]);
     assert_eq!(
-        codes("my $a :T([Int])=[1]; my $b :T([Num])=$a;"),
+        codes("my $a: ArrayRef<Int>=[1]; my $b: ArrayRef<Num>=$a;"),
         ["TypeMismatch"]
     );
 }
 #[test]
 fn local_bounds_are_rigid_transitive_and_scoped() {
-    let s = r#"sub inc :T(a -> Int where a <: Int) ($x){ $x+1 }
-        sub pass :T(a, b -> Int where a <: b, b <: Int) ($x,$y){ inc($x) }
+    let s = r#"sub inc<a: Type>($x: a): Int where IsSubtype<a, Int>{ $x+1 }
+        sub pass<a: Type, b: Type>($x: a, $y: b): Int where IsSubtype<a, b> & IsSubtype<b, Int>{ inc($x) }
         pass(1,2); inc('bad');"#;
     assert_eq!(codes(s), ["Unproven"]);
     assert_eq!(
-        codes("sub cyclic :T(a,b -> Num where a <: b, b <: a) ($x,$y){$x}"),
+        codes(
+            "sub cyclic<a: Type, b: Type>($x: a, $y: b): Num where IsSubtype<a, b> & IsSubtype<b, a>{$x}"
+        ),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("sub f :T(a -> a where a <: Num) ($x){1}"),
+        codes("sub f<a: Type>($x: a): a where IsSubtype<a, Num>{1}"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("sub f :T(a -> a where a <: Num) ($x){$x} f($missing);"),
+        codes("sub f<a: Type>($x: a): a where IsSubtype<a, Num>{$x} f($missing);"),
         ["Unproven"]
     );
 }
 #[test]
 fn recursive_instances_cannot_leak_between_calls_or_functions() {
-    let s = r#"sub show :T(a -> Str where Printable(a)) ($a){'ok'}
-        sub yes :T(a -> Str where Printable(a)) ($a){ show([$a]) }
-        sub no :T(a -> Str) ($a){ show($a) }
+    let s = r#"sub show<a: Type>($a: a): Str where Printable<a>{'ok'}
+        sub yes<a: Type>($a: a): Str where Printable<a>{ show([$a]) }
+        sub no<a: Type>($a: a): Str{ show($a) }
         show([[1]]); show([1.2]); show($missing);"#;
     let mut w = workspace(s);
     let mut snap = w.snapshot();
@@ -128,7 +130,9 @@ fn project_and_source_queries_use_the_same_horn_proof() {
     let rules = Rules::parse([manifest.to_string().as_bytes()]).unwrap();
     let proof = rules.proofs().unwrap();
     rules.verify(&proof).unwrap();
-    let report = workspace("use Kataron; prove Printable([[Int]]);").analyze();
+    let report =
+        workspace("use Kataron; def proof10: Printable<ArrayRef<ArrayRef<Int>>> = auto_prove();")
+            .analyze();
     assert_eq!(proof[0].steps, report["app.pl"].evidence[0].steps);
     manifest["goals"] = json!([["Printable", ["array", "Num"]]]);
     assert!(Rules::parse([manifest.to_string().as_bytes()]).is_err());

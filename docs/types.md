@@ -27,7 +27,7 @@ def Scores: Type = Array<Int>;
 my @scores: Scores = (2, 3);
 my $scores: ArrayRef<Int> = [2, 3];
 
-sub entry[Pure](): Tuple<Int, Str> { return (42, 'Lin') }
+sub entry(): Tuple<Int, Str> { return (42, 'Lin') }
 my ($id: Int, $name: Str) = entry();
 my $pair: TupleRef<Int, Str> = [entry()];
 ```

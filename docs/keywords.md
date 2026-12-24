@@ -12,7 +12,7 @@ Kataron declarations use ordinary Perl statement boundaries. The compiler recogn
 | `impl Printable<Int> = axiom();` | Trusted fact available to search |
 | `where<T: Type> (Printable<T>) { ... }` | Shared static parameters and premises |
 | `my $id: Id = 42;` | Storage contract |
-| `sub id<T: Type>[Pure]($x: T): T { $x }` | Generic subroutine |
+| `sub id<T: Type>($x: T): T { $x }` | Generic subroutine |
 
 A type parameter exists only inside its binder. Static application uses angle brackets. Value arguments use parentheses. A single colon introduces a classification. Double colons qualify a name.
 

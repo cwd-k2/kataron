@@ -3,7 +3,6 @@ use v5.40;
 use B ();
 use Cwd ();
 use JSON::PP ();
-use Kataron::Attributes ();
 
 # Validate the whole response before any live CV can change. Type judgments
 # belong to the checker. Here we check only the wire format and provenance.
@@ -43,7 +42,7 @@ sub install ($json, $runtime) {
         next unless defined $actual && $actual eq $file;
         if ($pads) {
             my ($pkg) = $name =~ /^(.*)::/;
-            next unless defined $pkg && Kataron::Attributes::owns_scalar_hook($pkg);
+            next unless defined $pkg && Kataron::Runtime::owns_scalar_hook($pkg);
         }
         Kataron::Magic::_apply_proof($cv, $name, $shape, $pads);
     }

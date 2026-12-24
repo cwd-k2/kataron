@@ -1,10 +1,10 @@
-/* A scalar newtype is a brand on a value, never on its storage slot.
+/* A scalar constructor tag is a brand on a value, never on its storage slot.
  * Perl also propagates value magic through a temporary accumulator for
  * operators, which is inappropriate for nominal identity. */
 static void k_propagate(pTHX_ SV *, MAGIC *, SV *, MAGIC *);
 
 static const struct ScalarValueMagicFunctions k_value = {
-    .ver = 2, .shape = MGv2s_SCALARVALUE, .debug_name = "Kataron/newtype",
+    .ver = 2, .shape = MGv2s_SCALARVALUE, .debug_name = "Kataron/scalar_value",
     .propagate = k_propagate,
 };
 #define K_VALUE ((const struct MagicFunctions *)&k_value)
@@ -99,7 +99,7 @@ static bool k_accepts(pTHX_ const char *t, SV *value)
 /* Constructor and extractor XSUBs carry their package-qualified identity
  * on their own CV. The brand name and original payload are shared by copies. */
 static const struct CodeMagicFunctions k_factory = {
-    .ver = 2, .shape = MGv2s_CODE, .debug_name = "Kataron/newtype_factory",
+    .ver = 2, .shape = MGv2s_CODE, .debug_name = "Kataron/scalar_factory",
 };
 #define K_FACTORY ((const struct MagicFunctions *)&k_factory)
 
@@ -129,11 +129,11 @@ static SV *k_unwrap(pTHX_ SV *name, SV *value)
     return out;
 }
 
-static XS(k_newtype)
+static XS(k_scalar_factory)
 {
     dXSARGS;
     MAGIC *factory = sv_magicv2_find_by_funcs((SV *)cv, K_FACTORY);
-    if (!factory || items != 1) croak("Kataron: expected one newtype argument");
+    if (!factory || items != 1) croak("Kataron: expected one constructor argument");
     SV *name = MgAUXSV(factory);
     if (MgPRIV(factory) == 'u') {
         SV *plain = k_unwrap(aTHX_ name, ST(0));

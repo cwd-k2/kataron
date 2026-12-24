@@ -96,20 +96,16 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
     fs::remove_dir(temp).unwrap();
 }
 #[test]
-fn perl_check_is_explicit_and_propagates_errors() {
+fn cli_propagates_static_errors() {
     let path = std::env::temp_dir().join(format!("kataron-check-{}.pl", std::process::id()));
     for (expr, ok) in [("1", true), ("'bad'", false)] {
         fs::write(
             &path,
-            format!("use v5.40; use Kataron -check; my $n :T(Int) = {expr};\n"),
+            format!("use v5.40; use Kataron; my $n: Int = {expr};\n"),
         )
         .unwrap();
-        let out = Command::new("perl")
-            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
-            .arg("-Ilib")
-            .arg("-c")
+        let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
             .arg(&path)
-            .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
             .output()
             .unwrap();
         assert_eq!(
@@ -139,9 +135,8 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
     let lib = url("NetworkTypes.pm");
     let class = url("Endpoint.pm");
     let app = url("app.pl");
-    let types = include_str!("../t/lib/NetworkTypes.pm");
-    let src =
-        "use NetworkTypes qw(Port); my $e=Endpoint->new(port=>Port(80));\nmy $n :T(Int)=$e->port;";
+    let types = include_str!("../example/extension/NetworkTypes.pm");
+    let src = "use NetworkTypes qw(Port); my $e=Endpoint->new(port=>80);\nmy $n: Int=$e->port;";
     let open = |uri: &str, text: &str| json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"perl","version":1,"text":text}}});
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
@@ -150,7 +145,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
         open(&class, include_str!("../example/extension/Endpoint.pm")),
         open(&app, src),
         json!({"id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":app},"position":{"line":1,"character":19}}}),
-        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":lib,"version":2},"contentChanges":[{"text":types.replace("= Int where","= Str where")}]}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":lib,"version":2},"contentChanges":[{"text":types.replace("= Int { IsPort($_) }","= Str")}]}}),
         json!({"id":3,"method":"shutdown","params":null}),
         json!({"method":"exit","params":null}),
     ];

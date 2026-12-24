@@ -1,14 +1,14 @@
 use v5.40;
 use Time::HiRes qw(clock_gettime CLOCK_PROCESS_CPUTIME_ID);
-use Kataron -runtime;
+use Kataron;
 
-newtype Id = Int;
-sub positive :T(Int -> Bool) ($x) { $x > 0 }
-sub width :T(Str -> Int) ($s) { return length $s }
-sub twice :T(Int -> Num) ($x) { $x * 2 }
+data Id = Id(Int);
+sub positive($x: Int): Bool { $x > 0 }
+sub width($s: Str): Int { return length $s }
+sub twice($x: Int): Num { $x * 2 }
 
-sub local_plain :T(Int -> Num) ($n) { my $x = $n; $x = $x * 2; $x }
-sub local_typed :T(Int -> Num) ($n) { my $x :T(Num) = $n; $x = $x * 2; $x }
+sub local_plain($n: Int): Num { my $x = $n; $x = $x * 2; $x }
+sub local_typed($n: Int): Num { my $x: Num = $n; $x = $x * 2; $x }
 
 my $n = 500_000;
 my $m = 20_000;
@@ -33,7 +33,7 @@ for my $case (@cases) {
     for (0..7) {
         my $start = clock_gettime(CLOCK_PROCESS_CPUTIME_ID);
         $run->();
-        push @times, (clock_gettime(CLOCK_PROCESS_CPUTIME_ID) - $start) * 1e9 / ($count // $n) / $ops if $_;
+        push @times, (clock_gettime(CLOCK_PROCESS_CPUTIME_ID) - $start) * 1e9 / ($count // $n) / ($ops // 1) if $_;
     }
     die "wrong result for $name" unless $name eq 'ID copy' ? Id::unwrap($id) == 42
         : $name eq 'positive' ? $sink : $name eq 'width' ? $sink == 6 : $sink == 42;

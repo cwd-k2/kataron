@@ -29,7 +29,6 @@ pub(super) fn encode(t: &Ty) -> Term {
                 .collect(),
         ),
         Named(n) => List(vec!["named".into(), n.as_str().into()]),
-        Refined(n, x) => List(vec!["refined".into(), n.as_str().into(), encode(x)]),
         Union(ts) => List(
             std::iter::once("union".into())
                 .chain(ts.iter().map(encode))

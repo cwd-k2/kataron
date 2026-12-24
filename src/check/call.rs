@@ -532,6 +532,23 @@ impl Check<'_> {
                 Bool
             }
             "wantarray" => Bool.nullable(),
+            // A bare declaration in statement position cannot become an
+            // unchecked external call. Local subs and providers resolved above
+            // retain their normal Perl call semantics.
+            "type" | "refine" | "newtype" | "prove" | "instance" | "effect" | "fact" | "rule"
+            | "goal"
+                if n.text().strip_prefix(name).is_some_and(|tail| {
+                    tail.starts_with(char::is_whitespace) && !tail.trim_start().starts_with('(')
+                }) =>
+            {
+                self.out.emit(
+                    n.span(),
+                    "Syntax",
+                    "expected def, data, impl or where for a declaration",
+                );
+                self.body.uncertain = true;
+                Unknown
+            }
             _ => self.unresolved(
                 n,
                 &args,

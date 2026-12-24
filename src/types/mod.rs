@@ -42,7 +42,6 @@ pub enum Ty {
     Named(String),
     /// A vacant slot is a parameter absent from this constructor's payload.
     Data(String, Vec<Option<Ty>>),
-    Refined(String, Box<Ty>),
     Tuple(Vec<Ty>),
     TupleRef(Vec<Ty>),
     ScalarRef(Box<Ty>),
@@ -211,9 +210,7 @@ impl Ty {
         match self {
             Unknown => true,
             Context(s, l) => s.uncertain() || l.uncertain(),
-            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => {
-                t.uncertain()
-            }
+            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.uncertain(),
             Data(_, args) => args.iter().flatten().any(Self::uncertain),
             Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
             Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {

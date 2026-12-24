@@ -40,7 +40,7 @@ fn build(
         Union(ts) => format!("['union',{}]", list(ts)?),
         Intersection(ts) => format!("['intersection',{}]", list(ts)?),
         Constraint(base, p) => format!(
-            "['refined',{},sub {{ local $_ = shift; scalar({p}) }},{}]",
+            "['refined',{},sub {{ local $_ = shift; scalar do {{ {p} }} }},{}]",
             child(base)?,
             quote(p)
         ),

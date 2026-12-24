@@ -9,7 +9,7 @@ run = "sh tools/build-perl.sh"
 
 [tasks.bench]
 depends = ["build"]
-run = "perl -Mblib tools/bench-magic.pl"
+run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --run tools/bench-magic.pl"
 
 [tasks.build]
 depends = ["perl"]
@@ -21,6 +21,7 @@ run = [
   "cargo fmt --check",
   "cargo test --locked",
   "make test",
+  "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl",
   "cargo run --locked --bin kataron-check -- --strict example",
   "target/debug/kataron-check --strict --run example/ports.pl",
   "target/debug/kataron-check --strict --run example/result.pl",

@@ -1,14 +1,16 @@
+use lib 't/lib';
+use Native qw(--runtime-only);
 use v5.40;
 use Test::More;
 use Config;
 use Scalar::Util qw(dualvar);
-use Kataron -runtime;
+use Kataron;
 
-newtype Id = Int;
-newtype Other = Int;
+data Id = Id(Int);
+data Other = Other(Int);
 my ($slot, $a, $b) = (Id(0), Id(7), Id(-9));
 sub put ($v) { $slot = $v; 1 }
-sub switch_id :T(Id -> Id) ($v) { $slot = $v; $slot }
+sub switch_id($v: Id): Id { $slot = $v; $slot }
 my $copy = sub { $slot = $a; $slot = $b; 1 };
 my $alias = \$slot;
 for (1..1000) {

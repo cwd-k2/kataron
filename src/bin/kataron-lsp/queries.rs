@@ -120,6 +120,9 @@ impl Server {
                     "ScalarRef",
                     "Type",
                     "Effect",
+                    "Pure",
+                    "AnyEffect",
+                    "Kind",
                     "Row",
                     "Prop",
                 ] {

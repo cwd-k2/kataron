@@ -5,7 +5,7 @@ use NetworkTypes qw(Port SystemPort MaybePort);
 def numeric: IsSubtype<SystemPort, Num> = auto_prove();
 def optional: IsSubtype<Port, MaybePort> = auto_prove();
 
-sub listen_port[Pure]($port: MaybePort): Port {
+sub listen_port($port: MaybePort): Port {
     return $port if defined $port;
     return 8080;
 }

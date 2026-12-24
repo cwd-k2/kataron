@@ -1,16 +1,18 @@
+use lib 't/lib';
+use Native qw(--runtime-only);
 use v5.40;
 use Test::More;
 use Scalar::Util qw(dualvar);
-use Kataron -runtime;
+use Kataron;
 
 # The proof uses executable ops and pad identities, never source spelling.
-sub exact :T(Int -> Int) ($n) {return $n}
-sub same :T(a -> a) ($x) {$x}
-sub literal :T(-> Int) () { 42 }
-sub wrong_constant :T(-> Int) () { 'bad' }
-sub replaced :T(Int -> Int) ($n) { $n='bad'; return $n }
-sub altered :T([Int] -> [Int]) ($r) { push @$r,'bad'; $r }
-sub other_pad :T(Int -> Int) ($n) { my $m='bad'; $m }
+sub exact($n: Int): Int {return $n}
+sub same<a: Type>($x: a): a {$x}
+sub literal(): Int { 42 }
+sub wrong_constant(): Int { 'bad' }
+sub replaced($n: Int): Int { $n='bad'; return $n }
+sub altered($r: ArrayRef<Int>): ArrayRef<Int> { push @$r,'bad'; $r }
+sub other_pad($n: Int): Int { my $m='bad'; $m }
 is Kataron::Magic::elision(\&exact),'parameter';
 is Kataron::Magic::elision(\&same),'parameter';
 is Kataron::Magic::elision(\&literal),'constant';
@@ -33,16 +35,16 @@ like $@,qr/return expected Int/;
 
 # All paths must yield one compatible value. Every argument is still
 # checked, including the side not selected by the branch.
-newtype Id = Int;
-newtype Other = Int;
-sub select_one :T(Bool, a, a -> a) ($f,$x,$y) { $f ? $x : $y }
-sub first :T(a, a -> a) ($x,$y) { return $x if defined $x; $y }
-sub fallback :T(Int, Int -> Int) ($x,$y) { return $x unless $y; 2 }
-sub second :T(Str, Int -> Int) ($x,$y) { $y }
-sub project :T(a, b, b -> b) ($x,$y,$z) { $z }
-sub widen :T(Int -> Any) ($x) { $x }
-sub number :T(Num -> Num) ($x) { $x + 0 }
-my $choose = sub :T(Bool, Int -> Int) ($flag,$n) { $flag ? $n : 0 };
+data Id = Id(Int);
+data Other = Other(Int);
+sub select_one<a: Type>($f: Bool, $x: a, $y: a): a { $f ? $x : $y }
+sub first<a: Type>($x: a, $y: a): a { return $x if defined $x; $y }
+sub fallback($x: Int, $y: Int): Int { return $x unless $y; 2 }
+sub second($x: Str, $y: Int): Int { $y }
+sub project<a: Type, b: Type>($x: a, $y: b, $z: b): b { $z }
+sub widen($x: Int): Any { $x }
+sub number($x: Num): Num { $x + 0 }
+my $choose = sub ($flag: Bool, $n: Int): Int { $flag ? $n : 0 };
 for (\&select_one, \&first, \&fallback, $choose) {
     is Kataron::Magic::elision($_), 'branches', 'both exits proven';
 }
@@ -75,14 +77,14 @@ is second('text', $dual), 'answer', 'projection preserves the display string';
 is number($dual), 42, 'an integer dualvar satisfies Num';
 is first($dual, 42), 'answer', 'generic category agrees with the numeric contract';
 
-sub bad_left :T(Int -> Int) ($f) { $f ? 'bad' : 1 }
-sub bad_right :T(Int -> Int) ($f) { return 1 if $f; 'bad' }
-sub bad_count :T(Int -> Int) ($f) { return (1,2) if $f; 0 }
-sub bad_pad :T(Bool, Int, Str -> Int) ($f,$x,$y) { $f ? $x : $y }
-sub narrow :T(Num -> Int) ($x) { $x }
-sub overloaded :T(Any, Int -> Int) ($x,$y) { $x ? $y : 0 }
-sub computed :T(Int -> Int) ($x) { $x ? $x + 1 : 0 }
-sub unclear :T([Int], Int -> Int) ($xs,$x) { $x }
+sub bad_left($f: Int): Int { $f ? 'bad' : 1 }
+sub bad_right($f: Int): Int { return 1 if $f; 'bad' }
+sub bad_count($f: Int): Int { return (1,2) if $f; 0 }
+sub bad_pad($f: Bool, $x: Int, $y: Str): Int { $f ? $x : $y }
+sub narrow($x: Num): Int { $x }
+sub overloaded($x: Any, $y: Int): Int { $x ? $y : 0 }
+sub computed($x: Int): Int { $x ? $x + 1 : 0 }
+sub unclear($xs: ArrayRef<Int>, $x: Int): Int { $x }
 for (\&bad_left, \&bad_right, \&bad_count, \&bad_pad, \&narrow,
      \&overloaded, \&computed, \&unclear) {
     is Kataron::Magic::elision($_), undef, 'retain checks on unproven paths';

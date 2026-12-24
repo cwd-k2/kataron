@@ -6,9 +6,11 @@ fn integral(t: &Ty, given: &[Judgment]) -> bool {
 
 pub(super) fn negate(t: Ty, given: &[Judgment]) -> Ty {
     match t {
-        Refined(..) | Var(_) if integral(&t, given) => Int,
-        Refined(..) | Var(_) if crate::subtype::check(&t, &Num, given, None) == Verdict::Ok => Num,
-        Refined(..) | Var(_) => Unknown,
+        Constraint(..) | Var(_) if integral(&t, given) => Int,
+        Constraint(..) | Var(_) if crate::subtype::check(&t, &Num, given, None) == Verdict::Ok => {
+            Num
+        }
+        Constraint(..) | Var(_) => Unknown,
         Union(ts) => ts
             .into_iter()
             .map(|t| negate(t, given))

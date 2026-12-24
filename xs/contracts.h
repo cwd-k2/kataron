@@ -70,7 +70,7 @@ static const char *k_label(SV *type)
         return strEQ(SvPVX(d[0]), "refined") ? SvPVX(d[2]) : SvPVX(d[0]);
     }
     const char *tag = SvPVX(type);
-    return *tag == '#' ? "named" : *tag == '$' ? "var" : tag;
+    return *tag == '#' ? "variant" : *tag == '$' ? "var" : tag;
 }
 
 /* A user predicate or tied FETCH can remove its parent element while

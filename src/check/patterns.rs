@@ -8,21 +8,11 @@ impl Check<'_> {
         let outer = std::mem::take(&mut self.body);
         let env = self.env.clone();
         let parameters = index::params(n);
-        let annotation = if let Some(h) = n.header() {
+        let annotation = n.header().and_then(|h| {
             crate::signature::contract::signature(h, self.names, &self.params)
                 .map_err(|e| self.out.emit(n.span(), "InvalidSignature", e))
                 .ok()
-        } else {
-            n.annotation(self.out).and_then(|a| {
-                match crate::signature::signature(a.get("value"), self.names) {
-                    Ok(sig) => Some(sig),
-                    Err(e) => {
-                        self.out.emit(a.span(), "InvalidSignature", e);
-                        None
-                    }
-                }
-            })
-        };
+        });
         let mut args = vec![];
         let scope = annotation.as_ref().map(|sig| {
             if parameters.len() != sig.args.len() {
@@ -76,7 +66,7 @@ impl Check<'_> {
         if sig.ret == Unknown {
             sig.ret = body.returns.into_iter().fold(tail, Ty::join)
         }
-        if sig.effects.is_none() && !body.uncertain {
+        if n.header().is_none_or(|h| h.effects.is_none()) && !body.uncertain {
             sig.effects = Some(body.effects);
         }
         Fn(Box::new(sig))

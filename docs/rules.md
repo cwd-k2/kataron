@@ -80,7 +80,7 @@ Express static aliases with `add_fact 'count', [alias => 'Settings', 'Count', 'I
 The project provider in `example/extension/Local/Objects.pm` declares framework and wrapper names as facts. Perl loops generate exact option patterns. Separate clauses derive accessors and constructor arguments. The Rust engine never interprets framework names or attribute options. A different DSL can produce a named argument without any accessor.
 
 ```perl
-use Kataron::Rules -adapter, qw(add_rule);
+use Kataron::Rules qw(add_rule);
 UNITCHECK {
     add_rule 'schema/count', [parameter => 'build', '?key', 'Int', 'required', [named => '?p'], 0],
         [use => 'Schema'], [declaration => '?p', 'column'],
@@ -88,7 +88,7 @@ UNITCHECK {
 }
 ```
 
-Here `column count => (kind => 'whole')` in a consumer of Schema describes a required Int argument to build. The optional `-adapter` installs an import method to include the consumer file in a saved check. For a custom import, export `include_source` and call `include_source((caller)[1])` there. See [runtime adapters](extensions.md#object-systems) for value validation.
+Here `column count => (kind => 'whole')` in a consumer of Schema describes a required Int argument to build. Load this provider in the manifest build script. Include the consumer module in the workspace or pass its directory with `--root`. See [runtime adapters](extensions.md#object-systems) for value validation.
 
 ## Proofs and trust
 

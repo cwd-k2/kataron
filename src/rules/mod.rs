@@ -112,7 +112,7 @@ impl Rules {
     fn extend(&mut self, manifest: Manifest) -> Result<()> {
         for c in manifest.rules {
             c.validate()?;
-            if c.head[0].text()? == "<:" {
+            if matches!(c.head[0].text()?, "IsSubtype" | "IsSubset") {
                 return Err("structural subtyping is reserved".into());
             }
             if matches!(
@@ -176,8 +176,10 @@ impl Rules {
         }
         for goal in manifest.goals {
             logic::ground(&goal)?;
-            if goal[0].text()? == "<:" {
-                return Err("use prove for structural subtyping".into());
+            if matches!(goal[0].text()?, "IsSubtype" | "IsSubset") {
+                return Err(
+                    "use auto_prove() in a source declaration for structural inclusion".into(),
+                );
             }
             self.goals.insert(goal);
         }
@@ -291,13 +293,6 @@ impl Rules {
         // the current observations. Local facts cannot prove a global goal.
         db.validate(&self.program, &facts)?;
         Ok(db)
-    }
-    pub(crate) fn generated(&self, pkg: &str, names: &mut Names) {
-        if let Some(generated) = self.types.get(pkg) {
-            for (name, ty) in generated {
-                names.entry(name.clone()).or_insert_with(|| ty.clone());
-            }
-        }
     }
     pub(crate) fn imports(
         &self,

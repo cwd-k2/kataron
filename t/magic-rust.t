@@ -1,24 +1,21 @@
+use lib 't/lib';
+use Native;
 use v5.40;
 use Test::More;
-BEGIN {
-    $ENV{KATARON_CHECK_BIN} //= 'target/debug/kataron-check';
-    plan skip_all => 'build kataron-check for the CHECK integration test'
-        unless -x $ENV{KATARON_CHECK_BIN};
-}
-use Kataron -check, -runtime;
+use Kataron;
 
-type Count = Int;
-sub wider :T(Count -> Num) ($x) { $x }
-sub width :T(Str -> Int) ($s) { return length $s }
-sub present :T(Str -> Bool) ($s) { defined $s }
-sub above :T(Int -> Bool) ($n) { $n > 3 }
-sub earlier :T(Int, Int -> Bool) ($x,$y) { $y < $x }
-sub equal :T(Str, Str -> Bool) ($x,$y) { $x eq $y }
-sub total :T(Int, Int -> Num) ($x,$y) { $x + $y }
-sub invert :T(Bool -> Bool) ($x) { !$x }
-sub bounded :T(Int -> Int) ($x) { $x + 1 }
-sub computed :T(Int -> Num) ($n) { my $x = $n + 1; $x }
-sub ordinary :T(Int -> Bool) ($n = 42) { $n > 0 }
+def Count: Type = Int;
+sub wider($x: Count): Num { $x }
+sub width($s: Str): Int { return length $s }
+sub present($s: Str): Bool { defined $s }
+sub above($n: Int): Bool { $n > 3 }
+sub earlier($x: Int, $y: Int): Bool { $y < $x }
+sub equal($x: Str, $y: Str): Bool { $x eq $y }
+sub total($x: Int, $y: Int): Num { $x + $y }
+sub invert($x: Bool): Bool { !$x }
+sub bounded($x: Int): Int { $x + 1 }
+sub computed($n: Int): Num { my $x = $n + 1; $x }
+sub ordinary($n: Int = 42): Bool { $n > 0 }
 
 BEGIN {
     is Kataron::Magic::elision(\&width), undef, 'no proof during compilation';

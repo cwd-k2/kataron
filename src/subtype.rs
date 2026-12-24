@@ -37,7 +37,7 @@ impl Solver<'_> {
         if let Some(steps) = &mut self.trace {
             steps.push(Step {
                 judgment: vec![
-                    "<:".into(),
+                    "IsSubtype".into(),
                     Term::Atom(a.to_string()),
                     Term::Atom(b.to_string()),
                 ],
@@ -113,9 +113,7 @@ impl Solver<'_> {
                     })
                 }),
             ),
-            (Constraint(base, _), _) | (Refined(_, base), _) => {
-                ("refinement", premise(self, base, b))
-            }
+            (Constraint(base, _), _) => ("refinement", premise(self, base, b)),
             (ScalarRef(x), ScalarRef(y)) | (Array(x), Array(y)) | (Hash(x), Hash(y)) => {
                 ("invariance", premise(self, x, y).and(premise(self, y, x)))
             }

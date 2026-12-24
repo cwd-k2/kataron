@@ -20,21 +20,9 @@ pub(crate) struct Product {
 
 impl fmt::Display for Effects {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if !self.products.is_empty() {
-            return write!(f, "![{}]", self.notation());
-        }
-        if self.labels.is_empty() && self.vars.len() == 1 {
-            return write!(f, "!{}", self.vars.first().unwrap());
-        }
-        let items = self
-            .labels
-            .iter()
-            .cloned()
-            .chain(self.vars.iter().map(|v| format!("..{v}")));
-        write!(f, "![{}]", items.collect::<Vec<_>>().join(", "))
+        write!(f, "[{}]", self.notation())
     }
 }
-
 impl Effects {
     pub fn label(name: &str) -> Self {
         Self {
@@ -165,7 +153,7 @@ impl Effects {
         Step {
             rule: Some(rule.into()),
             judgment: vec![
-                "<:".into(),
+                "IsSubset".into(),
                 Term::Atom(self.to_string()),
                 Term::Atom(max.to_string()),
             ],

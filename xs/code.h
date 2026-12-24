@@ -238,7 +238,7 @@ static const struct CodeMagicFunctions k_code = {
 };
 
 /* Attributes arrive too late for pre_newcv. Arm the compiling CV once
- * inside the lexical -runtime scope, before Perl finalizes the sub. */
+ * inside the generated native scope, before Perl finalizes the sub. */
 static void k_start(pTHX_ int full)
 {
     PERL_UNUSED_ARG(full);

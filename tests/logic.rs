@@ -17,9 +17,9 @@ fn theory(rules: Value, goals: Value) -> Result<Rules, String> {
 fn recursion_uses_local_argument_types_and_survives_edits() {
     let mut w = Workspace::default();
     w.set_rules(project());
-    let src = r#"my $x :T(Int?)=Local::Nested::first_leaf([[1]]);
-        my $y :T(Str?)=Local::Nested::first_leaf([[['hello']]]);
-        my $bad :T(Str?)=Local::Nested::first_leaf([1]);"#;
+    let src = r#"my $x: Int | Undef=Local::Nested::first_leaf([[1]]);
+        my $y: Str | Undef=Local::Nested::first_leaf([[['hello']]]);
+        my $bad: Str | Undef=Local::Nested::first_leaf([1]);"#;
     w.insert("app.pl", src.into());
     let mut state = w.snapshot();
     let issues = &state.reports["app.pl"].issues;
@@ -90,7 +90,10 @@ fn disagreement_is_reported_and_claims_stay_separate() {
     .unwrap();
     let mut w = Workspace::default();
     w.set_rules(rules);
-    w.insert("a.pl", "use Kataron; prove Int <: Str; f();".into());
+    w.insert(
+        "a.pl",
+        "use Kataron; def proof1: IsSubtype<Int, Str> = auto_prove(); f();".into(),
+    );
     assert_eq!(
         w.analyze()["a.pl"]
             .issues

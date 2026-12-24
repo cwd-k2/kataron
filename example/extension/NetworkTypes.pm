@@ -7,5 +7,5 @@ def IsPort($n: Int): Prop = 1 <= $n && $n <= 65535;
 def Port: Type = Int { IsPort($_) };
 def SystemPort: Type = Port { $_ < 1024 };
 def MaybePort: Type = Port | Undef;
-sub check_port[Pure]($n: Port): Port { $n }
+sub check_port($n: Port): Port { $n }
 1;

@@ -1,22 +1,23 @@
+use lib 't/lib';
+use Native qw(--runtime-only);
 use v5.40;
 use Test::More;
 use Config;
 use Scalar::Util qw(dualvar);
-use Kataron -runtime;
-use Kataron::Adapter qw(predicate);
+use Kataron;
 
-newtype UserId = Int;
-newtype ProductId = Int;
-newtype Label = Str;
-newtype Boxed = [Int];
+data UserId = UserId(Int);
+data ProductId = ProductId(Int);
+data Label = Label(Str);
+data Boxed = Boxed(ArrayRef<Int>);
 data Row = Item(UserId);
-sub roundtrip :T(UserId -> UserId) ($id) { $id }
-sub number :T(Int -> Int) ($n) { $n }
-sub generic :T(a -> a) ($arg) { $arg }
-sub mismatch :T(a -> a) ($arg) { ProductId(1) }
-sub wrap :T(UserId -> UserId) ($id) { return $id }
-sub changed :T(UserId -> UserId) ($id) { $id + 1 }
-my $is_id = predicate('UserId');
+sub roundtrip($id: UserId): UserId { $id }
+sub number($n: Int): Int { $n }
+sub generic<a: Type>($arg: a): a { $arg }
+sub mismatch<a: Type>($arg: a): a { ProductId(1) }
+sub wrap($id: UserId): UserId { return $id }
+sub changed($id: UserId): UserId { $id + 1 }
+my $is_id = sub ($v) { (Kataron::Magic::_brand($v) // '') eq 'main::UserId' };
 my $id = UserId(42);
 package Local::Source {
     sub TIESCALAR { bless {reads => 0}, shift }
@@ -31,8 +32,8 @@ is 0+$dual, 42;
 my $taint = q{
     use v5.40;
     use Scalar::Util qw(tainted);
-    use Kataron -runtime;
-    newtype Token = Int;
+    use Kataron::Runtime;
+    BEGIN { Kataron::Runtime::scalar_variant('main::Token','Int') }
     my $id = Token(0 + $ARGV[0]);
     die unless tainted(Token::unwrap($id));
 };
@@ -50,7 +51,7 @@ substr($edited, 0, 1) = 'Z';
 eval { Label::unwrap($edited) };
 like $@, qr/expected named/, 'substring mutation invalidates the brand';
 is Label::unwrap($label), "x\0\x{1F309}", 'other copies are independent';
-is_deeply Boxed::unwrap(Boxed([1,2])), [1,2], 'aggregate representation';
+is_deeply match(Boxed([1,2]), Boxed => sub ($v) { $v }), [1,2], 'aggregate representation';
 ok Kataron::Magic::native(\&roundtrip);
 ok Kataron::Magic::native(\&wrap);
 for my $raw (-42, 0, ~0, '007', dualvar(7, '007')) {
@@ -77,15 +78,15 @@ like $@, qr/expected Int/;
 eval { UserId::unwrap(ProductId(42)) };
 like $@, qr/expected named/;
 eval { roundtrip(42) };
-like $@, qr/argument 1 expected named/;
+like $@, qr/argument 1 expected variant/;
 eval { wrap(ProductId(1)) };
-like $@, qr/argument 1 expected named/;
+like $@, qr/argument 1 expected variant/;
 eval { number($id) };
 like $@, qr/expected Int/;
 eval { my $x = mismatch($id) };
 like $@, qr/return expected var/;
 eval { my $x = changed($id) };
-like $@, qr/return expected named/;
+like $@, qr/return expected variant/;
 $copy = 42;
 ok !$is_id->($copy), 'plain overwrite with equal payload';
 $copy = $id;
@@ -97,7 +98,7 @@ is UserId::unwrap(UserId($copy)),42;
 $copy = $id;
 undef $copy;
 ok !$is_id->($copy);
-my $slot :T(UserId) = $id;
+my $slot: UserId = $id;
 eval { $slot = ProductId(42) };
 like $@, qr/assignment/;
 is UserId::unwrap(roundtrip($slot)),42, 'typed slot preserves old value';

@@ -85,7 +85,7 @@ pub(crate) fn file(
     };
     for n in root.children() {
         match n.kind() {
-            "package_statement" => {
+            "package_statement" if n.child("block").is_none() => {
                 c.pkg = n.get("name").into();
                 c.names = &scope.packages[&c.pkg];
                 c.imports.clear();

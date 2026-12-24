@@ -19,7 +19,7 @@ sub remote[Audit | Network](): Int {
     Service::lookup('remote')
 }
 
-sub keep<R: Row>[Pure]($row: +{ id: Int, ..R }): +{ id: Int, ..R } {
+sub keep<R: Row>($row: +{ id: Int, ..R }): +{ id: Int, ..R } {
     $row
 }
 

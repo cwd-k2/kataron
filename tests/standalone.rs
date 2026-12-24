@@ -479,3 +479,62 @@ fn destructuring_separates_bounds_from_unchecked_values() {
         r.issues
     );
 }
+
+#[test]
+fn omitted_effects_propagate_through_bodies_callbacks_and_recursion() {
+    let src = r#"sub even($x: Int): Bool { $x ? odd($x-1) : true }
+    sub odd($x: Int): Bool { $x ? even($x-1) : false }
+    sub emit($x: Int): Int { say $x; $x }
+    sub log_rec($n: Int): Int { $n ? log_rec($n-1) : emit(0) }
+    sub relay<E: Effect>($f: [E]() -> Int): Int { $f->() }
+    my $plain = sub ($n: Int): Int { $n * 2 };
+    my $logged = sub (): Int { relay(sub { log_rec(2) }) };
+    "#;
+    let r = report(src);
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    for name in ["even", "odd", "$plain"] {
+        assert!(inferred(&r, name).contains("[Pure]"), "{name}");
+    }
+    for name in ["emit", "log_rec", "$logged"] {
+        assert!(inferred(&r, name).contains("[IO]"), "{name}");
+    }
+    assert!(inferred(&r, "relay").contains("[E]"));
+    assert!(
+        codes(&format!("{src} sub deny[Pure](): Int {{ log_rec(2) }}")).contains(&"EffectMismatch")
+    );
+}
+#[test]
+fn pure_requires_a_body_or_an_explicit_promise() {
+    for declaration in [
+        "sub target(): Int;",
+        "sub target[AnyEffect](): Int { 1 }",
+        "sub target(): Int { external() }",
+    ] {
+        let r = report(&format!(
+            "{declaration} sub wrapper(): Int {{ target() }} sub strict[Pure](): Int {{ wrapper() }}"
+        ));
+        assert!(!inferred(&r, "wrapper").contains("[Pure]"));
+        assert!(
+            r.issues.iter().any(|d| d.code == "Unproven"),
+            "{declaration}"
+        );
+    }
+    assert!(codes("sub target[Pure](): Int; sub checked[Pure](): Int { target() }").is_empty());
+}
+
+#[test]
+fn recursive_effects_can_shrink_after_an_editor_change() {
+    let mut w = Workspace::default();
+    let source = "sub count($n: Int): Int { return count($n-1) if $n; say 1; 0 }";
+    w.insert("lib.pl", source.into());
+    w.insert("app.pl", "sub run[Pure](): Int { count(4) }".into());
+    let mut snapshot = w.snapshot();
+    assert_eq!(snapshot.reports["app.pl"].issues[0].code, "EffectMismatch");
+    w.insert("lib.pl", source.replace("say 1;", ""));
+    snapshot.update(&w, "lib.pl");
+    assert_eq!(
+        inferred(&snapshot.reports["lib.pl"], "count"),
+        "[Pure](Int) -> Int"
+    );
+    assert!(snapshot.reports["app.pl"].issues.is_empty());
+}

@@ -1,6 +1,9 @@
+use lib 't/lib';
+use Native qw(--runtime-only --root example/extension);
 use v5.40;
 use Test::More;
-use lib 't/lib', 'example/extension';
+use NetworkTypes ();
+use lib 'example/extension';
 
 for my ($module, $class) (qw(Moo Endpoint Mouse Service)) {
     subtest $module => sub {

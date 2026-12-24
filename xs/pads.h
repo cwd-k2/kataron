@@ -47,7 +47,7 @@ static bool k_write(pTHX_ SV *shape, const k_pad_map *map, OP *op)
     return TRUE;
 }
 
-/* my $x :T(...) introduces an attributes->import call in the LHS list.
+/* A generated lexical guard introduces an attributes->import call in the LHS list.
  * Match the whole sequence, including both references to the same pad.
  * Keep the outer mark, lexical introduction, list and assignment intact. */
 static OP *k_attribute(pTHX_ CV *cv, OP *mark, k_pad *pad, SV *shape)

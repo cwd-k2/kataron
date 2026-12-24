@@ -17,7 +17,7 @@ sub transform<A: Type, B: Type, E: Effect>[E](
     [map { $f->($_) } @$xs]
 }
 
-my $double: [Pure](Int) -> Int = sub[Pure]($x: Int): Int { $x * 2 };
+my $double: [Pure](Int) -> Int = sub ($x: Int): Int { $x * 2 };
 my $numbers = transform([1, 2, 3], $double);
 ```
 
@@ -54,9 +54,9 @@ my $index: HashRef<ArrayRef<Int>> = +{ Alice => [1, 2] };
 
 def Entry: Type = Tuple<Int, Str>;
 
-sub entry[Pure](): Entry { return (42, 'Alice') }
+sub entry(): Entry { return (42, 'Alice') }
 
-sub swap<A: Type, B: Type>[Pure]($x: A, $y: B): Tuple<B, A> {
+sub swap<A: Type, B: Type>($x: A, $y: B): Tuple<B, A> {
     return ($y, $x);
 }
 
@@ -147,7 +147,7 @@ my $id: UserId = UserId(42);
 my $absent: Option<Int> = None();
 my $tree: Tree<Int> = Branch([Leaf(1), Leaf(2)]);
 
-sub unwrap_or<T: Type>[Pure]($option: Option<T>, $fallback: T): T {
+sub unwrap_or<T: Type>($option: Option<T>, $fallback: T): T {
     match($option,
         Some => sub ($x) { $x },
         None => sub { $fallback },
@@ -160,10 +160,10 @@ sub unwrap_or<T: Type>[Pure]($option: Option<T>, $fallback: T): T {
 ## Named and anonymous functions
 
 ```kataron
-sub identity<T: Type>[Pure]($x: T): T { $x }
+sub identity<T: Type>($x: T): T { $x }
 
 def Identity: Type = <T: Type>[Pure](T) -> T;
-my $id: Identity = sub<T: Type>[Pure]($x: T): T { $x };
+my $id: Identity = sub<T: Type>($x: T): T { $x };
 my $also_id: Identity = \&identity;
 
 def Endo<T: Type>: Type = [Pure](T) -> T;
@@ -171,11 +171,11 @@ def Supplier<T: Type, E: Effect>: Type = [E]() -> T;
 def Consumer<T: Type, E: Effect>: Type = [E](T) -> Void;
 def Predicate<T: Type>: Type = [Pure](T) -> Bool;
 
-sub use_identity[Pure]($f: <T: Type>[Pure](T) -> T): Tuple<Int, Str> {
+sub use_identity($f: <T: Type>[Pure](T) -> T): Tuple<Int, Str> {
     return ($f->(42), $f->('Alice'));
 }
 
-sub greet[Pure]($name: Str = 'World'): Str { "Hello, $name" }
+sub greet($name: Str = 'World'): Str { "Hello, $name" }
 ```
 
 An implementation uses `sub`. Its type omits `sub`. `Endo<Int>` fixes the argument type once. `Identity` lets each call choose its own type, including both calls inside `use_identity`. Perl defaults control argument omission. Accepting `Undef` alone keeps the argument required.
@@ -252,7 +252,7 @@ def Decidable: Kind = Prop { IsDecidable<$_> };
 def Logger: Type = [IO](Str) -> Void;
 def LoggerFactory: Type = [Pure](Str) -> ([IO](Str) -> Void);
 
-sub make_logger[Pure]($prefix: Str): Logger {
+sub make_logger($prefix: Str): Logger {
     sub[IO]($message: Str): Void { say "$prefix$message"; return }
 }
 
@@ -290,17 +290,17 @@ def Positive: Type = Int { $_ > 0 };
 def Maximum: Type = [Pure]($x: Int, $y: Int) ->
     (Int { $_ >= $x && $_ >= $y });
 
-sub divide[Pure]($x: Num, $y: Num { $_ != 0 }): Num { $x / $y }
+sub divide($x: Num, $y: Num { $_ != 0 }): Num { $x / $y }
 
-sub maximum[Pure]($x: Int, $y: Int): (Int { $_ >= $x && $_ >= $y }) {
+sub maximum($x: Int, $y: Int): (Int { $_ >= $x && $_ >= $y }) {
     $x >= $y ? $x : $y
 }
 
-sub workers[Pure]($requested: Int): Positive {
+sub workers($requested: Int): Positive {
     maximum($requested, 1)
 }
 
-sub clamp[Pure](
+sub clamp(
     $x: Int, $min: Int, $max: Int,
 ): (Int { $min <= $_ && $_ <= $max })
     where $min <= $max
@@ -374,7 +374,7 @@ where<T: Type> (IsSubtype<T, Num>) {
     def Vector: Type = ArrayRef<T>;
     def Matrix: Type = ArrayRef<ArrayRef<T>>;
 
-    sub twice[Pure]($x: T): Num { $x + $x }
+    sub twice($x: T): Num { $x + $x }
 }
 
 where<E: Effect> (IsOffline<E> & IsReadOnly<E>) {
@@ -402,16 +402,16 @@ def Printable<T: Type>: Type = +{ display: [Pure](T) -> Str };
 def Comparable<T: Type>: Type = +{ compare: [Pure](T, T) -> Int };
 
 def int_printer: Printable<Int> = +{
-    display => sub[Pure]($x: Int): Str { "$x" },
+    display => sub ($x: Int): Str { "$x" },
 };
 
 impl Printable<Int> = int_printer;
-impl Printable<Str> = +{ display => sub[Pure]($x: Str): Str { $x } };
+impl Printable<Str> = +{ display => sub ($x: Str): Str { $x } };
 impl Comparable<Int> = +{
-    compare => sub[Pure]($x: Int, $y: Int): Int { $x <=> $y },
+    compare => sub ($x: Int, $y: Int): Int { $x <=> $y },
 };
 
-sub render<T: Type>[Pure]($printer: Printable<T>, $x: T): Str {
+sub render<T: Type>($printer: Printable<T>, $x: T): Str {
     $printer->{display}->($x)
 }
 

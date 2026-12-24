@@ -8,16 +8,16 @@ fn export_only_closed_proofs_from_the_final_report() {
         "proof.pl",
         r#"
         package Example;
-        use Kataron -runtime;
-        type Count = Int;
-        sub threshold :T(Count -> Bool) ($n) { $n > 42 }
-        sub flipped :T(Int, Int -> Bool) ($x,$y) { return $y < $x }
-        sub widen :T(Int -> Num) ($n) { $n }
-        sub user :T(Any -> Bool) ($n) { !$n }
-        sub overflow :T(Int -> Int) ($n) { $n + 1 }
-        sub call :T(Int -> Bool) ($n) { threshold($n) }
-        sub mutable :T(Int -> Bool) ($n) { $n = 2; $n > 1 }
-        sub unknown :T(Int -> Num) ($n) { external($n) }
+        use Kataron;
+        def Count: Type = Int;
+        sub threshold($n: Count): Bool { $n > 42 }
+        sub flipped($x: Int, $y: Int): Bool { return $y < $x }
+        sub widen($n: Int): Num { $n }
+        sub user($n: Any): Bool { !$n }
+        sub overflow($n: Int): Int { $n + 1 }
+        sub call($n: Int): Bool { threshold($n) }
+        sub mutable($n: Int): Bool { $n = 2; $n > 1 }
+        sub unknown($n: Int): Num { external($n) }
     "#
         .into(),
     );
@@ -47,7 +47,7 @@ fn checker_errors_release_no_partial_proofs() {
     let path = std::env::temp_dir().join(format!("kataron-returns-{}.pl", std::process::id()));
     fs::write(
         &path,
-        "sub ok :T(Int -> Bool) ($n) { $n > 0 }\nsub bad :T(Int -> Int) ($n) { 'x' }",
+        "sub ok($n: Int): Bool { $n > 0 }\nsub bad($n: Int): Int { 'x' }",
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
@@ -63,15 +63,15 @@ fn checker_errors_release_no_partial_proofs() {
 
 #[test]
 fn pad_witness_keeps_statement_order_source_offsets_and_storage_bounds() {
-    let text = r#"use Kataron -runtime;
+    let text = r#"use Kataron;
 # 変数
-sub scale :T(Int -> Num) ($n) {
-    my $x :T(Num) = $n;
+sub scale($n: Int): Num {
+    my $x: Num = $n;
     my $factor = 3;
     $x = $x * $factor;
     return $x
 }
-sub fixed :T(-> Int) () { my $x :T(Int) = 42; $x }
+sub fixed(): Int { my $x: Int = 42; $x }
 "#;
     let mut ws = Workspace::default();
     ws.insert("locals.pl", text.into());
@@ -80,7 +80,7 @@ sub fixed :T(-> Int) () { my $x :T(Int) = 42; $x }
     assert_eq!(proofs.len(), 2);
     assert_eq!(
         proofs[0].shape,
-        "Num Int : p0 my $x T(Num) ; i3 my $factor - ; l0 l1 multiply set l0 ; l0"
+        "Num Int : p0 my $x KataronSlot(Num) ; i3 my $factor - ; l0 l1 multiply set l0 ; l0"
     );
     let pads = &proofs[0].pads;
     assert_eq!(pads.len(), 2);
@@ -89,7 +89,7 @@ sub fixed :T(-> Int) () { my $x :T(Int) = 42; $x }
     assert_eq!(pads[0].inferred, "Int");
     assert_eq!(pads[1].start, text.find("$factor").unwrap());
     assert_eq!(pads[1].declared, None);
-    assert_eq!(proofs[1].shape, "Int : i42 my $x T(Int) ; l0");
+    assert_eq!(proofs[1].shape, "Int : i42 my $x KataronSlot(Int) ; l0");
 }
 
 #[test]
@@ -98,14 +98,14 @@ fn no_partial_pad_proof_for_escapes_shadowing_or_promotion() {
     ws.insert(
         "fallback.pl",
         r#"
-sub escape :T(Int -> Int) ($n) { my $x :T(Int) = $n; my $ref = \$x; $x }
-sub shadow :T(Int -> Int) ($n) { my $x :T(Int) = $n; my $x :T(Int) = 2; $x }
-sub promote :T(Int -> Int) ($n) { my $x :T(Int) = $n + 1; $x }
-sub narrow :T(Int -> Int) ($n) { my $x :T(Num) = $n + 1; my $y :T(Int) = $x; $y }
-sub mutate :T(Int -> Int) ($n) { my $x :T(Int) = $n; $n = $x; $x }
-sub condition :T(Int -> Int) ($n) { my $x :T(Int) = $n; $x = 1 if $n; $x }
-sub generic :T(a -> a) ($n) { my $x :T(a) = $n; $x }
-sub callback :T(Int -> Int) ($n) { my $x :T(Int) = $n; external($x); $x }
+sub escape($n: Int): Int { my $x: Int = $n; my $ref = \$x; $x }
+sub shadow($n: Int): Int { my $x: Int = $n; my $x: Int = 2; $x }
+sub promote($n: Int): Int { my $x: Int = $n + 1; $x }
+sub narrow($n: Int): Int { my $x: Num = $n + 1; my $y: Int = $x; $y }
+sub mutate($n: Int): Int { my $x: Int = $n; $n = $x; $x }
+sub condition($n: Int): Int { my $x: Int = $n; $x = 1 if $n; $x }
+sub generic<a: Type>($n: a): a { my $x: a = $n; $x }
+sub callback($n: Int): Int { my $x: Int = $n; external($x); $x }
 "#
         .into(),
     );
@@ -127,7 +127,7 @@ fn local_operands_belong_to_the_resolved_declaration_in_each_file() {
     for (file, pkg, ty) in [("A.pm", "A", "Int"), ("B.pm", "B", "Str")] {
         ws.insert(
             file,
-            format!("package {pkg}; sub f :T({ty} -> {ty}) ($a) {{ my $v :T({ty}) = $a; $v }}"),
+            format!("package {pkg}; sub f<ty: Type>($a: {ty}): {ty} {{ my $v: {ty} = $a; $v }}"),
         );
     }
     let (_, proofs) = ws.analyze_runtime();

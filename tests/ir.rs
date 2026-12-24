@@ -1,87 +1,82 @@
+mod common;
 use kataron::Workspace;
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 
 const SOURCE: &str = r#"use v5.40;
-use Kataron -check, -runtime;
+use Kataron;
 # Non-ASCII source prefix 変数
-sub scale :T(Int -> Num) ($n) {
-    my $x :T(Num) = $n;
+sub scale($n: Int): Num {
+    my $x: Num = $n;
     my $factor = 3;
     $x = $x * $factor;
     return $x
 }
-sub choose :T(Int? -> Int) ($x) {
+sub choose($x: Int | Undef): Int {
     if (defined $x) { return $x } else { return 0 }
 }
-sub guard :T(Int? -> Int) ($x) { return 0 unless defined $x; $x }
-sub pick :T(Int? -> Int) ($x) { defined $x ? $x : 0 }
-sub store :T(Int -> Int) ($n) { my $x :T(Int) = 0; if ($n) { $x = $n } $x }
-sub identity :T(a -> a) ($x) { $x }
-sub reuse :T(Int -> Int) ($n) { identity($n) }
-sub label :T(Bool -> Str) ($flag) { $flag ? 'yes' : 'no' }
-sub nullable :T(Bool -> Int?) ($flag) { $flag ? 1 : undef }
-sub alias_ref :T(Int -> Int) ($n) { my $x :T(Int) = $n; my $r = \$x; $x }
-sub arr :T(Int -> [Int]) ($x) { [$x,42] }
-sub rec :T(Int -> {id:Int}) ($x) { +{id=>$x} }
-sub upper :T(Str -> Str) ($x) { uc($x) }
-sub folded :T(Int -> Int) ($x) { $x + (2 * 3) }
+sub guard($x: Int | Undef): Int { return 0 unless defined $x; $x }
+sub pick($x: Int | Undef): Int { defined $x ? $x : 0 }
+sub store($n: Int): Int { my $x: Int = 0; if ($n) { $x = $n } $x }
+sub identity<a: Type>($x: a): a { $x }
+sub reuse($n: Int): Int { identity($n) }
+sub label($flag: Bool): Str { $flag ? 'yes' : 'no' }
+sub nullable($flag: Bool): Int | Undef { $flag ? 1 : undef }
+sub alias_ref($n: Int): Int { my $x: Int = $n; my $r = \$x; $x }
+sub arr($x: Int): ArrayRef<Int> { [$x,42] }
+sub rec($x: Int): +{ id: Int } { +{id=>$x} }
+sub upper($x: Str): Str { uc($x) }
+sub folded($x: Int): Int { $x + (2 * 3) }
 CHECK { print Kataron::Optree::export_json({ (__FILE__) => 1 }) }
 "#;
 
 #[test]
 fn live_perl_and_tree_sitter_agree_on_sites_flow_calls_and_proofs() {
-    for runtime in [true, false] {
-        let file =
-            std::env::temp_dir().join(format!("kataron-ir-{}-{runtime}.pl", std::process::id()));
-        let source = if runtime {
-            SOURCE.to_owned()
-        } else {
-            SOURCE.replace("-check, -runtime", "-check")
-        };
-        fs::write(&file, &source).unwrap();
-        let path = file.canonicalize().unwrap().to_string_lossy().into_owned();
-        let out = Command::new("perl")
-            .args(["-Mblib", "-c", &path])
-            .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
-            .output()
-            .unwrap();
-        fs::remove_file(file).unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let mut ws = Workspace::default();
-        ws.insert(&path, source);
-        let (before, proofs) = ws.analyze_runtime();
-        ws.load_perl_ops(&out.stdout).unwrap();
-        let (after, linked) = ws.analyze_runtime();
-        let report = &after[&path];
-        assert_eq!(
-            report.compiled,
-            [
-                "main::scale",
-                "main::choose",
-                "main::guard",
-                "main::pick",
-                "main::store",
-                "main::identity",
-                "main::reuse",
-                "main::label",
-                "main::nullable",
-                "main::arr",
-                "main::rec",
-                "main::upper"
-            ]
-        );
-        assert_eq!(report.issues, before[&path].issues);
-        assert_eq!(report.symbols, before[&path].symbols);
-        assert_eq!(report.expressions, before[&path].expressions);
-        assert_eq!(report.evidence, before[&path].evidence);
-        assert!(proofs.iter().any(|f| f.function == "main::scale"));
-        assert_eq!(json!(proofs), json!(linked));
-    }
+    let file = std::env::temp_dir().join(format!("kataron-ir-{}.pl", std::process::id()));
+    fs::write(&file, SOURCE).unwrap();
+    let path = file.canonicalize().unwrap().to_string_lossy().into_owned();
+    let mut ws = Workspace::default();
+    ws.insert(&path, SOURCE.into());
+    let emitted = ws.emit_native_perl(&path, false, false).unwrap();
+    fs::write(&file, emitted).unwrap();
+    let out = Command::new("perl")
+        .args(["-Mblib", "-c", &path])
+        .output()
+        .unwrap();
+    fs::remove_file(file).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let (before, proofs) = ws.analyze_runtime();
+    ws.load_perl_ops(&out.stdout).unwrap();
+    let (after, linked) = ws.analyze_runtime();
+    let report = &after[&path];
+    assert_eq!(
+        report.compiled,
+        [
+            "main::scale",
+            "main::choose",
+            "main::guard",
+            "main::pick",
+            "main::store",
+            "main::identity",
+            "main::reuse",
+            "main::label",
+            "main::nullable",
+            "main::arr",
+            "main::rec",
+            "main::upper"
+        ]
+    );
+    assert_eq!(report.issues, before[&path].issues);
+    assert_eq!(report.symbols, before[&path].symbols);
+    assert_eq!(report.expressions, before[&path].expressions);
+    assert_eq!(report.evidence, before[&path].evidence);
+    assert!(proofs.iter().any(|f| f.function == "main::scale"));
+    assert_eq!(json!(proofs), json!(linked));
 }
 
 fn input(ops: Value) -> Vec<u8> {
@@ -96,7 +91,7 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
     let mut ws = Workspace::default();
     ws.insert(
         "main.pl",
-        "sub bad :T(Str -> Int) ($n) { my $copy :T(Int) = $n; $copy }".into(),
+        "sub bad($n: Str): Int { my $copy: Int = $n; $copy }".into(),
     );
     let expected = ws.analyze();
     assert!(
@@ -107,7 +102,7 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
     );
     let ops = json!([
         ["param", 0, "$n", 3],
-        ["my", 0, "$copy", 7, "T(Int)"],
+        ["my", 0, "$copy", 7, "KataronSlot(Int)"],
         ["padsv", 0, "$n", 3],
         ["assign", 2],
         ["padsv", 0, "$copy", 7],
@@ -119,7 +114,7 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
     assert_eq!(actual["main.pl"].issues, expected["main.pl"].issues);
     for (row, col, value) in [
         (4, 3, json!(3)),
-        (1, 4, json!("T(Str)")),
+        (1, 4, json!("KataronSlot(Str)")),
         (3, 0, json!("custom")),
         (5, 1, json!(4)),
         (0, 2, json!("$wrong")),
@@ -136,4 +131,58 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
         ws.load_perl_ops(br#"{"version":2,"functions":[]}"#)
             .is_err()
     );
+}
+
+#[test]
+fn native_uses_the_same_reference_and_shipped_programs() {
+    let mut w = Workspace::default();
+    w.load(std::path::Path::new("example")).unwrap();
+    w.set_rules(
+        kataron::rules::Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap(),
+    );
+    for &(name, expected) in common::PROGRAMS {
+        let path = fs::canonicalize(format!("example/{name}.pl")).unwrap();
+        let perl = w
+            .emit_native_perl(path.to_str().unwrap(), true, false)
+            .unwrap();
+        assert_eq!(run_perl(&perl), expected, "{name}");
+    }
+    for (i, mut program) in common::reference().into_iter().enumerate() {
+        let mut w = Workspace::default();
+        if i == 14 {
+            program = kataron::Document::new(program).materialize().unwrap();
+            program += "\nmy $x: RequestId=42; say $x;";
+        }
+        w.insert("ref.pl", program);
+        let native = w.emit_native_perl("ref.pl", false, false).unwrap();
+        let portable = w.emit_perl("ref.pl").unwrap();
+        assert_eq!(
+            run_perl(&native),
+            run_perl(&portable),
+            "syntax.md block {i}"
+        );
+    }
+}
+fn run_perl(src: &str) -> String {
+    use std::{io::Write, process::Stdio};
+    let mut child = Command::new("perl")
+        .args(["-Mblib", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(src.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
 }

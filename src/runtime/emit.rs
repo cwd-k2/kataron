@@ -9,6 +9,7 @@ use crate::{
     types::{Names, Ty::*},
 };
 use std::collections::BTreeMap;
+mod native;
 const BOUNDARY: &str = include_str!("../../lib/Kataron/Boundary.pm");
 const RT: &str = "Kataron::Boundary";
 #[derive(Default)]
@@ -57,12 +58,43 @@ impl Workspace {
         self.emit_checked_perl(path, false)
     }
     pub fn emit_checked_perl(&self, path: &str, strict: bool) -> Result<String, String> {
+        self.compile_perl(path, strict, false, false)
+    }
+    pub fn emit_native_perl(
+        &self,
+        path: &str,
+        strict: bool,
+        runtime_only: bool,
+    ) -> Result<String, String> {
+        self.compile_perl(path, strict, true, runtime_only)
+    }
+    fn compile_perl(
+        &self,
+        path: &str,
+        strict: bool,
+        native: bool,
+        runtime_only: bool,
+    ) -> Result<String, String> {
         if !self.docs.contains_key(path) {
             return Err("missing input".into());
         }
-        let snap = self.snapshot();
+        let (snap, proofs) = if native && !runtime_only {
+            self.runtime_snapshot()
+        } else {
+            (self.snapshot(), vec![])
+        };
         for (file, r) in &snap.reports {
-            if let Some(d) = r.issues.iter().find(|d| strict || d.code != "Unchecked") {
+            if let Some(d) = r.issues.iter().find(|d| {
+                strict
+                    || if runtime_only {
+                        matches!(
+                            d.code,
+                            "InvalidSignature" | "InvalidType" | "Syntax" | "DuplicateDefinition"
+                        )
+                    } else {
+                        d.code != "Unchecked"
+                    }
+            }) {
                 return Err(format!(
                     "{file}:{} [{}] {}",
                     self.docs[file].position(d.span.start).0 + 1,
@@ -108,7 +140,7 @@ impl Workspace {
                         sources.push(format!(
                             "{}=>{}",
                             quote(&format!("{}.pm", key.replace("::", "/"))),
-                            quote(&self.perl_unit(p, &snap)?)
+                            quote(&self.perl_unit(p, &snap, native)?)
                         ));
                     }
                 }
@@ -122,12 +154,36 @@ impl Workspace {
                 sources.join(",")
             )
         };
-        let body = self.perl_unit(path, &snap)?;
+        let body = self.perl_unit(path, &snap, native)?;
+        if native {
+            let mut prelude = String::from("use v5.40; use Kataron::Runtime;\n");
+            if !proofs.is_empty() {
+                let records =
+                    serde_json::to_string(&serde_json::json!({"version":2,"functions":proofs}))
+                        .map_err(|e| e.to_string())?;
+                let files = self
+                    .docs
+                    .keys()
+                    .map(|k| format!("{}=>1", quote(k)))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                prelude += &format!(
+                    "use Kataron::RuntimeProof (); CHECK {{ Kataron::RuntimeProof::install({},+{{{files}}}) }}\n",
+                    quote(&records)
+                );
+            }
+            return Ok(format!("{prelude}{loader}\n{body}"));
+        }
         Ok(format!(
             "use v5.40;\n{{\n{BOUNDARY}\n}}\n{loader}\n#line 1\n{body}"
         ))
     }
-    fn perl_unit(&self, path: &str, snap: &crate::workspace::Snapshot) -> Result<String, String> {
+    fn perl_unit(
+        &self,
+        path: &str,
+        snap: &crate::workspace::Snapshot,
+        native: bool,
+    ) -> Result<String, String> {
         let doc = &self.docs[path];
         let root = doc.root();
         let scope = index::collect(
@@ -142,12 +198,16 @@ impl Workspace {
         if let Some(c) = root.contracts() {
             edits.erase.extend(c.erasures.clone());
         }
+        let module = self.docs.keys().position(|s| s == path).unwrap();
         let mut pkg = "main";
         let mut dictionaries = BTreeMap::new();
         let mut callees = BTreeMap::new();
         for node in root.children() {
-            if node.kind() == "package_statement" {
-                pkg = node.get("name")
+            if node.kind() == "package_statement" && node.child("block").is_none() {
+                pkg = node.get("name");
+                if native && node.field("body").is_none() {
+                    edits.at(node.span().end, " use Kataron::Runtime; ".into());
+                }
             }
             if node.kind() == "use_statement" && node.get("module") == "Kataron" {
                 edits.erase.push(node.span());
@@ -179,6 +239,9 @@ impl Workspace {
                 }
             }
             let mut emitter = Emitter {
+                native,
+                statement: node.span().start,
+                module,
                 edits: &mut edits,
                 idx: &snap.resolved,
                 report: &snap.reports[path],
@@ -190,10 +253,21 @@ impl Workspace {
             emitter.walk(node, &[], 0, "+{}")?;
         }
         let body = edits.apply(&doc.text);
+        if native {
+            if path.contains(['\n', '\r', '"']) {
+                return Err("invalid native source path".into());
+            }
+            return Ok(format!(
+                "use v5.40; use Kataron::Runtime;\n#line 1 \"{path}\"\n{body}"
+            ));
+        }
         Ok(format!("use v5.40;\n#line 1\n{body}"))
     }
 }
 struct Emitter<'a> {
+    native: bool,
+    statement: usize,
+    module: usize,
     edits: &'a mut Edits,
     idx: &'a Index,
     report: &'a Report,
@@ -221,78 +295,101 @@ impl Emitter<'_> {
                 return Ok(());
             }
         }
+        // Perl accepts a forward declaration without a signature. Retain
+        // the static signature in the index and emit only the Perl name.
+        if n.header().is_some() && n.field("body").is_none() {
+            if let Some(name) = n.field("name") {
+                self.edits
+                    .replace(n.span(), format!("sub {};", name.text()));
+                return Ok(());
+            }
+        }
         let mut vars = outer.to_vec();
         let mut env = inherited.to_owned();
         if let (Some(h), Some(body)) = (n.header(), n.field("body")) {
             let sig = contract::signature(h, self.names, outer)?;
             vars.extend(sig.vars.clone());
             let name = n.field("name").map_or("closure", Expr::text);
-            env = format!("$__kataron_{start}");
-            let mut before = format!(" my {env}=+{{}}; ");
-            for (param, t) in index::params(n).into_iter().zip(&sig.args) {
-                if matches!(t, Unknown | Any) {
-                    continue;
-                }
-                let v = param
-                    .child("scalar")
-                    .ok_or("expected scalar parameter")?
-                    .text();
-                if let Fn(_) = t {
-                    before += &format!(
-                        "{v}={RT}::checked({},{env},'{name} argument {v}',{v}); ",
-                        descriptor(t, self.idx)?
-                    );
-                    continue;
-                }
-                before += &format!(
-                    "{RT}::check({},{v},{env},'{} argument {v}'); ",
-                    descriptor(t, self.idx)?,
-                    name
-                );
-            }
-            for g in &sig.requires {
-                if let crate::types::Judgment::Condition(p) = g {
-                    before += &format!("die 'Kataron: {name} precondition' unless ({p}); ")
-                }
-            }
-            let range = body.span();
-            if h.result.is_some() && !self.projection(n, body, &sig) {
-                if let Some(fast) = self.forward(n, body, &sig) {
-                    before += &fast
-                }
-                before += &format!(
-                    "return {RT}::invoke({},{env},'{name} return',sub {{ ",
-                    descriptor(&sig.ret, self.idx)?
-                );
-                self.edits
-                    .wrap(range.start + 1..range.end - 1, before, " }); ")
+            if self.native && native::eligible(n, body, &sig) {
+                self.bind_native(n, name, &sig)?;
+                env = "($Kataron::Runtime::current // +{})".into();
             } else {
-                self.edits.at(range.start + 1, before)
+                env = format!("$__kataron_{start}");
+                let mut before = format!(" my {env}=+{{}}; ");
+                for (param, t) in index::params(n).into_iter().zip(&sig.args) {
+                    if matches!(t, Unknown | Any) {
+                        continue;
+                    }
+                    let v = param
+                        .child("scalar")
+                        .ok_or("expected scalar parameter")?
+                        .text();
+                    if let Fn(_) = t {
+                        before += &format!(
+                            "{v}={RT}::checked({},{env},'{name} argument {v}',{v}); ",
+                            descriptor(t, self.idx)?
+                        );
+                        continue;
+                    }
+                    before += &format!(
+                        "{RT}::check({},{v},{env},'{} argument {v}'); ",
+                        descriptor(t, self.idx)?,
+                        name
+                    );
+                }
+                for g in &sig.requires {
+                    if let crate::types::Judgment::Condition(p) = g {
+                        before += &format!("die 'Kataron: {name} precondition' unless ({p}); ")
+                    }
+                }
+                let range = body.span();
+                if h.result.is_some() && !self.projection(n, body, &sig) {
+                    if let Some(fast) = self.forward(n, body, &sig) {
+                        before += &fast
+                    }
+                    before += &format!(
+                        "return {RT}::invoke({},{env},'{name} return',sub {{ ",
+                        descriptor(&sig.ret, self.idx)?
+                    );
+                    self.edits
+                        .wrap(range.start + 1..range.end - 1, before, " }); ")
+                } else {
+                    self.edits.at(range.start + 1, before)
+                }
+                if n.top_level()
+                    && n.field("name").is_some()
+                    && h.result.is_some()
+                    && sig.vars.is_empty()
+                    && matches!(
+                        sig.ret,
+                        Int | Num
+                            | Bool
+                            | Str
+                            | Undef
+                            | Array(_)
+                            | Hash(_)
+                            | Record(_)
+                            | TupleRef(_)
+                            | Tuple(_)
+                    )
+                {
+                    let key = index::qualify(self.pkg, name);
+                    let slot = format!("$__kataron_cv_{start}");
+                    self.edits.at(
+                        n.span().end,
+                        format!(" my {slot}; BEGIN {{ {slot}=\\&{key} }} "),
+                    );
+                    self.callees.insert(key, (slot, sig.ret));
+                }
             }
-            if n.top_level()
-                && n.field("name").is_some()
-                && h.result.is_some()
-                && sig.vars.is_empty()
-                && matches!(
-                    sig.ret,
-                    Int | Num
-                        | Bool
-                        | Str
-                        | Undef
-                        | Array(_)
-                        | Hash(_)
-                        | Record(_)
-                        | TupleRef(_)
-                        | Tuple(_)
-                )
+        }
+        if self.native && n.kind() == "variable_declaration" {
+            if let Some(v) = n
+                .field("variable")
+                .filter(|v| v.kind() == "scalar" && v.contract().is_some())
             {
-                let key = index::qualify(self.pkg, name);
-                let slot = format!("$__kataron_cv_{start}");
-                self.edits.at(
-                    n.span().end,
-                    format!(" my {slot}; BEGIN {{ {slot}=\\&{key} }} "),
-                );
-                self.callees.insert(key, (slot, sig.ret));
+                let t = contract::value(v.contract().unwrap(), self.names, &vars)?;
+                self.guard_native(v, &t)?;
             }
         }
         if n.kind() == "assignment_expression" && n.get("operator") == "=" {
@@ -311,7 +408,8 @@ impl Emitter<'_> {
                     }
                 } else if let Some(s) = self.report.at(var.span().start) {
                     if let Some(t) = self.report.storage.get(&s.def.span.start) {
-                        if !matches!(t, Unknown | Any)
+                        if !(self.native && var.kind() == "scalar" && !matches!(t, Fn(_)))
+                            && !matches!(t, Unknown | Any)
                             && matches!(var.kind(), "scalar" | "hash" | "array")
                         {
                             let desc = descriptor(t, self.idx)?;
@@ -420,6 +518,16 @@ impl Emitter<'_> {
             let (name, _, _) = index::contract::head(raw.trim(), h)?;
             let id = index::qualify(self.pkg, name);
             let prefix = format!("#{id}::");
+            if self.native && self.idx.keys().filter(|k| k.starts_with(&prefix)).count() == 1 {
+                if let Some(f) = self.idx.get(&format!("{prefix}{name}")) {
+                    if let [t @ (Int | Str)] = f.sig.args.as_slice() {
+                        return Ok(format!(
+                            "BEGIN {{ Kataron::Runtime::scalar_variant({},'{t}') }} ",
+                            quote(&id)
+                        ));
+                    }
+                }
+            }
             let mut code = String::new();
             for (key, f) in self.idx {
                 let Some(tag) = key.strip_prefix(&prefix) else {

@@ -1,6 +1,6 @@
 pub(crate) mod contract;
 mod data;
-mod declarations;
+
 pub(crate) mod dictionary;
 pub(crate) mod imports;
 use crate::{
@@ -39,25 +39,12 @@ pub(crate) fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
 }
 pub(crate) mod infer;
 pub(crate) use infer::implicit_parameters;
-fn header(key: Expr<'_>, names: &Names) -> Result<(String, Vec<String>), String> {
-    signature::header(
-        extension::literal(key).ok_or("expected a literal type head")?,
-        names,
-    )
-}
-
-pub(crate) fn is_definition(n: Expr<'_>) -> bool {
-    matches!(
-        n.get("function"),
-        "data" | "newtype" | "type" | "refine" | "prove"
-    )
-}
 pub(crate) fn declarations(root: Expr<'_>) -> Vec<(&str, Expr<'_>)> {
     let mut pkg = "main";
     let mut out = vec![];
     for n in root.declaration_candidates() {
         match n.kind() {
-            "package_statement" => pkg = n.get("name"),
+            "package_statement" if n.child("block").is_none() => pkg = n.get("name"),
             "subroutine_declaration_statement" if n.top_level() => out.push((pkg, n)),
             "expression_statement" if n.declaration() => {
                 if let Some(call) = n.first() {
@@ -121,32 +108,7 @@ pub(crate) fn collect<'a>(
             if let Err(e) = contract::collect((path, pkg), span, text, h, names, idx, out) {
                 out.emit(span.clone(), "InvalidType", e)
             }
-            continue;
         }
-        if n.computed() {
-            match n.get("function") {
-                "prove" => out.emit(
-                    n.span(),
-                    "InvalidClaim",
-                    "prove requires a static proposition",
-                ),
-                "type" => rules.generated(pkg, names),
-                _ => {}
-            }
-            continue;
-        }
-        if !is_definition(n) {
-            continue;
-        }
-        if n.get("function") == "prove" {
-            crate::obligation::claim(n, names, out);
-            continue;
-        }
-        if n.get("function") == "data" {
-            data::collect(path, pkg, n, names, idx, out);
-            continue;
-        }
-        declarations::collect(path, pkg, n, names, idx, out);
     }
     let projected = crate::rules::project(rules, path, root, &packages[primary], idx, out);
     for (pkg, n) in items {
@@ -159,13 +121,11 @@ pub(crate) fn collect<'a>(
             .iter()
             .filter(|p| p.kind() == "mandatory_parameter")
             .count();
-        let ann = n.annotation(out);
-        let typed = n.header().is_some() || ann.is_some();
+        let typed = n.header().is_some();
         let parsed = n
             .header()
-            .map(|h| signature::contract::signature(h, names, &[]))
-            .or_else(|| ann.map(|a| signature::signature(a.get("value"), names)));
-        let sig = match parsed {
+            .map(|h| signature::contract::signature(h, names, &[]));
+        let mut sig = match parsed {
             Some(Ok(mut sig)) => {
                 // A partial contract leaves the other slots open to inference.
                 // Only generalize projections when the result is also implicit.
@@ -195,11 +155,17 @@ pub(crate) fn collect<'a>(
                 sig
             }
             Some(Err(e)) => {
-                out.emit(ann.unwrap_or(name).span(), "InvalidSignature", e);
+                out.emit(name.span(), "InvalidSignature", e);
                 continue;
             }
             None => infer::signature(n, &ps),
         };
+        // Only an implementation has an inferable effect row. Start at
+        // the empty set so recursive calls add effects to a least fixed point.
+        let explicit_effects = n.header().is_some_and(|h| h.effects.is_some());
+        if !explicit_effects && n.field("body").is_some() {
+            sig.effects = Some(Default::default());
+        }
         let id = qualify(pkg, name.text());
         let def = Location {
             file: path.into(),
@@ -216,12 +182,10 @@ pub(crate) fn collect<'a>(
                         .iter()
                         .map(|p| p.first().map_or(String::new(), |v| v.text().into()))
                         .collect(),
-                    explicit_effects: sig.effects.is_some(),
+                    explicit_effects,
                     sig,
                     minimum,
-                    variadic: implicit
-                        || ps.last().is_some_and(|p| p.kind() == "slurpy_parameter")
-                            && ann.is_none(),
+                    variadic: implicit || ps.last().is_some_and(|p| p.kind() == "slurpy_parameter"),
                     annotated: typed,
                 },
             )

@@ -148,11 +148,11 @@ impl<'a> Scan<'a> {
     fn annotation(&mut self, e: &mut Edit, key: usize, stops: &[u8]) -> Option<Option<String>> {
         self.skip();
         let start = self.pos;
-        if self.rest().starts_with("::") || self.rest().starts_with(":T(") || !self.take(":") {
+        if self.rest().starts_with("::") || !self.take(":") {
             return Some(None);
         }
         let raw = self.until(stops, true)?;
-        if raw.starts_with("T(") || matches!(raw, "shared" | "unique" | "lvalue" | "method") {
+        if matches!(raw, "shared" | "unique" | "lvalue" | "method") {
             return None;
         }
         let value = clean(raw);
@@ -266,13 +266,6 @@ impl<'a> Scan<'a> {
         } else {
             let raw = self.until(b";}", false)?;
             if !raw.contains('=') || raw.starts_with("=>") || raw.starts_with('(') {
-                return None;
-            }
-            if word == "data"
-                && raw
-                    .split_once('=')
-                    .is_some_and(|(head, _)| head.contains('(') && !head.contains('<'))
-            {
                 return None;
             }
             e.end = self.pos;

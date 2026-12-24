@@ -4,7 +4,7 @@ A declaration binds static parameters between its name and its effect annotation
 
 ```kataron
 def Pair<A: Type, B: Type>: Type = +{ first: A, second: B };
-sub swap<A: Type, B: Type>[Pure]($p: Pair<A, B>): Pair<B, A> {
+sub swap<A: Type, B: Type>($p: Pair<A, B>): Pair<B, A> {
     +{ first => $p->{second}, second => $p->{first} }
 }
 my $a = swap(+{ first => 42, second => 'x' });
@@ -36,7 +36,7 @@ Constructors are checked by arity. A constructor passed as an argument must be f
 ## Open record rows
 
 ```kataron
-sub keep<R: Row>[Pure]($row: +{ id: Int, ..R }): +{ id: Int, ..R } {
+sub keep<R: Row>($row: +{ id: Int, ..R }): +{ id: Int, ..R } {
     $row
 }
 my $row = keep(+{ id => 7, title => 'Kataron' });

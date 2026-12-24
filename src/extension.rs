@@ -15,20 +15,13 @@ pub(crate) struct Library {
     symbols: BTreeMap<String, Symbol>,
     public: BTreeSet<String>,
     defaults: BTreeSet<String>,
-    dedicated: bool,
     listed: bool,
     exports: BTreeSet<String>,
 }
 pub(crate) type Libraries = BTreeMap<String, Library>;
 
-fn dedicated(root: Expr<'_>) -> bool {
-    root.children()
-        .iter()
-        .any(|n| n.kind() == "use_statement" && n.get("module") == "Kataron::Library")
-}
 pub(crate) fn library(root: Expr<'_>) -> Option<&str> {
-    if !dedicated(root)
-        && !root.contracts().is_some_and(|c| !c.terms.is_empty())
+    if !root.contracts().is_some_and(|c| !c.terms.is_empty())
         && !root
             .children()
             .into_iter()
@@ -40,7 +33,6 @@ pub(crate) fn library(root: Expr<'_>) -> Option<&str> {
         .into_iter()
         .find(|n| n.kind() == "package_statement")
         .map(|n| n.get("name"))
-        .or_else(|| dedicated(root).then_some("main"))
 }
 
 pub(crate) fn export_list(n: Expr<'_>) -> Option<(bool, Expr<'_>)> {
@@ -100,14 +92,12 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
                 symbols.insert(sym.name.clone(), sym);
             }
             let mut lib = Library {
-                dedicated: dedicated(root),
                 names,
                 symbols,
                 ..Default::default()
             };
-            let mut listed = false;
+
             for (default, words) in root.children().into_iter().filter_map(export_list) {
-                listed = true;
                 lib.listed = true;
                 lib.exports
                     .extend(words.text().split_whitespace().map(str::to_owned));
@@ -121,10 +111,6 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
                         lib.defaults.insert(key.into());
                     }
                 }
-            }
-            if lib.dedicated && !listed {
-                lib.public
-                    .extend(lib.names.keys().filter(|k| !k.starts_with('#')).cloned());
             }
             libs.insert(pkg.into(), lib);
         }
@@ -148,15 +134,6 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
             continue;
         };
         let qw = n.child("quoted_word_list");
-        if dedicated(root) && !root.contracts().is_some_and(|c| !c.terms.is_empty()) && qw.is_some()
-        {
-            out.emit(
-                n.span(),
-                "InvalidLibrary",
-                "runtime type libraries must be self-contained",
-            );
-            continue;
-        }
         let keys = if let Some(q) = qw {
             q.get("content").split_whitespace().collect::<Vec<_>>()
         } else if n.text().trim_end_matches(';').trim_end().ends_with(module) {
@@ -197,9 +174,7 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
         }
         for key in keys {
             if !lib.public.contains(key)
-                && (lib.dedicated
-                    || lib.names.contains_key(key)
-                    || lib.listed && !lib.exports.contains(key))
+                && (lib.names.contains_key(key) || lib.listed && !lib.exports.contains(key))
             {
                 out.blocked_imports
                     .insert((n.span().start, key.to_string()));

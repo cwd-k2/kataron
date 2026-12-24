@@ -6,12 +6,25 @@ A subroutine's bound specifies which tracked effects may escape a call. Leaving 
 sub apply<A: Type, B: Type, E: Effect>[E]($x: A, $f: [E](A) -> B): B {
     $f->($x)
 }
-sub report[IO]($n: Int): Int { say $n; $n }
+sub report($n: Int): Int { say $n; $n }
 my $a: Int = apply(20, sub ($n) { $n + 1 });
 my $b: Int = apply($a, \&report);
 ```
 
 The first callback has an empty row. The second contributes `IO`. Repeated uses of an effect parameter accumulate the union of observed effects. Unknown callback effects leave the bound unverified.
+
+## Inferred and required purity
+
+```kataron
+sub twice($n: Int): Int { $n * 2 }
+sub announce($n: Int): Int { say $n; twice($n) }
+my $double = sub ($n: Int): Int { twice($n) };
+sub checked[Pure]($n: Int): Int { twice($n) }
+```
+
+`kataron-check --types` reports `[Pure]` for `twice` and `$double`, and `[IO]` for `announce`. Replacing `twice` with `announce` in `checked` violates the explicit bound. Without that bound, `checked` would infer `[IO]`.
+
+Inference includes calls across modules and recursive calls. A bodyless declaration, an unresolved call or a callback type such as `(Int) -> Int` supplies no purity guarantee. Use `[Pure](Int) -> Int` to require one. Use `[E](Int) -> Int` with `E: Effect` to propagate the caller's effects. Creating a closure and invoking it have separate effects.
 
 ## Set operations
 

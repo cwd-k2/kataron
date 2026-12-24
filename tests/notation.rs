@@ -9,22 +9,10 @@ fn shared_type_grammar_and_printing() {
         let valid = !category.starts_with("bad");
         for s in entries.as_array().unwrap() {
             let s = s.as_str().unwrap();
-            if category.ends_with("values") {
-                let result = signature::value(s, &names);
-                assert_eq!(result.is_ok(), valid, "{s}: {result:?}");
-                if let Ok(t) = result {
-                    assert_eq!(signature::value(&t.to_string(), &names).unwrap(), t, "{s}");
-                }
-            } else {
-                let result = signature::signature(s, &names);
-                assert_eq!(result.is_ok(), valid, "{s}: {result:?}");
-                if let Ok(t) = result {
-                    assert_eq!(
-                        signature::signature(&t.to_string(), &names).unwrap(),
-                        t,
-                        "{s}"
-                    );
-                }
+            let result = signature::value(s, &names);
+            assert_eq!(result.is_ok(), valid, "{s}: {result:?}");
+            if let Ok(t) = result {
+                assert_eq!(signature::value(&t.to_string(), &names).unwrap(), t, "{s}");
             }
         }
     }
@@ -41,39 +29,42 @@ fn codes(s: &str) -> Vec<&'static str> {
 #[test]
 fn context_flows_into_fresh_literals_but_does_not_widen_aliases() {
     assert!(codes(include_str!("../example/types.pl")).is_empty());
-    assert!(codes("sub make :T(-> [{id: Num, name?: Str}]) () { return [{id=>1}] }").is_empty());
+    assert!(
+        codes("sub make(): ArrayRef<+{ id: Num, name?: Str }> { return [{id=>1}] }").is_empty()
+    );
     assert_eq!(
-        codes("my $a :T([{id: Int}]) = [{id=>1},{}];"),
+        codes("my $a: ArrayRef<+{ id: Int }> = [{id=>1},{}];"),
         ["MissingField"]
     );
-    assert_eq!(codes("my $a :T({[Int]})={x=>['oops']};"), ["TypeMismatch"]);
     assert_eq!(
-        codes("my $a :T([Int])=[1]; my $b :T({[Num]})={x=>$a};"),
+        codes("my $a: HashRef<ArrayRef<Int>>={x=>['oops']};"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("my $a :T({id: Int?, meta?: Str})={};"),
+        codes("my $a: ArrayRef<Int>=[1]; my $b: HashRef<ArrayRef<Num>>={x=>$a};"),
+        ["TypeMismatch"]
+    );
+    assert_eq!(
+        codes("my $a: +{ id: Int | Undef, meta?: Str }={};"),
         ["MissingField"]
     );
-    assert!(codes("my $a :T({id: Int?, meta?: Str})={id=>undef};").is_empty());
+    assert!(codes("my $a: +{ id: Int | Undef, meta?: Str }={id=>undef};").is_empty());
     assert_eq!(
-        codes("my $a :T({id: Int?, meta?: Str})={id=>1, meta=>undef};"),
+        codes("my $a: +{ id: Int | Undef, meta?: Str }={id=>1, meta=>undef};"),
         ["TypeMismatch"]
     );
 }
 #[test]
 fn generic_callbacks_keep_outer_variables_rigid() {
-    let source = "sub apply :T(a, (a -> b) -> b) ($x,$f) { $f->($x) }";
+    let source = "sub apply<a: Type, b: Type>($x: a, $f: (a) -> b): b { $f->($x) }";
     assert!(
         codes(&format!(
-            "{source} my $s :T(Str)=apply(1, sub ($n) {{ 'ok' }});"
+            "{source} my $s: Str=apply(1, sub ($n) {{ 'ok' }});"
         ))
         .is_empty()
     );
     assert_eq!(
-        codes(&format!(
-            "{source} my $s :T(Str)=apply(1, sub ($n) {{ $n }});"
-        )),
+        codes(&format!("{source} my $s: Str=apply(1, sub ($n) {{ $n }});")),
         ["TypeMismatch"]
     );
     assert_eq!(
@@ -81,24 +72,24 @@ fn generic_callbacks_keep_outer_variables_rigid() {
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("my $f :T((Int -> Str)) = sub ($x) { $x };"),
+        codes("my $f: (Int) -> Str = sub ($x) { $x };"),
         ["TypeMismatch"]
     );
 }
 #[test]
 fn scalar_contracts_require_scalar_storage() {
-    assert_eq!(codes("my @a :T([Int])=(1,2);"), ["InvalidType"]);
+    assert_eq!(codes("my @a: ArrayRef<Int>=(1,2);"), ["InvalidType"]);
 }
 #[test]
 fn type_names_and_annotation_boundaries() {
-    assert_eq!(codes("my $a :T(Int) :T(Str) = 1;"), ["InvalidType"]);
+    assert_eq!(codes("my $a: Int: Str = 1;"), ["InvalidType"]);
     assert_eq!(codes("use Kataron; data Int = Item(Str);"), ["InvalidType"]);
     assert_eq!(
-        codes("use Kataron; type Id = Int; data Id = Item(Str);"),
+        codes("use Kataron; def Id: Type = Int; data Id = Item(Str);"),
         ["InvalidType"]
     );
     assert_eq!(
-        codes("sub type :T(Int -> Int) ($n){$n} type('wrong');"),
+        codes("sub type($n: Int): Int{$n} type('wrong');"),
         ["TypeMismatch"]
     );
 }
@@ -107,26 +98,29 @@ fn type_names_and_annotation_boundaries() {
 fn parameters_have_lexical_scope_and_are_fresh_per_call() {
     assert!(
         codes(
-            "sub copy :T(value -> value) ($x) { my $y :T(value) = $x; $y }
-        my $a :T(Int)=copy(1); my $b :T(Str)=copy('x');"
+            "sub copy<value: Type>($x: value): value { my $y: value = $x; $y }
+        my $a: Int=copy(1); my $b: Str=copy('x');"
         )
         .is_empty()
     );
     assert_eq!(
-        codes("sub f :T(a -> a) ($x) { my $y :T(b)=$x; $x }"),
+        codes("sub f<a: Type>($x: a): a { my $y: b=$x; $x }"),
         ["InvalidType"]
     );
     assert_eq!(
-        codes("sub f :T(a -> a) ($x) { $x } my $z :T(a)=1;"),
+        codes("sub f<a: Type>($x: a): a { $x } my $z: a=1;"),
         ["InvalidType"]
     );
-    assert_eq!(codes("use Kataron; prove Printable(a);"), ["InvalidClaim"]);
     assert_eq!(
-        codes("sub external :T(a -> a); my $n :T(Int)=external('x');"),
+        codes("use Kataron; def proof1: Printable<a> = auto_prove();"),
+        ["InvalidType"]
+    );
+    assert_eq!(
+        codes("sub external<a: Type>($x0: a): a; my $n: Int=external('x');"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("sub external :T(a -> a); external();"),
+        codes("sub external<a: Type>($x0: a): a; external();"),
         ["ArityMismatch"]
     );
 }
@@ -134,34 +128,42 @@ fn parameters_have_lexical_scope_and_are_fresh_per_call() {
 #[test]
 fn type_applications_are_checked_in_declarations_calls_and_proofs() {
     assert!(codes(include_str!("../example/generics.pl")).is_empty());
-    let prefix = "use Kataron; type Pair(a, b) = {first: a, second: b};
-        type Flip(x, y) = Pair(y, x);
-        prove Flip(Int, Str) <: Pair(Str, Int);";
+    let prefix = "use Kataron; def Pair<a: Type, b: Type>: Type = +{ first: a, second: b };
+        def Flip<x: Type, y: Type>: Type = Pair<y, x>;
+        def proof2: IsSubtype<Flip<Int, Str>, Pair<Str, Int>> = auto_prove();";
     assert!(codes(prefix).is_empty());
     for ty in [
         "Pair",
-        "Pair()",
-        "Pair(Int)",
-        "Pair(Int, Int, Int)",
-        "Pair(a, Int)",
+        "Pair<>",
+        "Pair<Int>",
+        "Pair<Int, Int, Int>",
+        "Pair<a, Int>",
     ] {
         assert_eq!(
-            codes(&format!("{prefix} my $p :T({ty});")),
+            codes(&format!("{prefix} my $p: {ty};")),
             ["InvalidType"],
             "{ty}"
         );
     }
-    for head in ["Bad(a, a)", "Bad(A)", "Bad()", "Bad(where)"] {
+    for head in [
+        "Bad<a: Type, a: Type>",
+        "Bad<A>",
+        "Bad<1: Type>",
+        "Bad<X: Missing>",
+    ] {
         assert_eq!(
-            codes(&format!("use Kataron; type {head} = Int;")),
+            codes(&format!("use Kataron; def {head}: Type = Int;")),
             ["InvalidType"],
             "{head}"
         );
     }
-    assert_eq!(codes("use Kataron; type Bad(a) = b;"), ["InvalidType"]);
+    assert_eq!(
+        codes("use Kataron; def Bad<a: Type>: Type = b;"),
+        ["InvalidType"]
+    );
     assert_eq!(
         codes(&format!(
-            "{prefix} my $x :T(Flip(Int, Str))={{first=>1, second=>'oops'}};"
+            "{prefix} my $x: Flip<Int, Str>={{first=>1, second=>'oops'}};"
         )),
         ["TypeMismatch"; 2]
     );
@@ -169,21 +171,21 @@ fn type_applications_are_checked_in_declarations_calls_and_proofs() {
 
 #[test]
 fn tagged_parameters_belong_to_the_family_and_specialize_each_arm() {
-    let family = "use Kataron; data Result(a, e) = Ok(a) | Err(e);";
+    let family = "use Kataron; data Result<a: Type, e: Type> = Ok(a) | Err(e);";
     for expr in ["Ok(1)", "Err('x')"] {
-        assert!(codes(&format!("{family} my $r :T(Result(Int, Str))={expr};")).is_empty());
+        assert!(codes(&format!("{family} my $r: Result<Int, Str>={expr};")).is_empty());
     }
     for expr in ["Ok('bad')", "Err(1)"] {
         assert_eq!(
-            codes(&format!("{family} my $r :T(Result(Int, Str))={expr};")),
+            codes(&format!("{family} my $r: Result<Int, Str>={expr};")),
             ["TypeMismatch"]
         );
     }
-    let f = "sub unwrap :T(Result(Int, Str) -> Int) ($r) { match($r, Ok => sub ($x) {$x}, Err => sub ($e) {$e}) }";
+    let f = "sub unwrap($r: Result<Int, Str>): Int { match($r, Ok => sub ($x) {$x}, Err => sub ($e) {$e}) }";
     assert_eq!(codes(&format!("{family} {f}")), ["TypeMismatch"]);
     assert_eq!(
         codes(&format!(
-            "{family} my $r :T(Result(Int, Str))=Ok(1); match($r, Ok=>sub ($x){{$x}});"
+            "{family} my $r: Result<Int, Str>=Ok(1); match($r, Ok=>sub ($x){{$x}});"
         )),
         ["NonExhaustive"]
     );
@@ -194,24 +196,25 @@ fn aliases_are_scoped_and_expansion_is_bounded() {
     let mut w = Workspace::default();
     w.insert(
         "Types.pm",
-        "package Types; use Kataron::Library; type Box(a) = {item: a};".into(),
+        "package Types; use Kataron; our @EXPORT_OK = qw(Box); def Box<a: Type>: Type = +{ item: a };".into(),
     );
     w.insert(
         "app.pl",
-        "use Types qw(Box); my $x :T(Box(Int))={item=>1};".into(),
+        "use Types qw(Box); my $x: Box<Int>={item=>1};".into(),
     );
     let mut snapshot = w.snapshot();
     assert!(snapshot.reports["app.pl"].issues.is_empty());
     w.insert(
         "Types.pm",
-        "package Types; use Kataron::Library; type Box(a) = {item: [a]};".into(),
+        "package Types; use Kataron; our @EXPORT_OK = qw(Box); def Box<a: Type>: Type = +{ item: ArrayRef<a> };"
+            .into(),
     );
     assert!(!snapshot.update(&w, "Types.pm"));
     assert_eq!(snapshot.reports["app.pl"].issues[0].code, "TypeMismatch");
-    let nested = format!("{}Int{}", "Dup(".repeat(16), ")".repeat(16));
+    let nested = format!("{}Int{}", "Dup<".repeat(16), ">".repeat(16));
     assert_eq!(
         codes(&format!(
-            "use Kataron; type Dup(a) = {{x: a, y: a}}; my $x :T({nested});"
+            "use Kataron; def Dup<a: Type>: Type = +{{ x: a, y: a }}; my $x: {nested};"
         )),
         ["InvalidType"]
     );
@@ -219,8 +222,8 @@ fn aliases_are_scoped_and_expansion_is_bounded() {
 
 #[test]
 fn branches_specialize_complementary_slots_before_matching() {
-    let s = "use Kataron; data Result(a, e) = Ok(a) | Err(e);
-        sub select_value :T(Bool -> Int) ($flag) {
+    let s = "use Kataron; data Result<a: Type, e: Type> = Ok(a) | Err(e);
+        sub select_value($flag: Bool): Int {
             my $v = $flag ? Ok(42) : Err('missing');
             match($v, Ok => sub ($n){$n}, Err => sub ($s){0})
         }";
@@ -230,28 +233,26 @@ fn branches_specialize_complementary_slots_before_matching() {
 #[test]
 fn explicit_closure_contracts_check_the_definition_and_the_caller() {
     assert!(codes(include_str!("../example/magic.pl")).is_empty());
-    let code = |s: &str| codes(&format!("use Kataron -runtime; {s}"));
-    assert!(
-        code("my $f = sub :T(Int -> Int) ($x) { $x + 1 }; my $n :T(Int) = $f->(3);").is_empty()
-    );
+    let code = |s: &str| codes(&format!("use Kataron; {s}"));
+    assert!(code("my $f = sub ($x: Int): Int { $x + 1 }; my $n: Int = $f->(3);").is_empty());
     assert_eq!(
-        code("my $f = sub :T(Int -> Int) ($x) { 'bad' };"),
+        code("my $f = sub ($x: Int): Int { 'bad' };"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        code("my $f = sub :T(Int -> Int) ($x) { $x }; $f->('s');"),
+        code("my $f = sub ($x: Int): Int { $x }; $f->('s');"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        code("my $f = sub :T(Int -> Int) () { 42 };"),
-        ["SignatureArity"]
+        code("my $f = sub (): Int { 42 }; $f->(1);"),
+        ["ArityMismatch"]
     );
     assert_eq!(
-        code("my $f = sub :T(Int -> Int ![]) ($x) { say $x; $x };"),
+        code("my $f = sub[Pure]($x: Int): Int { say $x; $x };"),
         ["EffectMismatch"]
     );
     assert_eq!(
-        code("my $f = sub :T(Bogus -> Int) ($x) { 4 };"),
+        code("my $f = sub ($x: Bogus): Int { 4 };"),
         ["InvalidSignature"]
     );
 }

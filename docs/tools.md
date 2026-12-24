@@ -17,7 +17,7 @@ The [rule provider guide](rules.md) covers compile-time registration, `--rules F
 Start with ordinary Perl. The analyzer infers simple argument requirements from operations and calls, generalizes projections such as `sub identity ($x) { $x }`, and follows local module calls. Add [annotations](syntax.md) to selected boundaries. The following negative example deliberately produces a type mismatch.
 
 ```kataron
-sub twice[Pure]($n: Int): Int { $n * 2 }
+sub twice($n: Int): Int { $n * 2 }
 my $n: Int = external();
 my $copy = $n;
 $n = 21;
@@ -41,6 +41,8 @@ kataron-check --run --root lib app.pl -- first-argument
 Each output or execution mode takes one entry file or `-`. Add `--root` for local modules. The CLI checks the selected workspace, compiles literal local `use` dependencies into an in-memory Perl loader, and embeds the contract evaluator. Generated Perl requires Perl 5.40+ and core modules. The original program may require additional dependencies. Use `--strict` to refuse unresolved checks. The default permits `Unchecked` sites and rejects definite errors. An unresolved static proof is an error.
 
 `--run` executes trusted code, inherits standard input when reading a file, and passes arguments after `--` directly to Perl. It removes the generated temporary source on normal exit. When reading the program from `-`, standard input is consumed by the source itself. The editor and `--emit-perl` run no project code.
+
+Use `--native` with `--run` or `--emit-perl` to target [Magic v2](magic.md). Both modes check the source by default. Native boundary tests can add `--runtime-only` to exercise failing calls. This mode still rejects syntax errors and invalid declarations, skips static enforcement of calls and results, and disables Rust proof installation. It cannot be combined with `--strict`.
 
 `--materialize` is a separate, trusted build step. For computed type names, bases and axiom operands, it runs Perl compilation including imports, BEGIN and CHECK code. It substitutes the recorded strings into the original declarations and prints a new source file. It preserves the surrounding phase blocks, so their other side effects can run again during execution. Use deterministic generators. Check the output independently.
 

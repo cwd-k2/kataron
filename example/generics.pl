@@ -4,11 +4,11 @@ use Kataron;
 def Pair<A: Type, B: Type>: Type = +{ first: A, second: B };
 data Result<T: Type, E: Type> = Ok(T) | Err(E);
 
-sub swap<A: Type, B: Type>[Pure]($p: Pair<A, B>): Pair<B, A> {
+sub swap<A: Type, B: Type>($p: Pair<A, B>): Pair<B, A> {
     +{ first => $p->{second}, second => $p->{first} }
 }
 
-sub or_else<T: Type, E: Type>[Pure]($result: Result<T, E>, $fallback: T): T {
+sub or_else<T: Type, E: Type>($result: Result<T, E>, $fallback: T): T {
     my $default: T = $fallback;
     match($result,
         Ok  => sub ($x) { $x },

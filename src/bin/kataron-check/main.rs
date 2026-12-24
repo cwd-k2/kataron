@@ -28,6 +28,8 @@ fn run() -> Result<u8, String> {
     let mut project_rules = true;
     let mut action = None;
     let mut runtime = false;
+    let mut native = false;
+    let mut runtime_only = false;
     let mut executable = None;
     let mut program_args = vec![];
     let mut perl_ops = None;
@@ -41,7 +43,7 @@ fn run() -> Result<u8, String> {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "kataron-check [--json | --runtime-proofs | --emit-perl | --run | --materialize | --format] [--explain] [--strict] [--verbose] [--types] [--root DIR] [--rules FILE] [--perl-ops FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR|- ...] [-- PROGRAM_ARGS...]"
+                    "kataron-check [--json | --runtime-proofs | --emit-perl | --run | --materialize | --format] [--native] [--runtime-only] [--explain] [--strict] [--verbose] [--types] [--root DIR] [--rules FILE] [--perl-ops FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR|- ...] [-- PROGRAM_ARGS...]"
                 );
                 return Ok(0);
             }
@@ -77,6 +79,8 @@ fn run() -> Result<u8, String> {
             "--rules" => rule_paths.push(argv.next().ok_or("--rules needs a manifest")?.into()),
             "--no-project-rules" => project_rules = false,
             "--json" => json = true,
+            "--native" => native = true,
+            "--runtime-only" => runtime_only = true,
             "--verbose" => verbose = true,
             "--root" if root.is_none() => {
                 let dir = PathBuf::from(argv.next().ok_or("--root needs a directory")?);
@@ -91,6 +95,11 @@ fn run() -> Result<u8, String> {
         }
     }
 
+    if (native || runtime_only) && !matches!(executable.as_deref(), Some("--run" | "--emit-perl"))
+        || runtime_only && (!native || strict)
+    {
+        return Err("--native requires --run or --emit-perl, --runtime-only requires --native without --strict".into());
+    }
     if explain && (runtime || executable.is_some() || action.is_some() || perl_ops.is_some()) {
         return Err("--explain requires static check mode".into());
     }
@@ -165,7 +174,11 @@ fn run() -> Result<u8, String> {
             print!("{}", ws.docs[file].materialize()?);
             return Ok(0);
         }
-        let src = ws.emit_checked_perl(file, strict)?;
+        let src = if native {
+            ws.emit_native_perl(file, strict, runtime_only)?
+        } else {
+            ws.emit_checked_perl(file, strict)?
+        };
         if execute == "--emit-perl" {
             print!("{src}");
             return Ok(0);

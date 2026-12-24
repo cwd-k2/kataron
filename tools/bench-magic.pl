@@ -1,18 +1,18 @@
 use v5.40;
 use Time::HiRes qw(clock_gettime CLOCK_PROCESS_CPUTIME_ID);
 use Config;
-use Kataron -runtime;
+use Kataron;
 
-newtype UserId = Int;
+data UserId = UserId(Int);
 sub plain ($x) { $x + 1 }
-sub checked :T(Int -> Int) ($x) { $x + 1 }
-sub identity :T(UserId -> UserId) ($x) { $x }
-sub generic :T(a -> a) ($x) { $x }
-sub choose :T(a, a -> a) ($x,$y) { return $x if defined $x; $y }
-sub select_id :T(Bool, a, a -> a) ($f,$x,$y) { $f ? $x : $y }
-sub early :T(Int -> Int) ($x) { return $x+1 if $x; 0 }
-sub read_record :T({values: [Int]} -> Int) ($r) { $r->{values}[0] }
-sub read_list :T([a] -> a) ($xs) { return $xs->[0] }
+sub checked($x: Int): Int { $x + 1 }
+sub identity($x: UserId): UserId { $x }
+sub generic<a: Type>($x: a): a { $x }
+sub choose<a: Type>($x: a, $y: a): a { return $x if defined $x; $y }
+sub select_id<a: Type>($f: Bool, $x: a, $y: a): a { $f ? $x : $y }
+sub early($x: Int): Int { return $x+1 if $x; 0 }
+sub read_record($r: +{ values: ArrayRef<Int> }): Int { $r->{values}[0] // 0 }
+sub read_list<a: Type>($xs: ArrayRef<a>): a { return $xs->[0] // die "empty input" }
 
 my $n = shift // 100_000;
 die "positive iterations required" unless $n =~ /\A[1-9][0-9]*\z/;
@@ -44,7 +44,7 @@ for my $case (@cases) {
         my $start = clock_gettime(CLOCK_PROCESS_CPUTIME_ID);
         $run->();
         my $ns = (clock_gettime(CLOCK_PROCESS_CPUTIME_ID) - $start) * 1e9 / $n;
-        die "wrong result: $label" unless ($tagged ? UserId::unwrap($sink) : $sink) == $want;
+        die "wrong result: $label" unless ($tagged ? UserId::unwrap($sink) : $sink) eq $want;
         push @samples, $ns if $_;
     }
     printf "%-15s %10.1f\n", $label, (sort { $a <=> $b } @samples)[3];

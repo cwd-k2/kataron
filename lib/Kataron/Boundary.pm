@@ -63,15 +63,13 @@ sub matches ($t,$v,$vars) {
         return (ref($v) eq 'SCALAR' || ref($v) eq 'REF') && matches($inner,$$v,$vars);
     }
     if ($tag eq 'variant') {
+        return (Kataron::Magic::_brand($v) // '') eq $inner
+            if !ref($v) && defined &Kataron::Magic::_brand;
         return 0 unless (blessed($v)//'') eq $inner && Scalar::Util::reftype($v) eq 'ARRAY';
         my $shape=$t->[2]{$v->[0]} // return 0;
         return matches(['tuple',$shape], [@$v[1..$#$v]], $vars);
     }
-    if ($tag eq 'named' && $t->[2]) {
-        return (Kataron::Magic::_brand($v) // '') eq $inner;
-    }
     return (blessed($v)//'') eq $inner if $tag eq 'named';
-    return Kataron::Data::accepts($inner,$t->[2],$v,$vars) if $tag eq 'data';
     return ref($v) eq 'CODE' if $tag eq 'CODE';
     if ($tag eq 'record') {
         return 0 unless ref($v) eq 'HASH';
@@ -136,7 +134,7 @@ sub invoke ($type,$vars,$label,$body) {
 }
 
 sub dispatch ($value,%arms) {
-    my ($tag,@payload)=@$value;
+    my ($tag,@payload)=ref($value) ? @$value : Kataron::Runtime::unpack_variant($value);
     die "Kataron: missing arm $tag\n" unless $arms{$tag};
     return $arms{$tag}->(@payload);
 }

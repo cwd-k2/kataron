@@ -1,20 +1,22 @@
+use lib 't/lib';
+use Native qw(--runtime-only);
 use v5.40;
 use Test::More;
-use Kataron -runtime;
+use Kataron;
 
-type Port = Int;
-newtype UserId = Int;
-sub port :T(Port? -> Port) ($p=undef) { $p // 80 }
-sub two :T(-> Int) () { return (1,2) }
-sub wrong :T(-> Int) () { "x" }
-sub identity :T(t -> t) ($x) { $x }
-sub record :T({a?: [Int]} -> Str) ($q) { 'ok' }
-sub get_id :T(UserId -> Int) ($id) { UserId::unwrap($id) }
-sub context :T(-> Str) () { wantarray ? "list" : "scalar" }
+def Port: Type = Int;
+data UserId = UserId(Int);
+sub port($p: Port | Undef = undef): Port { $p // 80 }
+sub two(): Int { return (1,2) }
+sub wrong(): Int { "x" }
+sub identity<t: Type>($x: t): t { $x }
+sub record($q: +{ a?: ArrayRef<Int> }): Str { 'ok' }
+sub get_id($id: UserId): Int { UserId::unwrap($id) }
+sub context(): Str { wantarray ? "list" : "scalar" }
 
 is port(0),0;
 is port(),80;
-eval { port("bad") }; like $@, qr/argument 1 expected/;
+eval { port("bad") }; like $@, qr/argument .*expected/;
 is scalar(two()),2;
 eval { my @r=two() }; like $@, qr/one result/;
 eval { my $r=wrong() }; like $@, qr/return expected Int/;
@@ -24,8 +26,8 @@ is record({a=>[1,2]}),'ok';
 is record({}),'ok';
 eval {record({a=>['a']})}; like $@, qr/expected record/;
 is get_id(UserId(3)),3;
-eval { get_id(3) };like $@,qr/expected named/;
-my $p :T(Int) = 42;
+eval { get_id(3) };like $@,qr/expected variant/;
+my $p: Int = 42;
 eval {$p = "error"};like $@,qr/assignment/;
 is $p,42;
 is scalar(context()),"scalar";

@@ -4,14 +4,14 @@ use Kataron;
 
 data UserId = UserId(Int);
 
-sub unpack_id<T: Type>[Pure]($record: +{ id: T }): T { return $record->{id} }
-sub choose<T: Type>[Pure]($flag: Bool, $left: T, $right: T): T {
+sub unpack_id<T: Type>($record: +{ id: T }): T { return $record->{id} }
+sub choose<T: Type>($flag: Bool, $left: T, $right: T): T {
     $flag ? $left : $right
 }
-sub positive[Pure]($n: Int): Bool { $n > 0 }
-sub forward[Pure]($id: UserId): UserId { $id }
+sub positive($n: Int): Bool { $n > 0 }
+sub forward($id: UserId): UserId { $id }
 
 my $external = choose(positive(41), UserId(41), UserId(0));
 my $copy = forward(unpack_id(+{ id => $external }));
-my $increment = sub[Pure]($n: Int): Int { $n + 1 };
+my $increment = sub ($n: Int): Int { $n + 1 };
 say match($copy, UserId => sub ($n) { $increment->($n) });

@@ -60,7 +60,18 @@ impl Ty {
             Union(ts) => ts.iter().map(Ty::notation).collect::<Vec<_>>().join(" | "),
             EffectSet(es) => es.notation(),
             Fn(sig) => sig.notation(),
-            _ => self.to_string(),
+            Apply(n, t) => format!("{}<{}>", n.trim_start_matches('^'), list(t)),
+            Constructor(_) => "Type -> Type".into(),
+            Static(s) => match &**s {
+                super::Static::Predicate(..) => "predicate".into(),
+                super::Static::Proposition(_) => "Prop".into(),
+                super::Static::Kind(..) => "Kind".into(),
+                super::Static::EffectFunction(_) => "Effect -> Effect".into(),
+                super::Static::Evidence(_) => "proof".into(),
+                super::Static::Value(t) => t.notation(),
+            },
+            Named(n) | Var(n) => n.clone(),
+            Any | Never | Void | Undef | Int | Num | Str | Bool => format!("{self:?}"),
         }
     }
 }
@@ -134,7 +145,9 @@ impl Judgment {
                 arms.iter().map(|g| all(g)).collect::<Vec<_>>().join(" | ")
             ),
             Self::Implies(a, b) => format!("Implies<{}, {}>", all(a), all(b)),
-            _ => self.to_string(),
+            Self::Decision(n, p, v) => format!("{n}({v}) [{p}]"),
+            Self::Condition(c) => c.clone(),
+            Self::Effects(..) => "unknown effect bound".into(),
         }
     }
 }

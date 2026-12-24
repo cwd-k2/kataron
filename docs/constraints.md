@@ -6,7 +6,7 @@ A signature's premises are assumptions inside its body. Every caller must establ
 where<T: Type> (IsSubtype<T, Num>) {
     def Vector: Type = ArrayRef<T>;
 }
-sub twice<T: Type>[Pure]($x: T): Num where IsSubtype<T, Num> {
+sub twice<T: Type>($x: T): Num where IsSubtype<T, Num> {
     $x + $x
 }
 my $xs: Vector<Int> = [1, 2];
@@ -33,7 +33,7 @@ The recursive rule reduces a request for an array to one for its element. The ba
 
 ```kataron
 def Show<T: Type>: Type = +{ display: [Pure](T) -> Str };
-impl Show<Int> = +{ display => sub[Pure]($n: Int): Str { "n=$n" } };
+impl Show<Int> = +{ display => sub ($n: Int): Str { "n=$n" } };
 my $printer = resolve<Show<Int>>();
 say $printer->{display}->(42);
 ```

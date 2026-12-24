@@ -8,7 +8,7 @@ use Kataron;
 
 def Pair<A: Type, B: Type>: Type = +{ first: A, second: B };
 
-sub swap<A: Type, B: Type>[Pure]($p: Pair<A, B>): Pair<B, A> {
+sub swap<A: Type, B: Type>($p: Pair<A, B>): Pair<B, A> {
     +{ first => $p->{second}, second => $p->{first} }
 }
 
@@ -16,6 +16,8 @@ my $input: Pair<Int, Str> = +{ first => 42, second => 'answer' };
 my $output = swap($input);
 say $output->{second};
 ```
+
+Kataron infers `[Pure]` for `swap` from its body. Adding `[Pure]` explicitly makes it a requirement, so adding `say` to that function would fail checking. See [effect inference](docs/effects.md).
 
 The result has type `Pair<Str, Int>`. The program prints `42`. The [complete example](example/generics.pl) also constructs and matches a generic result.
 
@@ -87,6 +89,7 @@ perl Makefile.PL && make
 cargo build --locked
 cargo test --locked
 make test
+PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl
 ```
 
 The development branch targets the current [Kataron syntax](docs/syntax.md).

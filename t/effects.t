@@ -1,24 +1,24 @@
+use lib 't/lib';
+use Native qw(--runtime-only);
 use v5.40;
 use Test::More;
-use Kataron -runtime;
+use Kataron;
 use Kataron::Rules qw(add_effect rules_json);
 use JSON::PP qw(decode_json);
 
-effect Network, Audit;
-rule Remote = emits(Network) where call(API::get);
-instance Offline(![Audit, IO]);
-instance Allowed(!e) where Offline(!e);
+BEGIN { add_effect qw(Network Audit) }
+def Network: Effect = axiom();
+def Audit: Effect = axiom();
+impl Offline<Audit | IO> = axiom();
+impl<E: Effect> Allowed<E> = axiom() where Offline<E>;
 my $rows = decode_json(rules_json())->{rules};
 ok grep({ $_->{name} eq 'effect Network' } @$rows);
-my ($fact) = grep { $_->{name} eq 'instance Offline(![Audit, IO])' } @$rows;
-is_deeply $fact->{head}, ['Offline', ['effects', ['Audit','IO']]];
-ok grep({ $_->{name} eq 'instance Allowed(!e) where Offline(!e)' } @$rows);
 is add_effect('Late'), 0, 'theory is frozen';
-sub run :T((-> a !e) -> a !e where !e <: ![IO]) ($f) { $f->() }
+sub run<a: Type, e: Effect>[e]($f: [e]() -> a): a where IsSubset<e, IO> { $f->() }
 is run(sub { 42 }),42;
-sub keep :T({id: Int, ..r} -> {id: Int, ..r}) ($x) { $x }
-sub drop_tail :T({id: Int, ..r} -> {id: Int, ..r}) ($x) { +{id=>$x->{id}} }
-sub wrong_tail :T({id: Int, ..r} -> {id: Int, ..r}) ($x) { +{%$x, name=>42} }
+sub keep<r: Row>($x: +{ id: Int, ..r }): +{ id: Int, ..r } { $x }
+sub drop_tail<r: Row>($x: +{ id: Int, ..r }): +{ id: Int, ..r } { +{id=>$x->{id}} }
+sub wrong_tail<r: Row>($x: +{ id: Int, ..r }): +{ id: Int, ..r } { +{%$x, name=>42} }
 my %row = (id=>1,name=>'ok');
 is keep(\%row)->{name},'ok';
 is keep({id=>3,other=>4})->{other},4;

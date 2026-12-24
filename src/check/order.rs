@@ -126,7 +126,12 @@ impl Check<'_> {
     pub(super) fn known(&self, n: Expr<'_>, p: &str, got: &Ty) -> bool {
         let facts = &self.body.facts;
         let mut local = facts.clone();
-        if let Constraint(_, post) = got {
+        let mut subject = got;
+        while let Constraint(inner, post) = subject {
+            if p == post {
+                return true;
+            }
+            subject = inner;
             for fact in post.split("&&") {
                 local.add(fact, true)
             }

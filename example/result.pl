@@ -4,7 +4,7 @@ use Kataron;
 data UserId = UserId(Int);
 data Lookup = Found(UserId) | Missing;
 
-sub describe[Pure]($result: Lookup): Str {
+sub describe($result: Lookup): Str {
     match($result,
         Found => sub ($id) {
             match($id, UserId => sub ($n) { "user $n" })

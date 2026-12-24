@@ -25,6 +25,5 @@ is_deeply $data->{rules}[1]{head}, ['node','a'], 'terms copied on registration';
 is add_fact('late', ['changed']), 0, 'runtime registration is inactive';
 ok eval(q{ BEGIN { Kataron::Rules::add_fact('eval', ['changed']) } 1 }), 'late unit can load';
 is_deeply decode_json(rules_json()), $data, 'late BEGIN cannot change the snapshot';
-eval q{ use Kataron -check; 1 };
-like $@, qr/initial compilation/, 'a late -check cannot silently miss CHECK';
+is Kataron::Rules::add_effect('Late'), 0, 'late effect declarations are inactive';
 done_testing;

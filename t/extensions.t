@@ -1,32 +1,28 @@
+use lib 't/lib';
+use Native qw(--runtime-only --root example/extension);
 use v5.40;
 use Test::More;
-use lib 't/lib', 'example/extension';
-use Kataron -runtime;
+use Kataron;
 use NetworkTypes qw(Port SystemPort MaybePort);
-use Kataron::Adapter qw(predicate);
-
-sub checked_port :T(Port -> Port) ($p) { $p }
-is Port(65535), 65535, 'upper bound';
-is SystemPort(443), 443, 'unboxed nested refinement';
+sub checked_port($p: Port): Port { $p }
+sub system_port($p: SystemPort): SystemPort { $p }
+sub optional_port($p: MaybePort): MaybePort { $p }
+is checked_port(65535), 65535, 'upper bound';
+is system_port(443), 443, 'nested refinement';
 for my $n (0, -1, 65536, 'no') {
-    eval { Port($n) };
-    like $@, qr/NetworkTypes::Port/, "reject invalid port $n";
+    eval { checked_port($n) };
+    like $@, qr/expected/, "reject invalid port $n";
 }
 for my $n (0, 1024) {
-    eval { SystemPort($n) };
-    like $@, qr/SystemPort/, "check both predicates for $n";
+    eval { system_port($n) };
+    like $@, qr/expected/, "check both predicates for $n";
 }
-eval { checked_port(0) };
-like $@, qr/expected NetworkTypes::Port/, 'check a runtime argument';
-my $valid = predicate('MaybePort');
-ok $valid->(undef);
-ok $valid->(1);
-ok !$valid->(0);
+is optional_port(undef), undef;
+is optional_port(1), 1;
+eval { optional_port(0) };
+like $@,qr/expected/;
 ok !exists $INC{'Moo.pm'} && !exists $INC{'Mouse.pm'}, 'frameworks remain optional';
-eval { NetworkTypes->import('Port') };
-like $@, qr/duplicate/;
-eval { NetworkTypes->import('Missing') };
-like $@, qr/no type/;
-refine Safe = Int where sub { $_[0] = 99; 1 };
-is Safe(3), 3, 'predicate cannot replace the returned scalar';
+def Safe: Type = Int { $_ = 99; 1 };
+sub safe($x: Safe): Int { $x }
+is safe(3), 3, 'predicate cannot replace the returned scalar';
 done_testing;

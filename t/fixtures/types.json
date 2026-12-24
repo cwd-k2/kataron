@@ -1,38 +1,13 @@
 {
   "values": [
-    "Int", "Num?", "Str | Undef", "(Int | Str)?", "[(Bool | Str)?]",
-    "[Int?]?", "{Int?}", "{{x: Int}}", "{id: Int, label?: Str?}", "{}",
-    "[{count: Int, tags?: [Str]}]", "{[Num]}", "([Int] -> Int?)",
-    "(-> Void ![IO])", "(Int, (Str -> Bool) -> [Bool])?", "Never", "Any"
+    "Int", "Bool", "Num | Undef", "ArrayRef<Int>", "HashRef<ArrayRef<Str>>",
+    "ScalarRef<Bool>", "TupleRef<Int, Str>", "+{ id: Int, key?: ArrayRef<Num> }",
+    "Int { $_ > 0 }", "Str | Int | Undef", "ArrayRef<+{ x: Int, y: Str }>"
   ],
-  "signatures": [
-    "a -> Num where a <: Num", "a -> Str ![] where Printable(a)",
-    "a, b -> b where a <: b, Pair(a, [b])",
-    "(-> a !e) -> a !e", "a, (a -> b !e) -> b ![IO, ..e] where !e <: ![IO]",
-    "(-> Int !e), (-> Str !f) -> Str ![..e, ..f] where Safe(!e), Mixed(Int, !f)",
-    "{id: Int, ..r} -> {id: Int, ..r}", "{a: x, b?: Str, ..rest} -> x",
-    "key, {key: value} -> value", "a, (a -> b) -> b where Show(b)", "a -> (a -> a)",
-    "-> Int", "Int? -> Int", "Int, Int -> Int", "[a] -> a?",
-    "a, (a -> b) -> b", "({Int} -> [Str]), {Int} -> [Str]",
-    "Str -> Void ![IO]", "-> Never ![]", "(Str | Int)? -> [Num?]"
+  "functions": [
+    "[Pure]() -> Int", "[IO](Int, Str) -> Void", "<T: Type>(T) -> T",
+    "<T: Type, E: Effect>[E]([E]() -> T) -> T", "(Int) -> ([IO](Str) -> Void)"
   ],
-  "bad_values": [
-    "a", "[(a -> a)]", "{field: value}", "Void", "Void?", "Void | Str", "Int | Void", "Unknown",
-    "[]", "[Void]", "Int??", "()", "(Int, Str)", "Int -> Int",
-    "[(Int -> Missing)]", "{x: Void}", "{Void}", "{x: Str, x?: Int}",
-    "{x?:}", "{a: Int,}", "Int!", "([Int})", "(Void -> Int)", "[Int] extra"
-  ],
-  "bad_signatures": [
-    "a -> Str where unknown(a)", "a -> Int where a <: Void",
-    "a -> a where Printable(a), Printable(a)", "Int -> Str where Int <: Num",
-    "-> Int where", "a -> Str where Show()", "a -> Str where Show(B)",
-    "Int", "->", "(Int, Str) -> Int", "Void -> Str",
-    "a -> b", "-> a", "a -> (a -> b)", "a -> a where Show(b)",
-    "a -> a where a <: b", "where -> where", "{a: Int} -> a", "Int -> str",
-    "Int -> Int !e", "(-> Int !e) -> Int !f", "Int -> Int where !e <: ![]",
-    "Int -> Int ![io]", "Int -> Int ![IO, ..e]", "(-> Int ![..e, ..f]) -> Int !e",
-    "Int -> {x: Int, ..r}", "{id: Int, ..r} -> {other: Int, ..r}",
-    "{id: Int, ..r, name: Str} -> Int", "{id: Int, ..R} -> Int",
-    "Int -> Str ![IO,]", "-> Str ![a b]", "-> Str !IO", "-> (Int -> )"
-  ]
+  "bad_values": ["", "Missing", "ArrayRef<", "HashRef<Int, Str>", "+{ x: }", "Int |", "Int &", "TupleRef<Int", "ScalarRef<>", "+{ x: Int, x: Str }"],
+  "bad_functions": ["[Pure](Int) ->", "(Void) -> Int", "<T: Type, T: Type>(T) -> T", "(Unknown) -> Str", "[IO](Int -> Int"]
 }

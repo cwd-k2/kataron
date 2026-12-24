@@ -17,7 +17,7 @@ Save this as `demo.pl`.
 use v5.40;
 use Kataron;
 
-sub port_or_default[Pure]($port: Int | Undef = undef): Int {
+sub port_or_default($port: Int | Undef = undef): Int {
     $port // 8080
 }
 

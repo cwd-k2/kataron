@@ -38,8 +38,7 @@ impl<'a> Facts<'a> {
     pub fn encode(&self, f: &Function, sub: Expr<'_>) -> Option<(String, Vec<Local>)> {
         let sig = &f.sig;
         let contract = std::iter::once(&sig.ret).chain(&sig.args);
-        if sub.header().is_some()
-            || !f.annotated
+        if !f.annotated
             || f.minimum != sig.args.len()
             || !sig.requires.is_empty()
             || !contract.clone().all(primitive)
@@ -166,19 +165,12 @@ impl<'a: 's, 's> Witness<'a, 's> {
         }
         let start = var.span().start;
         let declared = self.facts.storage.get(&start);
-        let attr = match (lhs.field("attributes"), declared) {
+        if lhs.field("attributes").is_some() {
+            return None;
+        }
+        let attr = match (var.contract(), declared) {
             (None, None) => "-".into(),
-            (Some(attrs), Some(ty)) => {
-                // The checker owns type resolution. Only the exact attribute
-                // spelling is eligible for bypass, with no additional hooks.
-                let attrs = attrs.children();
-                let [a] = attrs.as_slice() else { return None };
-                let expected = format!("T({ty})");
-                if a.text() != expected {
-                    return None;
-                }
-                expected
-            }
+            (Some(_), Some(ty)) if primitive(ty) => format!("KataronSlot({ty})"),
             _ => return None,
         };
         let actual = self.stored_value(rhs, declared)?;

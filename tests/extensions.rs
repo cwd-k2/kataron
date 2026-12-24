@@ -1,6 +1,6 @@
 use kataron::Workspace;
 use std::process::Command;
-const LIB: &str = include_str!("../t/lib/NetworkTypes.pm");
+const LIB: &str = include_str!("../example/extension/NetworkTypes.pm");
 fn setup(src: &str) -> Workspace {
     let mut ws = Workspace::default();
     ws.set_rules(
@@ -20,61 +20,60 @@ fn codes(ws: &Workspace) -> Vec<&'static str> {
     reports["a.pl"].issues.iter().map(|d| d.code).collect()
 }
 #[test]
-fn refinement_is_opaque_and_nominal() {
+fn refinement_checks_do_not_execute_providers() {
     let mut ws = setup(
-        r#"use NetworkTypes qw(Port SystemPort);
-        use Other qw(OtherPort);
-        sub f :T(Port -> Num) ($p){$p}
-        f(Port(80)); f(SystemPort(22)); f(80); f(OtherPort(80)); Port('bad');
-        my $n :T(Int) = Port(0);"#,
+        "use NetworkTypes qw(Port SystemPort); use Other qw(OtherPort); sub f($p: Port): Num { $p } my $p: SystemPort=22; f($p); f(80); f(0); f(65536); f('bad');",
     );
-    ws.insert("Other.pm","package Other; use Kataron::Library; refine OtherPort = Int where sub { die 'not executed' };".into());
-    assert_eq!(codes(&ws), ["TypeMismatch", "TypeMismatch", "TypeMismatch"]);
+    ws.insert("Other.pm","package Other; our @EXPORT_OK=qw(OtherPort); def OtherPort: Type = Int { die 'not executed' };".into());
+    assert_eq!(codes(&ws), ["TypeMismatch"; 3]);
 }
 #[test]
 fn source_obligations_require_positive_evidence() {
     let ws = setup(
         r#"use NetworkTypes qw(Port SystemPort MaybePort);
         use Kataron;
-        prove SystemPort <: Num;
-        prove MaybePort <: Num?;
-        prove Port <: SystemPort;
-        prove Int <: Port;
-        prove MaybePort <: Int;
-        prove [Int] <: [Int];
-        prove Unknown <: Any;
+        def proof1: IsSubtype<SystemPort, Num> = auto_prove();
+        def proof2: IsSubtype<MaybePort, Num | Undef> = auto_prove();
+        def proof3: IsSubtype<Port, SystemPort> = auto_prove();
+        def proof4: IsSubtype<Int, Port> = auto_prove();
+        def proof5: IsSubtype<MaybePort, Int> = auto_prove();
+        def proof6: IsSubtype<ArrayRef<Int>, ArrayRef<Int>> = auto_prove();
+        def proof7: IsSubtype<Unknown, Any> = auto_prove();
 "#,
     );
     assert_eq!(
         codes(&ws),
-        ["Unproven", "Unproven", "Unproven", "InvalidClaim"]
+        ["Unproven", "Unproven", "Unproven", "InvalidType"]
     );
 }
 #[test]
 fn library_edits_invalidate_consumers() {
-    let mut ws = setup("use NetworkTypes qw(Port); my $n :T(Int) = Port(3);");
+    let mut ws = setup("use NetworkTypes qw(Port); my $p: Port = 3; my $n: Int = $p;");
     let mut s = ws.snapshot();
     assert!(s.reports["a.pl"].issues.is_empty());
-    ws.insert("NetworkTypes.pm", LIB.replace("= Int where", "= Str where"));
+    ws.insert(
+        "NetworkTypes.pm",
+        LIB.replace("= Int { IsPort($_) }", "= Str"),
+    );
     assert!(!s.update(&ws, "NetworkTypes.pm"));
     assert_eq!(s.reports["a.pl"].issues.len(), 2);
     ws.insert("NetworkTypes.pm", "package NetworkTypes; 1;".into());
     assert!(!s.update(&ws, "NetworkTypes.pm"));
-    assert_eq!(s.reports["a.pl"].issues[0].code, "Unchecked");
+    assert_eq!(s.reports["a.pl"].issues[0].code, "InvalidType");
 }
 #[test]
 fn classes_check_construction_getters_and_setters() {
     let mut ws = setup(
         r#"use NetworkTypes qw(Port);
-        my $e = Endpoint->new(port => Port(80));
+        my $e = Endpoint->new(port => 80);
         my $s = Service->new(port => $e->port);
-        my $n :T(Int) = $s->port;
-        $e->port(Port(443));
+        my $n: Int = $s->port;
+        $e->port(443);
         Endpoint->new();
         Endpoint->new(port => 'oops');
         $e->port('bad');
-        $s->port(Port(1));
-        my $bad :T(Str) = $e->port;"#,
+        $s->port(1);
+        my $bad: Str = $e->port;"#,
     );
     ws.insert(
         "Endpoint.pm",
@@ -104,7 +103,7 @@ fn classes_check_construction_getters_and_setters() {
 }
 #[test]
 fn native_mouse_optional_and_dynamic_moo() {
-    let mut ws = setup("my $c = Config->new(); my $s :T(Int?)=$c->port; my $n :T(Int)=$c->port;");
+    let mut ws = setup("my $c = Config->new(); my $s: Int | Undef=$c->port; my $n: Int=$c->port;");
     ws.insert(
         "C.pm",
         "package Config; use Mouse; has 'port' => (is=>'ro', isa=>'Int');".into(),
@@ -114,21 +113,19 @@ fn native_mouse_optional_and_dynamic_moo() {
     assert_eq!(codes(&ws), ["Unchecked"]);
 }
 #[test]
-fn real_perl_compile_checks_claims_in_imported_libraries() {
+fn cli_checks_propositions_in_imported_libraries() {
     let path = std::env::temp_dir().join(format!("kataron-claim-{}.pl", std::process::id()));
     for (from, to, ok) in [("Port", "Int", true), ("Int", "Port", false)] {
         std::fs::write(
             &path,
             format!(
-                "use v5.40; use Kataron -check; use NetworkTypes qw(Port); prove {from} <: {to};"
+                "use v5.40; use Kataron; use NetworkTypes qw(Port); def proof8: IsSubtype<{from}, {to}> = auto_prove();"
             ),
         )
         .unwrap();
-        let out = Command::new("perl")
-            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
-            .args(["-Ilib", "-It/lib", "-Iexample/extension", "-c"])
+        let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
             .arg(&path)
-            .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
+            .arg("example/extension/NetworkTypes.pm")
             .output()
             .unwrap();
         assert_eq!(out.status.success(), ok, "{out:?}");
@@ -145,7 +142,7 @@ fn real_perl_compile_checks_claims_in_imported_libraries() {
 #[test]
 fn arithmetic_forgets_evidence() {
     let ws = setup(
-        "use NetworkTypes qw(Port); my $p=Port(10); my $n :T(Int)=$p+1; my $x :T(Port)=$p+1; my $y :T(Port)=-$p;",
+        "use NetworkTypes qw(Port); my $p: Port=65535; my $n: Int=$p+1; my $x: Port=$p+1; my $y: Port=-$p;",
     );
-    assert_eq!(codes(&ws), ["TypeMismatch", "TypeMismatch"]);
+    assert_eq!(codes(&ws), ["Unproven", "Unproven"]);
 }

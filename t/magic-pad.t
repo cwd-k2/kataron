@@ -1,12 +1,9 @@
+use lib 't/lib';
+use Native;
 use v5.40;
 use Test::More;
 use B ();
-BEGIN {
-    $ENV{KATARON_CHECK_BIN} //= 'target/debug/kataron-check';
-    plan skip_all => 'build kataron-check for the CHECK integration test'
-        unless -x $ENV{KATARON_CHECK_BIN};
-}
-use Kataron -check, -runtime;
+use Kataron;
 
 # Count real ties without adding an observation or escaping a variable in
 # the function being optimized.
@@ -17,24 +14,24 @@ BEGIN {
     *Kataron::Runtime::Scalar::TIESCALAR = sub { ++$ties; goto &$tie };
 }
 
-sub scale :T(Int -> Num) ($n) {
-    my $x :T(Num) = $n;
+sub scale($n: Int): Num {
+    my $x: Num = $n;
     my $factor = 3;
     $x = $x * $factor;
     return $x
 }
-sub copy_pair :T(Int, Int -> Int) ($a, $b) {
-    my $x :T(Int) = $a;
-    my $y :T(Int) = $b;
+sub copy_pair($a: Int, $b: Int): Int {
+    my $x: Int = $a;
+    my $y: Int = $b;
     $x = $y;
     $x
 }
-sub isolated :T(Int -> Int) ($n) { my $v :T(Int) = $n; $v }
-sub fixed :T(-> Int) () { my $x :T(Int) = 42; $x }
-sub flag :T(Int -> Bool) ($n) { my $v :T(Bool) = $n > 0; $v }
-sub size_of :T(Str -> Int) ($s) { my $n :T(Int) = length $s; $n }
-sub plain :T(Int -> Int) ($n) { my $v = $n; $v }
-sub twice :T(Int -> Num) ($n) { my $x :T(Num) = $n; $x * 2 }
+sub isolated($n: Int): Int { my $v: Int = $n; $v }
+sub fixed(): Int { my $x: Int = 42; $x }
+sub flag($n: Int): Bool { my $v: Bool = $n > 0; $v }
+sub size_of($s: Str): Int { my $n: Int = length $s; $n }
+sub plain($n: Int): Int { my $v = $n; $v }
+sub twice($n: Int): Num { my $x: Num = $n; $x * 2 }
 
 BEGIN {
     is scale(4), 12, 'before CHECK the source still runs';
@@ -42,10 +39,10 @@ BEGIN {
     is_deeply Kataron::Magic::pads(\&scale), [];
 }
 CHECK {
-    my $shape = 'Int Int Int : p0 my $x T(Int) ; p1 my $y T(Int) ; l1 set l0 ; l0';
+    my $shape = 'Int Int Int : p0 my $x KataronSlot(Int) ; p1 my $y KataronSlot(Int) ; l1 set l0 ; l0';
     my $pads = [{name=>'$x'}, {name=>'$y'}];
     for my $wrong ($shape =~ s/l1 set/l0 set/r, $shape =~ s/set l0/set l1/r,
-                   $shape =~ s/; l0$/; l1/r, $shape =~ s/\$y T\(Int\)/\$y T(Num)/r) {
+                   $shape =~ s/; l0$/; l1/r, $shape =~ s/\$y KataronSlot\(Int\)/\$y KataronSlot(Num)/r) {
         ok !Kataron::Magic::_apply_proof(\&copy_pair, 'main::copy_pair', $wrong, $pads),
             'mismatched read, destination, result or annotation rejected';
     }
@@ -56,7 +53,7 @@ CHECK {
 
     my $record = { name => '$v', inferred => 'Int', declared => 'Int', start => 1 };
     ok Kataron::Magic::_apply_proof(\&isolated, 'main::isolated',
-        'Int Int : p0 my $v T(Int) ; l0', [$record]), 'complete lexical witness matches';
+        'Int Int : p0 my $v KataronSlot(Int) ; l0', [$record]), 'complete lexical witness matches';
     ok !exists $record->{slot}, 'matching does not mutate input records';
     $record->{name} = 'changed';
     is Kataron::Magic::pads(\&isolated)->[0]{name}, '$v', 'the CV owns its snapshot';
@@ -87,15 +84,15 @@ is Kataron::Magic::elision(\&scale), undef, 'independent exit check retained';
 eval q{ scale([]) };
 like $@, qr/argument 1 expected Int/, 'input still checked';
 
-sub expose :T(Int -> Int) ($n) {
-    my $x :T(Int) = $n;
+sub expose($n: Int): Int {
+    my $x: Int = $n;
     our $alias = \$x;
     $x
 }
-sub increment :T(Int -> Int) ($n) { my $x :T(Int) = $n + 1; $x }
-sub nested :T(Int -> Int) ($n) {
-    my $x :T(Int) = $n;
-    if ($n) { my $x :T(Int) = 0; nested($x) }
+sub increment($n: Int): Int { my $x: Int = $n + 1; $x }
+sub nested($n: Int): Int {
+    my $x: Int = $n;
+    if ($n) { my $x: Int = 0; nested($x) }
     $x
 }
 for my $cv (\&expose, \&increment, \&nested) {
@@ -111,13 +108,13 @@ is $ties, 5, 'independent storage for aliases, shadowed names and recursion';
 
 package Local::Custom;
 our $calls;
-use Kataron -runtime;
+use Kataron;
 BEGIN {
     no warnings 'redefine';
     my $handler = \&MODIFY_SCALAR_ATTRIBUTES;
     *MODIFY_SCALAR_ATTRIBUTES = sub { ++$calls; goto &$handler };
 }
-sub kept :T(Int -> Int) ($n) { my $x :T(Int) = $n; $x }
+sub kept($n: Int): Int { my $x: Int = $n; $x }
 
 package main;
 is_deeply Kataron::Magic::pads(\&Local::Custom::kept), [], 'custom attribute handler opts out';

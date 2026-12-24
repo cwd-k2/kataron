@@ -235,9 +235,7 @@ impl Ty {
             Var(n) => map
                 .get(n)
                 .is_none_or(|t| t.fits(&Bindings::new(), depth, remaining)),
-            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) | Refined(_, t) => {
-                child(t)
-            }
+            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => child(t),
             Fn(sig) => sig.args.iter().all(&mut child) && child(&sig.ret),
             Data(_, args) => args.iter().flatten().all(child),
             Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {

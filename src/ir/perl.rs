@@ -189,14 +189,8 @@ impl<'a> Body<'a> {
                     return None;
                 }
                 linked.pads.insert(var.id(), row.slot?);
-                let attr = match site.field("attributes") {
-                    Some(attrs) => match attrs.children().as_slice() {
-                        [a] => Some(a.text()),
-                        _ => return None,
-                    },
-                    None => None,
-                };
-                if attr != row.attribute.as_deref() {
+                let attr = var.contract().map(|t| format!("KataronSlot({t})"));
+                if site.field("attributes").is_some() || attr != row.attribute {
                     return None;
                 }
             }

@@ -149,7 +149,8 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
                 loop {
                     let saved = p.s;
                     let e = p.name().is_ok_and(|v| {
-                        p.vars.contains(&format!("!{v}"))
+                        v == "Pure"
+                            || p.vars.contains(&format!("!{v}"))
                             || matches!(names.get(&v).map(|d| &d.body), Some(EffectSet(_)))
                     });
                     p.s = saved;

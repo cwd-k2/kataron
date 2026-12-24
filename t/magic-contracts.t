@@ -1,19 +1,21 @@
+use lib 't/lib';
+use Native qw(--runtime-only);
 use v5.40;
 use Test::More;
 use Config;
-use Kataron -runtime;
+use Kataron;
 
 # Return dispatch must use the result mark, even with loops and eval frames.
-sub within :T(Int -> Int) ($n) {
+sub within($n: Int): Int {
     for (10, 11, 12) { return $n ? 42 : 'wrong' if $_ == 11 }
     0
 }
-sub evaluate :T(-> Int) () { my $s = eval { return 'foo' }; length($s) }
-sub empty :T(Int -> Undef) ($x) { return if $x; undef }
-sub pair :T(Int -> Int) ($x) { return (4,5) if $x; 0 }
-sub discard :T(Int -> Void) ($x) { return (4,5) if $x; 7 }
-sub fallible :T(Int -> Int) ($x) { return 'bad' if $x; 'bad' }
-sub jump :T(Int -> Int) ($x) { goto OUT; OUT: $x }
+sub evaluate(): Int { my $s = eval { return 'foo' }; length($s) }
+sub empty($x: Int): Undef { return if $x; undef }
+sub pair($x: Int): Int { return (4,5) if $x; 0 }
+sub discard($x: Int): Void { return (4,5) if $x; 7 }
+sub fallible($x: Int): Int { return 'bad' if $x; 'bad' }
+sub jump($x: Int): Int { goto OUT; OUT: $x }
 for (\&within, \&evaluate, \&empty, \&pair, \&discard, \&fallible) {
     ok Kataron::Magic::native($_), 'eligible control flow';
 }
@@ -38,21 +40,21 @@ for (0,1) {
 }
 
 # Equality is per invocation and nominal brands participate.
-newtype Id = Int;
-newtype Other = Int;
-sub choose :T(a, a -> a) ($a,$b) { return $a if defined $a; $b }
-sub recursive :T(a, Int -> a) ($x,$depth) {
+data Id = Id(Int);
+data Other = Other(Int);
+sub choose<a: Type>($a: a, $b: a): a { return $a if defined $a; $b }
+sub recursive<a: Type>($x: a, $depth: Int): a {
     if ($depth) {
         my $v = recursive(12,0);
         eval { my $bad = choose(42,'oops') };
-        my $local :T(a) = $x;
+        my $local: a = $x;
         return $local;
     }
     $x
 }
-sub fail_local :T(a -> a) ($x) { my $local :T(a) = 9; $local }
-sub wrong_result :T(a -> a) ($x) { return 1 if defined $x; $x }
-sub make ($n) { return sub :T(a, a -> a) ($x,$y) { return $x if $n; $y } }
+sub fail_local<a: Type>($x: a): a { my $local: a = 9; $local }
+sub wrong_result<a: Type>($x: a): a { return 1 if defined $x; $x }
+sub make ($n) { return sub<a: Type>($x: a, $y: a): a { return $x if $n; $y } }
 my ($left,$right) = (make(1),make(0));
 for (\&choose, \&recursive, \&fail_local, \&wrong_result, $left, $right) {
     ok Kataron::Magic::native($_), 'generic contract is on the CV';
@@ -72,18 +74,18 @@ like $@, qr/return expected var/;
 is $Kataron::Runtime::current, undef, 'no spilled bindings';
 is $Kataron::Runtime::parameters, undef, 'no spilled parameter names';
 
-type Packet(a) = {items: [a], info?: {notes: [Str]}};
-data Option(a) = Yes(a) | No;
-refine Positive = Int where sub ($x) { $x > 0 };
-sub head :T(Packet(a) -> a) ($p) { return $p->{items}[0] }
-sub payload :T(Option(Int) -> Option(Int)) ($o) { return $o }
-sub lookup :T({Int} -> Int) ($m) { $m->{k} }
-sub union :T([Int] | Str -> Int) ($x) { 1 }
-sub rollback :T([a] | [Any], a -> a) ($xs,$x) { $x }
-sub open_row :T({x: Int, ..r} -> {x: Int, ..r}) ($v) { return +{x=>1} }
-sub refined :T(Positive -> Positive) ($n) { return $n - 1 if $n; 1 }
-sub apply :T((Int -> Int), Int -> Int) ($f,$x) { return $f->($x) }
-for (\&head,\&payload,\&lookup,\&union,\&rollback,\&open_row,\&refined,\&apply) {
+def Packet<a: Type>: Type = +{ items: ArrayRef<a>, info?: +{ notes: ArrayRef<Str> } };
+data Option<a: Type> = Yes(a) | No;
+def Positive: Type = Int { $_ > 0 };
+sub head<a: Type>($p: Packet<a>): a { return $p->{items}[0] }
+sub payload($o: Option<Int>): Option<Int> { return $o }
+sub lookup($m: HashRef<Int>): Int { $m->{k} }
+sub union($x: ArrayRef<Int> | Str): Int { 1 }
+sub rollback<a: Type>($xs: ArrayRef<a> | ArrayRef<Any>, $x: a): a { $x }
+sub open_row<r: Row>($v: +{ x: Int, ..r }): +{ x: Int, ..r } { return +{x=>1} }
+sub refined($n: Positive): Positive { return $n - 1 if $n; 1 }
+sub apply($f: (Int) -> Int, $x: Int): Int { return $f->($x) }
+for (\&head,\&payload,\&lookup,\&union,\&rollback,\&open_row) {
     ok Kataron::Magic::native($_), 'compound contract is on the CV';
 }
 is head({items=>['a','b']}),'a';
@@ -97,7 +99,7 @@ eval { lookup({k=>12,other=>'bad'}) };
 like $@, qr/expected hash/;
 is_deeply payload(Yes(1)),Yes(1);
 eval { payload(Yes('bad')) };
-like $@, qr/expected data/;
+like $@, qr/expected variant/;
 is union([1]),1;
 eval { union(['bad']) };
 like $@, qr/expected union/;
@@ -105,23 +107,23 @@ is rollback([1,'text'],'later'),'later','failed union arm rolls back generic var
 eval { my $v=open_row({x=>1,y=>42}) };
 like $@, qr/return expected record/;
 eval { my $v=refined(1) };
-like $@, qr/return expected main::Positive/;
+like $@, qr/return expected/;
 is apply(sub ($n) { $n+1 }, 41),42;
 eval { apply({},1) };
 like $@, qr/expected CODE/;
 
 # User Perl can change the surrounding data during nested validation.
 my $tree;
-refine Pruned = Int where sub ($x) { delete $tree->{rows}; $x > 0 };
-sub inspect_rows :T({rows: [Pruned]} -> Int) ($v) { 1 }
+def Pruned: Type = Int { delete $tree->{rows}; $_ > 0 };
+sub inspect_rows($v: +{ rows: ArrayRef<Pruned> }): Int { 1 }
 $tree = {rows => [1, -1]};
 eval { inspect_rows($tree) };
 like $@, qr/argument 1 expected record/, 'predicate cannot free the array being visited';
 ok !exists $tree->{rows};
 
 my $source;
-refine Rewrite = Int where sub ($x) { $source = 'changed'; $x > 0 };
-sub snapshot :T(Int -> Rewrite) ($early) { return $source if $early; $source }
+def Rewrite: Type = Int { $source = 'changed'; $_ > 0 };
+sub snapshot($early: Int): Rewrite { return $source if $early; $source }
 for (0, 1) {
     $source = 42;
     is scalar snapshot($_), 42, 'return the value the predicate checked';

@@ -25,7 +25,7 @@ fn no_implicit_framework_and_third_party_field_syntax() {
     );
     w.insert(
         "x.pl",
-        "my $m=Model->build(count=>1); my $n :T(Int)=$m->count; $m->count(2);".into(),
+        "my $m=Model->build(count=>1); my $n: Int=$m->count; $m->count(2);".into(),
     );
     assert!(codes(&w).contains(&"Unchecked"));
     let mut snapshot = w.snapshot();
@@ -58,13 +58,13 @@ fn alias_literal_dispatch_parametric_calls_and_effects() {
     w.insert(
         "a.pl",
         r#"use Local::Settings qw(Count setting first);
-        sub f :T(-> Count ![]) () { setting('port') }
-        my $host :T(Str) = setting('host');
-        my $port :T(Count) = Local::Settings::setting('port');
-        my $a :T(Int?)=first([1,2]);
-        my $b :T(Str?)=first(['hello']);
-        my $bad :T(Str)=setting('port');
-        my $wrong :T(Str?)=first([1,2]);
+        sub f[Pure](): Count { setting('port') }
+        my $host: Str = setting('host');
+        my $port: Count = Local::Settings::setting('port');
+        my $a: Int | Undef=first([1,2]);
+        my $b: Str | Undef=first(['hello']);
+        my $bad: Str=setting('port');
+        my $wrong: Str | Undef=first([1,2]);
         setting($dynamic);
         setting('other');"#
             .into(),
@@ -80,7 +80,11 @@ fn alias_literal_dispatch_parametric_calls_and_effects() {
 fn explicit_contracts_win_and_conflicting_models_fail() {
     let mut w = Workspace::default();
     w.set_rules(project());
-    w.insert("a.pl","package Local::Settings; sub setting :T(Str -> Str) ($key) {'x'} my $x :T(Int)=setting('port');".into());
+    w.insert(
+        "a.pl",
+        "package Local::Settings; sub setting($key: Str): Str {'x'} my $x: Int=setting('port');"
+            .into(),
+    );
     assert_eq!(codes(&w), ["TypeMismatch"]);
     let src = include_bytes!("../kataron.rules.json").as_slice();
     assert!(Rules::parse([src, src]).is_ok());
@@ -98,7 +102,7 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
 }
 
 #[test]
-fn perl_generates_manifest_and_passes_live_rules_to_check() {
+fn generated_and_checked_in_manifests_agree() {
     let dir = std::env::temp_dir().join(format!("kataron-model-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let manifest = dir.join("manual.json");
@@ -116,33 +120,40 @@ fn perl_generates_manifest_and_passes_live_rules_to_check() {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("lib");
     let cli = env!("CARGO_BIN_EXE_kataron-check");
     let script = dir.join("app.pl");
+    let provider = dir.join("rules.pl");
+    fs::write(
+        &provider,
+        r#"use v5.40;
+use Kataron::Rules qw(add_rule write_rules);
+BEGIN {
+    my %schema = (port => 'Int');
+    for my $key (keys %schema) {
+        add_rule "setting/$key", [signature => 'Local::Settings', "[Pure](Str) -> $schema{$key}"],
+            [call => 'Local::Settings::setting'], [literal => 0, $key];
+    }
+}
+write_rules("generated.json");
+"#,
+    )
+    .unwrap();
+    let build = Command::new("perl")
+        .current_dir(&dir)
+        .arg("-I")
+        .arg(&lib)
+        .arg(&provider)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{build:?}");
     for (actual, ok) in [("Int", true), ("Str", false)] {
         fs::write(
             &script,
-            format!(
-                r#"use v5.40;
-use Kataron -check;
-use Kataron::Rules qw(add_rule);
-BEGIN {{
-    my %schema = (port => 'Int');
-    for my $key (keys %schema) {{
-        add_rule "setting/$key", [signature => 'Local::Settings', "[Pure](Str) -> $schema{{$key}}"],
-            [call => 'Local::Settings::setting'], [literal => 0, $key];
-    }}
-}}
-my $n :T({actual}) = Local::Settings::setting('port');
-"#
-            ),
+            format!("use v5.40; use Kataron; my $n: {actual} = Local::Settings::setting('port');"),
         )
         .unwrap();
-        let live = Command::new("perl")
-            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
+        let live = Command::new(cli)
             .current_dir(&dir)
-            .arg("-I")
-            .arg(&lib)
-            .arg("-c")
+            .args(["--rules", "generated.json"])
             .arg(&script)
-            .env("KATARON_CHECK_BIN", cli)
             .output()
             .unwrap();
         assert_eq!(live.status.success(), ok, "{live:?}");
@@ -171,7 +182,7 @@ my $n :T({actual}) = Local::Settings::setting('port');
 }
 
 #[test]
-fn user_adapter_registers_consumer_source_during_compilation() {
+fn user_adapter_checks_consumers_from_a_generated_manifest() {
     let dir = std::env::temp_dir().join(format!("kataron-provider-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     fs::write(
@@ -179,7 +190,7 @@ fn user_adapter_registers_consumer_source_during_compilation() {
         r#"
 package Schema;
 use v5.40;
-use Kataron::Rules -adapter, qw(add_rule);
+use Kataron::Rules qw(add_rule);
 UNITCHECK {
     add_rule 'column type', [column_type => 'whole', 'Int'], [use => 'Schema'];
     add_rule 'add argument', [parameter => 'build','?key','?t','required',[named => '?p'],0],
@@ -206,16 +217,20 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
     for (arg, ok) in [("count=>2", true), ("count=>'bad'", false)] {
         fs::write(
             dir.join("main.pl"),
-            format!("use v5.40; use Kataron -check; use Model; my $m = Model->build({arg});"),
+            format!("use v5.40; use Kataron; use Model; my $m = Model->build({arg});"),
         )
         .unwrap();
-        let status = Command::new("perl")
-            .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
+        let build = Command::new("perl")
             .current_dir(&dir)
             .arg("-I")
             .arg(&lib)
-            .args(["-I.", "-c", "main.pl"])
-            .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"))
+            .args(["-I.", "-MSchema", "-e", "Kataron::Rules::write_rules()"])
+            .output()
+            .unwrap();
+        assert!(build.status.success(), "{build:?}");
+        let status = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+            .current_dir(&dir)
+            .args(["Model.pm", "main.pl"])
             .output()
             .unwrap();
         assert_eq!(status.status.success(), ok, "{status:?}");

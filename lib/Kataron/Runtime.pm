@@ -1,20 +1,16 @@
 package Kataron::Runtime;
 use v5.40;
-use Scalar::Util qw(blessed);
-use B ();
-
-use Kataron::Syntax ();
-use Kataron::Keyword ();
-sub type ($names, $s) { Kataron::Syntax::value($names, $s) }
-
+use Kataron ();
+use Kataron::Optree ();
 use Kataron::Boundary ();
 *matches = \&Kataron::Boundary::matches;
 *check = \&Kataron::Boundary::check;
 # Compile fixed-shape checks once. Keep the source descriptor for tied
 # containers and for types with user predicates or transactional bindings.
+my %constructors;
 sub _native_type ($t, $generic) {
     my ($tag,$inner) = @$t;
-    return "#$inner" if $tag eq 'named' && $t->[2];
+    return "#$inner" if $tag eq 'variant' && exists $constructors{$inner};
     return "\$$inner" if $tag eq 'var';
     return $tag if $tag =~ /\A(?:Any|Undef|Str|Int|Num|Bool|Void|Never|CODE)\z/;
     return [$tag,$t,_native_type($inner,$generic)] if $tag eq 'array';
@@ -34,44 +30,59 @@ sub _native_type ($t, $generic) {
 }
 
 our ($parameters, $current);
-sub attach ($names,$pkg,$ref,$kind,$sig) {
-    if ($kind eq 'SCALAR') {
-        my $type = Kataron::Syntax::value($names,$sig,$parameters // []);
-        tie $$ref, 'Kataron::Runtime::Scalar', $type, $current // {};
-        return;
+# The compiler supplies descriptors. No source grammar is interpreted here.
+my (%plans, %hooks, %guards);
+sub plan ($id, @args) { $plans{$id} = \@args }
+sub guard ($id,$type) { $guards{$id} = $type }
+sub attach ($ref,$id) {
+    my ($name,$params,@types) = @{delete($plans{$id}) // die "Kataron: missing CV plan"};
+    my @native = map { _native_type($_, scalar @$params) } @types;
+    Kataron::Optree::register($ref);
+    die "Kataron: cannot install native contract for $name\n"
+        unless Kataron::Magic::_prepare($ref,$name,$params,@native);
+}
+
+sub import ($class) {
+    my $pkg = caller;
+    $^H{'Kataron/runtime'} = 1;
+    return if exists $hooks{$pkg};
+    for my $kind (qw(CODE SCALAR)) {
+        no strict 'refs';
+        no warnings 'redefine';
+        my $hook = join "::", $pkg, "MODIFY_" . $kind . "_ATTRIBUTES";
+        my $previous = *{$hook}{CODE};
+        *{$hook} = sub ($target, $ref, @attrs) {
+            my @rest;
+            for (@attrs) {
+                if ($kind eq 'CODE' && /\AKataronPlan\((\d+)\)\z/) {
+                    attach($ref,$1);
+                } elsif ($kind eq 'SCALAR' && /\AKataronSlot\((Int|Num|Str|Bool|Undef)\)\z/) {
+                    tie $$ref, 'Kataron::Runtime::Scalar', [$1], {};
+                } elsif ($kind eq 'SCALAR' && /\AKataronGuard\((\d+_[a-f0-9]+)\)\z/) {
+                    tie $$ref, 'Kataron::Runtime::Scalar', $guards{$1}, $current // {};
+                } else { push @rest, $_ }
+            }
+            return $previous && @rest ? $previous->($target, $ref, @rest) : @rest;
+        };
+        $hooks{$pkg} = $previous ? 0 : *{$hook}{CODE} if $kind eq 'SCALAR';
     }
-    my $name = B::svref_2object($ref)->GV->NAME;
-    my ($args, $ret, $params) = Kataron::Syntax::signature($names, $sig);
-    # A Perl forward declaration carries a static contract but no callable body.
-    return if ref(B::svref_2object($ref)->ROOT) eq 'B::NULL';
-    my $full = "$pkg\::$name";
-    my @native = map { _native_type($_, scalar @$params) } $ret, @$args;
-    return if Kataron::Magic::_prepare($ref, $full, $params, @native);
-    die "Kataron: unsupported anonymous runtime contract\n" if $name eq '__ANON__';
+}
+sub owns_scalar_hook ($pkg) {
     no strict 'refs';
-    no warnings 'redefine';
-    *{$full} = sub {
-        my %bindings;
-        local $parameters = $params;
-        local $current = \%bindings;
-        die "Kataron: too many arguments to $full\n" if @_ > @$args;
-        for my $i (0..$#_) {
-            check($args->[$i],$_[$i],\%bindings,"$full argument ".($i+1));
-        }
-        # The original Perl signature enforces required/default arguments.
-        if (!defined wantarray) { $ref->(@_); return }
-        if (wantarray) {
-            my @values = $ref->(@_);
-            return () if $ret->[0] eq 'Void';
-            die "Kataron: $full expected one result\n" unless @values==1;
-            check($ret,$values[0],\%bindings,"$full return");
-            return @values;
-        }
-        my $v=$ref->(@_);
-        return undef if $ret->[0] eq 'Void';
-        check($ret,$v,\%bindings,"$full return");
-        return $v;
-    };
+    return $hooks{$pkg} && $hooks{$pkg} == *{"$pkg\::MODIFY_SCALAR_ATTRIBUTES"}{CODE};
+}
+
+sub scalar_variant ($name, $kind) {
+    no strict 'refs';
+    *{$name} = Kataron::Magic::_scalar_factory($name,$kind);
+    *{"$name\::unwrap"} = Kataron::Magic::_scalar_factory($name,'unwrap');
+    my ($tag) = $name =~ /([^:]+)$/;
+    $constructors{$name} = [$tag, *{"$name\::unwrap"}{CODE}];
+}
+sub unpack_variant ($v) {
+    my $name = Kataron::Magic::_brand($v) // die "Kataron: missing constructor";
+    my ($tag,$unwrap) = @{$constructors{$name}};
+    return ($tag,$unwrap->($v));
 }
 
 package Kataron::Runtime::Scalar;

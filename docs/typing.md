@@ -31,7 +31,7 @@ A declaration records a storage bound. Its current value may have a narrower typ
 
 ## Inference
 
-The index collects declarations before inspecting bodies. Iteration propagates argument requirements, results, possible writes and effect bounds across calls. Unresolved recursive signatures receive an `Unchecked` diagnostic. Use an explicit return and effect bound for a recursive API. A generic call binds variables from its actual inputs and checks the instantiated signature. A constructor can leave type parameters absent from its payload for the surrounding context to determine.
+The index collects declarations before inspecting bodies. Iteration propagates argument requirements, results, possible writes and effect bounds across calls. Unresolved recursive signatures receive an `Unchecked` diagnostic. A result annotation can break a recursive type cycle. For implemented functions, the checker infers omitted effects through recursive calls, starting from the empty set and propagating effects until signatures stabilize. Unknown callees prevent a purity guarantee. A generic call binds variables from its actual inputs and checks the instantiated signature. A constructor can leave type parameters absent from its payload for the surrounding context to determine.
 
 ## Perl contexts
 

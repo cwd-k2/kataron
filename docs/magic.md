@@ -12,11 +12,23 @@ perl checked.pl
 
 Both executions print 42. To inspect the implementation of the native backend, build the experimental Perl interpreter and XS extension as described in the repository README. Build and load the extension with the same interpreter.
 
+After building the native backend, run the same source through the compiler.
+
+```sh
+export PATH="$PWD/local/perl/bin:$PWD/target/debug:$PATH"
+export PERL5LIB="$PWD/blib/lib:$PWD/blib/arch"
+kataron-check --native --strict --run example/magic.pl
+kataron-check --native --emit-perl example/magic.pl > native.pl
+perl native.pl
+```
+
+Rust resolves the source contracts for both targets. Native output loads the built XS module. It attaches argument and return checks to eligible functions. Default arguments, callback boundaries and tuple results use the shared Perl checks. Both targets accept the same source syntax.
+
 ## Function boundaries
 
 ```kataron
 data UserId = UserId(Int);
-sub forward[Pure]($id: UserId): UserId { $id }
+sub forward($id: UserId): UserId { $id }
 my $user = forward(UserId(42));
 say match($user, UserId => sub ($n) { $n });
 ```
@@ -50,7 +62,7 @@ Initial binding, different brands, taint mode, tied variables, read-only values,
 ## Measurements
 
 ```sh
-perl -Mblib tools/bench-runtime.pl
+kataron-check --native --run tools/bench-runtime.pl
 mise run bench
 ```
 

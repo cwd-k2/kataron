@@ -1,5 +1,4 @@
 use super::*;
-use crate::signature;
 impl Check<'_> {
     pub(super) fn expr(&mut self, n: Expr<'_>) -> Ty {
         if n.declaration() {
@@ -444,27 +443,7 @@ impl Check<'_> {
         let Some(var) = l.field("variable") else {
             return self.unpack(l, rhs);
         };
-        let annotation = if var.contract().is_some() {
-            self.annotation(var)
-        } else {
-            l.annotation(self.out).and_then(|ann| {
-                if var.kind() != "scalar" {
-                    self.out.emit(
-                        ann.span(),
-                        "InvalidType",
-                        ":T requires a scalar or subroutine",
-                    );
-                    return None;
-                }
-                match signature::scoped_value(ann.get("value"), self.names, &self.params) {
-                    Ok(ty) => Some(ty),
-                    Err(e) => {
-                        self.out.emit(ann.span(), "InvalidType", e);
-                        None
-                    }
-                }
-            })
-        };
+        let annotation = self.annotation(var);
         let mut t = match (var.kind(), rhs, &annotation) {
             ("hash", Some(r), Some(t @ Hash(_))) if r.text() == "()" => t.clone(),
             ("hash", Some(r), _) if r.text() == "()" => Record(Default::default()),

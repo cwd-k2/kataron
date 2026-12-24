@@ -128,12 +128,7 @@ impl<'a> Expr<'a> {
         &self.src[self.node.byte_range()]
     }
     pub fn span(self) -> Span {
-        let range = self.node.byte_range();
-        if let Some(s) = self.surface {
-            s.original(range.start)..s.original(range.end)
-        } else {
-            range
-        }
+        self.node.byte_range()
     }
     pub fn contracts(self) -> Option<&'a Contracts> {
         self.surface.map(|s| &s.contracts)
@@ -154,15 +149,8 @@ impl<'a> Expr<'a> {
             .map(String::as_str)
     }
     pub fn declaration(self) -> bool {
-        self.surface.is_some_and(|s| {
-            s.contains(self.span().start) || s.contracts.terms.contains_key(&self.span().start)
-        })
-    }
-    pub fn computed(self) -> bool {
-        self.surface.is_some_and(|s| s.computed(self.span().start))
-    }
-    fn scope_end(self) -> usize {
-        self.node.parent().map_or(self.src.len(), |n| n.end_byte())
+        self.contracts()
+            .is_some_and(|s| s.terms.contains_key(&self.span().start))
     }
     pub fn top_level(self) -> bool {
         self.node.parent().is_some_and(|n| n.parent().is_none())
@@ -217,20 +205,26 @@ impl<'a> Expr<'a> {
             _ => vec![self],
         }
     }
-    pub fn annotation(self, out: &mut Report) -> Option<Self> {
-        let mut annotation = None;
-        for attr in self.field("attributes")?.children() {
-            match attr.get("name") {
-                "T" if annotation.is_none() => annotation = Some(attr),
-                "T" => out.emit(attr.span(), "InvalidType", "duplicate type attribute"),
-                _ => {}
-            }
-        }
-        annotation
-    }
     pub fn report_errors(self, out: &mut Report) {
         let mut todo = vec![self.node];
         while let Some(n) = todo.pop() {
+            let item = Self { node: n, ..self };
+            if n.kind() == "attribute" {
+                let key = item.get("name");
+                if key == "T" || key.starts_with("Kataron") {
+                    out.emit(
+                        item.span(),
+                        "Syntax",
+                        "use inline parameter and result types",
+                    );
+                }
+            }
+            if n.kind() == "use_statement"
+                && item.get("module") == "Kataron"
+                && item.text().trim_end_matches(';').split_whitespace().count() != 2
+            {
+                out.emit(item.span(), "Syntax", "expected use Kataron;");
+            }
             if n.is_error() || n.is_missing() {
                 out.emit(
                     Self { node: n, ..self }.span(),
@@ -241,7 +235,7 @@ impl<'a> Expr<'a> {
                         "incomplete or invalid Perl expression".into()
                     },
                 );
-            } else if n.has_error() {
+            } else if n.has_error() || n.named_child_count() > 0 {
                 todo.extend(n.children(&mut n.walk()));
             }
         }
