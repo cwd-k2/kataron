@@ -152,11 +152,15 @@ impl Check<'_> {
                     })
                 });
             for (t, field) in [(&a, "left"), (&b, "right")] {
-                if *t == Unknown
+                // Blessed values admit address comparisons and may overload
+                // ordering. Neither operation makes them numeric operands.
+                if matches!(t, Object(_))
+                    && matches!(op, "==" | "!=" | "<=>" | "<" | ">" | "<=" | ">=")
+                    || *t == Unknown
                     || *t == Bool
                     || matches!(t,Union(arms) if arms.iter().all(|arm| matches!(arm, Int | Num | Bool)))
                     || matches!(op, "==" | "!=")
-                        && matches!(t,Union(ts) if ts.iter().all(|v|matches!(v,Fn(_)|Int|Num|Bool|Array(_)|TupleRef(_)|ScalarRef(_)|Record(_)|Open(..)|Hash(_))))
+                        && matches!(t,Union(ts) if ts.iter().all(|v|matches!(v,Fn(_)|Object(_)|Int|Num|Bool|Array(_)|TupleRef(_)|ScalarRef(_)|Record(_)|Open(..)|Hash(_))))
                     || matches!(
                         t,
                         Fn(_)

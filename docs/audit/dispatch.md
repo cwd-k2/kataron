@@ -1,5 +1,7 @@
 # Dispatch and coverage
 
+For the later comparison against this baseline, see [method results](results.md).
+
 The target in the [previous audit](backend.md) was at most 10,248 Unchecked diagnostics on the original 22 releases, half of 20,496. The comparison below uses [the immediately preceding revision](https://github.com/cwd-k2/typist/commit/b993a2ab05ff2736ceb53b7a71f25b87af6176fc). Both checkers analyze the same SHA-256 verified releases independently with project rules disabled.
 
 | Input | Previous Unchecked | Unchecked | Previous errors | Errors |

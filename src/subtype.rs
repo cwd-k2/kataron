@@ -65,6 +65,12 @@ impl Solver<'_> {
             (_, Any) => ("top", Ok),
             (Unknown, _) | (_, Unknown) => return Unchecked,
             _ if a == b => ("identity", Ok),
+            // A package tells us which methods can be dispatched, but
+            // carries no proof for or against a particular reference layout.
+            (
+                Object(_),
+                Record(_) | Open(..) | Hash(_) | Array(_) | TupleRef(_) | ScalarRef(_) | Fn(_),
+            ) => return Unchecked,
             (Int, Num) => ("integer", Ok),
             (_, Intersection(ts)) => (
                 "intersection introduction",

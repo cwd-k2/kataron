@@ -60,6 +60,7 @@ pub(super) fn register(
         }
         let constructor = Function {
             demands: Default::default(),
+            result_source: None,
             generated: None,
             instance: None,
             widened: false,

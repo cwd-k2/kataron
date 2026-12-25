@@ -20,27 +20,13 @@ impl Check<'_> {
                 return Some(right);
             }
         }
-        if self.body.arguments == Arguments::Original
-            && site.kind() == "array_element_expression"
-            && site.text().starts_with("$_[")
-            && let Ok(i) = site.get("index").parse::<usize>()
-            && let Some(name) = self.body.classes.get(i).filter(|s| !s.is_empty())
-        {
-            return Some(Instance::Fixed(name.clone()));
-        }
-        if self.body.open_arguments
-            && self.body.loop_exits.is_empty()
-            && self.body.arguments == Arguments::Shifted(span.start)
-            && let Some(name) = self.body.classes.first().filter(|s| !s.is_empty())
-        {
-            return Some(Instance::Fixed(name.clone()));
-        }
-        if self.body.open_arguments
-            && self.body.loop_exits.is_empty()
-            && (self.body.arguments == Arguments::Shifted(span.start)
-                || self.body.arguments == Arguments::Original && site.text() == "$_[0]")
-        {
-            return Some(Instance::Invocant);
+        if let Some(i) = self.body.direct_input(site) {
+            if let Some(name) = self.body.classes.get(i).filter(|s| !s.is_empty()) {
+                return Some(Instance::Fixed(name.clone()));
+            }
+            if i == 0 {
+                return Some(Instance::Invocant);
+            }
         }
         if site.get("operator") == "||"
             && site
@@ -71,6 +57,9 @@ impl Check<'_> {
             )
         {
             return Some(Instance::Invocant);
+        }
+        if let Object(class) = &slot.current {
+            return Some(Instance::Fixed(class.clone()));
         }
         match slot.shape.as_deref()? {
             relations::Shape::Instance(class) => Some(class.clone()),
@@ -147,7 +136,7 @@ impl Check<'_> {
             Some(Instance::Fixed(class)) => Some(class),
             Some(Instance::Invocant) => Some(self.pkg.clone()),
             None => match ty {
-                Named(name) => Some(name.clone()),
+                Object(name) | Named(name) => Some(name.clone()),
                 Unknown
                     if matches!(site.text(), "$self" | "$class")
                         && !self
@@ -192,7 +181,12 @@ impl Check<'_> {
                 );
                 sig.effects = Some(Effects::label("Exn"));
             }
-            Some(Constructor) => instance = Some(&Instance::Invocant),
+            Some(Constructor) => {
+                instance = Some(&Instance::Invocant);
+                if let Some(class) = owner {
+                    sig.ret = Object(class.into());
+                }
+            }
             Some(_) if call.nodes.is_empty() => {
                 if let Record(fields) | Open(fields, _) = storage
                     && let Some((ty, false)) = fields.get(call.name)
@@ -204,7 +198,7 @@ impl Check<'_> {
                 instance = Some(&Instance::Invocant);
                 sig.ret = self
                     .receiver(*receiver, storage)
-                    .map_or_else(|| storage.clone(), Named);
+                    .map_or_else(|| storage.clone(), Object);
                 mutates.insert(0);
                 sig.effects = Some(Effects::label("State"));
             }

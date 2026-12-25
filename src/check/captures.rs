@@ -37,9 +37,11 @@ pub(super) fn groups(expr: Expr<'_>) -> Option<Vec<Slot>> {
     } else {
         return None;
     };
-    let tree = literal_pattern(re)?;
+    capture_slots(&literal_pattern(re)?)
+}
+fn capture_slots(tree: &Hir) -> Option<Vec<Slot>> {
     let mut slots = vec![];
-    collect(&tree, true, &mut slots);
+    collect(tree, true, &mut slots);
     (!slots.is_empty() && slots.len() <= 128).then_some(slots)
 }
 fn literal_pattern(re: Expr<'_>) -> Option<Hir> {
@@ -108,7 +110,19 @@ impl Check<'_> {
         };
         if let Some(re) = re {
             self.invalidate_captures();
-            if let Some(slots) = groups(re) {
+            let Some(tree) = literal_pattern(re) else {
+                return;
+            };
+            // undef stringifies to "". Only a successful match that must
+            // consume input excludes undef. This says nothing about numbers.
+            if tree.properties().minimum_len().is_some_and(|len| len > 0)
+                && let Some(subject) = cond.field("left").filter(|v| v.kind() == "scalar")
+                && let Some(slot) = self.env.get_mut(&self.program.binding(subject))
+                && matches!(&slot.current,Union(arms) if arms.contains(&Undef))
+            {
+                slot.current = slot.current.defined();
+            }
+            if let Some(slots) = capture_slots(&tree) {
                 for (i, slot) in slots.into_iter().enumerate() {
                     self.env
                         .insert(Binding::Named(format!("{}{}", "$", i + 1)), slot);

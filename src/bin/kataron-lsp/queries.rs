@@ -189,6 +189,9 @@ impl Server {
                     lines.push(format!("dispatch class: {class}"));
                 }
                 if s.declaration {
+                    if let Some(path) = r.result_paths.get(&s.span.start) {
+                        lines.push(format!("result path: {path}"));
+                    }
                     if let Some(req) = r.requirements.get(&s.span.start) {
                         lines.push(format!(
                             "requires calls: {}",

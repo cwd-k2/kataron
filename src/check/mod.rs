@@ -53,7 +53,7 @@ type Env = BTreeMap<Binding, Slot>;
 enum Arguments {
     #[default]
     Original,
-    Shifted(usize),
+    Shifted(usize, usize),
     Modified,
 }
 #[derive(Default, Clone)]
@@ -62,6 +62,8 @@ struct Body {
     exits: bool,
     instances: BTreeMap<(usize, usize), index::Instance>,
     result_class: Option<index::Instance>,
+    projections: BTreeMap<(usize, usize), index::Projection>,
+    result_path: Option<index::Projection>,
     probe: Option<flow::nested::Probe>,
     counters: BTreeSet<String>,
     text_cases: BTreeSet<usize>,
@@ -93,6 +95,23 @@ struct Body {
     uncertain: bool,
 }
 impl Body {
+    // Only the precise node consuming the argument has this identity.
+    // A chain may share its start byte, and a later index may differ.
+    fn direct_input(&self, site: Expr<'_>) -> Option<usize> {
+        if !self.open_arguments || !self.loop_exits.is_empty() {
+            return None;
+        }
+        let span = site.span();
+        match self.arguments {
+            Arguments::Shifted(start, end) if span == (start..end) => Some(0),
+            Arguments::Original
+                if site.kind() == "array_element_expression" && site.first()?.text() == "$_" =>
+            {
+                usize::try_from(aggregate::decimal_offset(site.get("index"))?).ok()
+            }
+            _ => None,
+        }
+    }
     fn change_arguments(&mut self, change: Arguments) {
         if self.arguments == Arguments::Original {
             self.arguments = change;

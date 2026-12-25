@@ -41,12 +41,27 @@ impl Check<'_> {
             slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(
                 Instance::Fixed(class.clone()),
             )));
-            slot.current = Unknown;
+            slot.current = Object(class.clone());
         }
     }
-    pub(super) fn field_class(&self, site: Expr<'_>) -> Option<Instance> {
+    // HashBase constants preserve the exact key (including case and
+    // leading underscores). Never lowercase arbitrary Perl expressions.
+    pub(in crate::check) fn field_key<'s>(&'s self, key: Expr<'s>) -> Option<&'s str> {
+        if let Some(literal) = crate::extension::literal(key) {
+            return Some(literal);
+        }
+        let name = key.text().strip_prefix('+')?.trim();
+        if !crate::rules::identifier(name) {
+            return None;
+        }
+        match self.lookup(name)?.generated.as_ref()? {
+            index::Accessor::FieldKey(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub(in crate::check) fn field_class(&self, site: Expr<'_>) -> Option<Instance> {
         let base = site.first()?;
-        let key = crate::extension::literal(site.field("key")?)?;
+        let key = self.field_key(site.field("key")?)?;
         let class = if base.kind() != "container_variable" {
             let owner = self.receiver(base, &Unknown)?;
             self.hierarchy
@@ -133,18 +148,31 @@ impl Check<'_> {
             return None;
         }
         self.body.uncertain = true;
-        Some(match &spec.result {
+        if spec.throws() {
+            self.observe(site, "throw", &Effects::label("Exn"));
+            return Some(Never);
+        }
+        Some(spec.value(dispatch, params.len(), params.first().map(|p| p.1.clone())))
+    }
+}
+
+impl Contract {
+    pub(super) fn class(&self, owner: &str) -> Option<String> {
+        match &self.result {
+            Outcome::Invocant => Some(owner.into()),
+            Outcome::Instance(class) => Some(class.clone()),
+            _ => None,
+        }
+    }
+    pub(super) fn value(&self, owner: Option<&str>, count: usize, first: Option<Ty>) -> Ty {
+        match &self.result {
             Outcome::Value(t) => t.clone(),
-            Outcome::Throws => {
-                self.observe(site, "throw", &Effects::label("Exn"));
-                Never
-            }
-            Outcome::Header if params.is_empty() => Str.nullable(),
-            Outcome::CheckedInstance => params
-                .first()
-                .map_or(Unknown, |(_, t)| t.clone().nullable()),
-            Outcome::Header | Outcome::Invocant | Outcome::Instance(_) => Unknown,
-        })
+            Outcome::Instance(cls) => Object(cls.clone()),
+            Outcome::Invocant => owner.map_or(Unknown, |s| Object(s.to_owned())),
+            Outcome::Header if count == 0 => Str.nullable(),
+            Outcome::CheckedInstance => first.map_or(Unknown, Ty::nullable),
+            _ => Unknown,
+        }
     }
 }
 

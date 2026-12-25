@@ -300,8 +300,13 @@ def measure(args, files):
     methods = sum(d["code"] == "Unchecked" and d["message"].startswith("unresolved method ")
                   for d in issues)
     conditional = sum(bool(t.get("requiresCalls")) for t in baseline["types"])
+    paths = sum(bool(t.get("resultPath")) for t in baseline["types"])
+    unverified_calls = sum(d["code"] == "Unchecked"
+                           and d["message"].startswith("cannot verify argument ")
+                           and " supports " in d["message"] for d in issues)
     partial = sum("Unchecked" in t["type"] for t in baseline["types"])
     return baseline, dict(unresolved_methods=methods, conditional=conditional,
+                          result_paths=paths, unverified_calls=unverified_calls,
                           declarations=len(baseline["types"]), partial=partial,
                           errors=baseline["errors"], unchecked=baseline["unchecked"],
                           median_ms=median(times), peak_kib=peak)
@@ -552,20 +557,24 @@ def main():
                           complete=stats["raw"]["declarations"] - stats["raw"]["partial"],
                           methods=stats["raw"]["unresolved_methods"],
                           typed_methods=stats["typed"]["unresolved_methods"],
+                          unverified=stats["raw"]["unverified_calls"],
+                          typed_unverified=stats["typed"]["unverified_calls"],
                           typed=stats["typed"]["unchecked"], functions=stats["functions"])
-    require(totals["declarations"] >= (4262 if args.survey else 28934)
-            and totals["complete"] >= (1600 if args.survey else 6750),
+    require(totals["declarations"] >= (4266 if args.survey else 29024)
+            and totals["complete"] >= (1610 if args.survey else 7700),
             "declaration coverage regression")
-    require(max(totals["methods"], totals["typed_methods"]) <= (550 if args.survey else 5350),
+    require(max(totals["methods"], totals["typed_methods"]) <= (390 if args.survey else 4600),
             "unresolved method budget exceeded")
+    require(max(totals["unverified"], totals["typed_unverified"]) <= (45 if args.survey else 540),
+            "unverified structural call budget exceeded")
     if args.survey:
         require(audited == 57 + 2 and totals["files"] == 62, "incomplete survey")
-        require(max(totals["unchecked"], totals["typed"]) <= 1348, "survey hint regression")
+        require(max(totals["unchecked"], totals["typed"]) <= 1270, "survey hint regression")
         return
     require(audited == 131 + 73 + 3 + 6 + 2 + 6 + 6 + 12, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
-    require(max(totals["unchecked"], totals["typed"]) <= 8900, "unchecked budget exceeded")
+    require(max(totals["unchecked"], totals["typed"]) <= 8100, "unchecked budget exceeded")
 
 
 if __name__ == "__main__":

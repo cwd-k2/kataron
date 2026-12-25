@@ -1,9 +1,9 @@
 //! Structural call constraints for open Perl parameters. We abstract the
 //! operation over its argument, never guess a class from a method name.
-//! A wrapper passes the same obligation on to its caller. This finite set
-//! (position, operation, arity) also bounds propagation around cycles.
+//! A wrapper passes the same obligation on to its caller, rebasing argument
+//! positions. The index bounds path length and the kinds of argument evidence.
 use super::*;
-use index::{ArgumentKind, Demand};
+use index::{ArgumentKind, Demand, Operation, Projection, Step};
 
 impl ArgumentKind {
     fn of(t: &Ty) -> Self {
@@ -16,20 +16,20 @@ impl ArgumentKind {
             _ => Self::Dynamic,
         }
     }
-    fn ty(self) -> Ty {
+    pub(super) fn ty(self) -> Ty {
         match self {
             Self::Int => Int,
             Self::Number => Num,
             Self::Text => Str,
             Self::Bool => Bool,
             Self::Absent => Undef,
-            Self::Dynamic => Unknown,
+            Self::Dynamic | Self::Input(_) => Unknown,
         }
     }
 }
 impl Check<'_> {
-    fn input_position(&self, site: Expr<'_>) -> Option<usize> {
-        if !self.body.open_arguments || self.body.routine.is_empty() {
+    pub(super) fn input_position(&self, site: Expr<'_>) -> Option<usize> {
+        if self.body.routine.is_empty() {
             return None;
         }
         if site.kind() == "scalar" {
@@ -39,33 +39,65 @@ impl Check<'_> {
             }
             return self.body.inputs.get(&slot.def.start).copied();
         }
-        if self.body.arguments == Arguments::Original
-            && site.kind() == "array_element_expression"
-            && site.text().starts_with("$_[")
+        self.body.direct_input(site)
+    }
+
+    fn argument_kind(&self, site: Expr<'_>, ty: &Ty) -> ArgumentKind {
+        if *ty == Unknown
+            && let Some(input) = self.input_position(site)
         {
-            return site.get("index").parse().ok();
+            return ArgumentKind::Input(input);
         }
-        (self.body.arguments == Arguments::Shifted(site.span().start)).then_some(0)
+        ArgumentKind::of(ty)
+    }
+
+    // Rebase forwarded arguments into the caller's coordinates. Never
+    // retain the callee's slot number when a wrapper reorders its inputs.
+    pub(super) fn rebase(&self, call: &mut Operation, args: &[(Expr<'_>, Ty)]) {
+        for arg in &mut call.arguments {
+            if let ArgumentKind::Input(i) = *arg {
+                *arg = args.get(i).map_or(ArgumentKind::Dynamic, |(site, t)| {
+                    self.argument_kind(*site, t)
+                });
+            }
+        }
+    }
+
+    pub(super) fn rebase_path(&self, path: &Projection, args: &[(Expr<'_>, Ty)]) -> Projection {
+        let mut path = path.clone();
+        for step in &mut path.steps {
+            if let Step::Call(c) = step {
+                self.rebase(c, args)
+            }
+        }
+        path
     }
 
     pub(super) fn demand(
         &mut self,
+        result: Expr<'_>,
         site: Expr<'_>,
         ty: &Ty,
         method: Option<&str>,
         args: &[(Expr<'_>, Ty)],
     ) -> bool {
-        let Some(input) = self.input_position(site) else {
+        let Some(mut source) = self.open_projection(site, ty) else {
             return false;
         };
-        if *ty != Unknown || self.body.classes.get(input).is_some_and(|s| !s.is_empty()) {
-            return false;
-        }
-        self.body.demands.calls.insert(Demand {
-            input,
+        let call = Operation {
             method: method.map(String::from),
-            arguments: args.iter().map(|(_, t)| ArgumentKind::of(t)).collect(),
+            arguments: args
+                .iter()
+                .map(|(site, t)| self.argument_kind(*site, t))
+                .collect(),
+        };
+        self.body.demands.calls.insert(Demand {
+            source: source.clone(),
+            call: call.clone(),
         });
+        source.steps.push(Step::Call(call));
+        source.scalar = false;
+        self.remember_projection(result, source);
         self.body.uncertain = true;
         self.body.facts = Default::default();
         for (a, _) in args {
@@ -74,7 +106,7 @@ impl Check<'_> {
         true
     }
 
-    fn check_member_args(&mut self, site: Expr<'_>, d: &Demand, expected: &[Ty]) {
+    pub(super) fn check_member_args(&mut self, site: Expr<'_>, d: &Operation, expected: &[Ty]) {
         for (i, (want, kind)) in expected.iter().zip(&d.arguments).enumerate() {
             if matches!(want, Unknown | Any | Var(_)) {
                 continue;
@@ -104,6 +136,7 @@ impl Check<'_> {
         call: Expr<'_>,
         demands: &index::Demands,
         args: &[(Expr<'_>, Ty)],
+        recursive: bool,
     ) {
         let mut missing: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
         for (tag, target) in &demands.numeric {
@@ -140,54 +173,28 @@ impl Check<'_> {
             }
         }
         for d in &demands.calls {
-            let label = || {
-                format!(
-                    "{}/{}",
-                    d.method.as_deref().unwrap_or("CALL"),
-                    d.arguments.len()
-                )
-            };
-            let Some((site, ty)) = args.get(d.input) else {
-                missing.entry(d.input).or_default().insert(label());
-                continue;
-            };
-            if let Some(method) = &d.method {
-                if let Some(class) = self.receiver(*site, ty) {
-                    if let Some(f) = self.hierarchy.resolve(&self.idx, &class, method) {
-                        if d.arguments.len() + 1 >= f.minimum
-                            && (f.variadic || d.arguments.len() < f.sig.args.len())
-                        {
-                            if f.annotated {
-                                self.check_member_args(
-                                    *site,
-                                    d,
-                                    f.sig.args.get(1..).unwrap_or_default(),
-                                );
-                            }
-                            continue;
-                        }
-                    } else if let Some(spec) = self.api_method(&class, method)
-                        && spec.accepts_count(d.arguments.len())
-                    {
-                        continue;
-                    }
+            let i = d.source.input;
+            if let Some((site, ty)) = args.get(i) {
+                let path = self.rebase_path(&d.source, args);
+                let mut op = d.call.clone();
+                self.rebase(&mut op, args);
+                if let Some(value) = self.project(*site, ty, &path)
+                    && self.operation(value, &op, Some(*site), 0).is_some()
+                {
+                    continue;
                 }
-            } else if let Fn(sig) = ty
-                && (sig.implicit_args || sig.args.len() == d.arguments.len())
-            {
-                self.check_member_args(*site, d, &sig.args);
-                continue;
+                // Re-entering a routine through a child value would grow
+                // an obligation at every iteration. Report it at that edge.
+                if let Some(base) = self.open_projection(*site, ty)
+                    && (!recursive || base.steps.is_empty())
+                    && let Some(source) = base.then(&path)
+                    && source.can_extend()
+                {
+                    self.body.demands.calls.insert(Demand { source, call: op });
+                    continue;
+                }
             }
-            if let Some(input) = self.input_position(*site)
-                && self.body.classes.get(input).is_none_or(String::is_empty)
-            {
-                self.body
-                    .demands
-                    .calls
-                    .insert(Demand { input, ..d.clone() });
-            } else {
-                missing.entry(d.input).or_default().insert(label());
-            }
+            missing.entry(i).or_default().insert(d.label());
         }
         for (i, members) in missing {
             self.body.uncertain = true;

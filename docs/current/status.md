@@ -35,7 +35,7 @@ The HTTP test starts a temporary loopback server, forwards each request to a fre
 
 For manual use, set `CHECKOUT_DIR` to a private directory with an empty `orders.tsv`. The CGI interpreter needs `-Iexample/checkout/lib` and a built Kataron installation or `-Mblib`. Send a body such as `id=order001&sku=MUG&qty=2` in this field order with a form content type, matching byte length and no query string. GET takes `id=order001`. Reuse of a key with changed input returns 409. The ledger and temporary file share a filesystem. The lock is independent of the replaced file. This single-SKU fixture assumes cooperative local writers, with no authentication, payment processing or power-loss durability guarantee.
 
-See the [external corpus audit](../audit/dispatch.md) for coverage outside the examples.
+See the [external corpus audit](../audit/results.md) for coverage outside the examples.
 
 ## Notation coverage
 
@@ -70,7 +70,7 @@ The first acceptance case is `fixtures/standalone`. Run `kataron-check --strict 
 
 ## Limits of inference
 
-The analyzer follows literal package names, quoted imports, `qw` lists and static Exporter defaults. An explicit empty import list suppresses defaults. Method lookup follows literal single inheritance and explicit C3 order. A fixed call on an implicit parameter can become a [requirement on callers](../reference/extensions.md#inferred-call-requirements). A constructor returning a known `bless` result can retain both its class and storage shape. Dynamic inheritance, computed imports, run-time code generation and arbitrary dispatch may remain `Unchecked`.
+The analyzer follows literal package names, quoted imports, `qw` lists and static Exporter defaults. An explicit empty import list suppresses defaults. Method lookup follows literal single inheritance and explicit C3 order. A fixed call on an implicit parameter can become a [requirement on callers](../reference/extensions.md#inferred-call-requirements). A call can also specialize a result obtained through an argument, a field, a literal array index, a callback or a chain of methods. The CLI and editor show how the result depends on the input. A constructor returning a known `bless` result can retain both its class and storage shape. Dynamic inheritance, computed imports, run-time code generation and arbitrary dispatch may remain `Unchecked`.
 
 A successful test of a file path cannot guarantee that a later lookup will succeed. The checker retains `Undef` for a fresh `-s` lookup. Use `my $size = -s $file // die $!` when failure must stop execution. Zero is a valid size.
 

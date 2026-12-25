@@ -71,6 +71,7 @@ impl Ty {
                 super::Static::Value(t) => t.notation(),
             },
             Named(n) | Var(n) => n.clone(),
+            Object(name) => format!("Object<{name}>"),
             Any | Never | Void | Undef | Int | Num | Str | Bool => format!("{self:?}"),
         }
     }

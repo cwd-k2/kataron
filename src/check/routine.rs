@@ -42,6 +42,22 @@ impl Check<'_> {
         if infer_result {
             index::infer::result_bound(f, self.body.result_type(tail), self.body.recursive);
         }
+        if !f.annotated && f.sig.ret == Unknown && !f.widened && self.body.scalar_exit.is_none() {
+            f.result_source = self
+                .body
+                .result_path
+                .take()
+                .filter(|p| !f.mutates.contains(&p.input))
+                .map(index::ResultSource::Path)
+                .or_else(|| index::infer::named_constructor(n));
+            if let Some(path) = &f.result_source {
+                self.out
+                    .result_paths
+                    .insert(name.span().start, path.label());
+            }
+        } else {
+            f.result_source = None;
+        }
         let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
         self.check_effects(name, id, bound);
         if !f.explicit_effects {
@@ -81,8 +97,10 @@ impl Check<'_> {
     }
 
     fn bind_parameters(&mut self, n: Expr<'_>, name: Expr<'_>, f: &Function, params: &[Expr<'_>]) {
-        if n.child("signature").is_none() && !f.annotated {
+        if !f.annotated {
             self.body.routine = name.text().to_owned();
+        }
+        if n.child("signature").is_none() && !f.annotated {
             self.body.classes = self.input_classes(name.text());
             self.body.open_arguments = true;
             let vars = index::implicit_parameters(n);
@@ -91,7 +109,13 @@ impl Check<'_> {
                 self.body.inputs.insert(v.span().start, i);
             }
             if !vars.is_empty() {
-                self.bind_arguments(name, &f.sig.args);
+                let mut inputs = f.sig.args.clone();
+                for (ty, class) in inputs.iter_mut().zip(self.body.classes) {
+                    if *ty == Unknown && !class.is_empty() {
+                        *ty = Object(class.clone())
+                    }
+                }
+                self.bind_arguments(name, &inputs);
             }
         }
         for (i, param) in params.iter().enumerate() {
@@ -100,7 +124,7 @@ impl Check<'_> {
                 if i == 0 {
                     self.body.invocant = Some(var.span().start);
                 }
-                if ty == Unknown {
+                if ty == Unknown && param.field("default").is_none() {
                     self.body.inputs.insert(var.span().start, i);
                 }
                 if let Some(default) = param.field("default") {
@@ -140,12 +164,11 @@ impl Check<'_> {
         }
         f.demands = std::mem::take(&mut self.body.demands);
         for d in &f.demands.calls {
-            let op = d.method.as_deref().unwrap_or("CALL");
             self.out
                 .requirements
                 .entry(name.span().start)
                 .or_default()
-                .insert(format!("arg {}: {op}/{}", d.input + 1, d.arguments.len()));
+                .insert(format!("arg {}: {}", d.source.input + 1, d.label()));
         }
         f.instance = self.body.result_class.take();
     }

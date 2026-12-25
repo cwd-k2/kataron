@@ -45,6 +45,22 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
     let mut used = std::collections::BTreeSet::new();
     while let Some(site) = pending.pop() {
         match site.kind() {
+            _ if site.get("function") == "bless" => {
+                let Some(args) = site.field("arguments") else {
+                    return sig;
+                };
+                let args = args.list();
+                if !matches!(args.as_slice(),[obj] | [obj,_] if obj.kind()=="anonymous_hash_expression")
+                    || args.get(1).is_some_and(|v| {
+                        v.kind() != "scalar"
+                            && v.text() != "__PACKAGE__"
+                            && extension::literal(*v).is_none()
+                    })
+                {
+                    return sig;
+                }
+                pending.push(args[0]);
+            }
             "scalar" => {
                 used.insert(site.text());
             }
@@ -115,6 +131,45 @@ pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
         }
     }
     vars
+}
+
+// The only consumed argument must be the class, with the remainder
+// copied verbatim into fresh storage. No intervening call can change @_.
+pub(crate) fn named_constructor(n: Expr<'_>) -> Option<ResultSource> {
+    if n.child("signature").is_some() {
+        return None;
+    }
+    let stmts = n.field("body")?.children();
+    let [first, last] = stmts.as_slice() else {
+        return None;
+    };
+    let setup = first.first()?;
+    let var = setup.field("left")?.field("variable")?;
+    if setup.field("left")?.kind() != "variable_declaration"
+        || var.kind() != "scalar"
+        || !matches!(setup.get("right"), "shift" | "shift()" | "shift @_")
+    {
+        return None;
+    }
+    let mut call = last.first()?;
+    if call.kind() == "return_expression" {
+        call = call.first()?
+    }
+    if call.get("function") != "bless" {
+        return None;
+    }
+    let args = call.field("arguments")?.list();
+    let [payload, class] = args.as_slice() else {
+        return None;
+    };
+    if class.text() != var.text()
+        || payload.kind() != "anonymous_hash_expression"
+        || payload.children().len() != 1
+        || payload.first()?.text() != "@_"
+    {
+        return None;
+    }
+    Some(ResultSource::NamedFields)
 }
 
 pub(crate) const LIST_PREFIX: usize = 8;

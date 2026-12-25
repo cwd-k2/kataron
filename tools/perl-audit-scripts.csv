@@ -1,6 +1,6 @@
 file,line,column,code,diagnostic,cause,unchecked
-enc2xs,530,32,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Unanchored digit match,0
-enc2xs,531,32,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Unanchored digit match,0
+enc2xs,530,32,TypeMismatch,"numeric operand: expected Num, got Str",Unanchored digit match,0
+enc2xs,531,32,TypeMismatch,"numeric operand: expected Num, got Str",Unanchored digit match,0
 enc2xs,726,9,TypeMismatch,"numeric operand: expected Num, got Undef",Aggregate state across iterations,0
 enc2xs,727,9,TypeMismatch,"numeric operand: expected Num, got Undef",Aggregate state across iterations,0
 enc2xs,728,9,TypeMismatch,"numeric operand: expected Num, got Undef",Aggregate state across iterations,0

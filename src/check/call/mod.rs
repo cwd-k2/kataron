@@ -12,6 +12,7 @@ mod fallback;
 mod io;
 mod library;
 mod named;
+mod projection;
 mod provider;
 mod resolve;
 mod special;
@@ -139,8 +140,28 @@ impl Check<'_> {
             self.out.emit(n.span(), "InvalidDerivation", error);
             return Unknown;
         }
+        if !spread {
+            self.specialize_result(call, &mut plan, &args);
+            if let Target::Checked(target) = &mut plan.target
+                && target.sig.ret == Unknown
+                && let Some(spec) = plan.interface
+            {
+                let params = call.explicit(&args);
+                if spec.accepts_count(params.len()) {
+                    target.sig.ret = spec.value(
+                        plan.owner.as_deref(),
+                        params.len(),
+                        params.first().map(|p| p.1.clone()),
+                    );
+                }
+            }
+        }
         if kind == Kind::Function {
             self.publish_call(call, &plan.target, &args);
+        } else if let (Some(i), Target::Checked(target)) = (plan.method_symbol, &plan.target)
+            && let Fn(sig) = &mut self.out.symbols[i].ty
+        {
+            sig.ret.clone_from(&target.sig.ret);
         }
         self.finish_call(call, plan, args, spread)
     }
@@ -198,7 +219,7 @@ impl Check<'_> {
                         self.apply_postconditions(n, class, name, &args, &mut target.sig.ret);
                     }
                     if let Some(req) = plan.demands {
-                        self.check_demands(n, req, &args);
+                        self.check_demands(n, req, &args, plan.recursive);
                     }
                 }
                 self.apply_call(

@@ -114,7 +114,15 @@ impl Check<'_> {
         }
     }
     pub(super) fn element(&mut self, n: Expr<'_>, write: bool) -> Ty {
-        self.subscript(n, write, false)
+        let t = self.subscript(n, write, false);
+        if !write
+            && t == Unknown
+            && n.kind() == "hash_element_expression"
+            && let Some(index::Instance::Fixed(class)) = self.field_class(n)
+        {
+            return Object(class);
+        }
+        t
     }
     pub(super) fn subscript(&mut self, n: Expr<'_>, write: bool, probe: bool) -> Ty {
         let Some(base) = n.first() else {
@@ -371,7 +379,20 @@ impl Check<'_> {
                     }
                 }
             }
-            Unknown => Unknown,
+            Unknown | Object(_) => Unknown,
+            Union(arms)
+                if arms.iter().any(|a| matches!(a, Object(_)))
+                    && arms.iter().all(|a| {
+                        matches!(a, Object(_) | Unknown | Undef)
+                            || if n.field("index").is_some() {
+                                matches!(a, Array(_) | TupleRef(_))
+                            } else {
+                                matches!(a, Record(_) | Open(..) | Hash(_))
+                            }
+                    }) =>
+            {
+                Unknown
+            }
             t => {
                 self.out
                     .emit(n.span(), "TypeMismatch", format!("cannot index {t}"));

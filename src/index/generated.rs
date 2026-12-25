@@ -98,7 +98,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                         span.clone(),
                         Str,
                         0,
-                        None,
+                        Some(Accessor::FieldKey(name.to_owned())),
                     );
                     if flag == Some('-') {
                         insert(

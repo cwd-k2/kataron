@@ -13,6 +13,7 @@ impl Check<'_> {
         let model = self.rules.call(key, call.nodes, typed, self.names)?;
         if model.modeled {
             plan.interface = None;
+            plan.result_source = None;
             if typed.is_none() {
                 plan.numeric_context = false;
             }

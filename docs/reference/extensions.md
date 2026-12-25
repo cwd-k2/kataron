@@ -79,7 +79,21 @@ sub verb { my $r = shift; $r->method }
 my $value = verb($req);
 ```
 
-Run `kataron-check --types --json example.pl` on this fragment, use `--types --explain` for plain text, or hover over the declarations in the editor. The entry for `$req` carries `dispatchClass` with value `HTTP::Request`. This allows method lookup even when the object's private storage is unknown. The entry for `verb` carries `requiresCalls` with `arg 1: method/0`. The index counts parameters from one and the arity excludes the receiver.
+Run `kataron-check --types --json example.pl` on this fragment, use `--types --explain` for plain text, or hover over the declarations in the editor. The entry for `$req` has type `Object<HTTP::Request>` and carries `dispatchClass` with value `HTTP::Request`. The inferred object notation describes an interface, including when the value is stored in a collection. It is a display form, with no new annotation syntax. It gives no evidence about private storage. The entry for `verb` carries `requiresCalls` with `arg 1: method/0`. The index counts parameters from one and the arity excludes the receiver.
+
+The declaration of `verb` has `resultPath` equal to `arg 1 -> method/0`. Its generic result stays open. At the call, the HTTP request interface gives `$value` type `Str`. A different receiver can have a different result. The checker does not infer purity from the return value.
+
+```perl
+package Product;
+sub new   { my $class = shift; bless { @_ }, $class }
+sub price { my $self = shift; $self->{price} }
+package main;
+sub amount { my $p = shift; $p->price }
+my $cost = amount(Product->new(price => 1200));   # Int
+my $note = amount(Product->new(price => 'ask'));  # Str
+```
+
+The simple constructor copies a literal sequence of key/value pairs. An odd argument count, a dynamic key or a list expansion does not establish a closed record. Direct fields, literal indices, callbacks and method results can compose across wrappers. Returning a temporary assigned in scalar context preserves that context. The checker retains a path only when the reachable returns agree. A write through the projected input or an overwritten temporary can invalidate it. Paths and nested evaluation are bounded to eight steps.
 
 A caller must supply a receiver supporting the operation. A wrapper can pass the requirement to its own caller. The checker tests available signatures, including primitive argument types for explicitly annotated members. It keeps the open routine's return type and effects uncertain when the operation alone cannot establish them. Code outside the workspace may still violate the requirement. A computed member name, a reassigned input or an unknown argument expansion can leave the original call unchecked.
 

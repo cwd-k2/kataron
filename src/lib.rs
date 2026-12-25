@@ -75,6 +75,8 @@ pub struct Report {
     pub expressions: Vec<(Span, Ty)>,
     /// Class used for dispatch at the occurrence, separate from storage.
     pub dispatch: BTreeMap<usize, String>,
+    /// Unannotated result expressed in terms of a positional input.
+    pub result_paths: BTreeMap<usize, String>,
     pub requirements: BTreeMap<usize, std::collections::BTreeSet<String>>,
     /// Tests on parameter storage, by declaration offset. These apply
     /// only on the matching path and never constrain all callers.

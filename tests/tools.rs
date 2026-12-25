@@ -1111,7 +1111,7 @@ fn field_operations_follow_identity_across_modules_and_unsaved_edits() {
 #[test]
 fn hover_shows_object_identity_and_open_call_requirements() {
     let uri = "file:///tmp/kataron-dispatch.pl";
-    let src = "use HTTP::Request::Common qw(GET);\nmy $req=GET('https://example.test');\nsub show { my $obj=shift; $obj->name }\n";
+    let src = "use HTTP::Request::Common qw(GET);\nmy $req=GET('https://example.test');\nsub show { my $obj=shift; $obj->method }\nmy $value=show($req);\n";
     let hover = |id, line, character| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":character}}});
     let mut messages = [
         json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
@@ -1119,6 +1119,7 @@ fn hover_shows_object_identity_and_open_call_requirements() {
         json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
         hover(2, 1, 4),
         hover(3, 2, 5),
+        hover(5, 3, 5),
         json!({"id":4,"method":"shutdown","params":null}),
         json!({"method":"exit","params":null}),
     ];
@@ -1128,7 +1129,9 @@ fn hover_shows_object_identity_and_open_call_requirements() {
     let replies = serve(&messages);
     for (id, want) in [
         (2, "dispatch class: HTTP::Request"),
-        (3, "requires calls: arg 1: name/0"),
+        (3, "requires calls: arg 1: method/0"),
+        (3, "result path: arg 1 -> method/0"),
+        (5, "$value: Str"),
     ] {
         let reply = replies.iter().find(|r| r["id"] == id).unwrap();
         assert!(reply["result"].to_string().contains(want), "{reply}");
@@ -1169,6 +1172,7 @@ my $value = verb($req);
     };
     assert_eq!(decl("$req")["dispatchClass"], "HTTP::Request");
     assert_eq!(decl("verb")["requiresCalls"], json!(["arg 1: method/0"]));
-    assert_eq!(decl("$value")["type"], "Unchecked");
+    assert_eq!(decl("$value")["type"], "Str");
+    assert_eq!(decl("verb")["resultPath"], "arg 1 -> method/0");
     assert_eq!(report["unchecked"], 0);
 }

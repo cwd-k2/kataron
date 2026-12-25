@@ -233,6 +233,9 @@ fn run() -> Result<u8, String> {
                     if let Some(req) = report.requirements.get(&s.span.start) {
                         entry["requiresCalls"] = json!(req);
                     }
+                    if let Some(path) = report.result_paths.get(&s.span.start) {
+                        entry["resultPath"] = json!(path);
+                    }
                     if let Some(class) = report.dispatch.get(&s.span.start) {
                         entry["dispatchClass"] = json!(class);
                     }
@@ -246,6 +249,9 @@ fn run() -> Result<u8, String> {
                         s.notation()
                     );
                     if explain {
+                        if let Some(path) = report.result_paths.get(&s.span.start) {
+                            println!("    result path: {path}");
+                        }
                         if let Some(class) = report.dispatch.get(&s.span.start) {
                             println!("    dispatch class: {class}");
                         }

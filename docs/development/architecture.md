@@ -46,7 +46,9 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | src/check/call/resolve.rs | Resolve methods, functions and callbacks and retain the selected declaration's call requirements |
 | src/check/call/provider.rs | Apply project rules before and after argument typing, merge emitted effects and publish the selected function signature |
 | src/check/call/fallback.rs | Handle remaining Perl operations and report unresolved calls |
-| src/check/call/demands.rs | Infer member and callback requirements on implicit inputs, propagate them through wrappers and check known callers |
+| src/index/results.rs | Represent finite argument evidence, call requirements and result paths without retaining syntax nodes or caller types |
+| src/check/call/demands.rs | Collect member and callback requirements, remap argument positions through wrappers and report validation failures |
+| src/check/call/projection.rs | Track the origin of a result, resolve steps against already evaluated arguments and specialize the selected signature |
 | src/workspace/dependencies.rs | Maintain reverse edges for symbol and module readers |
 | src/workspace/inference.rs | Schedule the fixed point and finalize reports |
 | src/workspace/update.rs | Select affected files, refresh providers and decide when to rebuild |

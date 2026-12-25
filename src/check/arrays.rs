@@ -27,6 +27,10 @@ impl Check<'_> {
             return self.read(n);
         }
         let ty = self.scalar(base);
+        if matches!(ty, Object(_)) {
+            // A class can bless an array or overload array dereferencing.
+            return Unknown;
+        }
         // A choice of references expands each alternative before joining.
         if let Union(arms) = &ty
             && arms.iter().all(|a| matches!(a, Array(_) | TupleRef(_)))

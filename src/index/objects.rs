@@ -80,6 +80,7 @@ pub(super) fn binding(path: &str, span: crate::Span) -> Function {
             span,
         },
         demands: Default::default(),
+        result_source: None,
         generated: None,
         instance: None,
         widened: false,

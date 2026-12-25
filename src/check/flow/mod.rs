@@ -116,11 +116,18 @@ impl Check<'_> {
         explicit: bool,
     ) {
         if *ty != Never {
+            let path = expr.and_then(|v| self.projection(v));
             let class = expr.and_then(|v| self.instance(v));
             if self.body.returns.iter().all(|t| *t == Never) {
+                self.body.result_path = path;
                 self.body.result_class = class;
-            } else if self.body.result_class != class {
-                self.body.result_class = None;
+            } else {
+                if self.body.result_path != path {
+                    self.body.result_path = None;
+                }
+                if self.body.result_class != class {
+                    self.body.result_class = None;
+                }
             }
         }
         self.body.returns.push(ty.clone());
@@ -346,6 +353,7 @@ impl Check<'_> {
                 None
             };
         let a = self.arm(yes, tail);
+        let list_end = self.body.returns.len();
         if let Some(id) = present {
             self.body.optional_inputs.remove(&id);
         }
@@ -370,6 +378,32 @@ impl Check<'_> {
             }
             Undef
         };
+        if tail
+            && !inverted
+            && !rest.is_empty()
+            && matches!(cond.text(), "wantarray" | "wantarray()")
+            && self.body.expected.is_none()
+            && self.body.scalar_exit.is_none()
+        {
+            let scalar = self
+                .body
+                .returns
+                .drain(list_end..)
+                .map(lists::scalar_projection)
+                .fold(lists::scalar_projection(b.clone()), Ty::join);
+            let list = self
+                .body
+                .returns
+                .drain(prior_returns..)
+                .map(lists::list_projection)
+                .fold(lists::list_projection(a.clone()), Ty::join);
+            self.merge(base, left, self.env.clone(), &a, &b);
+            let result = builtins::contexts(scalar, list);
+            self.body.returns.push(result.clone());
+            self.body.result_class = None;
+            self.body.result_path = None;
+            return result;
+        }
         if a != Never {
             if b != Never {
                 left_facts.common(&self.body.facts)

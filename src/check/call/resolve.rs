@@ -29,14 +29,17 @@ impl Target {
 #[derive(Default)]
 pub(super) struct Resolution<'a> {
     pub target: Target,
+    pub method_symbol: Option<usize>,
     pub key: Option<String>,
     pub owner: Option<String>,
     pub interface: Option<&'static api::Contract>,
     pub retry: bool,
+    pub recursive: bool,
     pub numeric_context: bool,
     pub parameters: &'a [String],
     pub mutates: BTreeSet<usize>,
     pub demands: Option<&'a index::Demands>,
+    pub result_source: Option<&'a index::ResultSource>,
 }
 impl<'a> Resolution<'a> {
     pub fn is_open(&self) -> bool {
@@ -47,6 +50,7 @@ impl<'a> Resolution<'a> {
         self.mutates = writes;
         self.parameters = &f.parameters;
         self.demands = Some(&f.demands);
+        self.result_source = f.result_source.as_ref();
         self.target = Target::Checked(Signature {
             minimum: f.minimum,
             variadic: f.variadic,
@@ -102,7 +106,7 @@ impl<'a> Check<'a> {
             if let Some(class @ index::Instance::Fixed(_)) = &f.instance {
                 self.remember_instance(n, class.clone());
             }
-            self.note_recursion(f);
+            plan.recursive = self.note_recursion(f);
             plan.select_source(f, f.sig.clone(), f.mutates.clone());
         }
         if let Some(result) = self.named_arguments(n, &key, nodes) {
@@ -122,9 +126,10 @@ impl<'a> Check<'a> {
         None
     }
 
-    fn note_recursion(&mut self, f: &Function) {
-        self.body.recursive |=
-            self.body.definition == Some(f.def.span.start) && self.path == f.def.file;
+    fn note_recursion(&mut self, f: &Function) -> bool {
+        let direct = self.body.definition == Some(f.def.span.start) && self.path == f.def.file;
+        self.body.recursive |= direct;
+        direct
     }
 
     pub(super) fn resolve_callback(&mut self, n: Expr<'_>) -> Target {
@@ -219,12 +224,13 @@ impl<'a> Check<'a> {
             member.sig.effects = None;
         }
         if let Some(key) = n.field("method") {
+            plan.method_symbol = Some(self.out.symbols.len());
             self.symbol(key, Fn(Box::new(member.sig.clone())), f.def.clone(), false)
         }
         if let Some(class) = member.instance {
             self.remember_instance(n, class);
         }
-        self.note_recursion(f);
+        plan.recursive = self.note_recursion(f);
         plan.select_source(f, member.sig, member.mutates);
         None
     }

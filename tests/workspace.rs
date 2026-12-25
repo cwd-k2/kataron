@@ -15,6 +15,7 @@ fn compare(w: &Workspace, s: &Snapshot, expected: &[&str]) {
         assert_eq!(incremental.imported_types, r.imported_types, "{path}");
         assert_eq!(incremental.evidence, r.evidence, "{path}");
         assert_eq!(incremental.dispatch, r.dispatch, "{path}");
+        assert_eq!(incremental.result_paths, r.result_paths, "{path}");
         assert_eq!(incremental.requirements, r.requirements, "{path}");
         assert_eq!(incremental.guarded_uses, r.guarded_uses, "{path}");
     }
@@ -125,5 +126,34 @@ send_request($req);
         let issues = &s.reports["client"].issues;
         assert_eq!(issues.len(), expected, "{issues:?}");
         assert!(issues.iter().all(|d| d.code == "TypeMismatch"));
+    }
+}
+
+#[test]
+fn projected_member_result_tracks_edits_even_if_the_wrapper_signature_is_open() {
+    let mut w = Workspace::default();
+    w.insert(
+        "model",
+        "package Product; sub new {bless {},shift} sub price {42}".into(),
+    );
+    w.insert(
+        "service",
+        "package Service; sub amount {my $p=shift; $p->price}".into(),
+    );
+    w.insert("client", "my $x: Int=Service::amount(Product->new);".into());
+    let mut s = w.snapshot();
+    assert!(
+        s.reports["client"].issues.is_empty(),
+        "{:?}",
+        s.reports["client"].issues
+    );
+    for body in ["'quote'", "1"] {
+        w.insert(
+            "model",
+            format!("package Product; sub new {{bless {{}},shift}} sub price {{{body}}}"),
+        );
+        s.update(&w, "model");
+        compare(&w, &s, &["model", "client"]);
+        assert_eq!(s.reports["client"].issues.len(), usize::from(body != "1"));
     }
 }

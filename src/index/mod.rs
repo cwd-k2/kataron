@@ -22,6 +22,7 @@ pub(crate) enum Instance {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Accessor {
+    FieldKey(String),
     Fluent,
     Property,
     Read,
@@ -30,26 +31,9 @@ pub(crate) enum Accessor {
     Constructor,
     Group,
 }
-/// Finite evidence that can be forwarded without leaking lexical
-/// variables or recursively embedding function types in the index.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum ArgumentKind {
-    Int,
-    Number,
-    Text,
-    Bool,
-    Absent,
-    Dynamic,
-}
+pub(crate) mod results;
+pub(crate) use results::{ArgumentKind, Demand, Operation, Projection, ResultSource, Step};
 
-/// A row constraint on one positional argument of an unannotated sub.
-/// None denotes invoking the value itself, rather than a named member.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Demand {
-    pub input: usize,
-    pub method: Option<String>,
-    pub arguments: Vec<ArgumentKind>,
-}
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Tag {
     pub input: usize,
@@ -63,6 +47,7 @@ pub(crate) struct Demands {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Function {
     pub demands: Demands,
+    pub result_source: Option<ResultSource>,
     pub generated: Option<Accessor>,
     pub instance: Option<Instance>,
     pub widened: bool,
@@ -286,6 +271,7 @@ pub(crate) fn collect<'a>(
                 id.clone(),
                 Function {
                     demands: Default::default(),
+                    result_source: None,
                     generated: None,
                     instance: None,
                     widened: false,

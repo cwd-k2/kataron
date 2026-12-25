@@ -40,6 +40,8 @@ pub enum Ty {
     Bool,
     Var(String),
     Named(String),
+    /// A blessed value with a known interface but opaque storage.
+    Object(String),
     /// A vacant slot is a parameter absent from this constructor's payload.
     Data(String, Vec<Option<Ty>>),
     Tuple(Vec<Ty>),

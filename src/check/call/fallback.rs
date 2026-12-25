@@ -53,7 +53,7 @@ impl Check<'_> {
             }
             if !spread
                 && crate::rules::identifier(name)
-                && self.demand(args[0].0, &args[0].1, Some(name), &args[1..])
+                && self.demand(n, args[0].0, &args[0].1, Some(name), &args[1..])
             {
                 return Unknown;
             }
@@ -62,7 +62,7 @@ impl Check<'_> {
         if !spread
             && call.kind == Kind::Callback
             && let Some(site) = n.first()
-            && self.demand(site, &Unknown, None, &args)
+            && self.demand(n, site, &Unknown, None, &args)
         {
             return Unknown;
         }

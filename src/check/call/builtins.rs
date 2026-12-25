@@ -15,7 +15,7 @@ impl Check<'_> {
         );
         if front && key == Binding::Named("@_".into()) {
             self.body
-                .change_arguments(Arguments::Shifted(n.span().start));
+                .change_arguments(Arguments::Shifted(n.span().start, n.span().end));
         }
         let ty = if let Some(arg) = array {
             let (ty, flexible) = self.array_target(arg);
