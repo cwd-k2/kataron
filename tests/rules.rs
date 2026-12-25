@@ -243,3 +243,28 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn typed_selection_distinguishes_a_rule_miss_from_an_open_call() {
+    let mut w = Workspace::default();
+    let data = json!({"version":2,"rules":[
+        {"name":"claim","head":["recognize"],"body":[["call","HTTP::Date::time2str"]]},
+        {"name":"project","head":["result","Int"],"body":[
+            ["call","HTTP::Date::time2str"],["type","0","Int"]]}
+    ]});
+    w.set_rules(rules(&data.to_string()));
+    w.insert(
+        "client",
+        r#"
+my $n: Int = HTTP::Date::time2str(4);
+HTTP::Date::time2str('wrong');
+my $path: Str | Undef = Cwd::getcwd();
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let issues = &reports["client"].issues;
+    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues[0].code, "Unchecked");
+    assert!(issues[0].message.contains("no rule matches"), "{issues:?}");
+}

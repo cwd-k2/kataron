@@ -39,7 +39,13 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | src/index/lookup.rs | Record exact reads of qualified names, including failed lookups |
 | src/index/hierarchy.rs | Order literal parents, reject cycles and conflicting C3 precedence, and record reads of inherited and missing methods |
 | src/index/generated.rs | Index static builder declarations from definitions/builders.json separately from ordinary package functions |
-| src/check/call/api.rs | Read bundled interface facts from definitions/api and check the conditions for narrowing results |
+| src/check/call/api/catalog.rs | Decode the bundled manifests in definitions/api once. Validate result kinds, class names and minimum arities |
+| src/check/call/api.rs | Apply external interface facts, track receiver classes and check conditions for narrowing results |
+| src/check/call/mod.rs | Schedule receiver lookup, argument evaluation, rule selection and application |
+| src/check/call/special.rs | Handle calls with their own evaluation contexts, including validation and pattern matching |
+| src/check/call/resolve.rs | Resolve methods, functions and callbacks and retain the selected declaration's call requirements |
+| src/check/call/provider.rs | Apply project rules before and after argument typing, merge emitted effects and publish the selected function signature |
+| src/check/call/fallback.rs | Handle remaining Perl operations and report unresolved calls |
 | src/check/call/demands.rs | Infer member and callback requirements on implicit inputs, propagate them through wrappers and check known callers |
 | src/workspace/dependencies.rs | Maintain reverse edges for symbol and module readers |
 | src/workspace/inference.rs | Schedule the fixed point and finalize reports |
@@ -64,11 +70,13 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | src/rules/project.rs | Source observations and projection of generated bindings |
 | src/rules/calls.rs | Argument observations, type terms, signatures and results |
 | src/check/call/named.rs | Named arguments in function and class calls |
-| src/check/mod.rs | Parameter environments, body results and effect bounds |
+| src/check/mod.rs | Checker state, lexical bindings and type expectations |
+| src/check/file.rs | Traverse statements in source order, restore package scopes and publish indexed definitions |
+| src/check/routine.rs | Prepare captured bindings, bind parameters and summarize the body, including writes, call requirements, results and effects |
 | src/check/expr/ and src/check/rules.rs | Expression traversal, stores, container access and operator results |
 | src/check/expected.rs | Contextual checking of fresh literals and invariant checks for existing references |
 | src/check/flow/ | Scope, branch refinements, joins, return count and reachability |
-| src/check/call/ and src/check/patterns.rs | Calls, instantiation, callbacks and exhaustiveness |
+| src/check/patterns.rs | Check patterns and exhaustiveness |
 | src/workspace/mod.rs | File collection, cross-file resolution, analysis snapshots and invalidation |
 | src/bin/kataron-check | Terminal diagnostics, project and source proof modes |
 | src/bin/kataron-lsp | Document updates and editor queries including proof hover |
@@ -128,6 +136,19 @@ The checker keeps storage contracts separate from current facts. A direct refere
 The emitter uses resolved types and original ranges to generate Perl. The descriptor builder and runtime matcher share the same vocabulary with the Perl fallback used by XS. A direct projection can reuse a checked parameter, including a generic or compound value. A forwarding function can reuse a result from a known local sub when the live code reference matches the checked definition and the result contract agrees. A changed callee takes the checked path. The XS proof installer independently checks live operations for attribute contracts.
 
 Symbolic effect intersection and difference are decided pointwise, including a fresh label for all labels not mentioned in the query. The bounded search supports at most 14 independent effect variables and has a work budget. Exceeding either limit leaves the obligation unproved. Logical disjunction and implication are checked against scoped premises. Source replay reconstructs the same obligations and proof steps.
+
+## Call selection
+
+A call has one receiver evaluation and one argument evaluation. A special form owns its evaluation context. For ordinary calls the checker resolves the callee first so it can type callbacks against the expected parameters. Project rules that consume typed observations run again on the collected values. An explicit source signature takes precedence over provider selection.
+
+| Target | Meaning |
+| --- | --- |
+| Open | No selected signature or result. A library model or fallback may still apply |
+| Rejected | A provider recognized the call but supplied no matching result or signature. Emit a diagnostic without treating it as a built-in |
+| Result | A provider derived a result without a signature. Effects remain uncertain |
+| Checked | Apply the signature, including arity, substitutions, obligations and writes. Check any provider result against the return type |
+
+The source declaration owns parameter names and structural requirements throughout resolution. The checker borrows these from the index. Receiver-dependent changes to the signature and write set stay local to the call. A bundled interface can supply dispatch information even when a source body supplies the storage type.
 
 ## Call identity and control flow
 

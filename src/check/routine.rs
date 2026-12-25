@@ -1,0 +1,152 @@
+//! Inference for one named body. The enclosing statement walk owns
+//! publication, including the duplicate-definition check.
+use super::*;
+use crate::index::Function;
+
+impl Check<'_> {
+    pub(super) fn routine(
+        &mut self,
+        n: Expr<'_>,
+        name: Expr<'_>,
+        block: Expr<'_>,
+        id: &str,
+        f: &mut Function,
+        siblings: Option<&flow::nested::Entries>,
+    ) {
+        let env = self.env.clone();
+        if let Some(input) = siblings.and_then(|entries| entries.get(name.text())) {
+            flow::nested::enter(&mut self.env, input);
+        }
+        self.prepare_captures(siblings.is_some());
+        let outer = std::mem::take(&mut self.body);
+        self.given.clone_from(&f.sig.requires);
+        self.params.clone_from(&f.sig.vars);
+        self.body.definition = Some(name.span().start);
+        let infer_result = !f.annotated || n.header().is_some_and(|h| h.result.is_none());
+        if !infer_result {
+            self.body.expected = Some(f.sig.ret.clone());
+        }
+
+        let params = index::params(n);
+        self.bind_parameters(n, name, f, &params);
+        for g in &self.given {
+            if let crate::types::Judgment::Condition(s) = g {
+                for p in s.split("&&") {
+                    self.body.facts.add(p, true)
+                }
+            }
+        }
+
+        let tail = self.block(block, true);
+        self.summarize_inputs(f, name, &params);
+        if infer_result {
+            index::infer::result_bound(f, self.body.result_type(tail), self.body.recursive);
+        }
+        let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
+        self.check_effects(name, id, bound);
+        if !f.explicit_effects {
+            f.sig.effects = (!self.body.uncertain).then(|| std::mem::take(&mut self.body.effects));
+        }
+        self.symbol(name, Fn(Box::new(f.sig.clone())), f.def.clone(), true);
+
+        self.given.clear();
+        self.params.clear();
+        self.body = outer;
+        self.env = env;
+    }
+
+    fn prepare_captures(&mut self, nested: bool) {
+        // Sibling subs share the pad. An initially empty hash
+        // is not permanently empty once a sibling writes it.
+        for slot in self.env.values_mut() {
+            if matches!(&slot.current, Hash(t) if **t == Never)
+                && let Some(t) = self
+                    .out
+                    .hash_writes
+                    .get(&slot.def.start)
+                    .filter(|t| **t != Never)
+            {
+                slot.current = Hash(Box::new(t.clone()));
+            } else if nested && !self.out.storage.contains_key(&slot.def.start) {
+                // Sibling entry points can run after a later
+                // initializer has populated a shared collection.
+                match &slot.current {
+                    Hash(t) if **t == Never => slot.current = Hash(Box::new(Unknown)),
+                    Array(t) if **t == Never => slot.current = Unknown.array(),
+                    Tuple(items) if items.is_empty() => slot.current = Unknown.array(),
+                    _ => (),
+                }
+            }
+        }
+    }
+
+    fn bind_parameters(&mut self, n: Expr<'_>, name: Expr<'_>, f: &Function, params: &[Expr<'_>]) {
+        if n.child("signature").is_none() && !f.annotated {
+            self.body.routine = name.text().to_owned();
+            self.body.classes = self.input_classes(name.text());
+            self.body.open_arguments = true;
+            let vars = index::implicit_parameters(n);
+            self.body.invocant = vars.first().map(|v| v.span().start);
+            for (i, v) in vars.iter().enumerate() {
+                self.body.inputs.insert(v.span().start, i);
+            }
+            if !vars.is_empty() {
+                self.bind_arguments(name, &f.sig.args);
+            }
+        }
+        for (i, param) in params.iter().enumerate() {
+            if let Some(var) = param.child("scalar") {
+                let ty = f.sig.args.get(i).cloned().unwrap_or(Unknown);
+                if i == 0 {
+                    self.body.invocant = Some(var.span().start);
+                }
+                if ty == Unknown {
+                    self.body.inputs.insert(var.span().start, i);
+                }
+                if let Some(default) = param.field("default") {
+                    let actual = self.expr(default);
+                    self.check_arg(default, &ty, &actual, "default argument")
+                }
+                self.define(var, Some(ty.clone()), ty);
+            }
+        }
+    }
+
+    fn summarize_inputs(&mut self, f: &mut Function, name: Expr<'_>, params: &[Expr<'_>]) {
+        f.mutates = params
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                self.body
+                    .writes
+                    .contains(&p.child("scalar")?.span().start)
+                    .then_some(i)
+            })
+            .collect();
+        f.mutates.extend(
+            self.body
+                .inputs
+                .iter()
+                .filter_map(|(site, pos)| self.body.writes.contains(site).then_some(*pos)),
+        );
+        for (&i, ty) in &self.body.constraints {
+            if let Some(arg) = f.sig.args.get_mut(i) {
+                *arg = if *ty == Num && self.body.text_cases.contains(&i) {
+                    Num.join(Str)
+                } else {
+                    ty.clone()
+                }
+            }
+        }
+        f.demands = std::mem::take(&mut self.body.demands);
+        for d in &f.demands.calls {
+            let op = d.method.as_deref().unwrap_or("CALL");
+            self.out
+                .requirements
+                .entry(name.span().start)
+                .or_default()
+                .insert(format!("arg {}: {op}/{}", d.input + 1, d.arguments.len()));
+        }
+        f.instance = self.body.result_class.take();
+    }
+}

@@ -204,14 +204,6 @@ impl Hierarchy {
             .get(path)
             .map_or(!now.is_empty(), |old| old != &now)
     }
-    pub(crate) fn method<'a>(
-        &self,
-        idx: &lookup::Lookup<'a>,
-        package: &str,
-        name: &str,
-    ) -> Option<&'a Function> {
-        self.resolve(idx, package, name)
-    }
     pub(crate) fn resolve<'a>(
         &self,
         idx: &lookup::Lookup<'a>,

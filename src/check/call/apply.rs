@@ -1,12 +1,10 @@
 //! Check a resolved call, including substitutions, requirements and writes.
 use super::*;
-pub(super) struct Application<'s> {
+pub(super) struct Application<'s, 'a> {
     pub args: Vec<(Expr<'s>, Ty)>,
     pub numeric_context: bool,
-    pub parameters: Vec<String>,
+    pub parameters: &'a [String],
     pub mutates: BTreeSet<usize>,
-    pub inferred: Option<Ty>,
-    pub variadic: bool,
     pub spread: bool,
 }
 impl Check<'_> {
@@ -14,16 +12,20 @@ impl Check<'_> {
         &mut self,
         n: Expr<'_>,
         name: &str,
-        (min, sig): (usize, crate::types::Sig),
-        call: Application<'_>,
+        target: Signature,
+        call: Application<'_, '_>,
     ) -> Ty {
+        let Signature {
+            minimum: min,
+            sig,
+            variadic,
+            inferred,
+        } = target;
         let Application {
             numeric_context,
             args,
             parameters,
             mutates,
-            inferred,
-            variadic,
             spread,
         } = call;
         let name = if name.is_empty() { "callback" } else { name };
@@ -89,7 +91,7 @@ impl Check<'_> {
         }
         for goal in &applied.requires {
             if let crate::types::Judgment::Condition(s) = goal {
-                let value = order::apply(s, &parameters, &args);
+                let value = order::apply(s, parameters, &args);
                 if !self.body.facts.proves(&value) {
                     self.out.emit(
                         n.span(),
@@ -113,7 +115,7 @@ impl Check<'_> {
             }
             let specialized;
             let expected = if let Constraint(base, p) = expected {
-                specialized = Constraint(base.clone(), order::apply(p, &parameters, &args));
+                specialized = Constraint(base.clone(), order::apply(p, parameters, &args));
                 &specialized
             } else {
                 expected
@@ -149,11 +151,11 @@ impl Check<'_> {
         }
         if let Some(t) = inferred {
             self.expect(n, &applied.ret, &t, "derived result");
-            return t;
+            return *t;
         }
         if let Constraint(base, p) = applied.ret {
             // Facts about aliases can go stale. Export only relations to constants.
-            let post = order::apply(&p, &parameters, &args);
+            let post = order::apply(&p, parameters, &args);
             let stable = post
                 .split("&&")
                 .filter(|c| !c.contains('?') && !c.replace("$_", "").contains('$'))

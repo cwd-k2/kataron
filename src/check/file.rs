@@ -1,0 +1,136 @@
+//! Walk source statements in order. Package blocks restore lexical state.
+//! Only the indexed declaration may publish an update for a given function.
+use super::*;
+
+pub(crate) fn file(
+    path: &str,
+    root: Expr<'_>,
+    scope: &index::Scope<'_>,
+    program: &Program<'_>,
+    idx: &Index,
+    out: &mut Report,
+) -> (Index, BTreeSet<String>) {
+    let mut updates = Index::new();
+    let mut c = Check {
+        path,
+        program,
+        pkg: "main".into(),
+        hierarchy: &scope.hierarchy,
+        idx: index::lookup::Lookup::new(idx),
+        names: &scope.packages["main"],
+        params: vec![],
+        rules: scope.rules,
+        constants: BTreeMap::new(),
+        imports: BTreeMap::new(),
+        env: Env::new(),
+        body: Body::default(),
+        out,
+        depth: 0,
+        array_items: BTreeMap::new(),
+        given: vec![],
+    };
+    for item in root.children() {
+        let saved = item
+            .package_block()
+            .then(|| (c.pkg.clone(), c.env.clone(), c.imports.clone()));
+        let mut entries = None;
+        let stmts = if saved.is_some() {
+            item.children()
+        } else {
+            vec![item]
+        };
+        for (i, n) in stmts.iter().copied().enumerate() {
+            match n.kind() {
+                "package_statement" if n.child("block").is_none() => {
+                    c.pkg = n.get("name").into();
+                    c.names = &scope.packages[&c.pkg];
+                    c.imports.clear();
+                }
+                "use_statement" if n.get("module") == "constant" => c.constants(n),
+                "use_statement" => c.imports_from(n, scope),
+                "subroutine_declaration_statement" => {
+                    let Some(name) = n.field("name") else {
+                        continue;
+                    };
+                    let id = qualify(&c.pkg, name.text());
+                    let Some(mut f) = idx.get(&id).cloned() else {
+                        continue;
+                    };
+                    let Some(block) = n.field("body") else {
+                        if f.def.file != path || f.def.span != name.span() {
+                            continue;
+                        }
+                        c.symbol(name, Fn(Box::new(f.sig)), f.def, true);
+                        continue;
+                    };
+                    if saved.is_some() {
+                        entries.get_or_insert_with(|| c.sibling_entries(&stmts[i..]));
+                    }
+                    c.routine(n, name, block, &id, &mut f, entries.as_ref());
+                    // A duplicate declaration already has a diagnostic. Only the
+                    // indexed body may publish a result for this name.
+                    if f.def.file == path && f.def.span == name.span() {
+                        if f.widened {
+                            c.out.emit(
+                                name.span(),
+                                "Unchecked",
+                                "inferred result exceeds inference budget",
+                            );
+                        }
+                        updates.insert(id, f);
+                    }
+                }
+                "phaser_statement" if n.text().starts_with("BEGIN") => {
+                    if let Some(block) = n.child("block") {
+                        // The phase provider owns compile-time declarations and
+                        // arbitrary Perl. Follow initializers of visible storage.
+                        for stmt in block.children() {
+                            if c.initializes_outer(stmt) {
+                                c.expr(stmt);
+                            }
+                        }
+                    }
+                }
+                "phaser_statement" | "use_version_statement" | "pod" | "comment" => {}
+                "expression_statement"
+                    if n.declaration()
+                        || n.first()
+                            .is_some_and(|x| scope.projected.contains(&x.span().start)) => {}
+                _ => {
+                    c.expr(n);
+                }
+            }
+        }
+        if let Some((pkg, env, imports)) = saved {
+            c.restore_locals(env);
+            c.names = &scope.packages[&pkg];
+            c.pkg = pkg;
+            c.imports = imports;
+        }
+    }
+    c.finish_collections();
+    (updates, c.idx.finish())
+}
+
+impl Check<'_> {
+    fn imports_from(&mut self, n: Expr<'_>, scope: &index::Scope<'_>) {
+        self.import_instance(n);
+        let module = n.get("module");
+        let names = match crate::extension::import_list(n) {
+            Some(items) => items.into_iter().map(|(name, _)| name).collect::<Vec<_>>(),
+            None => scope
+                .defaults
+                .get(module)
+                .map(|names| names.iter().map(String::as_str).collect())
+                .unwrap_or_else(|| external::defaults(module)),
+        };
+        for name in names
+            .into_iter()
+            .flat_map(|name| call::api::imports(module, name))
+        {
+            if !scope.blocked.contains(&(n.span().start, name.into())) {
+                self.imports.insert(name.into(), qualify(module, name));
+            }
+        }
+    }
+}

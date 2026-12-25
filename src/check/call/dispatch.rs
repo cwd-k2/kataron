@@ -163,38 +163,66 @@ impl Check<'_> {
     }
 }
 
+/// Only these parts of a declaration depend on the receiver and call form.
+pub(super) struct Member {
+    pub sig: Sig,
+    pub instance: Option<Instance>,
+    pub mutates: BTreeSet<usize>,
+}
+
 impl Check<'_> {
-    pub(super) fn accessor(
-        &self,
+    pub(super) fn specialize_member(
+        &mut self,
+        call: Call<'_, '_>,
+        (receiver, storage): &(Expr<'_>, Ty),
         f: &Function,
-        receiver: Expr<'_>,
-        storage: &Ty,
-        name: &str,
-        args: &[Expr<'_>],
-    ) -> Function {
-        let mut f = f.clone();
+        owner: Option<&str>,
+    ) -> Member {
         use index::Accessor::*;
-        if f.generated == Some(ReadOnlySetter) {
-            f.sig.effects = Some(Effects::label("Exn"));
-        } else if f.generated == Some(Constructor) {
-            f.instance = Some(Instance::Invocant);
-        } else if args.is_empty() {
-            if let Record(fields) | Open(fields, _) = storage
-                && let Some((ty, false)) = fields.get(name)
-            {
-                f.sig.ret = ty.clone();
+        let mut sig = f.sig.clone();
+        let mut mutates = f.mutates.clone();
+        let mut instance = f.instance.as_ref();
+        match f.generated {
+            None => (),
+            Some(ReadOnlySetter) => {
+                self.out.emit(
+                    call.site.span(),
+                    "TypeMismatch",
+                    format!("{} is a read-only setter", call.name),
+                );
+                sig.effects = Some(Effects::label("Exn"));
             }
-        } else if f.generated == Some(Fluent) && args.iter().all(|n| !lists::spread_node(*n)) {
-            f.instance = Some(Instance::Invocant);
-            f.sig.ret = storage.clone();
-            f.mutates.insert(0);
-            f.sig.effects = Some(Effects::label("State"));
-            if let Some(class) = self.receiver(receiver, storage) {
-                f.sig.ret = Named(class);
+            Some(Constructor) => instance = Some(&Instance::Invocant),
+            Some(_) if call.nodes.is_empty() => {
+                if let Record(fields) | Open(fields, _) = storage
+                    && let Some((ty, false)) = fields.get(call.name)
+                {
+                    sig.ret = ty.clone();
+                }
             }
-        } else if f.generated != Some(Read) {
-            f.mutates.insert(0);
+            Some(Fluent) if call.nodes.iter().all(|n| !lists::spread_node(*n)) => {
+                instance = Some(&Instance::Invocant);
+                sig.ret = self
+                    .receiver(*receiver, storage)
+                    .map_or_else(|| storage.clone(), Named);
+                mutates.insert(0);
+                sig.effects = Some(Effects::label("State"));
+            }
+            Some(Read) => (),
+            Some(_) => {
+                mutates.insert(0);
+            }
         }
-        f
+        let instance = match instance {
+            Some(Instance::Invocant) => self
+                .instance(*receiver)
+                .or_else(|| owner.map(|s| Instance::Fixed(s.into()))),
+            other => other.cloned(),
+        };
+        Member {
+            sig,
+            instance,
+            mutates,
+        }
     }
 }

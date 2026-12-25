@@ -14,6 +14,9 @@ fn compare(w: &Workspace, s: &Snapshot, expected: &[&str]) {
         assert_eq!(incremental.expressions, r.expressions, "{path}");
         assert_eq!(incremental.imported_types, r.imported_types, "{path}");
         assert_eq!(incremental.evidence, r.evidence, "{path}");
+        assert_eq!(incremental.dispatch, r.dispatch, "{path}");
+        assert_eq!(incremental.requirements, r.requirements, "{path}");
+        assert_eq!(incremental.guarded_uses, r.guarded_uses, "{path}");
     }
 }
 #[test]
@@ -94,4 +97,33 @@ fn inherited_lookup_depends_on_the_missing_override() {
     s.update(&w, "sub");
     compare(&w, &s, &["sub", "client", "other", "base"]);
     assert_eq!(s.reports["client"].issues[0].code, "Unchecked");
+}
+
+#[test]
+fn adding_and_removing_an_override_rechecks_external_receivers() {
+    let mut w = Workspace::default();
+    w.insert("source", "package HTTP::Request;".into());
+    w.insert(
+        "client",
+        r#"
+use HTTP::Request::Common qw(GET);
+my $req=GET('https://example.test');
+my $verb: Str = $req->method;
+sub send_request { my $x=shift; $x->method }
+send_request($req);
+"#
+        .into(),
+    );
+    let mut s = w.snapshot();
+    assert!(s.reports["client"].issues.is_empty());
+    assert!(!s.reports["client"].dispatch.is_empty());
+    assert!(!s.reports["client"].requirements.is_empty());
+    for (member, expected) in [("sub method($self: Any): Int {1}", 1), ("", 0)] {
+        w.insert("source", format!("package HTTP::Request; {member}"));
+        s.update(&w, "source");
+        compare(&w, &s, &["source", "client"]);
+        let issues = &s.reports["client"].issues;
+        assert_eq!(issues.len(), expected, "{issues:?}");
+        assert!(issues.iter().all(|d| d.code == "TypeMismatch"));
+    }
 }

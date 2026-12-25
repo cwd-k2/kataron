@@ -5,8 +5,7 @@ impl Check<'_> {
         &mut self,
         name: &str,
         nodes: &[Expr<'s>],
-        open: bool,
-        resolved: Option<&(usize, crate::types::Sig)>,
+        resolved: Option<&Signature>,
         args: &mut Vec<(Expr<'s>, Ty)>,
     ) -> Option<bool> {
         let mut spread = false;
@@ -19,16 +18,16 @@ impl Check<'_> {
                 }
                 // An expansion after the entire checked prefix of an
                 // open Perl signature has no arity or positional obligation.
-                if !resolved.is_some_and(|(min, sig)| {
-                    open && args.len() >= (*min).max(sig.args.len()) && sig.requires.is_empty()
+                if !resolved.is_some_and(|target| {
+                    target.variadic
+                        && args.len() >= target.minimum.max(target.sig.args.len())
+                        && target.sig.requires.is_empty()
                 }) {
                     spread = true;
                 }
                 continue;
             }
-            let expected = resolved
-                .as_ref()
-                .and_then(|(_, sig)| sig.args.get(args.len()));
+            let expected = resolved.and_then(|target| target.sig.args.get(args.len()));
             let actual = if x.kind() == "anonymous_array_expression"
                 && matches!(expected, Some(TupleRef(_)))
             {
@@ -85,7 +84,7 @@ impl Check<'_> {
                 args.push((x, actual));
             }
         }
-        if let Some((_, sig)) = resolved {
+        if let Some(Signature { sig, .. }) = resolved {
             for (index, site, cb) in deferred {
                 let mut known = Bindings::new();
                 if !spread {

@@ -325,8 +325,8 @@ impl Check<'_> {
             "refgen_expression" if first().is_some_and(|x| x.kind() == "function") => {
                 let name = first().unwrap();
                 if let Some(f) = self.lookup(name.text().trim_start_matches('&')) {
-                    let t = Fn(Box::new(f.sig));
-                    self.symbol(name, t.clone(), f.def, false);
+                    let t = Fn(Box::new(f.sig.clone()));
+                    self.symbol(name, t.clone(), f.def.clone(), false);
                     t
                 } else {
                     Unknown

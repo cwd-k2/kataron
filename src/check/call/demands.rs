@@ -167,9 +167,7 @@ impl Check<'_> {
                             continue;
                         }
                     } else if let Some(spec) = self.api_method(&class, method)
-                        && spec
-                            .split_once('/')
-                            .is_none_or(|(_, n)| d.arguments.len() >= n.parse().unwrap())
+                        && spec.accepts_count(d.arguments.len())
                     {
                         continue;
                     }

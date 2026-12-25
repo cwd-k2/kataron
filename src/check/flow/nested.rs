@@ -3,7 +3,7 @@
 //! the normal expression transfer functions, independently of source order.
 use super::*;
 type Input = BTreeMap<usize, Ty>;
-type Entries = BTreeMap<String, Input>;
+pub(in crate::check) type Entries = BTreeMap<String, Input>;
 
 #[derive(Clone, Default)]
 pub(in crate::check) struct Probe {
