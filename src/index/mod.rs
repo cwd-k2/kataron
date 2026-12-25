@@ -143,6 +143,11 @@ pub(crate) fn collect<'a>(
         }
         let mut names = extension::imports(root, pkg, libs, out);
         rules.imports(root, pkg, &mut names, out);
+        // Interface methods can name their own dispatch class without
+        // inventing a storage layout or a runtime constructor.
+        if crate::source::is_interface(path) {
+            names.insert("Self".into(), Object(pkg.into()).into());
+        }
         packages.insert(pkg.to_owned(), names);
     }
     for &(pkg, n) in &items {

@@ -151,11 +151,11 @@ impl Check<'_> {
                         ) && site.field("arguments").is_some_and(|a| a.list().len() == 1)
                     })
                 });
+            let comparison = matches!(op, "==" | "!=" | "<=>" | "<" | ">" | "<=" | ">=");
             for (t, field) in [(&a, "left"), (&b, "right")] {
                 // Blessed values admit address comparisons and may overload
                 // ordering. Neither operation makes them numeric operands.
-                if matches!(t, Object(_))
-                    && matches!(op, "==" | "!=" | "<=>" | "<" | ">" | "<=" | ">=")
+                if matches!(t, Object(_)) && comparison
                     || *t == Unknown
                     || *t == Bool
                     || matches!(t,Union(arms) if arms.iter().all(|arm| matches!(arm, Int | Num | Bool)))
@@ -175,7 +175,15 @@ impl Check<'_> {
                     continue;
                 }
                 if let Some(site) = n.field(field) {
-                    if code_identity && matches!(t.defined(), Fn(_))
+                    // Perl compares VERSION results numerically in version
+                    // guards. Do not grant arithmetic or an override this
+                    // contextual coercion.
+                    if comparison
+                        && self
+                            .body
+                            .version_calls
+                            .contains(&(site.span().start, site.span().end))
+                        || code_identity && matches!(t.defined(), Fn(_))
                         || identity && *t != Undef
                         || self.numeric_text(site)
                         || site.kind() == "postinc_expression" && *t == Undef

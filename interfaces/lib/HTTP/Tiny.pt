@@ -1,0 +1,17 @@
+package HTTP::Tiny;
+
+def Form: Type = HashRef<Any> | ArrayRef<Any>;
+def Options: Type = HashRef<Any>;
+def Headers: Type = HashRef<Str | Int | ArrayRef<Str>>;
+# Normal HTTP statuses are captured text. A transport error synthesizes 599.
+def Response: Type = +{ success: Bool | Str, status: Str | Int, reason: Str, url: Str, content: Str, headers: Headers, protocol?: Str, redirects?: ArrayRef<HashRef<Any>> };
+
+sub new($class: Str, @options: Any): Self;
+sub get($self: Self, $url: Str, $options: Options = undef): Response;
+sub head($self: Self, $url: Str, $options: Options = undef): Response;
+sub post($self: Self, $url: Str, $options: Options = undef): Response;
+sub put($self: Self, $url: Str, $options: Options = undef): Response;
+sub patch($self: Self, $url: Str, $options: Options = undef): Response;
+sub delete($self: Self, $url: Str, $options: Options = undef): Response;
+sub post_form($self: Self, $url: Str, $data: Form, $options: Options = undef): Response;
+sub www_form_urlencode($self: Self, $data: Form): Str;

@@ -109,6 +109,9 @@ impl Check<'_> {
         {
             // A plain Perl body consumes the declared arguments through @_.
             self.body.open_arguments = f.variadic;
+            self.body.invocant = index::implicit_parameters(n)
+                .first()
+                .map(|v| v.span().start);
             self.bind_arguments(name, &f.sig.args);
         }
         if n.child("signature").is_none() && !f.annotated {
@@ -119,7 +122,7 @@ impl Check<'_> {
             for (i, v) in vars.iter().enumerate() {
                 self.body.inputs.insert(v.span().start, i);
             }
-            if !vars.is_empty() {
+            if !f.sig.args.is_empty() {
                 let mut inputs = f.sig.args.clone();
                 for (ty, class) in inputs.iter_mut().zip(self.body.classes) {
                     if *ty == Unknown && !class.is_empty() {

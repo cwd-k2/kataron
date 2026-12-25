@@ -9,13 +9,25 @@ impl Check<'_> {
         } else {
             n
         };
-        let present;
-        let want = if matches!(want, Union(_)) && matches!(got, Array(_) | Record(_)) {
-            present = want.defined();
-            &present
-        } else {
-            want
+        // A fresh aggregate can be initialized element by element when
+        // exactly one arm has its shape. Keep ambiguous unions intact.
+        let want = match (want, got) {
+            (Union(arms), Array(_) | Record(_)) => {
+                let mut candidates = arms.iter().filter(|arm| {
+                    arm.reference_kind().is_none() || arm.reference_kind() == got.reference_kind()
+                });
+                match (candidates.next(), candidates.next()) {
+                    (Some(only), None) => only,
+                    _ => want,
+                }
+            }
+            _ => want,
         };
+        if let Object(expected) = want
+            && self.has_dispatch_class(n, expected)
+        {
+            return;
+        }
         match (n.kind(), want, got) {
             (_, Intersection(members), _) => {
                 for member in members {

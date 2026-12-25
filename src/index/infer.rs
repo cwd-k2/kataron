@@ -41,6 +41,8 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
     }
     // A projection or a fresh structure made only from inputs is
     // polymorphic. Avoid generalizing values consumed by other operations.
+    let mut positions = std::collections::BTreeSet::new();
+    let direct = vars.is_empty() && n.child("signature").is_none();
     let mut pending = vec![result];
     let mut used = std::collections::BTreeSet::new();
     while let Some(site) = pending.pop() {
@@ -61,6 +63,13 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
                 }
                 pending.push(args[0]);
             }
+            "array_element_expression" if direct => {
+                // Bound the dense parameter vector even for huge literal indices.
+                let Some(index) = site.argument_index().filter(|i| *i < 64) else {
+                    return sig;
+                };
+                positions.insert(index);
+            }
             "scalar" => {
                 used.insert(site.text());
             }
@@ -77,6 +86,12 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
             | "undef_expression" => {}
             _ => return sig,
         }
+    }
+    for index in positions {
+        let var = format!("T{}", index + 1);
+        sig.args.resize(index + 1, Unknown);
+        sig.vars.push(var.clone());
+        sig.args[index] = Var(var);
     }
     for (i, v) in vars.iter().enumerate() {
         if used.contains(v.text())

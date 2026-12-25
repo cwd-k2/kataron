@@ -59,10 +59,30 @@ my $available = Shop::Catalog->stock(42);
 
 Run `kataron-check --strict --types app.pl`. Both `$price` and `$available` have type `Int`. Replacing the first argument to `product` with `'tea'` produces a type error at the call. Method declarations include the receiver as the first parameter.
 
-- Use one package per interface. The checker accepts literal imports, literal `@EXPORT` and `@EXPORT_OK` lists, type aliases and bodyless subs with every parameter and result typed. Generics and effect annotations use the usual syntax. Omit the trailing Perl module value `1;`. Executable statements, defaults and sub bodies cause `InvalidInterface` and the file supplies no bindings.
+- Use one package per interface. The checker accepts literal imports, literal `@EXPORT` and `@EXPORT_OK` lists, type aliases and bodyless subs with every parameter and result typed. Generics and effect annotations use the usual syntax. Omit the trailing Perl module value `1;`. Executable statements, computed or literal defaults other than the optional marker, and sub bodies cause `InvalidInterface` and the file supplies no bindings.
 - A declaration works without the implementation. Keep it accurate for the installed module version. Ordinary Perl still needs the real module and its actual exports. Keep type-only names out of plain Perl imports.
 - Include the implementation in the same analysis to check it, for example with `kataron-check --types lib app.pl`. Matching uses the qualified sub name. A plain body receives the declared argument types, including through `shift` and `@_`. Its returns and explicit effect bounds are checked. Explicit source annotations take precedence. Incompatible signatures produce `InterfaceConflict`. Duplicate interface declarations remain errors.
 - Literal export lists in the interface take precedence over implementation lists. The checker never invokes `import`. Dynamic export behavior still needs an appropriate provider.
+
+### Method receivers and optional parameters
+
+In a `.pt` file, `Self` names an instance of the declaring package. It says which methods are available without specifying hash or array storage. It does not express a late-bound subclass. For example, `sub new($class: Str): Self;` lets the checker resolve methods on the result of a class call. A class string alone cannot satisfy a `Self` result.
+
+In a declaration such as `sub get($self: Self, $url: Str, $options: HashRef<Any> = undef): Response;`, the trailing `= undef` marks an argument that the caller may omit. A supplied argument is checked against its own type. To accept an explicit `undef`, include `Undef` in that type. No default expression runs. Required positional arguments precede optional ones.
+
+### Optional interface collection
+
+Check a client from the repository root with `kataron-check --strict --types -Iinterfaces/lib tests/fixtures/interfaces/catalog.pl`. For the language server, add the absolute path of `interfaces/lib` to `PERL5LIB` before starting `kataron-lsp`. The collection has no global activation or automatic version selection. Pin the upstream version separately.
+
+| Package | Tested release | Selected coverage |
+| --- | --- | --- |
+| HTTP::Tiny | 0.088 in Perl 5.40.1 | Constructor, HTTP verb methods, form submission and encoding, response fields |
+| HTTP::Status | HTTP-Message 7.04 | Status constants, predicates, messages and symbolic names |
+| Mojo::URL | Mojolicious 9.55 | Construction, parsing, cloning, absolute URLs and serialization |
+| Mojo::Util | Mojolicious 9.55 | Selected text, escaping, naming, comparison and time functions |
+| Module::Runtime | 0.018 | Module names, specifications, file names and loading helpers |
+
+These are partial contracts. Export lists may mention functions without a signature. They describe which imports are allowed. HTTP::Tiny constructor options remain open. The response status can be text or an integer. The client converts it with `int` before calling the integer predicate. The low-level `request` method can return an exception hash for which only `status` was checked, so the collection makes no record guarantee for that entry point. See the [corpus comparison](../audit/perl-corpus.md#client-and-source-measurements).
 
 ### File placement
 

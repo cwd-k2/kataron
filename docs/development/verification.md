@@ -6,6 +6,8 @@ Keep a single current grammar. When syntax or APIs change, migrate implementatio
 
 | Path | Contents |
 | --- | --- |
+| `interfaces/lib/` | Opt-in external declarations checked against pinned source by `python3 tools/bench/corpus/catalog.py` |
+| `tests/fixtures/interfaces/` | Static consumer examples checked without network requests or loading the upstream Perl modules |
 | `example/` | Runnable programs and their supporting modules and declarations |
 | `tests/fixtures/daily/` | Small scripts and input data for comparison with the typed examples |
 | `tests/fixtures/standalone/` | Self-contained multi-file Perl project for workspace tests |

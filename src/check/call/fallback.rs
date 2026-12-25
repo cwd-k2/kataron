@@ -17,6 +17,20 @@ impl Check<'_> {
             ..
         } = call;
         if call.kind == Kind::Method {
+            // UNIVERSAL::VERSION stringifies the version. Without a
+            // requirement a package may have no version. An unsatisfied
+            // requirement throws before the call can return.
+            if name == "VERSION" && !spread && matches!(args.len(), 1 | 2) {
+                self.body
+                    .version_calls
+                    .insert((n.span().start, n.span().end));
+                self.body.uncertain = true;
+                if args.len() == 2 {
+                    self.observe(n, name, &Effects::label("Exn"));
+                    return Str;
+                }
+                return Str.nullable();
+            }
             if name == "can" && args.len() == 2 && !spread {
                 // UNIVERSAL::can returns an unbound code reference or undef.
                 // Retain the invocant parameter. No purity assumption for an
@@ -75,6 +89,7 @@ impl Check<'_> {
         match name {
             "defined" | "exists" | "delete" => {
                 if name == "delete" {
+                    self.observe(n, name, &Effects::label("State"));
                     if let Some(field) = nodes.first() {
                         if let Some(base) = field.first() {
                             self.write_binding(
@@ -85,7 +100,19 @@ impl Check<'_> {
                             )
                         }
                     }
-                    Unknown
+                    // The operand was read before the write. Deleting an
+                    // absent key returns undef, slices have list semantics.
+                    match args.as_slice() {
+                        [(field, old)]
+                            if matches!(
+                                field.kind(),
+                                "hash_element_expression" | "array_element_expression"
+                            ) =>
+                        {
+                            old.clone().nullable()
+                        }
+                        _ => Unknown,
+                    }
                 } else {
                     Bool
                 }

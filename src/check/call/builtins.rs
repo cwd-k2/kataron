@@ -167,15 +167,22 @@ impl Check<'_> {
                 Some(self.splice(n, args))
             }
             "chomp" | "chop"
-                if args
-                    .iter()
-                    .all(|v| matches!(v.kind(), "scalar" | "assignment_expression" | "array")) =>
+                if args.iter().all(|v| {
+                    matches!(
+                        v.kind(),
+                        "scalar"
+                            | "assignment_expression"
+                            | "array"
+                            | "hash_element_expression"
+                            | "array_element_expression"
+                    )
+                }) =>
             {
                 if args.is_empty() {
                     self.edit_string(n, Binding::Named("$_".into()));
                 }
                 for arg in args {
-                    self.scalar(*arg);
+                    let before = self.scalar(*arg);
                     let target = arg.field("left").unwrap_or(*arg);
                     let target = target.field("variable").unwrap_or(target);
                     let key = self.program.binding(target);
@@ -189,6 +196,11 @@ impl Check<'_> {
                         }
                     } else if target.kind() == "scalar" {
                         self.edit_string(target, key);
+                    } else if matches!(
+                        target.kind(),
+                        "hash_element_expression" | "array_element_expression"
+                    ) {
+                        self.store_element(target, &before.join(Str));
                     } else {
                         self.out.emit(
                             target.span(),

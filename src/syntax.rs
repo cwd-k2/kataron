@@ -169,7 +169,29 @@ pub(crate) struct Expr<'a> {
     src: &'a str,
     surface: Option<&'a Surface>,
 }
+// Keep index, slice, guard and splice projections consistent. A leading
+// zero can select Perl octal syntax, so do not treat it as decimal.
+pub(crate) fn decimal_offset(text: &str) -> Option<isize> {
+    let digits = text.trim_start_matches(['-', '+']);
+    if digits.len() > 1 && digits.starts_with('0') {
+        return None;
+    }
+    text.parse().ok()
+}
+
 impl<'a> Expr<'a> {
+    // The container variable in $_[i] refers to @_, unlike $_->[i].
+    pub(crate) fn argument_index(self) -> Option<usize> {
+        if self.kind() != "array_element_expression" {
+            return None;
+        }
+        let base = self.first()?;
+        if base.kind() != "container_variable" || base.text() != "$_" {
+            return None;
+        }
+        usize::try_from(decimal_offset(self.get("index"))?).ok()
+    }
+
     pub(crate) fn id(self) -> usize {
         self.node.id()
     }

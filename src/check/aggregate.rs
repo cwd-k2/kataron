@@ -1,14 +1,6 @@
 use super::*;
 
-// Keep index, slice, guard and splice projections consistent. A leading
-// zero can select Perl octal syntax, so do not treat it as decimal.
-pub(super) fn decimal_offset(text: &str) -> Option<isize> {
-    let digits = text.trim_start_matches(['-', '+']);
-    if digits.len() > 1 && digits.starts_with('0') {
-        return None;
-    }
-    text.parse().ok()
-}
+pub(super) use crate::syntax::decimal_offset;
 
 pub(super) fn array_slot(container: Ty, index: &str, write: bool) -> Ty {
     match container {

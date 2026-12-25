@@ -87,6 +87,8 @@ fn invalid_interfaces_publish_no_partial_bindings() {
         "sub untyped;",
         "sub missing($x): Int;",
         "sub defaulted($x: Int = 1): Int;",
+        "sub computed($x: Int = produce()): Int;",
+        "sub reordered($x: Int = undef, $y: Int): Int;",
         "use Other (init());",
         "BEGIN { die 'side effect' }",
         "package Second;",
@@ -388,4 +390,121 @@ fn perl_search_path_is_ordered_transitive_and_declaration_only() {
         assert!(check(path, &[], false).contains("$cost: Num"));
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn interface_self_requires_class_evidence_in_the_implementation() {
+    for (body, valid) in [
+        (
+            "my ($class) = @_; my $h={}; bless $h, $class; return $h",
+            true,
+        ),
+        ("return bless {}, 'Client'", true),
+        ("return bless {}, 'Other'", false),
+        ("return {}", false),
+        ("return $_[0]", false),
+    ] {
+        let mut w = Workspace::default();
+        w.insert(
+            "Client.pt",
+            "package Client; sub new($class: Str): Self;".into(),
+        );
+        w.insert(
+            "Client.pm",
+            format!("package Client; sub new {{ {body} }} 1;"),
+        );
+        let r = w.analyze();
+        let issues = &r["Client.pm"].issues;
+        assert_eq!(issues.is_empty(), valid, "{body}: {issues:?}");
+        if !valid {
+            assert_eq!(issues[0].code, "TypeMismatch", "{body}: {issues:?}");
+        }
+    }
+}
+
+#[test]
+fn shipped_interfaces_check_optional_arguments_methods_and_fields() {
+    let mut w = Workspace::default();
+    w.load(Path::new("interfaces/lib")).unwrap();
+    w.insert(
+        "app.pl",
+        r#"
+use HTTP::Tiny;
+use Mojo::URL;
+use HTTP::Status;
+use Mojo::Util qw(trim unindent);
+my $c=HTTP::Tiny->new;
+my $good=$c->get('https://shop.invalid');
+my $code=RC_OK();
+my $text=unindent('  tea');
+my $form=$c->www_form_urlencode([sku=>'red']);
+my $missing=$c->get;
+my $wrong=$c->get(45);
+my $opts=$c->get('url',undef);
+my $price=$good->{price};
+my $badform=$c->www_form_urlencode(3);
+my $cross=Mojo::URL->new->to_abs($c);
+my $oops=trim([]);
+"#
+        .into(),
+    );
+    let r = w.analyze();
+    let app = &r["app.pl"];
+    inferred(app, "$code", "Int");
+    inferred(app, "$text", "Str");
+    inferred(app, "$form", "Str");
+    let codes = app.issues.iter().map(|i| i.code).collect::<Vec<&str>>();
+    assert_eq!(
+        codes,
+        [
+            "ArityMismatch",
+            "TypeMismatch",
+            "TypeMismatch",
+            "UnknownField",
+            "TypeMismatch",
+            "TypeMismatch",
+            "TypeMismatch"
+        ],
+        "{:?}",
+        app.issues
+    );
+}
+
+#[test]
+fn catalog_client_preserves_types_through_the_perl_include_path() {
+    let output = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        .args([
+            "--strict",
+            "--no-project-rules",
+            "--json",
+            "--types",
+            "-Iinterfaces/lib",
+            "tests/fixtures/interfaces/catalog.pl",
+        ])
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(output.status.success(), "{}", report["diagnostics"]);
+    assert_eq!(report["files"], 6);
+    let vars = report["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["file"].as_str().unwrap().ends_with("catalog.pl"))
+        .map(|s| (s["name"].as_str().unwrap(), s["type"].as_str().unwrap()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(vars.len(), 14);
+    assert!(vars.values().all(|v| !v.contains("Unchecked")));
+    for (name, ty) in [
+        ("$adapter", "Str"),
+        ("$url", "Str"),
+        ("$base", "Object<Mojo::URL>"),
+        ("$client", "Object<HTTP::Tiny>"),
+        ("$body", "Str"),
+        ("$status", "Int | Str"),
+        ("$missing", "Int"),
+        ("$message", "Str"),
+    ] {
+        assert_eq!(vars[name], ty, "{name}");
+    }
 }

@@ -1,0 +1,31 @@
+package Mojo::Util;
+
+our @EXPORT_OK = qw(
+    b64_decode b64_encode camelize class_to_file class_to_path decamelize decode
+    decrypt_cookie deprecated dumper encode encrypt_cookie extract_usage
+    generate_secret getopt gunzip gzip header_params hmac_sha1_sum html_attr_unescape
+    html_unescape humanize_bytes md5_bytes md5_sum monkey_patch network_contains
+    punycode_decode punycode_encode quote random_bytes scope_guard secure_compare
+    sha1_bytes sha1_sum slugify split_cookie_header split_header steady_time tablify
+    term_escape trim unindent unquote url_escape url_unescape xml_escape xor_encode
+);
+
+sub camelize($text: Str): Str;
+sub class_to_file($class: Str): Str;
+sub class_to_path($class: Str): Str;
+sub decamelize($class: Str): Str;
+sub html_attr_unescape($text: Str): Str;
+sub html_unescape($text: Str): Str;
+sub humanize_bytes($size: Num): Str;
+sub punycode_decode($text: Str): Str;
+sub punycode_encode($text: Str): Str;
+sub quote($text: Str): Str;
+sub secure_compare($left: Str, $right: Str): Bool;
+sub steady_time(): Num;
+sub term_escape($text: Str): Str;
+sub trim($text: Str): Str;
+sub unindent<T: Type>($text: T): T where IsSubtype<T, Str | Undef>;
+sub unquote($text: Str): Str;
+sub url_escape($text: Str, $pattern: Str = undef): Str;
+sub url_unescape($text: Str): Str;
+sub xml_escape($text: Str): Str;

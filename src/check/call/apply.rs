@@ -16,6 +16,7 @@ impl Check<'_> {
         call: Application<'_, '_>,
     ) -> Ty {
         let Signature {
+            positional,
             minimum: min,
             sig,
             variadic,
@@ -64,6 +65,13 @@ impl Check<'_> {
             let mut bindings = Bindings::new();
             for ((_, got), want) in args.iter().zip(&sig.args) {
                 want.bind(got, &mut bindings)
+            }
+            // Reading beyond @_ yields undef. Explicit optional arguments
+            // may have a different default, and a spread returned above.
+            if positional {
+                for absent in sig.args.iter().skip(args.len()) {
+                    absent.bind(&Undef, &mut bindings);
+                }
             }
             for key in &sig.vars {
                 if (key.starts_with("..") || key.starts_with('!'))

@@ -78,11 +78,45 @@ impl Check<'_> {
                 | "undef_expression" => (),
                 "bareword" if self.constant(node.text()).is_some() => (),
                 "quoted_word_list" => (),
+                "scalar" if matches!(node.text(), "$^O" | "$]") => (),
+                "hash_element_expression"
+                    if node.first().is_some_and(|base| base.text() == "$ENV")
+                        && node
+                            .field("key")
+                            .and_then(crate::extension::literal)
+                            .is_some() => {}
+                "logical_not_expression" | "unary_expression"
+                    if matches!(node.get("operator"), "+" | "-" | "!" | "not") =>
+                {
+                    stack.extend(node.children())
+                }
+                "conditional_expression" => stack.extend(node.children()),
                 "list_expression" | "parenthesized_expression" => stack.extend(node.children()),
                 "binary_expression"
+                | "equality_expression"
+                | "relational_expression"
+                | "lowprec_logical_expression"
                     if matches!(
                         node.get("operator"),
-                        "+" | "-" | "*" | "." | "<<" | ">>" | "|" | "&" | "^"
+                        "+" | "-"
+                            | "*"
+                            | "."
+                            | "<<"
+                            | ">>"
+                            | "|"
+                            | "&"
+                            | "^"
+                            | "||"
+                            | "//"
+                            | "&&"
+                            | "eq"
+                            | "ne"
+                            | "=="
+                            | "!="
+                            | "<"
+                            | "<="
+                            | ">"
+                            | ">="
                     ) =>
                 {
                     stack.extend(node.children())

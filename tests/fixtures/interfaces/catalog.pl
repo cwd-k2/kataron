@@ -1,0 +1,22 @@
+use strict;
+use warnings;
+use HTTP::Tiny;
+use HTTP::Status qw(HTTP_NOT_FOUND is_client_error status_message);
+use Mojo::Util qw(trim url_escape);
+use Mojo::URL;
+use Module::Runtime qw(compose_module_name module_notional_filename);
+
+my $adapter = compose_module_name('Shop', 'Catalog');
+my $filename = module_notional_filename($adapter);
+my $sku = trim(' red mug ');
+my $path = url_escape($sku);
+my $base = Mojo::URL->new('https://shop.invalid/items/');
+my $url = Mojo::URL->new($path)->to_abs($base)->to_string;
+my $client = HTTP::Tiny->new(timeout => 3);
+my $query = $client->www_form_urlencode({currency => 'JPY'});
+my $response = $client->get("$url?$query", {headers => {Accept => 'application/json'}});
+my $body = $response->{content};
+my $status = $response->{status};
+my $missing = HTTP_NOT_FOUND();
+my $failed = is_client_error(int($status));
+my $message = status_message($status) // $response->{reason};

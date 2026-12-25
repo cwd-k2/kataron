@@ -70,6 +70,7 @@ struct Body {
     optional_inputs: BTreeSet<usize>,
     numeric_tests: BTreeSet<usize>,
     digit_calls: BTreeSet<(usize, usize)>,
+    version_calls: BTreeSet<(usize, usize)>,
     digit_result: Option<bool>,
     isa_tests: BTreeMap<usize, String>,
     conditional_input: Option<index::Tag>,
@@ -109,11 +110,7 @@ impl Body {
         let span = site.span();
         match self.arguments {
             Arguments::Shifted(start, end) if span == (start..end) => Some(0),
-            Arguments::Original
-                if site.kind() == "array_element_expression" && site.first()?.text() == "$_" =>
-            {
-                usize::try_from(aggregate::decimal_offset(site.get("index"))?).ok()
-            }
+            Arguments::Original => site.argument_index(),
             _ => None,
         }
     }

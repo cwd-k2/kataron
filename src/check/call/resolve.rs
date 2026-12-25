@@ -11,6 +11,7 @@ pub(super) enum Target {
     Checked(Signature),
 }
 pub(super) struct Signature {
+    pub positional: bool,
     pub minimum: usize,
     pub variadic: bool,
     pub sig: Sig,
@@ -54,6 +55,7 @@ impl<'a> Resolution<'a> {
         self.demands = Some(&f.demands);
         self.result_source = f.result_source.as_ref();
         self.target = Target::Checked(Signature {
+            positional: !f.annotated && f.variadic && f.parameters.is_empty(),
             minimum: f.minimum,
             variadic: f.variadic,
             sig,
@@ -93,7 +95,10 @@ impl<'a> Check<'a> {
             ..
         } = call;
         let key = self.call_key(name);
-        let local = if n.get("function").starts_with("CORE::") {
+        // A same-package method does not override a Perl unary operator.
+        // Explicit imports can override builtins, CORE:: always selects Perl.
+        let builtin = n.kind() == "func1op_call_expression" && !self.imports.contains_key(name);
+        let local = if builtin || n.get("function").starts_with("CORE::") {
             None
         } else {
             self.lookup_qualified(name, &key).or_else(|| {
@@ -158,6 +163,7 @@ impl<'a> Check<'a> {
             _ => return Target::Open,
         };
         Target::Checked(Signature {
+            positional: false,
             minimum: if variadic { 0 } else { sig.args.len() },
             variadic,
             sig,

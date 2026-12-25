@@ -149,6 +149,8 @@ impl Check<'_> {
                 }
                 Array(t) | Hash(t) if value.uncertain() => **t = Unknown,
                 Array(_) | Hash(_) | TupleRef(_) | Tuple(_) => {}
+                // Changing a field leaves the blessed container's class intact.
+                Object(_) if element => {}
                 // A write through an unknown reference does not give the
                 // container the type of its new element.
                 _ if element => slot.current = Unknown,

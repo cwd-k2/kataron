@@ -2,6 +2,22 @@
 use super::{Document, Expr};
 use crate::{Report, extension, index};
 
+// An optional marker describes arity only. Never evaluate a Perl default.
+fn valid_parameters(n: Expr<'_>) -> bool {
+    let mut optional = false;
+    for param in index::params(n) {
+        if let Some(default) = param.field("default") {
+            if default.text() != "undef" {
+                return false;
+            }
+            optional = true;
+        } else if optional && param.kind() == "mandatory_parameter" {
+            return false;
+        }
+    }
+    true
+}
+
 fn declaration(n: Expr<'_>) -> bool {
     match n.kind() {
         "subroutine_declaration_statement" => {
@@ -10,9 +26,7 @@ fn declaration(n: Expr<'_>) -> bool {
                     .is_some_and(|v| crate::rules::identifier(v.text()))
                 && n.header()
                     .is_some_and(|h| h.result.is_some() && h.args.iter().all(Option::is_some))
-                && index::params(n)
-                    .iter()
-                    .all(|v| v.field("default").is_none())
+                && valid_parameters(n)
         }
         "expression_statement" if n.declaration() => n
             .contracts()

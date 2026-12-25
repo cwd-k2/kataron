@@ -26,6 +26,28 @@ impl Check<'_> {
         }
         self.instance(yes)
     }
+    // Nominal checks require dispatch evidence on the value itself.
+    // The implicit first argument could be an unblessed class string.
+    pub(in crate::check) fn has_dispatch_class(&self, site: Expr<'_>, expected: &str) -> bool {
+        let span = site.span();
+        let class = self
+            .body
+            .instances
+            .get(&(span.start, span.end))
+            .or_else(|| {
+                let slot = self.env.get(&self.program.binding(site))?;
+                match slot.shape.as_deref()? {
+                    relations::Shape::Instance(class) => Some(class),
+                    _ => None,
+                }
+            });
+        match class {
+            Some(Instance::Fixed(class)) => class == expected,
+            Some(Instance::Invocant) => self.pkg == expected,
+            None => false,
+        }
+    }
+
     pub(in crate::check) fn instance(&self, site: Expr<'_>) -> Option<Instance> {
         let span = site.span();
         if let Some(class) = self.body.instances.get(&(span.start, span.end)) {
@@ -77,10 +99,11 @@ impl Check<'_> {
         if site.kind() == "scalar"
             && self.body.invocant == Some(slot.def.start)
             && !self.body.stores.contains(&slot.def.start)
-            && matches!(
-                slot.current,
-                Unknown | Var(_) | Record(_) | Open(..) | Hash(_)
-            )
+            // In a constructor declared to return Self the class string
+            // is a dispatch receiver, but is not itself an instance.
+            && (matches!(slot.current, Unknown | Var(_) | Record(_) | Open(..) | Hash(_))
+                || slot.current == Str
+                    && matches!(&self.body.expected, Some(Object(class)) if class == &self.pkg))
         {
             return Some(Instance::Invocant);
         }

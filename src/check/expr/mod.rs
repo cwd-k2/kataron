@@ -1,4 +1,5 @@
 mod assignment;
+mod local;
 mod numeric;
 use super::*;
 impl Check<'_> {
@@ -68,6 +69,8 @@ impl Check<'_> {
             Op::String(_) => Str,
             Op::Undef => Undef,
             Op::Bool(_) => Bool,
+            Op::Read("$^O") => Str,
+            Op::Read("$]") => Num,
             Op::Read("$^T" | "$." | "$?") => Int,
             Op::Read(name) if name.starts_with("$$") => {
                 self.dereference(n.first().and_then(Expr::first))
@@ -215,6 +218,11 @@ impl Check<'_> {
     }
     fn source_expr(&mut self, n: Expr<'_>) -> Ty {
         let first = || n.first();
+        if n.kind() == "localization_expression"
+            && let Some(ty) = self.local_scalars(n, None)
+        {
+            return ty;
+        }
         match n.kind() {
             "stub_expression" if n.text() == "()" => Tuple(vec![]),
             "anonymous_subroutine_expression" => self.closure(n, &[]),

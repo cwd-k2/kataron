@@ -23,6 +23,11 @@ impl Check<'_> {
             return builtins::contexts(Int, self.assign_slice(l, r));
         }
         if l.kind() == "localization_expression" {
+            if operator == "="
+                && let Some(ty) = self.local_scalars(l, Some(r))
+            {
+                return ty;
+            }
             if let Some(slice) = l.child("slice_expression") {
                 return builtins::contexts(Int, self.assign_slice(slice, r));
             }

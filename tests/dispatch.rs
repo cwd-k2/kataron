@@ -282,7 +282,7 @@ fn assignment_to_a_copy_preserves_the_callers_optional_number() {
         r#"
 sub reset { my $copy=shift; $copy=5 }
 my $bytes = -s 'source';
-reset($bytes);
+main::reset($bytes);
 my $next = $bytes + 1;
 "#,
     );
@@ -789,4 +789,39 @@ sub mixed { my $inv=ref $_[0] ? ref shift : 'Other'; my $mixed=$inv->size; }
     inferred(&r, "$good", "Int");
     inferred(&r, "$late", "Unchecked");
     inferred(&r, "$mixed", "Unchecked");
+}
+
+#[test]
+fn version_fallback_respects_local_implementations_and_required_versions() {
+    let r = analyze(
+        r#"
+package Local;
+sub VERSION { 123 }
+package main;
+my $own=Local->VERSION;
+my $maybe=Remote->VERSION;
+my $checked=Remote->VERSION(1.23);
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    inferred(&r, "$own", "Int");
+    inferred(&r, "$maybe", "Str | Undef");
+    inferred(&r, "$checked", "Str");
+}
+
+#[test]
+fn version_comparisons_do_not_make_strings_numeric() {
+    let r = analyze(
+        r#"
+package Local;
+sub VERSION { 'unknown' }
+package main;
+my $guard=Remote->VERSION >= 1.2;
+my $bad=Remote->VERSION + 1;
+my $custom=Local->VERSION >= 1.2;
+"#,
+    );
+    inferred(&r, "$guard", "Bool");
+    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
+    assert!(r.issues.iter().all(|i| i.code == "TypeMismatch"));
 }

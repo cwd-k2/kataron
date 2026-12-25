@@ -644,3 +644,117 @@ my $known = defined $p->{item}{sku};
         }
     }
 }
+
+#[test]
+fn direct_positions_specialize_per_call_without_a_signature() {
+    let r = analyze(
+        r#"
+sub pack_item { return {sku => $_[0], count => $_[1]} }
+sub duplicate { [$_[1], $_[1]] }
+sub other { return {sku => $_->[0]} }
+sub dynamic { return {sku => $_[$i]} }
+sub huge { return {sku => $_[999999999]} }
+my $cost = pack_item('tea', 2)->{count};
+my $name = pack_item(2, 'tea')->{count};
+my $empty = pack_item('tea')->{count};
+my $copy = duplicate(1, 'tea');
+my $topic = other(42)->{sku};
+my $unknown = dynamic(42)->{sku};
+my $outside = huge(42)->{sku};
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$cost", "Int"),
+            ("$name", "Str"),
+            ("$empty", "Undef"),
+            ("$copy", "ArrayRef<Str>"),
+            ("$topic", "Unchecked"),
+            ("$unknown", "Unchecked"),
+            ("$outside", "Unchecked"),
+        ],
+    );
+}
+
+#[test]
+fn constant_expressions_stay_static_and_local_bindings_restore_outer_slots() {
+    let r = analyze(
+        r#"
+use constant LINUX => $^O eq 'linux';
+use constant POS => $] >= 5.036 ? 1 : -1;
+use constant DEF => $ENV{APP_STAGE} // 'dev';
+use constant BAD => run_now();
+my $flag = LINUX; my $direction=POS; my $stage=DEF; my $bad=BAD;
+our $x = 'outer'; our $y = 1;
+{
+    local ($x,$y) = ($y,$x);
+    my $ix=$x; my $iy=$y;
+    { local $x; my $nx=$x; }
+    my $ox=$x;
+    local ($@, $!);
+}
+my $after=$x; my $after2=$y;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$flag", "Bool"),
+            ("$direction", "Int"),
+            ("$stage", "Str"),
+            ("$bad", "Unchecked"),
+            ("$ix", "Int"),
+            ("$iy", "Str"),
+            ("$nx", "Undef"),
+            ("$ox", "Int"),
+            ("$after", "Str"),
+            ("$after2", "Int"),
+        ],
+    );
+    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert!(r.issues[0].message.contains("constant initializer"));
+}
+
+#[test]
+fn builtin_mutations_are_distinct_from_methods_in_the_same_package() {
+    let r = analyze(
+        r#"
+package Store;
+sub delete { 'result' }
+sub chomp { 'result' }
+my %map=(cost=>21);
+my $before=delete $map{cost};
+my $method=Store->delete();
+my $rec={name=>"tea\n"};
+my $count=chomp $rec->{name};
+my $method2=Store->chomp();
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    types(
+        &r,
+        &[
+            ("$before", "Int | Undef"),
+            ("$method", "Str"),
+            ("$count", "Int"),
+            ("$method2", "Str"),
+        ],
+    );
+}
+
+#[test]
+fn fresh_containers_use_the_unique_compatible_union_arm() {
+    let r = analyze(
+        r#"
+sub submit($item: HashRef<Int> | ArrayRef<Int>): Int { 1 }
+submit({x => 1});
+submit([2]);
+submit({x => 'wrong'});
+submit(['wrong']);
+submit(3);
+"#,
+    );
+    assert_eq!(r.issues.len(), 3, "{:?}", r.issues);
+    assert!(r.issues.iter().all(|i| i.code == "TypeMismatch"));
+}

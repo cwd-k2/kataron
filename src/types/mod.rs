@@ -135,6 +135,17 @@ impl Verdict {
     }
 }
 impl Ty {
+    pub(crate) fn reference_kind(&self) -> Option<&'static str> {
+        match self {
+            Array(_) | TupleRef(_) => Some("ARRAY"),
+            Hash(_) | Record(_) | Open(..) => Some("HASH"),
+            ScalarRef(_) => Some("SCALAR"),
+            Fn(_) => Some("CODE"),
+            Int | Num | Str | Bool | Undef => Some(""),
+            _ => None,
+        }
+    }
+
     pub fn array(self) -> Self {
         Array(Box::new(self))
     }

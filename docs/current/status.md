@@ -6,6 +6,8 @@ The CLI and editor check ordinary Perl without building the project. The [langua
 
 The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. Definition packages and version selection remain on the [roadmap](../roadmap/ecosystem.md).
 
+The [optional interface collection](../reference/extensions.md#optional-interface-collection) covers five modules. On the [catalog fixture](../audit/perl-corpus.md#client-and-source-measurements) all 14 client variables have types without unknown components. Independent inference on unmodified sources also tracks direct positional projections into fresh records and arrays, block-local package scalars, and static configuration expressions.
+
 ## Daily scripts
 
 Run `kataron-check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/typist/tree/develop/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.

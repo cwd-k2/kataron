@@ -2,16 +2,6 @@
 //! unconditional input requirement on the containing subroutine.
 use super::*;
 
-fn reference_kind(t: &Ty) -> Option<&'static str> {
-    match t {
-        Array(_) | TupleRef(_) => Some("ARRAY"),
-        Hash(_) | Record(_) | Open(..) => Some("HASH"),
-        ScalarRef(_) => Some("SCALAR"),
-        Fn(_) => Some("CODE"),
-        Int | Num | Str | Bool | Undef => Some(""),
-        _ => None,
-    }
-}
 fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
     match t {
         Union(arms) => arms
@@ -25,7 +15,7 @@ fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
             "SCALAR" => ScalarRef(Box::new(Unknown)),
             _ => t.clone(),
         },
-        _ if reference_kind(t).is_some_and(|k| (k == kind) != positive) => Never,
+        _ if t.reference_kind().is_some_and(|k| (k == kind) != positive) => Never,
         _ => t.clone(),
     }
 }

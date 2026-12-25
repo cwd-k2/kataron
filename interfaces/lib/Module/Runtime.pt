@@ -1,0 +1,19 @@
+package Module::Runtime;
+
+our @EXPORT_OK = qw(
+    $module_name_rx is_module_name is_valid_module_name check_module_name
+    module_notional_filename require_module use_module use_package_optimistically
+    $top_module_spec_rx $sub_module_spec_rx is_module_spec is_valid_module_spec
+    check_module_spec compose_module_name
+);
+
+sub is_module_name($name: Any): Bool;
+sub is_valid_module_name($name: Any): Bool;
+sub check_module_name($name: Str): Void;
+sub module_notional_filename($name: Str): Str;
+sub use_module($name: Str, $version: Num | Str = undef): Str;
+sub use_package_optimistically($name: Str, $version: Num | Str = undef): Str;
+sub is_module_spec($prefix: Str | Undef, $spec: Any): Bool;
+sub is_valid_module_spec($prefix: Str | Undef, $spec: Any): Bool;
+sub check_module_spec($prefix: Str | Undef, $spec: Str): Void;
+sub compose_module_name($prefix: Str | Undef, $spec: Str): Str;

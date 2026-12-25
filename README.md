@@ -78,6 +78,14 @@ A single-file check also picks up a matching sibling such as `app.pt` beside `ap
 
 Library authors can install `Shop/Catalog.pt` alongside `Shop/Catalog.pm`. When a caller writes `use Shop::Catalog`, both the CLI and the editor look up its declarations on [Perl's search path](docs/reference/extensions.md#installed-declarations). A local declaration takes precedence. Use `kataron-check -I/path/to/lib app.pl` for an additional directory. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
 
+The [optional interface collection](interfaces/lib) covers selected calls in HTTP::Tiny, HTTP::Status, Mojo::URL, Mojo::Util and Module::Runtime. Check the [catalog client](tests/fixtures/interfaces/catalog.pl) without sending requests.
+
+```sh
+kataron-check --no-project-rules --strict --types -Iinterfaces/lib tests/fixtures/interfaces/catalog.pl
+```
+
+The client uses ordinary Perl. The checker follows the URL through the HTTP call and infers `Str` for `$response->{content}` and `$body`. See [coverage and versions](docs/reference/extensions.md#optional-interface-collection).
+
 ## Examples
 
 | Program | Demonstrates | Output |
