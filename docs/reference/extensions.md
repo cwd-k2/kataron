@@ -68,6 +68,14 @@ A capture in a supported literal pattern is a string. A successful match can est
 
 The provider owns these framework conventions. The shared analyzer supplies source observations, checks named arguments, resolves methods and records definition sites. The included manifest suffices for static analysis. Actually running the framework example requires its optional modules. Dynamic option lists and arbitrary validators need their own rules. See the [provider interface](../rules/providers.md#source-interface).
 
+## Dispatch and contextual inputs
+
+Literal parent lists use depth-first lookup by default. An explicit C3 setting selects C3 for the complete ancestry of the receiver. A next::method call uses C3 even under default dispatch. Dynamic parent lists and inconsistent orders may leave inherited methods unresolved. Generated accessors require a matching provider in the lineage. The builder definition selects either the first name or the names after the group argument.
+
+The bundled API catalogs use zero-based positions for listener arguments after the receiver and for columns of literal callback tables. A listener may receive the concrete receiver as its first input. A table contract applies only to a package array declaration in the named package. A lexical array, a list expansion before the callback or a callback with its own contract cannot acquire that contextual type. An open parameter list stays open beyond the known prefix.
+
+Optional field contracts apply on a proven branch. A registered predicate may establish a backing field that a getter projects. Stores invalidate the fact, and joining paths keeps only shared evidence. A positive CODE reference test establishes that a value is callable. It leaves the result and effects unknown.
+
 ## Inferred call requirements
 
 An unannotated Perl routine can require a particular operation without naming a class.

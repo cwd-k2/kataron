@@ -148,6 +148,19 @@
       ]
     }
   },
+  "predicates": {
+    "Type::Coercion": {
+      "is_parameterized": "parameterized_from"
+    }
+  },
+  "guarded_fields": {
+    "Type::Coercion": {
+      "parameterized_from": "@Type::Coercion"
+    },
+    "Type::Tiny": {
+      "_build_coercion": "Code"
+    }
+  },
   "fields": {
     "Type::Parser::AstBuilder": {
       "tokens": "Type::Parser::TokenStream"

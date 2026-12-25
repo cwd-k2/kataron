@@ -567,3 +567,226 @@ if ($host !~ /x+/) { decode($host) }
     assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
     assert!(r.issues.iter().all(|d| d.code == "TypeMismatch"));
 }
+
+#[test]
+fn dispatch_root_selects_order_and_next_always_uses_c3() {
+    let r = analyze(
+        r#"
+package A; sub value { 'root' } sub visit { 'root' }
+package B; use parent 'A'; use mro 'c3';
+package C; use parent 'A'; sub value { 1 } sub visit { 2 }
+package Leaf; use parent qw(B C);
+sub visit { my ($self) = shift; $self->next::method() }
+my $first = Leaf->value;
+my $next = Leaf->visit;
+package Other; use mro 'c3'; use parent qw(B C); my $other = Other->value;
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    inferred(&r, "$first", "Str");
+    inferred(&r, "$next", "Int");
+    inferred(&r, "$other", "Int");
+}
+
+#[test]
+fn reference_guards_are_local_and_do_not_invent_result_types() {
+    let r = analyze(
+        r#"
+sub maybe { my $cb=shift; if (ref($cb) eq 'CODE') { my $unknown=$cb->(1); } }
+maybe(1);
+sub count_args { scalar @_ }
+sub apply { my $cb=shift; $cb->(1,2) }
+my $n=apply(\&count_args);
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    inferred(&r, "$unknown", "Unchecked");
+    inferred(&r, "$n", "Int");
+    let bad = analyze("sub apply { my $fn=shift; $fn->(2) } apply(sub ($x,$y) {1});");
+    assert!(
+        bad.issues.iter().any(|d| d.message.contains("CALL/1")),
+        "{:?}",
+        bad.issues
+    );
+}
+
+#[test]
+fn positive_isa_tests_use_the_literal_value_and_expire() {
+    let r = analyze(
+        r#"
+package Entry; sub price { 125 }
+package Cart; use constant ITEM => 'Entry';
+my $item = $opaque;
+if ($item->isa(ITEM)) { my $a=$item->price; }
+if ($item->isa('Entry')) { my $b=$item->price; $item=shift; my $changed=$item->price; }
+my $outside=$item->price;
+"#,
+    );
+    inferred(&r, "$a", "Int");
+    inferred(&r, "$b", "Int");
+    inferred(&r, "$changed", "Unchecked");
+    inferred(&r, "$outside", "Unchecked");
+    assert_eq!(
+        r.issues
+            .iter()
+            .filter(|d| d.message == "unresolved method price")
+            .count(),
+        2,
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn callback_prefixes_belong_to_registered_positions_only() {
+    let r = analyze(
+        r#"
+package Plack::Test::Suite;
+our @TEST=(['price',sub { my $send=shift; my $reply=$send->(1); my $status=$reply->code; },
+ sub { my $other=shift; my $unrelated=$other->(1); }]);
+{ my @TEST=(['local',sub {my $cb=shift; my $lexical=$cb->(1);}]); }
+package Elsewhere;
+our @TEST=(['other',sub {my $cb=shift; my $foreign=$cb->(1);}]);
+"#,
+    );
+    inferred(&r, "$reply", "Object<HTTP::Response>");
+    inferred(&r, "$status", "Int");
+    for name in ["$unrelated", "$lexical", "$foreign"] {
+        inferred(&r, name, "Unchecked");
+    }
+}
+
+#[test]
+fn listener_prefix_keeps_the_actual_receiver_and_an_open_tail() {
+    let r = analyze(
+        r#"
+package Stream; use parent 'Mojo::EventEmitter';
+sub size { 23 }
+Stream->on(data => sub { my ($stream,$data)=@_; my $size=$stream->size; });
+package Override; use parent 'Stream'; sub on { 1 }
+Override->on(data => sub { my $custom=shift; });
+"#,
+    );
+    inferred(&r, "$stream", "Object<Stream>");
+    inferred(&r, "$size", "Int");
+    inferred(&r, "$data", "Unchecked");
+    inferred(&r, "$custom", "Unchecked");
+}
+
+#[test]
+fn guarded_optional_fields_require_the_same_owner_and_no_intervening_store() {
+    let r = analyze(
+        r#"
+package Test2::Hub;
+sub guard {
+    my $self=shift;
+    if ($self->{_formatter}) {
+       my $first=$self->{_formatter};
+       $self->{_formatter}=undef;
+       my $after=$self->{_formatter};
+    }
+    my $unguarded=$self->{_formatter};
+}
+"#,
+    );
+    inferred(&r, "$first", "Object<Test2::Formatter>");
+    inferred(&r, "$after", "Unchecked");
+    inferred(&r, "$unguarded", "Unchecked");
+}
+
+#[test]
+fn imported_factory_and_qualified_factory_agree() {
+    let r = analyze(
+        r#"
+use Test2::API qw(test2_stack);
+my $short=test2_stack->top;
+my $full=Test2::API::test2_stack->top;
+package Local; sub price { 12 }
+sub pick { my $self=shift; my $class=shift; my $dynamic=$class->price; }
+"#,
+    );
+    inferred(&r, "$short", "Object<Test2::Hub>");
+    inferred(&r, "$full", "Object<Test2::Hub>");
+    inferred(&r, "$dynamic", "Unchecked");
+}
+
+#[test]
+fn only_all_digit_method_exits_support_numeric_nonempty_text() {
+    let r = analyze(
+        r#"
+package Parser;
+sub port { my $s=shift; return $1 if $s =~ /:(\d*)$/; return; }
+sub mixed { my $s=shift; return $1 if $s =~ /:(\d*)$/; return 'auto'; }
+my $port=Parser->port;
+my $mixed=Parser->mixed;
+my $ok=defined($port) && ($port eq '' || $port == 80);
+my $bad=$mixed ne '' && $mixed == 80;
+"#,
+    );
+    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert_eq!(r.issues[0].code, "TypeMismatch");
+}
+
+#[test]
+fn a_guarded_backing_field_flows_through_a_getter_only_on_the_proven_edge() {
+    let r = analyze(
+        r#"
+package Type::Coercion;
+sub parameterized_from { $_[0]{parameterized_from} }
+sub is_parameterized { exists $_[0]{parameters} }
+sub inspect {
+    my $self=shift;
+    my $before=$self->parameterized_from;
+    return unless $self->is_parameterized;
+    my $parent=$self->parameterized_from;
+    $self->{parameterized_from}=undef;
+    my $cleared=$self->parameterized_from;
+}
+"#,
+    );
+    inferred(&r, "$before", "Unchecked");
+    inferred(&r, "$parent", "Object<Type::Coercion>");
+    inferred(&r, "$cleared", "Unchecked");
+}
+
+#[test]
+fn accessors_require_the_declaring_provider_and_ignore_defaults() {
+    let r = analyze(
+        r#"
+package Model; use parent 'DBIx::Class';
+__PACKAGE__->mk_classdata('status','ready');
+Model->status;
+Model->ready;
+package Unrelated;
+__PACKAGE__->mk_classdata('status');
+Unrelated->status;
+"#,
+    );
+    for name in ["status", "ready"] {
+        assert_eq!(
+            r.issues
+                .iter()
+                .filter(|d| d.message == format!("unresolved method {name}"))
+                .count(),
+            1,
+            "{:?}",
+            r.issues
+        );
+    }
+}
+
+#[test]
+fn conditional_invocants_require_agreement_and_an_unconsumed_input() {
+    let r = analyze(
+        r#"
+package Parser;
+sub size { 5 }
+sub run { my $inv=ref $_[0] ? ref shift : shift; my $good=$inv->size; }
+sub later { shift; my $inv=ref $_[0] ? ref shift : shift; my $late=$inv->size; }
+sub mixed { my $inv=ref $_[0] ? ref shift : 'Other'; my $mixed=$inv->size; }
+"#,
+    );
+    inferred(&r, "$good", "Int");
+    inferred(&r, "$late", "Unchecked");
+    inferred(&r, "$mixed", "Unchecked");
+}

@@ -184,7 +184,12 @@ impl Check<'_> {
                 self.list_value(r);
                 Hash(Box::new(Unknown))
             }
-            ("array", Some(r), expected) => self.array_initializer(r, expected.as_ref()),
+            ("array", Some(r), expected) => {
+                if expected.is_none() && l.text().split_whitespace().next() == Some("our") {
+                    self.callback_rows(var.text(), r);
+                }
+                self.array_initializer(r, expected.as_ref())
+            }
             ("array" | "hash", None, Some(t)) => t.clone(),
             (_, Some(r), Some(TupleRef(_))) if r.kind() == "anonymous_array_expression" => {
                 self.capture(r, true)

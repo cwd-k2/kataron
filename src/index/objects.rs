@@ -81,6 +81,7 @@ pub(super) fn binding(path: &str, span: crate::Span) -> Function {
         },
         demands: Default::default(),
         result_source: None,
+        returns_digits: false,
         generated: None,
         instance: None,
         widened: false,

@@ -116,6 +116,10 @@ impl Check<'_> {
         explicit: bool,
     ) {
         if *ty != Never {
+            if *ty != Undef {
+                let digits = expr.is_some_and(|v| self.digit_string(v));
+                self.body.digit_result = Some(self.body.digit_result.unwrap_or(true) && digits);
+            }
             let path = expr.and_then(|v| self.projection(v));
             let class = expr.and_then(|v| self.instance(v));
             if self.body.returns.iter().all(|t| *t == Never) {
@@ -352,7 +356,12 @@ impl Check<'_> {
             } else {
                 None
             };
+        let input = self.body.arguments;
         let a = self.arm(yes, tail);
+        let left_class = (branch.op == Op::Select)
+            .then(|| self.selected_class(cond, yes))
+            .flatten();
+        let left_args = std::mem::replace(&mut self.body.arguments, input);
         let list_end = self.body.returns.len();
         if let Some(id) = present {
             self.body.optional_inputs.remove(&id);
@@ -378,6 +387,28 @@ impl Check<'_> {
             }
             Undef
         };
+        // Both arms start with the same @_. After the join a consumed
+        // argument can only be identified on a sole surviving path.
+        if branch.op == Op::Select
+            && let Some(&no) = rest.first()
+        {
+            let right_class = self.instance(no);
+            let selected = if a == Never {
+                right_class
+            } else if b == Never || left_class == right_class {
+                left_class
+            } else {
+                None
+            };
+            if let Some(class) = selected {
+                self.remember_instance(n, class);
+            }
+        }
+        if b == Never {
+            self.body.arguments = left_args;
+        } else if a != Never && left_args != self.body.arguments {
+            self.body.arguments = Arguments::Modified;
+        }
         if tail
             && !inverted
             && !rest.is_empty()

@@ -8,8 +8,20 @@ use std::sync::LazyLock;
 struct Builders {
     hash_base: Vec<String>,
     accessors: Vec<String>,
-    groups: Vec<String>,
-    providers: Vec<String>,
+    builders: Vec<Builder>,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Builder {
+    provider: String,
+    methods: Vec<String>,
+    names: Names,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Names {
+    First,
+    AfterGroup,
 }
 static BUILDERS: LazyLock<Builders> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../definitions/builders.json"))
@@ -61,7 +73,10 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                     "boolean" => Bool,
                     _ => continue,
                 };
-                insert(qualify(pkg, name), key.span(), result, 0, None);
+                let class = extension::literal(*value)
+                    .filter(|v| hierarchy::class_name(v))
+                    .map(|v| Accessor::ClassConstant(v.to_owned()));
+                insert(qualify(pkg, name), key.span(), result, 0, class);
             }
             let hash = BUILDERS.hash_base.iter().any(|m| m == module);
             if !hash && !BUILDERS.accessors.iter().any(|m| m == module) {
@@ -137,7 +152,10 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
         } else if let Some(call) = n
             .first()
             .filter(|c| c.kind() == "method_call_expression" && c.get("invocant") == "__PACKAGE__")
-            && BUILDERS.groups.iter().any(|m| m == call.get("method"))
+            && let Some(builder) = BUILDERS
+                .builders
+                .iter()
+                .find(|b| b.methods.iter().any(|m| m == call.get("method")))
         {
             let Some(args) = call.field("arguments") else {
                 continue;
@@ -149,7 +167,11 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
             if extension::literal(*group).is_none() {
                 continue;
             }
-            for (name, span) in rest.iter().copied().flat_map(names) {
+            let items = match builder.names {
+                Names::First => &args[..1],
+                Names::AfterGroup => rest,
+            };
+            for (name, span) in items.iter().copied().flat_map(names) {
                 if crate::rules::identifier(name) {
                     // Require the provider to be present in the actual lineage at lookup.
                     insert(
@@ -157,14 +179,10 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                         span,
                         Unknown,
                         1,
-                        Some(Accessor::Group),
+                        Some(Accessor::Group(builder.provider.clone())),
                     );
                 }
             }
         }
     }
-}
-
-pub(super) fn group_provider(name: &str) -> bool {
-    BUILDERS.providers.iter().any(|p| p == name)
 }

@@ -66,9 +66,10 @@
       "storage": "@DBIx::Class::Storage",
       "source": "@DBIx::Class::ResultSource",
       "resultset": "@DBIx::Class::ResultSet",
-      "clone": "Self"
+      "clone compose_namespace": "Self"
     },
     "DBIx::Class::ResultSource": {
+      "result_class": "Str",
       "storage": "@DBIx::Class::Storage",
       "schema": "@DBIx::Class::Schema",
       "resultset": "@DBIx::Class::ResultSet",
@@ -146,6 +147,11 @@
     },
     "DBIx::Class::Storage::DBI::Cursor": {
       "storage": "@DBIx::Class::Storage::DBI"
+    }
+  },
+  "guarded_fields": {
+    "DBIx::Class::ResultSourceHandle": {
+      "schema": "@DBIx::Class::Schema"
     }
   },
   "fields": {

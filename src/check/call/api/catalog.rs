@@ -14,8 +14,12 @@ pub(super) struct Postcondition {
 pub(super) struct Catalog {
     pub(super) methods: Packages<Contract>,
     pub(super) functions: Packages<Contract>,
+    pub(super) callback_tables: Packages<Callback>,
+    pub(super) listeners: Packages<Callback>,
     pub(super) parameters: Packages<Vec<String>>,
     pub(super) fields: Packages<String>,
+    pub(super) predicates: Packages<String>,
+    pub(super) guarded_fields: Packages<Contract>,
     pub(super) named: Packages<String>,
     pub(super) injects: BTreeMap<String, String>,
     pub(super) roles: BTreeMap<String, String>,
@@ -24,6 +28,20 @@ pub(super) struct Catalog {
     pub(super) required: BTreeMap<String, Vec<usize>>,
     pub(super) tags: Packages<Vec<String>>,
     pub(super) builtins: BTreeMap<String, Contract>,
+}
+
+#[derive(Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Callback {
+    pub(super) position: usize,
+    pub(super) inputs: Vec<Input>,
+}
+
+#[derive(Clone, serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(super) enum Input {
+    Value(Contract),
+    Code { returns: Contract },
 }
 
 fn expand<V: Clone>(into: &mut BTreeMap<String, V>, groups: BTreeMap<String, V>) {
@@ -52,7 +70,11 @@ pub(super) static API: LazyLock<Catalog> = LazyLock::new(|| {
         include_str!("../../../../definitions/api/types.json"),
     ] {
         let spec: Catalog = serde_json::from_str(data).expect("bundled interface");
+        merge(&mut api.callback_tables, spec.callback_tables);
+        merge(&mut api.listeners, spec.listeners);
         merge(&mut api.fields, spec.fields);
+        merge(&mut api.predicates, spec.predicates);
+        merge(&mut api.guarded_fields, spec.guarded_fields);
         merge(&mut api.named, spec.named);
         merge(&mut api.methods, spec.methods);
         merge(&mut api.functions, spec.functions);
@@ -133,6 +155,8 @@ fn fixed_result(name: &str) -> Option<Ty> {
         "Scalar" => Unknown,
         "DirectoryEntries" => builtins::contexts(Str.nullable(), Str.array()),
         "TimeOfDay" => builtins::contexts(Num, Tuple(vec![Int, Int])),
+        "StringList" => builtins::contexts(Int, Str.array()),
+        "Strings" => builtins::contexts(Str, Str.array()),
         "Str" => Str,
         "Str?" => Str.nullable(),
         "Int" => Int,
@@ -143,14 +167,7 @@ fn fixed_result(name: &str) -> Option<Ty> {
         "Void" => Void,
         "Install" => Undef,
         "Code" | "Code?" => {
-            let code = Fn(Box::new(crate::types::Sig {
-                vars: vec![],
-                args: vec![],
-                implicit_args: true,
-                ret: Unknown,
-                requires: vec![],
-                effects: None,
-            }));
+            let code = Ty::open_code();
             if name == "Code?" {
                 code.nullable()
             } else {

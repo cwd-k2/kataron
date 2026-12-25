@@ -23,13 +23,14 @@ pub(crate) enum Instance {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Accessor {
     FieldKey(String),
+    ClassConstant(String),
     Fluent,
     Property,
     Read,
     Write,
     ReadOnlySetter,
     Constructor,
-    Group,
+    Group(String),
 }
 pub(crate) mod results;
 pub(crate) use results::{ArgumentKind, Demand, Operation, Projection, ResultSource, Step};
@@ -48,6 +49,7 @@ pub(crate) struct Demands {
 pub(crate) struct Function {
     pub demands: Demands,
     pub result_source: Option<ResultSource>,
+    pub returns_digits: bool,
     pub generated: Option<Accessor>,
     pub instance: Option<Instance>,
     pub widened: bool,
@@ -272,6 +274,7 @@ pub(crate) fn collect<'a>(
                 Function {
                     demands: Default::default(),
                     result_source: None,
+                    returns_digits: false,
                     generated: None,
                     instance: None,
                     widened: false,

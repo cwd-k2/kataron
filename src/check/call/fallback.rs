@@ -46,6 +46,12 @@ impl Check<'_> {
                 return if loaded { code } else { code.nullable() };
             }
             if matches!(name, "isa" | "DOES") && args.len() == 2 {
+                if name == "isa"
+                    && !spread
+                    && let Some(class) = self.class_literal(args[1].0)
+                {
+                    self.body.isa_tests.insert(n.span().start, class);
+                }
                 // UNIVERSAL returns a truth value. An override outside this
                 // workspace may have effects, so never infer purity here.
                 self.body.uncertain = true;

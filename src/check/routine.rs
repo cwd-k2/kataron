@@ -58,6 +58,9 @@ impl Check<'_> {
         } else {
             f.result_source = None;
         }
+        f.returns_digits = !f.annotated
+            && self.body.digit_result == Some(true)
+            && lists::scalar_projection(f.sig.ret.clone()).defined() == Str;
         let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
         self.check_effects(name, id, bound);
         if !f.explicit_effects {

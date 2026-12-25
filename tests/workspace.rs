@@ -97,6 +97,10 @@ fn inherited_lookup_depends_on_the_missing_override() {
     w.insert("sub", "package Child; use parent qw(Base Other);".into());
     s.update(&w, "sub");
     compare(&w, &s, &["sub", "client", "other", "base"]);
+    assert!(s.reports["client"].issues.is_empty());
+    w.insert("sub", "package Child; our @ISA=parents();".into());
+    s.update(&w, "sub");
+    compare(&w, &s, &["sub", "client", "other", "base"]);
     assert_eq!(s.reports["client"].issues[0].code, "Unchecked");
 }
 
@@ -156,4 +160,24 @@ fn projected_member_result_tracks_edits_even_if_the_wrapper_signature_is_open() 
         compare(&w, &s, &["model", "client"]);
         assert_eq!(s.reports["client"].issues.len(), usize::from(body != "1"));
     }
+}
+
+#[test]
+fn changing_only_mro_rechecks_consumers() {
+    let mut w = Workspace::default();
+    w.insert("parents","package A; sub amount { 'str' } package B; use parent 'A'; package C; use parent 'A'; sub amount { 2 }".into());
+    w.insert(
+        "policy",
+        "package D; use parent qw(B C); use mro 'dfs';".into(),
+    );
+    w.insert("client", "my $v: Int = D->amount;".into());
+    let mut s = w.snapshot();
+    assert_eq!(s.reports["client"].issues.len(), 1);
+    w.insert(
+        "policy",
+        "package D; use parent qw(B C); use mro 'c3';".into(),
+    );
+    s.update(&w, "policy");
+    compare(&w, &s, &["parents", "policy", "client"]);
+    assert!(s.reports["client"].issues.is_empty());
 }

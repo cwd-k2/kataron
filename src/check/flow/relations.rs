@@ -33,6 +33,7 @@ pub(in crate::check) enum Relation {
     MinLength(usize, Option<isize>),
     Accumulator,
     DecimalPart,
+    Digits,
 }
 impl Check<'_> {
     pub(in crate::check) fn id_of(&self, n: Expr<'_>) -> Option<usize> {
@@ -44,6 +45,7 @@ impl Check<'_> {
         }
         if let Some(s) = self.env.get_mut(key) {
             let id = s.def.start;
+            self.body.facts.fields.retain(|(owner, _), _| *owner != id);
             if self.body.invocant == Some(id) {
                 self.body.invocant = None;
             }
@@ -62,8 +64,19 @@ impl Check<'_> {
             }
         }
     }
+    pub(in crate::check) fn digit_string(&self, node: Expr<'_>) -> bool {
+        self.body
+            .digit_calls
+            .contains(&(node.span().start, node.span().end))
+            || node.kind() == "scalar"
+                && self
+                    .env
+                    .get(&self.program.binding(node))
+                    .is_some_and(|s| s.relation == Relation::Digits)
+    }
     pub(in crate::check) fn relate(&mut self, var: Expr<'_>, rhs: Expr<'_>) {
         let relation = match (var.kind(), rhs.get("operator")) {
+            ("scalar", _) if self.digit_string(rhs) => Some(Relation::Digits),
             ("array", "x")
                 if lists::spread_node(rhs)
                     && rhs.field("left").is_some_and(|l| l.list().len() == 1) =>

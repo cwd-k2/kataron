@@ -37,9 +37,12 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | src/runtime/generate.rs | Materialize scalar splices from trusted compile-time generators |
 | lib/Kataron/Boundary.pm | Match descriptors and enforce runtime contracts on stock Perl |
 | src/index/lookup.rs | Record exact reads of qualified names, including failed lookups |
-| src/index/hierarchy.rs | Order literal parents, reject cycles and conflicting C3 precedence, and record reads of inherited and missing methods |
+| src/index/hierarchy.rs | Collect literal parents and MRO preferences, select an order and record reads of inherited and missing methods |
+| src/index/hierarchy/order.rs | Compute depth-first and C3 linearizations independently and reject cycles or inconsistent precedence |
 | src/index/generated.rs | Index static builder declarations from definitions/builders.json separately from ordinary package functions |
 | src/check/call/api/catalog.rs | Decode the bundled manifests in definitions/api once. Validate result kinds, class names and minimum arities |
+| src/check/call/api/callbacks.rs | Bind a known prefix of callback inputs at a registration site. The closure checker owns evaluation and effects |
+| src/check/call/api/fields.rs | Identify field owners and apply branch evidence to reads and call projections |
 | src/check/call/api.rs | Apply external interface facts, track receiver classes and check conditions for narrowing results |
 | src/check/call/mod.rs | Schedule receiver lookup, argument evaluation, rule selection and application |
 | src/check/call/special.rs | Handle calls with their own evaluation contexts, including validation and pattern matching |

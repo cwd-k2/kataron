@@ -152,6 +152,19 @@ impl Ty {
             _ => self.clone(),
         }
     }
+    pub(crate) fn open_code() -> Self {
+        Self::open_code_returning(Unknown)
+    }
+    pub(crate) fn open_code_returning(ret: Ty) -> Self {
+        Fn(Box::new(Sig {
+            vars: vec![],
+            args: vec![],
+            implicit_args: true,
+            ret,
+            requires: vec![],
+            effects: None,
+        }))
+    }
     pub fn join(self, other: Self) -> Self {
         if self == other || other == Never {
             return self;

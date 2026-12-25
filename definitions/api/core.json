@@ -152,6 +152,10 @@
     }
   },
   "methods": {
+    "Badger::Exception": {
+      "type": "Str",
+      "info": "Scalar"
+    },
     "PPI::Element": {
       "parent sprevious_sibling snext_sibling next_sibling previous_sibling": "@PPI::Element",
       "document": "@PPI::Document"

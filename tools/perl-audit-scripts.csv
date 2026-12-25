@@ -31,8 +31,8 @@ zipdetails,1131,21,UnknownField,unknown field entry,Header fields depend on pars
 zipdetails,1247,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
 zipdetails,1248,25,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
 zipdetails,1261,27,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
-zipdetails,1735,63,TypeMismatch,"numeric operand: expected Num, got (...) -> Str | Int | Str | [Pure]() -> Str | [Pure](...) -> Str | Undef",Heterogeneous field table includes callbacks,1
-zipdetails,1737,63,TypeMismatch,"numeric operand: expected Num, got (...) -> Str | Int | Str | [Pure]() -> Str | [Pure](...) -> Str | Undef",Heterogeneous field table includes callbacks,0
+zipdetails,1735,63,TypeMismatch,"numeric operand: expected Num, got (...) -> Str | Int | Str | [Pure](...) -> Str | Undef",Heterogeneous field table includes callbacks,1
+zipdetails,1737,63,TypeMismatch,"numeric operand: expected Num, got (...) -> Str | Int | Str | [Pure](...) -> Str | Undef",Heterogeneous field table includes callbacks,0
 zipdetails,1815,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
 zipdetails,1823,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
 zipdetails,1828,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0

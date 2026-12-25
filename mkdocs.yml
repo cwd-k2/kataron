@@ -32,6 +32,7 @@ nav:
       - Verification: development/verification.md
   - Reviews: reviews/editor.md
   - Audit:
+      - Caller requirements: audit/requirements.md
       - Method results: audit/results.md
       - Dispatch and coverage: audit/dispatch.md
       - Backend and inference: audit/backend.md

@@ -112,6 +112,11 @@ pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
                 break;
             }
             vars.push(v)
+        } else if matches!(assign.get("right"), "shift" | "shift()" | "shift @_")
+            && let [v] = l.children().as_slice()
+            && v.kind() == "scalar"
+        {
+            vars.push(*v)
         } else if matches!(
             assign
                 .get("right")

@@ -3,7 +3,9 @@
 //! of the concrete storage hidden by the implementation.
 use super::*;
 use index::Instance;
+mod callbacks;
 mod catalog;
+mod fields;
 pub(super) use catalog::Contract;
 use catalog::{API, Outcome};
 
@@ -46,41 +48,6 @@ impl Check<'_> {
     }
     // HashBase constants preserve the exact key (including case and
     // leading underscores). Never lowercase arbitrary Perl expressions.
-    pub(in crate::check) fn field_key<'s>(&'s self, key: Expr<'s>) -> Option<&'s str> {
-        if let Some(literal) = crate::extension::literal(key) {
-            return Some(literal);
-        }
-        let name = key.text().strip_prefix('+')?.trim();
-        if !crate::rules::identifier(name) {
-            return None;
-        }
-        match self.lookup(name)?.generated.as_ref()? {
-            index::Accessor::FieldKey(s) => Some(s),
-            _ => None,
-        }
-    }
-    pub(in crate::check) fn field_class(&self, site: Expr<'_>) -> Option<Instance> {
-        let base = site.first()?;
-        let key = self.field_key(site.field("key")?)?;
-        let class = if base.kind() != "container_variable" {
-            let owner = self.receiver(base, &Unknown)?;
-            self.hierarchy
-                .lineage(&owner)
-                .find_map(|c| API.fields.get(c)?.get(key))
-                .or_else(|| API.fields.get(role(&owner)?)?.get(key))?
-        } else {
-            let slot = self.env.get(&self.element_binding(site, base))?;
-            if !self.body.named_inputs.contains(&slot.def.start)
-                || self.body.writes.contains(&slot.def.start)
-            {
-                return None;
-            }
-            API.named
-                .get(&qualify(&self.pkg, &self.body.routine))?
-                .get(key)?
-        };
-        Some(Instance::Fixed(class.clone()))
-    }
     // These are positional conventions of library callbacks. Do not
     // associate a class with the spelling of a user's lexical variable.
     pub(in crate::check) fn input_classes(&self, name: &str) -> &'static [String] {

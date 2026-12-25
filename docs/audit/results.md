@@ -1,5 +1,7 @@
 # Return types after method resolution
 
+See [caller requirements](requirements.md) for the subsequent per-argument audit.
+
 The baseline is [a574dba](https://github.com/cwd-k2/typist/commit/a574dbae2e58c9d298f0a8115ac38ffd5a577ec5), following the [dispatch audit](dispatch.md). Both checkers used the same 22 pinned distributions and disabled project rules. The 21 released scripts are measured separately.
 
 ## Original library sources

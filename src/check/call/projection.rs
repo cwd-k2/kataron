@@ -109,17 +109,33 @@ impl Check<'_> {
             ty: ty.clone(),
             class: self.receiver(site, ty),
         };
-        self.follow(value, path, 0)
+        self.follow(value, path, 0, self.field_owner(site))
     }
 
-    fn follow(&mut self, mut value: Value, path: &Projection, depth: usize) -> Option<Value> {
+    fn follow(
+        &mut self,
+        mut value: Value,
+        path: &Projection,
+        depth: usize,
+        owner: Option<usize>,
+    ) -> Option<Value> {
         if depth + path.steps.len() > LIMIT {
             return None;
         }
         for (i, step) in path.steps.iter().enumerate() {
             value = value.scalar();
             value = match step {
-                Step::Field(key) => value.field(key)?,
+                Step::Field(key) => value
+                    .field(key)
+                    .or_else(|| {
+                        let id = owner.filter(|_| i == 0)?;
+                        let ty = self.body.facts.fields.get(&(id, key.clone()))?;
+                        Some(Value::plain(ty.clone()))
+                    })
+                    .or_else(|| {
+                        let name = self.interface_field(value.class.as_deref()?, key)?;
+                        Some(Value::plain(Object(name.clone())))
+                    })?,
                 Step::Index(i) if matches!(value.ty, Array(_) | TupleRef(_)) => {
                     Value::plain(aggregate::array_slot(value.ty, &i.to_string(), false))
                 }
@@ -194,7 +210,7 @@ impl Check<'_> {
             } else {
                 Value::plain(op.arguments.get(path.input - 1).map_or(Unknown, |k| k.ty()))
             };
-            if let Some(inferred) = self.follow(input, path, depth) {
+            if let Some(inferred) = self.follow(input, path, depth, None) {
                 result = inferred;
             }
         }

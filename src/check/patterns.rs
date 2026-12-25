@@ -5,8 +5,16 @@ impl Check<'_> {
         let Some(block) = n.field("body") else {
             return Unknown;
         };
+        let context = self
+            .body
+            .callback_inputs
+            .remove(&n.span().start)
+            .filter(|_| params.is_empty() && n.header().is_none());
+        let params = context.as_deref().unwrap_or(params);
         let outer = std::mem::take(&mut self.body);
         self.body.preview = outer.preview;
+        // A lexical receiver keeps its identity inside a closure. @_ is fresh.
+        self.body.invocant = outer.invocant.filter(|id| !outer.stores.contains(id));
         if n.kind() == "subroutine_declaration_statement" {
             self.body.probe = outer.probe.clone();
         }
@@ -40,7 +48,8 @@ impl Check<'_> {
         // Each anonymous sub owns its own @_, even inside another sub.
         self.env.remove(&Binding::Named("@_".into()));
         let implicit = annotation.is_none() && n.child("signature").is_none();
-        self.body.open_arguments = implicit && inputs.is_empty();
+        self.body.callback_prefix = inputs.len();
+        self.body.open_arguments = implicit && (inputs.is_empty() || context.is_some());
         if implicit && !inputs.is_empty() {
             args.extend_from_slice(inputs);
             self.bind_arguments(n, inputs);
@@ -80,7 +89,7 @@ impl Check<'_> {
             self.given = given;
         }
         let mut sig = annotation.unwrap_or(Sig {
-            implicit_args: implicit && args.is_empty(),
+            implicit_args: implicit && (args.is_empty() || context.is_some()),
             requires: vec![],
             args,
             vars: vec![],

@@ -35,6 +35,7 @@ pub(super) struct Resolution<'a> {
     pub interface: Option<&'static api::Contract>,
     pub retry: bool,
     pub recursive: bool,
+    pub returns_digits: bool,
     pub numeric_context: bool,
     pub parameters: &'a [String],
     pub mutates: BTreeSet<usize>,
@@ -46,6 +47,7 @@ impl<'a> Resolution<'a> {
         matches!(self.target, Target::Open) && !self.retry
     }
     fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
+        self.returns_digits = f.returns_digits;
         self.numeric_context = !f.annotated;
         self.mutates = writes;
         self.parameters = &f.parameters;
@@ -184,10 +186,16 @@ impl<'a> Check<'a> {
                 return Some(t);
             }
         }
-        let factory = receiver.kind() == "bareword"
-            && receiver.text().contains("::")
-            && api::function(receiver.text()).is_some_and(api::Contract::factory)
-            && !self.idx.get(receiver.text()).is_some_and(|f| f.annotated);
+        // Perl parses a known sub in invocant position as a zero-argument
+        // call. Resolve imported and qualified spellings through the same key.
+        let factory = receiver.kind() == "bareword" && {
+            let key = self.call_key(receiver.text());
+            let source = self.lookup_qualified(receiver.text(), &key);
+            source.is_some_and(|f| {
+                f.minimum == 0 && (f.instance.is_some() || matches!(f.sig.ret, Object(_)))
+            }) || (api::function(&key).is_some_and(api::Contract::factory)
+                && !source.is_some_and(|f| f.annotated))
+        };
         let recv = if factory {
             self.call(receiver, Some((receiver.text(), &[])))
         } else if receiver.kind() == "bareword" {
@@ -195,8 +203,14 @@ impl<'a> Check<'a> {
         } else {
             self.expr(receiver)
         };
-        let pkg = if factory && let Some(index::Instance::Fixed(class)) = self.instance(receiver) {
-            Some(class)
+        let pkg = if factory {
+            match self.instance(receiver) {
+                Some(index::Instance::Fixed(class)) => Some(class),
+                _ => match &recv {
+                    Object(class) => Some(class.clone()),
+                    _ => None,
+                },
+            }
         } else {
             self.receiver(receiver, &recv)
         };
@@ -242,8 +256,7 @@ impl<'a> Check<'a> {
             owner?
         };
         if name == "next::method" && !self.body.routine.is_empty() && class == self.pkg {
-            let parent = format!("SUPER::{}", self.body.routine);
-            return self.hierarchy.resolve(&self.idx, class, &parent);
+            return self.hierarchy.next(&self.idx, class, &self.body.routine);
         }
         self.hierarchy.resolve(&self.idx, class, name)
     }

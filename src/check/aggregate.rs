@@ -49,6 +49,7 @@ impl Check<'_> {
     // Materialize a nested write once, after checking the path. Rebuild
     // concrete record fields from the leaf and update all root aliases.
     pub(super) fn store_element(&mut self, n: Expr<'_>, value: &Ty) {
+        self.body.facts.fields.clear();
         let mut path = vec![n];
         let mut node = n;
         while let Some(base) = node.first() {
@@ -115,12 +116,15 @@ impl Check<'_> {
     }
     pub(super) fn element(&mut self, n: Expr<'_>, write: bool) -> Ty {
         let t = self.subscript(n, write, false);
-        if !write
-            && t == Unknown
-            && n.kind() == "hash_element_expression"
-            && let Some(index::Instance::Fixed(class)) = self.field_class(n)
-        {
-            return Object(class);
+        if !write && t == Unknown && n.kind() == "hash_element_expression" {
+            if let Some(key) = self.field_identity(n)
+                && let Some(ty) = self.body.facts.fields.get(&key)
+            {
+                return ty.clone();
+            }
+            if let Some(index::Instance::Fixed(class)) = self.field_class(n) {
+                return Object(class);
+            }
         }
         t
     }

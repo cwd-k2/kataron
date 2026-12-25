@@ -325,7 +325,10 @@ impl Check<'_> {
             "refgen_expression" if first().is_some_and(|x| x.kind() == "function") => {
                 let name = first().unwrap();
                 if let Some(f) = self.lookup(name.text().trim_start_matches('&')) {
-                    let t = Fn(Box::new(f.sig.clone()));
+                    let mut sig = f.sig.clone();
+                    // Taking a reference preserves a traditional sub's open @_.
+                    sig.implicit_args |= f.variadic && f.parameters.is_empty() && !f.annotated;
+                    let t = Fn(Box::new(sig));
                     self.symbol(name, t.clone(), f.def.clone(), false);
                     t
                 } else {

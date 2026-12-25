@@ -1,4 +1,15 @@
 {
+  "listeners": {
+    "Mojo::EventEmitter": {
+      "on once": { "position": 1, "inputs": ["Self"] },
+      "catch": { "position": 0, "inputs": ["Self"] }
+    }
+  },
+  "callback_tables": {
+    "Plack::Test::Suite": {
+      "@TEST": { "position": 1, "inputs": [{ "returns": "@HTTP::Response" }] }
+    }
+  },
   "functions": {
     "HTTP::Request::Common": {
       "GET HEAD PUT POST PATCH DELETE": "@HTTP::Request/1"
@@ -29,6 +40,12 @@
     }
   },
   "methods": {
+    "HTML::Element": {
+      "_fold_case": "Strings"
+    },
+    "Plack::LWPish": {
+      "request": "@HTTP::Response/1"
+    },
     "Mojo::Base": {
       "new tap": "Self",
       "attr": "Install/1"
@@ -151,6 +168,7 @@
       "push_header remove_header": "Scalar/1"
     },
     "HTTP::Headers": {
+      "header_field_names": "StringList",
       "new clone": "Self",
       "header content_type content_encoding": "Str?",
       "content_length": "Int?",

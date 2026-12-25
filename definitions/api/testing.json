@@ -23,6 +23,15 @@
     }
   },
   "methods": {
+    "Test2::AsyncSubtest": {
+      "hub": "@Test2::AsyncSubtest::Hub"
+    },
+    "Test2::API::InterceptResult": {
+      "hub": "@Test2::API::InterceptResult::Hub"
+    },
+    "Test2::Formatter": {
+      "write": "Scalar/1"
+    },
     "Test::Builder": {
       "new create": "Self",
       "ctx": "@Test2::API::Context",
@@ -71,7 +80,19 @@
       ]
     }
   },
+  "guarded_fields": {
+    "Test2::Hub": {
+      "_formatter": "@Test2::Formatter"
+    }
+  },
   "fields": {
+    "Test2::Util::Grabber": {
+      "hub": "Test2::Hub"
+    },
+    "Test2::AsyncSubtest": {
+      "hub": "Test2::AsyncSubtest::Hub",
+      "send_to": "Test2::Hub"
+    },
     "Test::Builder": {
       "Hub": "Test2::Hub",
       "Stack": "Test2::API::Stack"

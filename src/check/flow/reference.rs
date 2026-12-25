@@ -19,6 +19,7 @@ fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
             .map(|v| matching_type(v, kind, positive))
             .fold(Never, Ty::join),
         Unknown | Any if positive => match kind {
+            "CODE" => Ty::open_code(),
             "ARRAY" => Unknown.array(),
             "HASH" => Hash(Box::new(Unknown)),
             "SCALAR" => ScalarRef(Box::new(Unknown)),
@@ -31,6 +32,20 @@ fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
 
 impl Check<'_> {
     pub(super) fn reference_guard(&mut self, cond: Expr<'_>, truth: bool) {
+        if truth
+            && let Some(class) = self.body.isa_tests.get(&cond.span().start)
+            && let Some(var) = cond.field("invocant").filter(|v| v.kind() == "scalar")
+            && let Some(slot) = self.env.get_mut(&self.program.binding(var))
+            && slot.current == Unknown
+            && matches!(
+                slot.shape.as_deref(),
+                None | Some(relations::Shape::Instance(index::Instance::Invocant))
+            )
+        {
+            slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(
+                index::Instance::Fixed(class.clone()),
+            )));
+        }
         if !matches!(cond.get("operator"), "eq" | "ne") {
             return;
         }
@@ -58,7 +73,10 @@ impl Check<'_> {
             if let Some(slot) = self.env.get_mut(&self.program.binding(*arg)) {
                 // ref on a blessed value reports its package, not the
                 // representation of its underlying reference.
-                if matches!(slot.shape.as_deref(), Some(relations::Shape::Instance(_))) {
+                if matches!(
+                    slot.shape.as_deref(),
+                    Some(relations::Shape::Instance(index::Instance::Fixed(_)))
+                ) {
                     continue;
                 }
                 if matches!(kind, "ARRAY" | "HASH" | "CODE" | "SCALAR") {
@@ -68,6 +86,16 @@ impl Check<'_> {
                             .entry(slot.def.start)
                             .or_default()
                             .insert(format!("ref eq {kind}"));
+                    }
+                    // An untyped first argument may be a plain callback or
+                    // reference. Its position alone does not establish blessing.
+                    if positive
+                        && matches!(
+                            slot.shape.as_deref(),
+                            Some(relations::Shape::Instance(index::Instance::Invocant))
+                        )
+                    {
+                        slot.shape = None;
                     }
                     let selected = matching_type(&slot.current, kind, positive);
                     if selected != Never {

@@ -4,6 +4,28 @@ use super::*;
 use crate::index::Instance;
 
 impl Check<'_> {
+    // ref $_[0] ? ref shift : shift normalizes an instance or a
+    // class name. Both the guard and the value must use the same input.
+    pub(in crate::check) fn selected_class(
+        &self,
+        cond: Expr<'_>,
+        yes: Expr<'_>,
+    ) -> Option<Instance> {
+        let test = self.program.instruction(cond);
+        let arm = self.program.instruction(yes);
+        if matches!(test.op, Op::Builtin("ref"))
+            && matches!(arm.op, Op::Builtin("ref"))
+            && let [v] = test.inputs.as_slice()
+            && v.text() == "$_[0]"
+            && let [arg] = arm.inputs.as_slice()
+            && self.body.direct_input(*arg) == Some(0)
+            && self.lookup("ref").is_none()
+            && !self.imports.contains_key("ref")
+        {
+            return self.instance(*arg);
+        }
+        self.instance(yes)
+    }
     pub(in crate::check) fn instance(&self, site: Expr<'_>) -> Option<Instance> {
         let span = site.span();
         if let Some(class) = self.body.instances.get(&(span.start, span.end)) {
@@ -24,7 +46,7 @@ impl Check<'_> {
             if let Some(name) = self.body.classes.get(i).filter(|s| !s.is_empty()) {
                 return Some(Instance::Fixed(name.clone()));
             }
-            if i == 0 {
+            if i == 0 && (self.body.definition.is_some() || self.body.callback_prefix == 0) {
                 return Some(Instance::Invocant);
             }
         }
@@ -47,6 +69,10 @@ impl Check<'_> {
             && let Some(name) = self.body.classes.get(*i).filter(|s| !s.is_empty())
         {
             return Some(Instance::Fixed(name.clone()));
+        }
+        if let Some(relations::Shape::Instance(class @ Instance::Fixed(_))) = slot.shape.as_deref()
+        {
+            return Some(class.clone());
         }
         if site.kind() == "scalar"
             && self.body.invocant == Some(slot.def.start)
@@ -106,6 +132,24 @@ impl Check<'_> {
             self.remember_instance(site, class)
         }
     }
+    pub(super) fn class_literal(&self, site: Expr<'_>) -> Option<String> {
+        if let Some(s) = crate::extension::literal(site).filter(|v| index::hierarchy::class_name(v))
+        {
+            return Some(s.into());
+        }
+        if !matches!(
+            site.kind(),
+            "bareword" | "ambiguous_function_call_expression" | "function_call_expression"
+        ) || site.field("arguments").is_some()
+        {
+            return None;
+        }
+        let name = site.field("function").unwrap_or(site).text();
+        if let Some(index::Accessor::ClassConstant(s)) = self.lookup(name)?.generated.as_ref() {
+            return Some(s.clone());
+        }
+        None
+    }
     pub(in crate::check) fn receiver(&self, site: Expr<'_>, ty: &Ty) -> Option<String> {
         if let Some(value) = Self::referent(site)
             && self.lookup("ref").is_none()
@@ -138,7 +182,7 @@ impl Check<'_> {
             None => match ty {
                 Object(name) | Named(name) => Some(name.clone()),
                 Unknown
-                    if matches!(site.text(), "$self" | "$class")
+                    if site.text() == "$self"
                         && !self
                             .env
                             .get(&self.program.binding(site))

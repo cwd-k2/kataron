@@ -62,3 +62,42 @@ def compare_types(old, new):
     return dict(errors=old["errors"], unchecked=old["unchecked"], shared=len(common),
                 became_complete=sum(before[k] and not after[k] for k in common),
                 became_partial=sum(not before[k] and after[k] for k in common))
+
+
+def audit_requirements(old, new, root):
+    """Match diagnostics as multisets, preserving distinct obligations at one argument."""
+    def hints(report):
+        return Counter((d["file"], d["line"], d["column"], d["message"])
+                       for d in report["diagnostics"] if d["code"] == "Unchecked")
+
+    def demands(messages):
+        result = {}
+        for (path, line, col, msg), count in sorted(messages.items()):
+            prefix, _, ops = msg.partition(" supports ")
+            if prefix.startswith("cannot verify argument ") and ops:
+                site = (path, line, col, int(prefix.split()[-1]))
+                result.setdefault(site, Counter())[ops] += count
+        return result
+
+    before, after = hints(old), hints(new)
+    left, right = demands(before), demands(after)
+    additions = {}
+    for (path, line, col, msg), count in (after - before).items():
+        additions.setdefault((path, line), []).extend([f"{col} {msg}"] * count)
+
+    for key in sorted(left.keys() | right.keys()):
+        path, line, col, arg = key
+        a, b = left.get(key, Counter()), right.get(key, Counter())
+        same = list((a & b).elements())
+        previous, current = same + list((a - b).elements()), same + list((b - a).elements())
+        for i in range(max(len(previous), len(current))):
+            x = previous[i] if i < len(previous) else ""
+            y = current[i] if i < len(current) else ""
+            state = ("unchanged" if x == y else "introduced" if not x else
+                     "cleared" if not y else "changed")
+            ops = x or y
+            kind = ("field" if "{" in ops else "index" if "[" in ops else
+                    "callback" if "CALL/" in ops else "chain" if " -> " in ops else "method")
+            yield dict(file=str(Path(path).relative_to(root)), line=line, column=col,
+                       argument=arg, kind=kind, state=state, before=x, after=y,
+                       new_hints_on_line="; ".join(additions.get((path, line), [])))

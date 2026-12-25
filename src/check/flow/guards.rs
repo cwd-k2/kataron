@@ -29,6 +29,7 @@ impl Check<'_> {
         }
         if truth {
             self.class_guard(cond);
+            self.guard_field(cond);
         }
         if truth
             && self.body.numeric_tests.contains(&cond.span().start)
@@ -47,6 +48,23 @@ impl Check<'_> {
             && let Some(slot) = self.env.get_mut(&self.program.binding(value))
         {
             slot.numeric = true;
+        }
+        // Capturing zero or more digits also allows an empty string.
+        // Only the nonempty path can use the text as a number.
+        if matches!((cond.get("operator"), truth), ("eq", false) | ("ne", true))
+            && let Some(left) = cond.field("left")
+            && let Some(right) = cond.field("right")
+        {
+            for (var, text) in [(left, right), (right, left)] {
+                if var.kind() == "scalar"
+                    && crate::extension::literal(text) == Some("")
+                    && let Some(slot) = self.env.get_mut(&self.program.binding(var))
+                    && slot.relation == Relation::Digits
+                {
+                    slot.numeric = true;
+                    slot.current = slot.current.defined();
+                }
+            }
         }
         self.capture_guard(cond, truth);
         self.length_guard(cond, truth);

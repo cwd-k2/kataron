@@ -122,6 +122,9 @@ impl Check<'_> {
                 return t;
             }
         }
+        if let Some(owner) = plan.owner.as_deref() {
+            self.listener_inputs(owner, name, nodes);
+        }
         let Some(spread) = self.arguments(name, nodes, plan.target.signature(), &mut args) else {
             return Never;
         };
@@ -141,6 +144,9 @@ impl Check<'_> {
             return Unknown;
         }
         if !spread {
+            if plan.returns_digits {
+                self.body.digit_calls.insert((n.span().start, n.span().end));
+            }
             self.specialize_result(call, &mut plan, &args);
             if let Target::Checked(target) = &mut plan.target
                 && target.sig.ret == Unknown

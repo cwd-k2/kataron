@@ -11,7 +11,7 @@ from statistics import median
 import subprocess
 import tarfile
 import tempfile
-from perl_bench import archive_bytes, check, compare_types, errors, require
+from perl_bench import archive_bytes, audit_requirements, check, compare_types, errors, require
 
 
 @dataclass(frozen=True)
@@ -464,6 +464,15 @@ def exercise(case, root, args):
     if args.baseline:
         old, _, _ = check(args.baseline, files)
         result["baseline"] = compare_types(old, raw)
+        rows = list(audit_requirements(old, raw, root))
+        result["requirements"] = Counter(r["state"] for r in rows)
+        require(sum(bool(r["before"]) for r in rows) == sum(
+            d["message"].startswith("cannot verify argument ") and " supports " in d["message"]
+            for d in old["diagnostics"]), "incomplete baseline requirement audit")
+        require(sum(bool(r["after"]) for r in rows) == result["raw"]["unverified_calls"],
+                "incomplete current requirement audit")
+        if args.requirements_audit:
+            args.rows.extend(dict(archive=result["archive"], **r) for r in rows)
         del old
     if case.extra == ("DBI.pm",):
         # This optional emulation layer installs an alternative package DBI.
@@ -542,7 +551,12 @@ def main():
     parser.add_argument("--lsp", type=Path, help="also test unsaved edits with this kataron-lsp")
     parser.add_argument("--survey", action="store_true", help="run the separate four-release challenge set")
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--requirements-audit", type=Path,
+                        help="write a per-argument CSV with --baseline")
     args = parser.parse_args()
+    args.rows = []
+    if args.requirements_audit and not args.baseline:
+        parser.error("--requirements-audit requires --baseline")
     if args.runs < 1:
         parser.error("runs must be positive")
     audited = 0
@@ -560,21 +574,26 @@ def main():
                           unverified=stats["raw"]["unverified_calls"],
                           typed_unverified=stats["typed"]["unverified_calls"],
                           typed=stats["typed"]["unchecked"], functions=stats["functions"])
+    if args.requirements_audit:
+        with args.requirements_audit.open("w", newline="", encoding="utf-8") as output:
+            writer = csv.DictWriter(output, lineterminator='\n', fieldnames=list(args.rows[0]) if args.rows else [])
+            writer.writeheader()
+            writer.writerows(args.rows)
     require(totals["declarations"] >= (4266 if args.survey else 29024)
-            and totals["complete"] >= (1610 if args.survey else 7700),
+            and totals["complete"] >= (1615 if args.survey else 7860),
             "declaration coverage regression")
-    require(max(totals["methods"], totals["typed_methods"]) <= (390 if args.survey else 4600),
+    require(max(totals["methods"], totals["typed_methods"]) <= (355 if args.survey else 4300),
             "unresolved method budget exceeded")
-    require(max(totals["unverified"], totals["typed_unverified"]) <= (45 if args.survey else 540),
+    require(max(totals["unverified"], totals["typed_unverified"]) <= (10 if args.survey else 340),
             "unverified structural call budget exceeded")
     if args.survey:
         require(audited == 57 + 2 and totals["files"] == 62, "incomplete survey")
-        require(max(totals["unchecked"], totals["typed"]) <= 1270, "survey hint regression")
+        require(max(totals["unchecked"], totals["typed"]) <= 1200, "survey hint regression")
         return
     require(audited == 131 + 73 + 3 + 6 + 2 + 6 + 6 + 12, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
-    require(max(totals["unchecked"], totals["typed"]) <= 8100, "unchecked budget exceeded")
+    require(max(totals["unchecked"], totals["typed"]) <= 7550, "unchecked budget exceeded")
 
 
 if __name__ == "__main__":
