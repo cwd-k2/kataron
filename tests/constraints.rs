@@ -4,7 +4,10 @@ use std::{fs, process::Command};
 
 fn workspace(s: &str) -> Workspace {
     let mut w = Workspace::default();
-    w.set_rules(Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap());
+    w.set_rules(
+        Rules::parse([include_bytes!("../example/extension/kataron.rules.json").as_slice()])
+            .unwrap(),
+    );
     w.insert("app.pl", s.into());
     w
 }
@@ -125,7 +128,7 @@ fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
 #[test]
 fn project_and_source_queries_use_the_same_horn_proof() {
     let mut manifest: serde_json::Value =
-        serde_json::from_str(include_str!("../kataron.rules.json")).unwrap();
+        serde_json::from_str(include_str!("../example/extension/kataron.rules.json")).unwrap();
     manifest["goals"] = json!([["Printable", ["array", ["array", "Int"]]]]);
     let rules = Rules::parse([manifest.to_string().as_bytes()]).unwrap();
     let proof = rules.proofs().unwrap();
@@ -140,13 +143,18 @@ fn project_and_source_queries_use_the_same_horn_proof() {
 #[test]
 fn source_cli_proofs_and_inline_execution_agree() {
     let exe = env!("CARGO_BIN_EXE_kataron");
-    let src = "example/extension/constraints.pl";
-    let out = Command::new(exe).args(["prove", src]).output().unwrap();
+    let src = "constraints.pl";
+    let out = Command::new(exe)
+        .current_dir("example/extension")
+        .args(["prove", src])
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{out:?}");
     let file = std::env::temp_dir().join(format!("kataron-source-{}.json", std::process::id()));
     fs::write(&file, out.stdout).unwrap();
     let run = || {
         Command::new(exe)
+            .current_dir("example/extension")
             .arg("verify")
             .arg(&file)
             .arg(src)
@@ -158,6 +166,7 @@ fn source_cli_proofs_and_inline_execution_agree() {
     assert!(!run().status.success());
     fs::remove_file(file).unwrap();
     let run = Command::new(exe)
+        .current_dir("example/extension")
         .args(["run", "--strict", src])
         .output()
         .unwrap();

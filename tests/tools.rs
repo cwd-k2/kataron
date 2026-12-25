@@ -136,7 +136,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
     fs::create_dir_all(&temp).unwrap();
     fs::write(
         temp.join("kataron.rules.json"),
-        include_bytes!("../kataron.rules.json"),
+        include_bytes!("../example/extension/kataron.rules.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&temp).unwrap().to_string();
@@ -217,7 +217,11 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
     );
     assert_eq!(receive()["params"]["diagnostics"][0]["code"], "Unchecked");
     for (event, data, code) in [
-        (1, Some(include_str!("../kataron.rules.json")), ""),
+        (
+            1,
+            Some(include_str!("../example/extension/kataron.rules.json")),
+            "",
+        ),
         (
             2,
             Some(
@@ -285,7 +289,7 @@ fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
     fs::create_dir_all(&temp).unwrap();
     fs::write(
         temp.join("kataron.rules.json"),
-        include_bytes!("../kataron.rules.json"),
+        include_bytes!("../example/extension/kataron.rules.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&temp).unwrap().to_string();
@@ -404,7 +408,7 @@ fn editor_replaces_effect_evidence_on_unsaved_literal_change() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("kataron.rules.json"),
-        include_bytes!("../kataron.rules.json"),
+        include_bytes!("../example/extension/kataron.rules.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&dir).unwrap().to_string();

@@ -11,9 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
 
-from lsp_wire import batch
-from perl_bench import (
-    archive_bytes,
+from tools.archives import archive_bytes
+
+from .lsp_wire import batch
+from .perl_bench import (
     audit_requirements,
     check,
     compare_types,

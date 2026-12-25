@@ -11,8 +11,8 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
-curl -fsSL --retry 3 "https://www.cpan.org/src/5.0/perl-$version.tar.gz" -o perl.tar.gz
-echo "b26065040d58bc4edd724b77b779bb85eb7cbaca2b2ac0ec8ebbad6c41dd3141  perl.tar.gz" | sha256sum -c -
+python3 "$root/tools/archives.py" "https://www.cpan.org/src/5.0/perl-$version.tar.gz" \
+    b26065040d58bc4edd724b77b779bb85eb7cbaca2b2ac0ec8ebbad6c41dd3141 perl.tar.gz
 tar xzf perl.tar.gz
 cd "perl-$version"
 sh Configure -des -Dusedevel -Dusevaluemagic -Duseithreads -Uversiononly \

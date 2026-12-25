@@ -40,7 +40,11 @@ fn live_perl_and_tree_sitter_agree_on_sites_flow_calls_and_proofs() {
     let emitted = ws.emit_native_perl(&path, false, false).unwrap();
     fs::write(&file, emitted).unwrap();
     let out = Command::new("perl")
-        .args(["-Mblib", "-c", &path])
+        .args([
+            concat!("-Mblib=", env!("CARGO_MANIFEST_DIR"), "/perl"),
+            "-c",
+            &path,
+        ])
         .output()
         .unwrap();
     fs::remove_file(file).unwrap();
@@ -138,7 +142,10 @@ fn native_uses_the_same_reference_and_shipped_programs() {
     let mut w = Workspace::default();
     w.load(std::path::Path::new("example")).unwrap();
     w.set_rules(
-        kataron::rules::Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap(),
+        kataron::rules::Rules::parse([
+            include_bytes!("../example/extension/kataron.rules.json").as_slice()
+        ])
+        .unwrap(),
     );
     for &(name, expected) in common::PROGRAMS {
         let path = fs::canonicalize(format!("example/{name}.pl")).unwrap();
@@ -167,7 +174,10 @@ fn native_uses_the_same_reference_and_shipped_programs() {
 fn perl_reads_the_same_examples_and_reference_without_the_compiler() {
     for &(name, expected) in common::PROGRAMS {
         let out = Command::new("perl")
-            .args(["-Mblib", "-Iexample/extension"])
+            .args([
+                concat!("-Mblib=", env!("CARGO_MANIFEST_DIR"), "/perl"),
+                "-Iexample/extension",
+            ])
             .arg(format!("example/{name}.pl"))
             .env("KATARON_BIN", "missing-checker")
             .output()
@@ -193,7 +203,7 @@ fn run_perl(src: &str) -> String {
 fn run_with(cmd: &mut Command, src: &str, label: &str) -> String {
     use std::{io::Write, process::Stdio};
     let mut child = cmd
-        .args(["-Mblib", "-"])
+        .args([concat!("-Mblib=", env!("CARGO_MANIFEST_DIR"), "/perl"), "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -222,8 +232,10 @@ fn checked_imports_preserve_example_output() {
             let program = src.replace("use Kataron;", &format!("use Kataron {flags};"));
             assert_ne!(program, src);
             let cmd = &mut Command::new("perl");
-            cmd.arg("-Iexample/extension")
-                .env("KATARON_BIN", env!("CARGO_BIN_EXE_kataron"));
+            if name.starts_with("extension/") {
+                cmd.current_dir("example/extension").arg("-I.");
+            }
+            cmd.env("KATARON_BIN", env!("CARGO_BIN_EXE_kataron"));
             let label = format!("{name} {flags}");
             assert_eq!(run_with(cmd, &program, &label), expected, "{label}");
         }

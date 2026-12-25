@@ -18,7 +18,7 @@ BEGIN {
 write_rules();
 ```
 
-Run the provider with `perl -Ilib` from a checkout or with the Perl modules installed. The first edge yields a direct path. The second extends it. Removing the second edge leaves the requested goal unproved.
+Run the provider with `perl -Iperl/lib` from a checkout or with the Perl modules installed. The first edge yields a direct path. The second extends it. Removing the second edge leaves the requested goal unproved.
 
 In the underlying Perl API a judgment is a nonempty list beginning with a fixed relation name. Terms are strings or nested lists. Perl converts numbers to strings. In patterns a string starting with a question mark followed by more characters is a variable, scoped to one clause. Repetition requires structural equality. Every conclusion variable must occur in a premise. Facts and goals must be ground. Names are global across providers, so prefix reusable rules and private relations. Identical clauses with the same name coalesce. Conflicting definitions fail.
 
@@ -94,13 +94,13 @@ Here `column count => (kind => 'whole')` in a consumer of Schema describes a req
 
 ```sh
 cargo build --locked
-perl -Ilib kataron.rules.pl
-target/debug/kataron prove > proof.json
-target/debug/kataron verify proof.json
-target/debug/kataron check --strict example
+perl -Iperl/lib tools/generate-example-rules.pl
+target/debug/kataron prove --rules example/extension/kataron.rules.json > target/proof.json
+target/debug/kataron verify --rules example/extension/kataron.rules.json target/proof.json
+target/debug/kataron check --strict --rules example/extension/kataron.rules.json example
 ```
 
-In this checkout the goals cover reachability and a nested array. Normal checking also requires all declared goals. Each JSON certificate has a goal and an ordered list of steps. Each step contains its judgment, a rule name and zero-based premise indices into earlier steps. Facts have an empty list of premises. The last judgment must equal the goal.
+The generator writes only `example/extension/kataron.rules.json`. Open that directory as the editor workspace for automatic loading. Its goals cover reachability and a nested array. Normal checking also requires all declared goals. Each JSON certificate has a goal and an ordered list of steps. Each step contains its judgment, a rule name and zero-based premise indices into earlier steps. Facts have an empty list of premises. The last judgment must equal the goal.
 
 Replay loads the supplied theory and reconstructs each substitution from cited premises without searching for a proof. It rejects forward references, fabricated inputs, incorrect conclusions and missing or duplicated goals. A finite witness can verify even if unrelated recursive clauses exhaust the search budget. Source-dependent conclusions are replayed internally with the current observations. Passing source paths selects [source proofs](../reference/constraints.md#checking-certificates). Uppercase project queries also receive a local `[want, goal]` input during generation and replay.
 

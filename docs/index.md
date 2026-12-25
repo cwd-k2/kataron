@@ -3,7 +3,7 @@
 Kataron infers types from ordinary Perl and accepts explicit contracts. To run annotated files directly, build the XS extension with Perl 5.40+, development headers, a C compiler and Make.
 
 ```sh
-perl Makefile.PL && make && make test && make install
+(cd perl && perl Makefile.PL && make && make test && make install)
 ```
 
 To check programs or use the language server, install the `kataron` executable with Rust 1.88+, Cargo and a C compiler.

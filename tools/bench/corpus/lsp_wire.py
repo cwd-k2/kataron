@@ -3,7 +3,7 @@ import io
 import json
 import subprocess
 
-from perl_bench import require
+from .perl_bench import require
 
 
 def encode(message):

@@ -72,7 +72,7 @@ In a declaration such as `sub get($self: Self, $url: Str, $options: HashRef<Any>
 
 ### Optional interface collection
 
-Check a client from the repository root with `kataron check --strict --types -Iinterfaces/lib tests/fixtures/interfaces/catalog.pl`. For the language server, add the absolute path of `interfaces/lib` to `PERL5LIB` before starting `kataron lsp`. The collection has no global activation or automatic version selection. Pin the upstream version separately.
+Check a client from the repository root with `kataron check --strict --types -Iext/lib tests/fixtures/ext/catalog.pl`. For the language server, add the absolute path of `ext/lib` to `PERL5LIB` before starting `kataron lsp`. The collection has no global activation or automatic version selection. Pin the upstream version separately.
 
 | Package | Tested release | Selected coverage |
 | --- | --- | --- |
@@ -124,14 +124,14 @@ The module in `example/extension/NetworkTypes.pm` defines a value predicate and 
 ```sh
 perl -Iexample/extension example/extension/server.pl
 kataron check --strict --types example/extension/NetworkTypes.pm example/extension/server.pl
-kataron run --strict --root example/extension --rules kataron.rules.json example/extension/server.pl
+kataron run --strict --root example/extension example/extension/server.pl
 ```
 
 The runner packages literal local dependencies and loads them in Perl's usual order. The type names are resolved before execution. Imports of ordinary Perl values and functions still go through the module's own import mechanism.
 
 ## Standard library calls
 
-The checker uses the import defaults and qualified call models in [perl.json](https://github.com/cwd-k2/typist/blob/develop/definitions/perl.json). A local contract takes precedence. An explicit empty import list disables the implicit exports.
+The checker uses the import defaults and qualified call models in [the call catalog](https://github.com/cwd-k2/typist/tree/develop/src/analysis/src/check/call/api). A local contract takes precedence. An explicit empty import list disables the implicit exports.
 
 - `Getopt::Long` supports literal GetOptions specifications with scalar destinations. A destination retains its earlier alternative when the option can be absent. Aliases share one value type. Callback, collection and computed forms may remain unchecked.
 - `JSON::PP` supports the encode and decode functions and the basic codec methods. The analyzer recognizes simple ASCII JSON literals up to 64 KiB, including values tracked through lexical variables. Objects produce records, arrays join their element types and null produces `Undef`. A dynamic document has no inferred schema. Check its shape at the boundary before relying on its fields.

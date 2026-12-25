@@ -52,4 +52,4 @@ Subtracting a label from a type never handles an effect at runtime. The implemen
 
 In `example/extension/Local/Effects.pm`, a provider gives `Service::lookup` a fallback of `[Network | Audit](Str) -> Int`. A literal key selects a narrower base signature. The remote case derives Network and a separate rule derives Audit. The resulting bound still includes both labels. The checker records the provider steps alongside effects inferred from the body.
 
-Run `kataron check --explain example/extension/effects.pl` from the checkout root. See [rules](../rules/providers.md) and [certificates](constraints.md#checking-certificates).
+Run `kataron check --explain --rules example/extension/kataron.rules.json example/extension/effects.pl` from the checkout root. See [rules](../rules/providers.md) and [certificates](constraints.md#checking-certificates).

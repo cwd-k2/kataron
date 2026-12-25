@@ -175,7 +175,7 @@ fn removing_or_repairing_a_contract_does_not_leave_a_stale_binding() {
 #[test]
 fn cli_discovers_contracts_but_never_emits_or_executes_them() {
     let mut w = Workspace::default();
-    w.load(Path::new("example/interfaces")).unwrap();
+    w.load(Path::new("example/ext")).unwrap();
     assert_eq!(w.docs.len(), 2);
     let (reports, proofs) = w.analyze_runtime();
     assert!(proofs.is_empty());
@@ -307,7 +307,7 @@ fn single_cli_input_finds_lib_without_a_project_or_installed_perl() {
             "--strict",
             "--no-project-rules",
             "--types",
-            "example/interfaces/angles.pl",
+            "example/ext/angles.pl",
         ])
         .output()
         .unwrap();
@@ -427,7 +427,7 @@ fn interface_self_requires_class_evidence_in_the_implementation() {
 #[test]
 fn shipped_interfaces_check_optional_arguments_methods_and_fields() {
     let mut w = Workspace::default();
-    w.load(Path::new("interfaces/lib")).unwrap();
+    w.load(Path::new("ext/lib")).unwrap();
     w.insert(
         "app.pl",
         r#"
@@ -481,8 +481,8 @@ fn catalog_client_preserves_types_through_the_perl_include_path() {
             "--no-project-rules",
             "--json",
             "--types",
-            "-Iinterfaces/lib",
-            "tests/fixtures/interfaces/catalog.pl",
+            "-Iext/lib",
+            "tests/fixtures/ext/catalog.pl",
         ])
         .output()
         .unwrap();
@@ -497,6 +497,6 @@ fn catalog_client_preserves_types_through_the_perl_include_path() {
         .map(|s| (s["name"].as_str().unwrap(), s["type"].as_str().unwrap()))
         .collect::<std::collections::BTreeMap<_, _>>();
     let expected: std::collections::BTreeMap<&str, &str> =
-        serde_json::from_str(include_str!("fixtures/interfaces/catalog.types.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/ext/catalog.types.json")).unwrap();
     assert_eq!(vars, expected);
 }

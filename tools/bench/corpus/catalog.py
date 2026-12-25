@@ -6,12 +6,14 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from libraries import CASES, extract
-from perl_bench import archive_bytes, check, errors, require
-from scripts import ARCHIVES
+from tools.archives import archive_bytes
 
-LIB = Path("interfaces/lib").resolve()
-CLIENT = Path("tests/fixtures/interfaces/catalog.pl").resolve()
+from .libraries import CASES, extract
+from .perl_bench import check, errors, require
+from .scripts import ARCHIVES
+
+LIB = Path("ext/lib").resolve()
+CLIENT = Path("tests/fixtures/ext/catalog.pl").resolve()
 
 
 def sources(root, archives):

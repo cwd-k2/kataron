@@ -6,7 +6,7 @@ fn rules(data: &str) -> Rules {
     Rules::parse([data.as_bytes()]).unwrap()
 }
 fn project() -> Rules {
-    rules(include_str!("../kataron.rules.json"))
+    rules(include_str!("../example/extension/kataron.rules.json"))
 }
 fn codes(w: &Workspace) -> Vec<&'static str> {
     w.analyze()
@@ -86,7 +86,7 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
             .into(),
     );
     assert_eq!(codes(&w), ["TypeMismatch"]);
-    let src = include_bytes!("../kataron.rules.json").as_slice();
+    let src = include_bytes!("../example/extension/kataron.rules.json").as_slice();
     assert!(Rules::parse([src, src]).is_ok());
     let other=br#"{"version":2,"rules":[{"name":"conflict","head":["alias","Local::Settings","Count","Str"],"body":[]}]}"#;
     assert!(Rules::parse([src, other]).is_err());
@@ -107,17 +107,17 @@ fn generated_and_checked_in_manifests_agree() {
     fs::create_dir_all(&dir).unwrap();
     let manifest = dir.join("manual.json");
     let p = Command::new("perl")
-        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/blib/arch"))
-        .args(["-Ilib", "kataron.rules.pl"])
+        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/perl/blib/arch"))
+        .args(["-Iperl/lib", "tools/generate-example-rules.pl"])
         .arg(&manifest)
         .output()
         .unwrap();
     assert!(p.status.success(), "{p:?}");
     assert_eq!(
         fs::read(&manifest).unwrap(),
-        include_bytes!("../kataron.rules.json")
+        include_bytes!("../example/extension/kataron.rules.json")
     );
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("lib");
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("perl/lib");
     let cli = env!("CARGO_BIN_EXE_kataron");
     let script = dir.join("app.pl");
     let provider = dir.join("rules.pl");
@@ -216,7 +216,7 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
 "#,
     )
     .unwrap();
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("lib");
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("perl/lib");
     for (arg, ok) in [("count=>2", true), ("count=>'bad'", false)] {
         fs::write(
             dir.join("main.pl"),

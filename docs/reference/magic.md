@@ -8,20 +8,21 @@ The standalone compiler emits ordinary Perl 5.40+ and embeds its contract evalua
 
 ```sh
 kataron run --strict example/magic.pl
-kataron emit example/magic.pl > checked.pl
-perl checked.pl
+mkdir -p target
+kataron emit example/magic.pl > target/checked.pl
+perl target/checked.pl
 ```
 
-Both executions print 42. To inspect the implementation of the native backend, build the experimental Perl interpreter and XS extension as described in the repository README. Build and load the extension with the same interpreter.
+Both executions print 42. To inspect the implementation of the native backend, build the experimental Perl interpreter and XS extension as described in the [build guide](../development/verification.md). Build and load the extension with the same interpreter.
 
 After building the native backend, run the same source through the compiler.
 
 ```sh
 export PATH="$PWD/local/perl/bin:$PWD/target/debug:$PATH"
-export PERL5LIB="$PWD/blib/lib:$PWD/blib/arch"
+export PERL5LIB="$PWD/perl/blib/lib:$PWD/perl/blib/arch"
 kataron run --native --strict example/magic.pl
-kataron emit --native example/magic.pl > native.pl
-perl native.pl
+kataron emit --native example/magic.pl > target/native.pl
+perl target/native.pl
 ```
 
 Rust resolves the source contracts for both targets. Native output loads the built XS module. It attaches argument and return checks to eligible functions. Default arguments, callback boundaries and tuple results use the shared Perl checks. Both targets accept the same source syntax.

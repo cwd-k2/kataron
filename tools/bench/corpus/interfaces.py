@@ -4,8 +4,8 @@ from collections import Counter
 from pathlib import Path
 import tempfile
 
-from libraries import CASES, SURVEY, extract
-from perl_bench import check, errors, require
+from .libraries import CASES, SURVEY, extract
+from .perl_bench import check, errors, require
 
 
 def exercise(case, root, args):

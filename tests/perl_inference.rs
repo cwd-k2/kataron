@@ -9,7 +9,10 @@ fn check(source: &str) -> kataron::Report {
 #[test]
 fn object_storage_dispatch_and_super_survive_unrelated_typed_rules() {
     let mut w = Workspace::default();
-    w.set_rules(Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap());
+    w.set_rules(
+        Rules::parse([include_bytes!("../example/extension/kataron.rules.json").as_slice()])
+            .unwrap(),
+    );
     for parent in [
         "use parent 'Base'",
         "use base qw(Base)",

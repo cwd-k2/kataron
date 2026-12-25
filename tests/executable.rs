@@ -205,7 +205,7 @@ fn shipped_programs() {
                 "--root",
                 "example",
                 "--rules",
-                "kataron.rules.json",
+                "example/extension/kataron.rules.json",
                 &format!("example/{file}.pl"),
             ])
             .output()

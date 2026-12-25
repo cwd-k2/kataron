@@ -8,9 +8,9 @@ import tempfile
 import time
 from pathlib import Path
 
-from libraries import CASES, extract
-from lsp_wire import receive, send
-from perl_bench import require
+from .libraries import CASES, extract
+from .lsp_wire import receive, send
+from .perl_bench import require
 
 
 def published(proc, uri, version, expected):

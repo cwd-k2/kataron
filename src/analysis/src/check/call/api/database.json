@@ -1,0 +1,220 @@
+{
+  "functions": {
+    "DBIx::Class::Carp": {
+      "carp carp_once carp_unique": "Void"
+    },
+    "SQL::Abstract::Util": {
+      "is_plain_value is_literal_value": "Bool/1"
+    },
+    "DBI": {
+      "SQL_VARCHAR SQL_INTEGER SQL_CHAR SQL_NUMERIC SQL_DECIMAL SQL_SMALLINT SQL_BIGINT SQL_DATE SQL_TIME SQL_TIMESTAMP SQL_LONGVARCHAR SQL_BINARY SQL_VARBINARY SQL_LONGVARBINARY SQL_DOUBLE SQL_FLOAT SQL_REAL SQL_TINYINT SQL_BIT SQL_TYPE_DATE SQL_TYPE_TIME SQL_TYPE_TIMESTAMP SQL_WVARCHAR SQL_WLONGVARCHAR SQL_WCHAR SQL_BLOB SQL_CLOB SQL_ALL_TYPES": "Int"
+    },
+    "Moose": {
+      "has extends with around before after": "Install/1"
+    },
+    "MooseX::Types::Moose": {
+      "Str Int Bool Object ArrayRef HashRef ClassName CodeRef": "@Moose::Meta::TypeConstraint"
+    },
+    "DBIx::Class::ResultSource": {
+      "UNRESOLVABLE_CONDITION": "Scalar"
+    },
+    "Moose::Role": {
+      "has with around before after requires": "Install/1"
+    },
+    "Moose::Util::TypeConstraints": {
+      "subtype as where message coerce from via": "Scalar"
+    },
+    "DBIx::Class::_Util": {
+      "quote_sub qsub": "Code/1",
+      "perlstring": "Str/1",
+      "UNRESOLVABLE_CONDITION": "Scalar",
+      "is_exception": "Bool/1"
+    },
+    "DBIx::Class::_ENV_": {
+      "OLD_MRO BROKEN_FORK MULTICREATE_DEBUG": "Bool"
+    }
+  },
+  "methods": {
+    "Class::Accessor::Grouped": {
+      "mk_group_accessors mk_group_ro_accessors mk_group_wo_accessors": "Install/2",
+      "get_inherited set_inherited get_simple set_simple get_component_class set_component_class": "Scalar/1"
+    },
+    "Class::C3::Componentised": {
+      "load_components load_own_components inject_base": "Install",
+      "ensure_class_loaded": "Install/1"
+    },
+    "DBIx::Class::Storage": {
+      "schema": "@DBIx::Class::Schema"
+    },
+    "DBIx::Class::Storage::DBI": {
+      "_dbh dbh _get_dbh": "@DBI::db",
+      "_prepare_sth": "@DBI::st",
+      "sql_maker": "@SQL::Abstract"
+    },
+    "DBIx::Class::ResultSet": {
+      "result_source": "@DBIx::Class::ResultSource",
+      "search_rs related_resultset": "@DBIx::Class::ResultSet",
+      "cursor": "@DBIx::Class::Cursor",
+      "new": "Self",
+      "search_literal search": "@DBIx::Class::ResultSet"
+    },
+    "DBIx::Class::Row": {
+      "result_source": "@DBIx::Class::ResultSource",
+      "new copy": "Self"
+    },
+    "DBIx::Class::Schema": {
+      "storage": "@DBIx::Class::Storage",
+      "source": "@DBIx::Class::ResultSource",
+      "resultset": "@DBIx::Class::ResultSet",
+      "clone compose_namespace": "Self"
+    },
+    "DBIx::Class::ResultSource": {
+      "result_class": "Str",
+      "storage": "@DBIx::Class::Storage",
+      "schema": "@DBIx::Class::Schema",
+      "resultset": "@DBIx::Class::ResultSet",
+      "related_source": "@DBIx::Class::ResultSource"
+    },
+    "DBI": {
+      "connect connect_cached": "@DBI::db/1",
+      "install_driver": "@DBI::dr",
+      "trace_msg": "Diagnostic/1",
+      "trace": "Int",
+      "require_version": "Bool/1"
+    },
+    "DBI::db": {
+      "prepare prepare_cached table_info column_info primary_key_info foreign_key_info statistics_info": "@DBI::st",
+      "commit rollback begin_work disconnect ping": "Bool",
+      "errstr state": "Str?",
+      "quote quote_identifier": "Str/1",
+      "rows": "Int",
+      "selectrow_arrayref selectrow_hashref selectall_arrayref selectall_hashref selectcol_arrayref do last_insert_id get_info func FETCH STORE": "Scalar",
+      "set_err": "Scalar/1",
+      "err": "Str?",
+      "trace": "Int",
+      "trace_msg": "Diagnostic/1"
+    },
+    "DBI::st": {
+      "finish more_results bind_param bind_columns bind_param_array bind_col": "Bool",
+      "rows": "Int",
+      "errstr state": "Str?",
+      "fetch fetchrow_arrayref fetchrow_hashref fetchall_arrayref fetchall_hashref fetchrow_array execute execute_array func FETCH STORE": "Scalar",
+      "set_err": "Scalar/1",
+      "err": "Str?",
+      "trace": "Int",
+      "trace_msg": "Diagnostic/1"
+    },
+    "DBI::dr": {
+      "connect connect_cached": "@DBI::db",
+      "set_err": "Scalar/1",
+      "FETCH STORE data_sources": "Scalar",
+      "default_user": "Str?",
+      "disconnect_all": "Bool"
+    },
+    "DBIx::Class": {
+      "throw_exception": "Never/1"
+    },
+    "Moose::Meta::Class": {
+      "make_immutable": "Install"
+    },
+    "DBIx::Class::ResultSourceProxy": {
+      "result_source_instance": "@DBIx::Class::ResultSource",
+      "resultset_instance": "@DBIx::Class::ResultSet"
+    },
+    "DBIx::Class::Storage::DBI::Replicated": {
+      "master": "@DBIx::Class::Storage::DBI",
+      "pool": "@DBIx::Class::Storage::DBI::Replicated::Pool",
+      "balancer": "@DBIx::Class::Storage::DBI::Replicated::Balancer"
+    },
+    "DBIx::Class::Storage::DBI::Replicated::Pool": {
+      "master": "@DBIx::Class::Storage::DBI"
+    },
+    "DBIx::Class::Storage::DBI::Replicated::Balancer": {
+      "master": "@DBIx::Class::Storage::DBI",
+      "pool": "@DBIx::Class::Storage::DBI::Replicated::Pool"
+    },
+    "Hash::Merge": {
+      "new": "Self",
+      "merge": "Scalar/2"
+    },
+    "SQL::Abstract": {
+      "new": "Self",
+      "select insert update delete where": "Scalar"
+    },
+    "Class::Inspector": {
+      "loaded installed": "Bool/1",
+      "methods": "Scalar/1"
+    },
+    "DBIx::Class::Storage::DBI::Cursor": {
+      "storage": "@DBIx::Class::Storage::DBI"
+    }
+  },
+  "guarded_fields": {
+    "DBIx::Class::ResultSourceHandle": {
+      "schema": "@DBIx::Class::Schema"
+    }
+  },
+  "fields": {
+    "DBI::st": {
+      "Database": "DBI::db"
+    },
+    "DBI::db": {
+      "Driver": "DBI::dr"
+    },
+    "DBIx::Class::ResultSet": {
+      "result_source": "DBIx::Class::ResultSource"
+    },
+    "DBIx::Class::Row": {
+      "_result_source": "DBIx::Class::ResultSource"
+    }
+  },
+  "roles": {
+    "DBD::*::st": "DBI::st",
+    "DBD::*::dr": "DBI::dr",
+    "DBD::*::db": "DBI::db"
+  },
+  "tags": {
+    "DBI": {
+      ":sql_types": [
+        "SQL_VARCHAR",
+        "SQL_INTEGER",
+        "SQL_CHAR",
+        "SQL_NUMERIC",
+        "SQL_DECIMAL",
+        "SQL_SMALLINT",
+        "SQL_BIGINT",
+        "SQL_DATE",
+        "SQL_TIME",
+        "SQL_TIMESTAMP",
+        "SQL_LONGVARCHAR",
+        "SQL_BINARY",
+        "SQL_VARBINARY",
+        "SQL_LONGVARBINARY",
+        "SQL_DOUBLE",
+        "SQL_FLOAT",
+        "SQL_REAL",
+        "SQL_TINYINT",
+        "SQL_BIT",
+        "SQL_TYPE_DATE",
+        "SQL_TYPE_TIME",
+        "SQL_TYPE_TIMESTAMP",
+        "SQL_WVARCHAR",
+        "SQL_WLONGVARCHAR",
+        "SQL_WCHAR",
+        "SQL_BLOB",
+        "SQL_CLOB",
+        "SQL_ALL_TYPES"
+      ]
+    }
+  },
+  "defaults": {
+    "DBIx::Class::Carp": [
+      "carp",
+      "carp_once",
+      "carp_unique"
+    ]
+  },
+  "behaviors": {
+    "DBI::looks_like_number": "numeric_guard"
+  }
+}

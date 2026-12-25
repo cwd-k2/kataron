@@ -15,6 +15,10 @@ run = "cargo run --locked -p kataron-tools --no-default-features --bin kataron -
 [tasks.lsp]
 run = "cargo run --quiet --locked --bin kataron -- lsp"
 
+[tasks.layout]
+description = "Check repository ownership and development tooling"
+run = ["python3 -B tools/check_layout.py", "python3 -B -m unittest discover -s tools/tests"]
+
 [tasks.lint]
 run = [
   "cargo fmt --all --check",
@@ -35,16 +39,17 @@ run = "sh tools/build-perl.sh"
 
 [tasks.xs]
 depends = ["perl"]
-run = ["local/perl/bin/perl Makefile.PL", "make"]
+dir = "perl"
+run = ["../local/perl/bin/perl Makefile.PL", "make"]
 
 [tasks.test]
-depends = ["build", "xs", "lint"]
+depends = ["build", "xs", "lint", "layout"]
 env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}", KATARON_BIN = "{{config_root}}/target/debug/kataron" }
 run = [
   "cargo test --workspace --locked",
-  "make test",
-  "PERL5LIB=blib/lib:blib/arch target/debug/kataron run --native --strict example/magic.pl",
-  "target/debug/kataron check --strict example",
+  "make -C perl test",
+  "PERL5LIB=perl/blib/lib:perl/blib/arch target/debug/kataron run --native --strict example/magic.pl",
+  "target/debug/kataron check --strict --rules example/extension/kataron.rules.json example",
   "for name in ports result generics magic types; do target/debug/kataron run --strict example/$name.pl || exit 1; done",
   "python3 tools/check-orders-http.py",
 ]
@@ -52,15 +57,14 @@ run = [
 [tasks.bench]
 depends = ["build", "xs"]
 env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}" }
-run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron run --native tools/bench/runtime/magic.pl"
+run = "PERL5LIB=perl/blib/lib:perl/blib/arch target/debug/kataron run --native tools/bench/runtime/magic.pl"
 
 [tasks.rules]
-depends = ["xs"]
-run = "local/perl/bin/perl -Mblib kataron.rules.pl"
+run = "perl -Iperl/lib tools/generate-example-rules.pl"
 
 [tasks.editor]
 dir = "editors/vscode"
 run = ["npm ci --ignore-scripts", "npm run build"]
 
 [tasks.docs]
-run = "mkdocs build --strict"
+run = "mkdocs build --strict -f tools/docs/mkdocs.yml"

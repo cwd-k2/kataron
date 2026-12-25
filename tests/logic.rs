@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::{fs, process::Command};
 
 fn project() -> Rules {
-    Rules::parse([include_bytes!("../kataron.rules.json").as_slice()]).unwrap()
+    Rules::parse([include_bytes!("../example/extension/kataron.rules.json").as_slice()]).unwrap()
 }
 fn theory(rules: Value, goals: Value) -> Result<Rules, String> {
     let s = json!({"version":2,"rules":rules,"goals":goals}).to_string();
@@ -110,11 +110,16 @@ fn proof_cli_replays_without_running_search() {
     let dir = std::env::temp_dir().join(format!("kataron-replay-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let cert = dir.join("cert.json");
-    let out = Command::new(exe).arg("prove").output().unwrap();
+    let out = Command::new(exe)
+        .current_dir("example/extension")
+        .arg("prove")
+        .output()
+        .unwrap();
     assert!(out.status.success());
     fs::write(&cert, &out.stdout).unwrap();
     let verify = || {
         Command::new(exe)
+            .current_dir("example/extension")
             .arg("verify")
             .arg(&cert)
             .output()

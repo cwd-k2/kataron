@@ -9,7 +9,9 @@ from pathlib import Path
 import tarfile
 import tempfile
 
-from perl_bench import archive_bytes, check, compare_types, errors, require
+from tools.archives import archive_bytes
+
+from .perl_bench import check, compare_types, errors, require
 
 ARCHIVES = (
     ("https://www.cpan.org/src/5.0/perl-5.40.1.tar.gz",

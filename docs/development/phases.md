@@ -27,7 +27,7 @@ Materialization executes Perl compilation, which can run imports, BEGIN and CHEC
 
 ## Provider data
 
-A trusted build can also generate [portable rules](../rules/providers.md) with `perl -Ilib kataron.rules.pl`. The editor reads the resulting manifest as data. A manifest change invalidates the theory. Normal static analysis never executes the generator.
+A trusted build can also generate [portable rules](../rules/providers.md) with `perl -Iperl/lib tools/generate-example-rules.pl`. The editor reads the resulting manifest as data. A manifest change invalidates the theory. Normal static analysis never executes the generator.
 
 ## Native integration
 

@@ -8,15 +8,15 @@ No upstream code is installed or run. Each distribution has its own workspace.
 
 ## External interface checks
 
-Run `python3 tools/bench/corpus/interfaces.py` after a release build. The same `--archives` option works offline. The probe covers one existing function in each of 21 distributions. The Try::Tiny control adds a synthetic function and has no upstream implementation to pair.
+Run `python3 -B -m tools.bench.corpus.interfaces` after a release build. The same `--archives` option works offline. The probe covers one existing function in each of 21 distributions. The Try::Tiny control adds a synthetic function and has no upstream implementation to pair.
 
 For each function the probe checks a valid call, its inferred result and a bad argument, with a local `.pt`, alongside the unchanged module and from a separate consumer with only `-I` pointing to the distribution's library directory. The probe checks that the inferred symbols include the expected `.pt` from `lib/`. Module diagnostics must match the original baseline measured before writing the declaration. The original `HTTP::Status::is_success` can return its integer input on a false short circuit. Its interface uses `Bool | Int`. The separate rewritten control below always returns a comparison result.
 
 ## Client and source measurements
 
-Compare against [6b01948](https://github.com/cwd-k2/typist/commit/6b01948c10a058b5a15d53fab26ee71a92c51747) with project rules off. Use `python3 tools/bench/corpus/catalog.py` for the [five optional interfaces](../reference/extensions.md#optional-interface-collection). The script accepts the same offline archive directory as the larger suites.
+Compare against [6b01948](https://github.com/cwd-k2/typist/commit/6b01948c10a058b5a15d53fab26ee71a92c51747) with project rules off. Use `python3 -B -m tools.bench.corpus.catalog` for the [five optional interfaces](../reference/extensions.md#optional-interface-collection). The script accepts the same offline archive directory as the larger suites.
 
-The unchanged catalog client has 14 variables. Counting only declarations from the client file, 2 are complete with the default checker and 14 with `-Iinterfaces/lib`. Unchecked diagnostics fall from 11 to 0. Tests check the actual class names, status union, response fields, missing arguments, wrong receiver types and invalid form values. The client never runs during the check.
+The unchanged catalog client has 14 variables. Counting only declarations from the client file, 2 are complete with the default checker and 14 with `-Iext/lib`. Unchecked diagnostics fall from 11 to 0. Tests check the actual class names, status union, response fields, missing arguments, wrong receiver types and invalid form values. The client never runs during the check.
 
 For each upstream file separately, adding the corresponding declaration keeps errors at zero. Unchecked counts change from 45 to 47 for HTTP::Tiny, 3 to 4 for HTTP::Status, 33 to 27 for Mojo::URL, 45 to 49 for Mojo::Util and 12 to 12 for Module::Runtime. These checks expose additional obligations in implementation bodies, including the return from `post_form` and strings passed to `unquote`. A precise client type does not prove every implementation path.
 
@@ -40,7 +40,7 @@ Use Linux and Python 3.10 or later. From the repository root run
 
 ```sh
 cargo build --locked --release
-python3 tools/bench/corpus/libraries.py --runs 3 --lsp
+python3 -B -m tools.bench.corpus.libraries --runs 3 --lsp
 ```
 
 Use `--archives /path/to/downloads` for offline runs. The runner verifies
@@ -147,7 +147,7 @@ Use the [editor review](../reviews/editor.md) for interactive timings.
 The checker tracks scalar and list projections, declaration scope,
 conditional initialization, index ranges, alias writes and callback returns.
 External assumptions such as `Time::HiRes::gettimeofday` are recorded in
-[Perl definitions](https://github.com/cwd-k2/typist/blob/develop/definitions/perl.json). They supply no runtime proof.
+[the call catalog](https://github.com/cwd-k2/typist/tree/develop/src/analysis/src/check/call/api). They supply no runtime proof.
 Across both samples, the 20,496 raw hints include 13,911 unresolved
 methods, 3,384 unresolved calls and 1,061 unresolved barewords. These
 counts group JSON diagnostics with code `Unchecked` by the first two

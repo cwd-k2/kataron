@@ -20,7 +20,7 @@ class Orders(BaseHTTPRequestHandler):
         env = dict(os.environ, REQUEST_METHOD=self.command, QUERY_STRING=query,
                    CONTENT_TYPE=self.headers.get("Content-Type", ""),
                    CONTENT_LENGTH=str(size), CHECKOUT_DIR=self.server.directory)
-        proc = subprocess.run(["perl", "-Mblib", "-Iexample/checkout/lib",
+        proc = subprocess.run(["perl", "-Mblib=perl", "-Iexample/checkout/lib",
                                "example/checkout/orders.pl"], env=env,
                               input=self.rfile.read(size), capture_output=True,
                               timeout=10, check=True)

@@ -1,24 +1,11 @@
 """Common checks for the pinned Perl script and distribution suites."""
 from collections import Counter
-import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import time
-from urllib.request import urlopen
-
-
-def archive_bytes(url, digest, archives):
-    name = Path(url).name
-    if archives:
-        data = (archives / name).read_bytes()
-    else:
-        with urlopen(url, timeout=60) as src:
-            data = src.read()
-    require(hashlib.sha256(data).hexdigest() == digest, f"SHA-256 mismatch for {name}")
-    return data
 
 
 def require(ok, message):
