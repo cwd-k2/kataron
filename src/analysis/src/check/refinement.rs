@@ -74,7 +74,7 @@ impl Check<'_> {
                 let mut fields = BTreeMap::new();
                 for pair in instruction.inputs.as_chunks::<2>().0 {
                     let key = crate::extension::literal(pair[0])?;
-                    if !crate::rules::identifier(key) || pair[1].text().parse::<i128>().is_err() {
+                    if !crate::source::identifier(key) || pair[1].text().parse::<i128>().is_err() {
                         return None;
                     }
                     fields.insert(key, pair[1].text());

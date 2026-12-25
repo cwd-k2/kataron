@@ -45,7 +45,7 @@ impl Action {
         let mut certificates = kataron::Certificates::new();
         let mut count = 0;
         for (path, report) in reports {
-            for issue in report.issues {
+            for issue in report.issues() {
                 if issue.code != "Unchecked" || strict {
                     let (line, column) = ws.docs[&path].position(issue.span.start);
                     return Err(format!(
@@ -57,8 +57,8 @@ impl Action {
                     ));
                 }
             }
-            count += report.evidence.len();
-            certificates.insert(path, report.evidence);
+            count += report.evidence().len();
+            certificates.insert(path, report.into_evidence());
         }
         if count == 0 {
             return Err("no source proof obligations".into());

@@ -1,0 +1,138 @@
+{
+  "Mojo/File.pm": [
+    [
+      "canonpath getcwd;",
+      "canonpath(getcwd() // die 'no cwd');"
+    ]
+  ],
+  "Mojo/Server/CGI.pm": [
+    [
+      "my $len = $req->headers->content_length;",
+      "my $raw = $req->headers->content_length // '0'; die unless $raw =~ /^[0-9]+$/; my $len = int($raw);"
+    ]
+  ],
+  "DBIx/Class/Storage/DBI/Sybase.pm": [
+    [
+      "return $inf =~ /v([0-9\\.]+)/ ? $1 : 0;",
+      "return $inf =~ /v([0-9]+(?:\\.[0-9]+)?)(?![.0-9])/ ? 0 + $1 : 0;"
+    ]
+  ],
+  "HTTP/Response.pm": [
+    [
+      "my $age_v = $self->header('Age');",
+      "my $raw = $self->header('Age') // '0'; die unless $raw =~ /^[0-9]+$/; my $age_v = int($raw);"
+    ]
+  ],
+  "LWP/UserAgent.pm": [
+    [
+      "my ($content_length) = $response->header('Content-length');",
+      "my $raw = $response->header('Content-length'); die if defined($raw) && $raw !~ /^[0-9]+$/; my $content_length = defined($raw) ? int($raw) : undef;"
+    ]
+  ],
+  "DBD/Proxy.pm": [
+    [
+      "$max_proto_ver = $server_ver_num >=",
+      "die 'invalid version' unless defined $server_ver_num && $server_ver_num =~ /^\\d+(?:\\.\\d+)?$/; $server_ver_num = 0 + $server_ver_num; $max_proto_ver = $server_ver_num >="
+    ]
+  ],
+  "DBD/ExampleP.pm": [
+    [
+      "($f) = ($f =~ m/^(.*)$/);",
+      "($f) = ($f =~ m/^(.*)$/); die 'invalid filename' unless defined $f;"
+    ]
+  ],
+  "DBIx/Class/Storage/DBI.pm": [
+    [
+      "my @verparts = split (/\\./, $numeric_version);",
+      "my @verparts = map { die 'invalid part' unless /^\\d+$/; int($_) } split (/\\./, $numeric_version);"
+    ]
+  ],
+  "Test2/IPC/Driver/Files.pm": [
+    [
+      "my ($pid, $tid) = <$fh>;",
+      "my ($pid, $tid) = <$fh>; die 'invalid ids' unless defined $pid && defined $tid && $pid =~ /^\\d+$/ && $tid =~ /^\\d+$/; ($pid,$tid)=(int($pid),int($tid));"
+    ],
+    [
+      "my ($pid, $tid, $eid) = splice(@parts, 0, 3);",
+      "my ($pid, $tid, $eid) = splice(@parts, 0, 3); die 'invalid event id' unless defined $eid && $eid =~ /^[0-9]+$/; $eid = int($eid);"
+    ]
+  ],
+  "Mojo/UserAgent/Transactor.pm": [
+    [
+      "$current_size = -s $file;",
+      "$current_size = -s $file // die $!;"
+    ]
+  ],
+  "Plack/Util.pm": [
+    [
+      "(-s $body) - tell($body)",
+      "(-s $body // die $!) - tell($body)"
+    ]
+  ],
+  "DBI/ProfileDumper.pm": [
+    [
+      "if (-s $fh == 0)",
+      "if ((-s $fh // die $!) == 0)"
+    ]
+  ],
+  "Mojo/DOM.pm": [
+    [
+      "_nodes($first, 1)->[0]",
+      "(_nodes($first, 1) // [])->[0]"
+    ]
+  ],
+  "PPI/Element.pm": [
+    [
+      "return $self->location()->[3];",
+      "my $loc = $self->location() or return undef; return $loc->[3];"
+    ]
+  ],
+  "PPI/Normal/Standard.pm": [
+    [
+      "my $remove_pragma = map",
+      "my $remove_pragma = { map"
+    ],
+    [
+      "};\nsub remove_useless_pragma",
+      "} };\nsub remove_useless_pragma"
+    ]
+  ],
+  "DateTime/PP.pm": [
+    [
+      ": $EndOfLastMonthDayOfYear[$m]\n    );",
+      ": $EndOfLastMonthDayOfYear[$m]\n    ) // die 'invalid month';"
+    ]
+  ],
+  "DateTime.pm": [
+    [
+      ": $QuarterLengths[ $_[0]->quarter - 1 ]\n    );",
+      ": $QuarterLengths[ $_[0]->quarter - 1 ]\n    ) // die 'invalid quarter';"
+    ],
+    [
+      "return $self->compare($lower) > 0 && $self->compare($upper) < 0;",
+      "return ($self->compare($lower) // die 'missing lower') > 0 && ($self->compare($upper) // die 'missing upper') < 0;"
+    ],
+    [
+      ": $MonthLengths[ $_[2] - 1 ]\n    );",
+      ": $MonthLengths[ $_[2] - 1 ]\n    ) // die 'invalid month';"
+    ]
+  ],
+  "URI/_server.pm": [
+    [
+      "$port == $self->default_port)",
+      "$port == ($self->default_port // -1))"
+    ]
+  ],
+  "LWP/Protocol/file.pm": [
+    [
+      "my $bytes = sysread($fh, $content, $size);",
+      "my $bytes = sysread($fh, $content, $size) // die 'read failed';"
+    ]
+  ],
+  "LWP/Protocol/http.pm": [
+    [
+      "my $time_before;",
+      "my $time_before = time;"
+    ]
+  ]
+}

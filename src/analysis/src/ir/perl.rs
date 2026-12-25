@@ -1,7 +1,7 @@
 //! Decode a single structural OP tree independently of source parsing.
 //! Never treat an unknown opcode as a no-op or import a partial function.
 use super::{Inst, Instruction, Op, Program};
-use crate::{index, syntax::Expr};
+use crate::syntax::Expr;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
@@ -158,7 +158,7 @@ impl<'a> Body<'a> {
     // Recover exact source coordinates only for a complete, ordered match.
     fn link(&self, sub: Expr<'a>, body: Expr<'a>) -> Option<Program<'a>> {
         let mut linked = Program::default();
-        let params = index::params(sub);
+        let params = crate::source::params(sub);
         if params.len() != self.params.len() {
             return None;
         }

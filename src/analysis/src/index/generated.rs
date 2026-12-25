@@ -40,7 +40,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                 && let Some(arg) = n.children().get(1)
                 && let [key, value] = arg.list().as_slice()
                 && let Some(name) = extension::literal(*key)
-                && crate::rules::identifier(name)
+                && crate::source::identifier(name)
             {
                 let result = match value.kind() {
                     "number" if value.text().parse::<i64>().is_ok() => Int,
@@ -79,7 +79,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                     None
                 };
                 let name = if flag.is_some() { &raw[1..] } else { raw };
-                if !crate::rules::identifier(name) {
+                if !crate::source::identifier(name) {
                     continue;
                 }
                 if hash {
@@ -147,7 +147,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                 Names::AfterGroup => rest,
             };
             for (name, span) in items.iter().copied().flat_map(names) {
-                if crate::rules::identifier(name) {
+                if crate::source::identifier(name) {
                     // Require the provider to be present in the actual lineage at lookup.
                     insert(
                         format!("#method:{pkg}::{name}"),

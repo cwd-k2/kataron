@@ -123,7 +123,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                     continue;
                 };
                 if attributes.is_empty()
-                    || !attributes.iter().all(|(s, _)| crate::rules::identifier(s))
+                    || !attributes.iter().all(|(s, _)| crate::source::identifier(s))
                 {
                     continue;
                 }

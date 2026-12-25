@@ -34,15 +34,15 @@ my $bad=$obj->name('wrong');
         .replace("PARENT", parent);
         w.insert("test", source);
         let r = w.analyze().remove("test").unwrap();
-        assert_eq!(r.issues.len(), 1, "{parent} {:?}", r.issues);
-        assert_eq!(r.issues[0].code, "TypeMismatch");
+        assert_eq!(r.issues().len(), 1, "{parent} {:?}", r.issues());
+        assert_eq!(r.issues()[0].code, "TypeMismatch");
         for (key, ty) in [("$x", "Int"), ("$n", "Str"), ("code", "[Pure](Any) -> Str")] {
             assert!(
-                r.symbols
+                r.symbols()
                     .iter()
                     .any(|s| s.declaration && s.name == key && s.notation() == ty),
                 "{key} {:?}",
-                r.symbols
+                r.symbols()
             );
         }
     }
@@ -58,11 +58,11 @@ fn dynamic_and_overwritten_classes_do_not_inherit_by_shape() {
             "package A; sub new {{ {body} }} sub label {{ 1 }} package main; my $o=A->new; my $x=$o->label();"
         ));
         assert!(
-            r.issues
+            r.issues()
                 .iter()
                 .any(|d| d.code == "Unchecked" && d.message.contains("method label")),
             "{body} {:?}",
-            r.issues
+            r.issues()
         );
     }
 }
@@ -78,20 +78,20 @@ fn explicit_empty_import_suppresses_defaults() {
             "package Shop; use Exporter 'import'; our @EXPORT=qw(price); sub price {{ 1 }} package Main; use Shop{args}; my $i: Int=price();"
         ));
         assert_eq!(
-            r.issues.iter().any(|d| d.code == "Unchecked"),
+            r.issues().iter().any(|d| d.code == "Unchecked"),
             unresolved,
             "{args} {:?}",
-            r.issues
+            r.issues()
         );
     }
 }
 #[test]
 fn file_size_is_fallible_even_after_a_previous_stat() {
     let r = check("my $f='path'; if (-f $f) { my $n: Int = -s $f; }");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
     let r = check("my $f='path'; my $n: Int = -s $f // die $!; my $p: Int=tell($f);");
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
 }
 
 #[test]
@@ -109,11 +109,11 @@ fn repetition_preserves_list_slots_only_in_list_context() {
         ("@many", "Array<Int>"),
     ] {
         assert!(
-            r.symbols
+            r.symbols()
                 .iter()
                 .any(|s| s.declaration && s.name == key && s.notation() == ty),
             "{key} {:?}",
-            r.symbols
+            r.symbols()
         );
     }
 }
@@ -121,21 +121,21 @@ fn repetition_preserves_list_slots_only_in_list_context() {
 fn all_numeric_alternatives_can_be_used_in_arithmetic() {
     let r =
         check("sub amount($x: Int | Bool) { $x + 1 } sub bad($x: Int | Bool | Undef) { $x + 1 }");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert!(r.issues[0].message.contains("Undef"));
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert!(r.issues()[0].message.contains("Undef"));
 }
 #[test]
 fn post_test_writes_precede_the_first_condition() {
     for (op, errors) in [("do { $i=1 } until $i", 0), ("$i=1 until $i", 1)] {
         let r = check(&format!("my $i; {op}; my $x: Int = $i;"));
-        assert_eq!(r.issues.len(), errors, "{op} {:?}", r.issues);
+        assert_eq!(r.issues().len(), errors, "{op} {:?}", r.issues());
     }
 }
 #[test]
 fn unary_plus_binds_to_an_open_named_unary_operator() {
     let r = check("sub norm {my $s: Str = ucfirst lc +shift;} my $i = lc() + 2;");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert!(r.issues[0].message.contains("numeric operand"));
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert!(r.issues()[0].message.contains("numeric operand"));
 }
 #[test]
 fn signed_decimal_evidence_is_local_and_requires_a_complete_match() {
@@ -146,13 +146,13 @@ fn signed_decimal_evidence_is_local_and_requires_a_complete_match() {
         if ($s =~ /^[0-9]+$/) { $s='x'; my $z=$s+1; }
     }",
     );
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
 }
 #[test]
 fn substr_can_start_at_zero_even_on_the_empty_string() {
     let r = check("my $s: Str = substr('',0,-4); my $v: Str = substr('',2,1);");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn guarded_index_usage_does_not_impose_numeric_arguments_on_other_paths() {
         my $bad: Int = 'bad';
     ",
     );
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
-    assert!(!r.issues[0].message.contains("select_item"));
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
+    assert!(!r.issues()[0].message.contains("select_item"));
 }

@@ -47,11 +47,11 @@ DBIx::Class went from 181 unverified arguments to 92, Type::Tiny from 71 to 18, 
 Build both revisions in release mode. Set `BASELINE` to the earlier `kataron` executable supporting the same subcommands. Each command verifies archive hashes. The first two also check annotated copies, valid and invalid callers and unsaved LSP changes.
 
 ~~~sh
-python3 -B -m tools.bench.corpus.libraries --runs 2 --baseline "$BASELINE" --requirements-audit target/main.csv --lsp
-python3 -B -m tools.bench.corpus.libraries --runs 2 --survey --baseline "$BASELINE" --requirements-audit target/survey.csv --lsp
+perl tools/bin/kataron-dev libraries --runs 2 --baseline "$BASELINE" --requirements-audit target/main.csv --lsp
+perl tools/bin/kataron-dev libraries --runs 2 --survey --baseline "$BASELINE" --requirements-audit target/survey.csv --lsp
 cat target/main.csv >target/call-requirements.csv
 tail -n +2 target/survey.csv >>target/call-requirements.csv
-python3 -B -m tools.bench.corpus.scripts --baseline "$BASELINE"
+perl tools/bin/kataron-dev scripts --baseline "$BASELINE"
 ~~~
 
 The 22 annotated copies produced 8,666 Unchecked diagnostics, including 4,599 unresolved methods and 330 unverified arguments. They retained 72 errors. Every copy passed the caller controls and the LSP edit and repair sequence.

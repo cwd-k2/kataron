@@ -58,4 +58,4 @@ To try the extension without installing it, omit `make install` and run `perl -M
 
 ## Development
 
-Run `cargo test --locked --workspace` to include library tests after building XS. Start with the [repository layout](docs/development/layout.md), [architecture](docs/development/architecture.md) and [build and verification guide](docs/development/verification.md).
+Run `cargo test --locked --workspace` to include library tests after building XS. For development-only commands, run `perl tools/bin/kataron-dev help` and see the [tooling guide](tools/README.md). Start with the [repository layout](docs/development/layout.md), [architecture](docs/development/architecture.md) and [build and verification guide](docs/development/verification.md).

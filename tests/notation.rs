@@ -21,7 +21,7 @@ fn codes(s: &str) -> Vec<&'static str> {
     let mut w = Workspace::default();
     w.insert("types.pl", s.into());
     w.analyze()["types.pl"]
-        .issues
+        .issues()
         .iter()
         .map(|i| i.code)
         .collect()
@@ -203,14 +203,17 @@ fn aliases_are_scoped_and_expansion_is_bounded() {
         "use Types qw(Box); my $x: Box<Int>={item=>1};".into(),
     );
     let mut snapshot = w.snapshot();
-    assert!(snapshot.reports["app.pl"].issues.is_empty());
+    assert!(snapshot.reports()["app.pl"].issues().is_empty());
     w.insert(
         "Types.pm",
         "package Types; use Kataron; our @EXPORT_OK = qw(Box); def Box<a: Type>: Type = +{ item: ArrayRef<a> };"
             .into(),
     );
     assert!(!snapshot.update(&w, "Types.pm"));
-    assert_eq!(snapshot.reports["app.pl"].issues[0].code, "TypeMismatch");
+    assert_eq!(
+        snapshot.reports()["app.pl"].issues()[0].code,
+        "TypeMismatch"
+    );
     let nested = format!("{}Int{}", "Dup<".repeat(16), ">".repeat(16));
     assert_eq!(
         codes(&format!(

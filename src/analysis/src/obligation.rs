@@ -4,7 +4,7 @@ use crate::{
     rules::Rules,
     types::{Judgment, Verdict},
 };
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Obligation {
     span: Span,
     goal: Judgment,

@@ -17,7 +17,7 @@ run = "cargo run --quiet --locked --bin kataron -- lsp"
 
 [tasks.layout]
 description = "Check repository ownership and development tooling"
-run = ["python3 -B tools/check_layout.py", "python3 -B tools/check_architecture.py", "python3 -B -m unittest discover -s tools/tests"]
+run = ["perl tools/bin/kataron-dev layout", "perl tools/bin/kataron-dev architecture", "prove -Itools/lib tools/t"]
 
 [tasks.lint]
 run = [
@@ -35,7 +35,7 @@ run = [
 
 [tasks.perl]
 description = "Prepare the isolated Magic v2 interpreter"
-run = "sh tools/build-perl.sh"
+run = "perl tools/bin/kataron-dev perl"
 
 [tasks.xs]
 depends = ["perl"]
@@ -51,7 +51,7 @@ run = [
   "PERL5LIB=perl/blib/lib:perl/blib/arch target/debug/kataron run --native --strict example/magic.pl",
   "target/debug/kataron check --strict --rules example/extension/kataron.rules.json example",
   "for name in ports result generics magic types; do target/debug/kataron run --strict example/$name.pl || exit 1; done",
-  "python3 tools/check-orders-http.py",
+  "perl tools/bin/kataron-dev checkout",
 ]
 
 [tasks.bench]
@@ -60,11 +60,12 @@ env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}" }
 run = "PERL5LIB=perl/blib/lib:perl/blib/arch target/debug/kataron run --native tools/bench/runtime/magic.pl"
 
 [tasks.rules]
-run = "perl -Iperl/lib tools/generate-example-rules.pl"
+run = "perl tools/bin/kataron-dev rules"
 
 [tasks.editor]
 dir = "editors/vscode"
 run = ["npm ci --ignore-scripts", "npm run build"]
 
 [tasks.docs]
-run = "mkdocs build --strict -f tools/docs/mkdocs.yml"
+depends = ["build"]
+run = "perl tools/bin/kataron-dev docs --binary target/debug/kataron"

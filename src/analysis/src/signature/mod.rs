@@ -1,5 +1,4 @@
-pub mod contract;
-pub use crate::index::{contract::head, dictionary::resolve, dictionary_key};
+pub(crate) mod contract;
 use crate::types::{Effects, Fields, Judgment, Names, Sig, Ty, Ty::*};
 
 // Split static lists at their own nesting level.

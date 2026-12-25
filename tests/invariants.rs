@@ -5,11 +5,11 @@ fn analyze(text: &str) -> Report {
     w.analyze().remove("check.pl").unwrap()
 }
 fn codes(text: &str) -> Vec<&'static str> {
-    analyze(text).issues.into_iter().map(|d| d.code).collect()
+    analyze(text).issues().iter().map(|d| d.code).collect()
 }
 fn valid(text: &str) {
     let r = analyze(text);
-    assert!(r.issues.is_empty(), "{text}: {:?}", r.issues);
+    assert!(r.issues().is_empty(), "{text}: {:?}", r.issues());
 }
 #[test]
 fn constrained_alias() {
@@ -56,7 +56,7 @@ fn exported_interface() {
         "package P; def Id: Type=Int; package Q; sub foo($n: Id){$n}",
     ] {
         w.insert("check.pl", code.into());
-        assert!(!w.analyze()["check.pl"].issues.is_empty(), "{code}");
+        assert!(!w.analyze()["check.pl"].issues().is_empty(), "{code}");
     }
 }
 
@@ -136,10 +136,10 @@ fn isolated_updates() {
     ] {
         w.insert("a", code.into());
         s.update(&w, "a");
-        assert!(!s.rechecked.contains("c"));
+        assert!(!s.rechecked().contains("c"));
         for (p, r) in w.analyze() {
-            assert_eq!(s.reports[&p].issues, r.issues);
-            assert_eq!(s.reports[&p].symbols, r.symbols)
+            assert_eq!(s.reports()[&p].issues(), r.issues());
+            assert_eq!(s.reports()[&p].symbols(), r.symbols())
         }
     }
 }
@@ -182,8 +182,8 @@ fn editing_a_call_can_create_a_cycle() {
     let mut s = w.snapshot();
     w.insert("x", "sub estimate(){estimate()}".into());
     s.update(&w, "x");
-    assert_eq!(s.reports["x"].issues, w.analyze()["x"].issues);
-    assert_eq!(s.reports["x"].issues[0].code, "Unchecked");
+    assert_eq!(s.reports()["x"].issues(), w.analyze()["x"].issues());
+    assert_eq!(s.reports()["x"].issues()[0].code, "Unchecked");
 }
 #[test]
 fn writes_through_a_second_call() {
@@ -194,11 +194,11 @@ fn writes_through_a_second_call() {
     let r = analyze(&format!(
         "{declarations} if(defined $r->{{n}}) {{ relay($s); my $n:Int=$r->{{n}}; }}"
     ));
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
     assert!(
-        r.issues[0].message.contains("initializer"),
+        r.issues()[0].message.contains("initializer"),
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 #[test]

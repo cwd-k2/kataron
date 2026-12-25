@@ -60,7 +60,7 @@ impl Bindings<'_> {
 
 pub fn collect(doc: &Document, report: &Report) -> Vec<Highlight> {
     let bindings = Bindings {
-        symbols: report.symbols.iter().map(|s| (s.span.start, s)).collect(),
+        symbols: report.symbols().iter().map(|s| (s.span.start, s)).collect(),
         report,
     };
     let mut tokens = vec![];

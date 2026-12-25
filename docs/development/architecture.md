@@ -41,7 +41,7 @@ flowchart TD
 | `kataron-types` | `src/types/` | Type algebra, structural inclusion and effect evidence |
 | `kataron-logic` | `src/logic/` | Terms, clause evaluation and certificate replay |
 
-Run `mise run layout` to check the permitted edges from Cargo metadata. Add a package only when an interface and independent consumers justify a new boundary. Keep the tightly coupled inference scheduler, dependency graph and incremental state together. The [verification guide](verification.md) covers isolated builds.
+Run `mise run layout` to check the permitted edges from Cargo metadata, actual CLI and server dependency graphs and selected internal module boundaries. Add a package only when an interface and independent consumers justify a new boundary. Keep the tightly coupled inference scheduler, dependency graph and incremental state together. The [verification guide](verification.md) covers isolated builds.
 
 ## Analysis lifetime
 
@@ -51,19 +51,30 @@ flowchart TD
     Project --> Workspace[In-memory workspace]
     Buffers[Unsaved buffers] --> Workspace
     Workspace --> Validate[Validate interfaces]
-    Validate --> Index[Scopes and declarations]
-    Index --> Solve[IR and shared solver]
+    Validate --> Bind[Bind imports and static declarations]
+    Bind --> Rules[Local axioms]
+    Rules --> Link[Link routines and interfaces]
+    Bind --> Link
+    Link --> Contracts[Explicit contracts]
+    Link --> IR[Routine instructions]
+    Contracts --> Solve[Shared solver]
+    IR --> Solve
     Solve --> Reports[Reports]
     Solve --> View[Borrowed Checked view]
     Solve --> Snapshot[Incremental snapshot]
     View --> Perl[Perl and runtime witnesses]
     Reports --> CLI[Diagnostics and certificates]
-    Reports --> Editor[Editor queries]
-    Snapshot --> Editor
+    Snapshot --> Editor[Editor queries]
     Snapshot -->|affected readers| Solve
 ```
 
-`Workspace::analyze` returns reports. `analyze_with` gives a consumer a read-only `Checked` view during the same solve. The view ties the source, resolved functions, constructors, package names, instructions and reports to one analysis lifetime. The emitter uses the package scopes from that solve. It never runs declaration collection. It interprets explicit runtime annotations with the shared signature functions so inferred values do not introduce new runtime guards.
+`Workspace::analyze` returns reports. `analyze_with` gives a consumer a read-only `Checked` view during the same solve. The view ties the source, resolved functions, constructors, package names, instructions and reports to one analysis lifetime. `Checked::annotations` provides explicit source signatures, variable contracts, validation types and dictionary selections. Both the checker and emitter use these facts. A result inferred for a partially annotated function cannot introduce a runtime guard.
+
+The binding pass visits providers in dependency order. Each provider supplies type names and export locations to its consumers. Source axioms reuse those bindings. If a derived manifest alias changes the import environment, binding runs again under the new rules. Linking proceeds in file order for deterministic duplicate diagnostics. IR lowering, cycle detection and runtime witness selection all visit the same declaration sites.
+
+A `Document` holds an immutable, reference-counted revision. An edit detaches only the modified revision. The filtered view for a malformed interface replaces its input with an empty document while retaining the original for editor ranges. Unaffected syntax trees and text remain shared. `Snapshot::update` checks the identity of all other inputs before trusting a single-file edit hint. A second pending change forces a fresh solve. The edited declaration set is reused for the local and affected-file passes when its import environment remains valid.
+
+A snapshot owns both inputs and results. Navigation and field grouping accept only this pair. The editor reads the solved revision even while the session is preparing a draft. `Report` exposes slices and position queries. Invalidation uses the structured convergence state, independent of diagnostic wording. The CLI includes `inferenceComplete: false` in JSON on budget exhaustion.
 
 Only `snapshot` preserves the original declaration index and incremental bookkeeping. Every mode uses the same checking and final reporting pass. Source certificate replay supplies evidence to this pass. Project proof replay validates derivations without saturating the input theory.
 
@@ -125,6 +136,9 @@ Paths in each table are relative to the indicated directory.
 | --- | --- |
 | `index/scopes.rs` | Record lexical regions and binder identities for the report |
 | `extension.rs` | Library exports, explicit imports and literal names |
+| `index/bindings.rs` and `index/link.rs` | Bind static declarations and link executable routines in separate phases |
+| `index/annotations.rs` | Resolve annotations in package and lexical binder scope, preserving implicit slots |
+| `report.rs` | Provide read-only queries over diagnostics, symbols, storage and proofs |
 | `index/` | Package and function indexing. contract.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
 | `index/generated.rs` | Index static builder declarations from `ext/models/providers.json` separately from ordinary package functions |
 | `index/hierarchy.rs` | Collect literal parents and MRO preferences, select an order and record reads of inherited and missing methods |
@@ -141,6 +155,7 @@ Paths in each table are relative to the indicated directory.
 | `workspace/dependencies.rs` | Maintain reverse edges for symbol and module readers |
 | `workspace/inference.rs` | Schedule the fixed point and finalize reports |
 | `workspace/interfaces/validate.rs` and `workspace/interfaces.rs` | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
+| `workspace/bindings.rs` | Resolve type exports and the rule environment before linking |
 | `workspace/mod.rs` | In-memory documents, cross-file resolution, analysis snapshots and invalidation |
 | `workspace/update.rs` | Select affected files, refresh providers and decide when to rebuild |
 
@@ -225,10 +240,10 @@ Paths in each table are relative to the indicated directory.
 | `src/cli/filter.rs` | Validate the private Perl byte-stream protocol and load providers |
 | `src/cli/execute.rs` | Start the requested Perl interpreter for execution or materialization |
 | `src/cli` | Terminal diagnostics, project and source proof modes |
-| `src/lsp/src/protocol.rs` and `src/lsp/src/session.rs` | Convert protocol locations and manage project updates, overlays and publication |
+| `src/lsp/src/protocol.rs` and `src/lsp/src/session/` | Convert protocol locations. The session coordinates versioned buffers, source discovery and diagnostic publication in separate modules |
 | `src/lsp/src/tokens.rs` | Advertise token kinds, clip ranges, split lines and encode UTF-16 deltas for the editor |
 | `src/lsp` | Document updates and editor queries including proof hover |
-| `tools/bench/corpus/lsp_wire.py` | Frame batch and interactive JSON-RPC exchanges for the corpus probes |
+| `tools/lib/Kataron/Dev/LSP.pm` | Frame batch and interactive JSON-RPC exchanges for the corpus probes |
 | `perl/xs/keywords.h` | Handle lexical keywords and runtime declarations in the live Perl parser |
 | `perl/xs/magic/code.h` | [CODE Magic](../reference/magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
 | `perl/xs/magic/contracts.h` | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
@@ -258,11 +273,11 @@ Rust reconstructs instructions from the stream and associates operands with exac
 
 The compiled subset includes required positional signatures, scalar declarations and writes, simple literals, anonymous arrays and hashes, multiple return operands, arithmetic, comparisons, `defined`, `length`, `uc`, direct calls within a package, conditional blocks, guards, ternaries and returns. Unsupported ops, ambiguous shadowing and mismatches such as constant folding fall back to source for the whole sub. Source-only constructs such as method calls and container access use syntax adapters. Saved source is still parsed for declarations, project rules, diagnostics, source alignment and fallback. This is not an OP-only file checker.
 
-`Report.compiled` lists linked functions. With `--verbose`, the CLI prints these names on stderr with a `[Perl OP/PAD]` marker. See `tests/ir.rs` for parity checks against live Perl and for stale input cases.
+`Report::compiled()` lists linked functions. With `--verbose`, the CLI prints these names on stderr with a `[Perl OP/PAD]` marker. See `tests/ir.rs` for parity checks against live Perl and for stale input cases.
 
 ## From a lexical declaration to a PAD slot
 
-The checker records storage bounds in each file's `Report.storage`, keyed by the declaration's starting byte. Flow analysis tracks the current value type separately. A read or write points to its resolved definition. The proof encoder uses that location to select a parameter or local ordinal, so it can reuse the checker's binding and type decisions.
+The checker records storage bounds in each file's `Report::storage_types()`, keyed by the declaration's starting byte. Flow analysis tracks the current value type separately. A read or write points to its resolved definition. The proof encoder uses that location to select a parameter or local ordinal, so it can reuse the checker's binding and type decisions.
 
 At CHECK, Perl validates the required fields of the complete response before dispatching individual functions. XS builds a temporary map between local ordinals and PAD offsets while inspecting each CV. Only a complete match allows installation. The CV retains a snapshot of the matched metadata. The temporary map is discarded before normal execution.
 

@@ -1120,7 +1120,7 @@ fn field_operations_follow_identity_across_modules_and_unsaved_edits() {
         w.insert(path.to_str().unwrap(), text);
     }
     for r in w.analyze().values() {
-        assert!(r.issues.is_empty(), "{:?}", r.issues);
+        assert!(r.issues().is_empty(), "{:?}", r.issues());
     }
 }
 

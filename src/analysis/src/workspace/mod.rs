@@ -1,5 +1,7 @@
 //! In-memory documents, semantic dependencies and incremental analysis.
+mod bindings;
 mod checked;
+pub use crate::index::Annotations;
 pub use checked::{Checked, Routine};
 mod dependencies;
 mod inference;
@@ -12,15 +14,15 @@ use crate::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Workspace {
     pub docs: BTreeMap<String, Document>,
     rules: Arc<crate::rules::Rules>,
-    compiled: crate::ir::Compiled,
+    compiled: Arc<crate::ir::Compiled>,
 }
 impl Workspace {
     pub fn load_perl_ops(&mut self, json: &[u8]) -> Result<(), String> {
-        self.compiled = crate::ir::Compiled::parse(json)?;
+        self.compiled = Arc::new(crate::ir::Compiled::parse(json)?);
         Ok(())
     }
     pub fn set_rules(&mut self, rules: crate::rules::Rules) {
@@ -57,9 +59,8 @@ impl Workspace {
         let mut reports = Reports::new();
         let validated = interfaces::validated(&self.docs, &mut reports);
         let docs = validated.as_ref();
-        let local = self.rules.with_source(docs, &mut reports);
+        let ((libraries, mut bindings), local) = bindings::prepare(docs, &self.rules, &mut reports);
         let rules = local.as_ref().unwrap_or(&self.rules);
-        let libraries = extension::exports(docs, rules);
         let mut idx = Index::new();
         let mut contracts = Index::new();
         let mut types = BTreeMap::new();
@@ -72,7 +73,14 @@ impl Workspace {
             };
             types.insert(
                 path.as_str(),
-                index::collect(path, doc.root(), target, out, &libraries, rules),
+                index::link(
+                    path,
+                    doc.root(),
+                    target,
+                    out,
+                    bindings.remove(path).unwrap(),
+                    rules,
+                ),
             );
         }
         let paired = index::interfaces::attach(&mut idx, contracts, &mut reports);
@@ -82,12 +90,12 @@ impl Workspace {
             scope.hierarchy = hierarchy.clone();
             scope.defaults = defaults.clone()
         }
-        let programs: BTreeMap<_, _> = docs
+        let programs: BTreeMap<_, _> = types
             .iter()
-            .map(|(path, doc)| {
+            .map(|(&path, scope)| {
                 (
-                    path.as_str(),
-                    crate::ir::Program::lower(doc.root(), path, &self.compiled),
+                    path,
+                    crate::ir::Program::lower(&scope.sites, path, &self.compiled),
                 )
             })
             .collect();
@@ -113,7 +121,7 @@ impl Workspace {
             state.hierarchy = hierarchy;
             state.rechecked = docs.keys().cloned().collect();
             state.defaults = defaults;
-            state.rules = self.rules.clone();
+            state.inputs = self.clone();
             state.source_rules = local.is_some();
             state.global_files = docs
                 .iter()
@@ -150,15 +158,27 @@ fn global_declarations(doc: &Document) -> bool {
 #[derive(Default)]
 pub struct Snapshot {
     dependencies: dependencies::Graph,
-    pub rechecked: std::collections::BTreeSet<String>,
+    rechecked: std::collections::BTreeSet<String>,
     hierarchy: Arc<index::hierarchy::Hierarchy>,
     defaults: Arc<BTreeMap<String, Vec<String>>>,
-    rules: Arc<crate::rules::Rules>,
+    inputs: Workspace,
     source_rules: bool,
     global_files: std::collections::BTreeSet<String>,
     library_files: BTreeMap<String, String>,
     libraries: extension::Libraries,
     declared: Index,
     resolved: Index,
-    pub reports: Reports,
+    reports: Reports,
+}
+
+impl Snapshot {
+    pub fn workspace(&self) -> &Workspace {
+        &self.inputs
+    }
+    pub fn reports(&self) -> &Reports {
+        &self.reports
+    }
+    pub fn rechecked(&self) -> &std::collections::BTreeSet<String> {
+        &self.rechecked
+    }
 }

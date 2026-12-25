@@ -13,7 +13,7 @@ fn workspace(s: &str) -> Workspace {
 }
 fn codes(s: &str) -> Vec<&'static str> {
     workspace(s).analyze()["app.pl"]
-        .issues
+        .issues()
         .iter()
         .map(|d| d.code)
         .collect()
@@ -31,7 +31,7 @@ fn structural_propositions_use_the_assignment_relation() {
         def proof8: IsSubtype<(Int) -> Num, [Pure](Int) -> Num> = auto_prove();
         def proof9: IsSubtype<+{}, +{ x?: Int }> = auto_prove();"#;
     let r = workspace(s).analyze();
-    assert_eq!(r["app.pl"].evidence.len(), 4, "{r:?}");
+    assert_eq!(r["app.pl"].evidence().len(), 4, "{r:?}");
     assert_eq!(codes(s), ["Unproven"; 5]);
     assert_eq!(
         codes("my $a: ArrayRef<Int>=[1]; my $b: ArrayRef<Num>=$a;"),
@@ -67,9 +67,9 @@ fn recursive_instances_cannot_leak_between_calls_or_functions() {
         show([[1]]); show([1.2]); show($missing);"#;
     let mut w = workspace(s);
     let mut snap = w.snapshot();
-    let report = &snap.reports["app.pl"];
+    let report = &snap.reports()["app.pl"];
     let printable = |r: &kataron::Report| {
-        r.evidence
+        r.evidence()
             .iter()
             .filter(|p| p.goal.starts_with("Printable<"))
             .count()
@@ -78,20 +78,20 @@ fn recursive_instances_cannot_leak_between_calls_or_functions() {
     assert_eq!(codes(s), ["Unproven", "Unproven", "Unproven"]);
     w.insert("app.pl", s.replace("[1.2]", "[123]"));
     assert!(snap.update(&w, "app.pl"));
-    assert_eq!(printable(&snap.reports["app.pl"]), 3);
-    assert_eq!(snap.reports["app.pl"].issues.len(), 2);
+    assert_eq!(printable(&snap.reports()["app.pl"]), 3);
+    assert_eq!(snap.reports()["app.pl"].issues().len(), 2);
 }
 #[test]
 fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
     let s = include_str!("../example/extension/constraints.pl");
     let w = workspace(s);
     let r = w.analyze();
-    assert!(r["app.pl"].issues.is_empty(), "{r:?}");
-    let original: Certificates = r.into_iter().map(|(k, v)| (k, v.evidence)).collect();
+    assert!(r["app.pl"].issues().is_empty(), "{r:?}");
+    let original: Certificates = r.into_iter().map(|(k, v)| (k, v.into_evidence())).collect();
     assert_eq!(original["app.pl"].len(), 8); // five claims and three inferred bodies
     let valid = |proof: &Certificates| {
         w.verify_sources(proof)
-            .is_ok_and(|r| r["app.pl"].issues.is_empty())
+            .is_ok_and(|r| r["app.pl"].issues().is_empty())
     };
     assert!(valid(&original));
     assert!(!valid(&Certificates::new()));
@@ -121,7 +121,7 @@ fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
     ));
     assert!(
         !changed.verify_sources(&original).unwrap()["app.pl"]
-            .issues
+            .issues()
             .is_empty()
     );
 }
@@ -136,7 +136,7 @@ fn project_and_source_queries_use_the_same_horn_proof() {
     let report =
         workspace("use Kataron; def proof10: Printable<ArrayRef<ArrayRef<Int>>> = auto_prove();")
             .analyze();
-    assert_eq!(proof[0].steps, report["app.pl"].evidence[0].steps);
+    assert_eq!(proof[0].steps, report["app.pl"].evidence()[0].steps);
     manifest["goals"] = json!([["Printable", ["array", "Num"]]]);
     assert!(Rules::parse([manifest.to_string().as_bytes()]).is_err());
 }

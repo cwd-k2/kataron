@@ -8,10 +8,10 @@ The sample contains 21 command-line programs from [Perl 5.40.1](https://www.cpan
 
 ```sh
 cargo build --locked --release
-python3 -B -m tools.bench.corpus.scripts --baseline /path/to/prior/kataron
+perl tools/bin/kataron-dev scripts --baseline /path/to/prior/kataron
 ```
 
-The optional baseline here is [b15c481](https://github.com/cwd-k2/typist/commit/b15c48124a5144d9ef17f109966440eab1916495). The [runner](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/scripts.py) verifies SHA-256 before reading named regular files. Use `--archives /path/to/downloads` to reuse local archives. Both runs use `--no-project-rules --json --types`. Lines include POD and comments.
+The optional baseline here is [b15c481](https://github.com/cwd-k2/typist/commit/b15c48124a5144d9ef17f109966440eab1916495). The [runner](https://github.com/cwd-k2/typist/blob/develop/tools/lib/Kataron/Dev/Corpus/Scripts.pm) verifies SHA-256 before reading named regular files. Use `--archives /path/to/downloads` to reuse local archives. Both runs use `--no-project-rules --json --types`. Lines include POD and comments.
 
 ## Unmodified source
 

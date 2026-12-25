@@ -1,12 +1,28 @@
 //! Source discovery is shared by directory scans and editor notifications.
 use crate::Document;
 pub use crate::extension::{ImportArguments, import_arguments, literal};
-pub use crate::index::{params, qualify};
-pub use crate::rules::identifier;
+use crate::syntax::Expr;
 use std::path::Path;
 
+pub fn qualify(pkg: &str, name: &str) -> String {
+    if name.contains("::") {
+        name.into()
+    } else {
+        format!("{pkg}::{name}")
+    }
+}
+pub fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
+    node.child("signature")
+        .map(|n| n.children())
+        .unwrap_or_default()
+}
+pub fn identifier(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 pub fn module_name(name: &str) -> bool {
-    name.split("::").all(crate::rules::identifier)
+    name.split("::").all(crate::source::identifier)
 }
 
 pub fn is_interface(path: impl AsRef<Path>) -> bool {

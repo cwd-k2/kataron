@@ -7,7 +7,7 @@ fn check(source: &str) -> kataron::Report {
 }
 fn has(r: &kataron::Report, name: &str, ty: &str) {
     let s = r
-        .symbols
+        .symbols()
         .iter()
         .find(|s| s.declaration && s.name == name)
         .unwrap();
@@ -23,7 +23,7 @@ sub side { my $s=eval { print 1; die 'bad' }; return 4; }
 sub sorted { my @r=sort {return 1} (1,2); return 'x'; }
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for (k, t) in [
         ("ok", "[Pure]() -> Str"),
         ("$x", "Int"),
@@ -36,10 +36,10 @@ sub sorted { my @r=sort {return 1} (1,2); return 'x'; }
         has(&r, k, t);
     }
     let r = check("sub dynamic { my ($src)=@_; my $val=eval $src; eval { my $x: Int = 's'; 3 }; }");
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
-    assert!(r.issues.iter().any(|i| i.code == "TypeMismatch"));
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
+    assert!(r.issues().iter().any(|i| i.code == "TypeMismatch"));
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .any(|i| i.code == "Unchecked" && i.message.contains("eval"))
     );
@@ -55,7 +55,7 @@ my @b=(1,'hi'); @b[-1,0]=(1,'x'); my ($r,$q)=@b[-1,0];
 my $empty=splice(@b,1,0);
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for (k, t) in [
         ("$s", "Str"),
         ("$t", "Int"),
@@ -70,8 +70,8 @@ my $empty=splice(@b,1,0);
         has(&r, k, t);
     }
     let r = check("sub numbers($a: ArrayRef<Int>){splice(@$a,0,1,'bad'); @$a[0,1]=(1,'wrong');}");
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
-    assert!(r.issues.iter().all(|i| i.code == "TypeMismatch"));
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
+    assert!(r.issues().iter().all(|i| i.code == "TypeMismatch"));
 }
 #[test]
 fn conditional_input_evidence_expires_at_writes() {
@@ -85,9 +85,9 @@ sub changing {my ($v)=@_; return unless $v =~ /^-?\d+$/;my $n=$v+1; $v='bad'; re
     has(&r, "$item", "Unchecked");
     has(&r, "$ar", "ArrayRef<Unchecked>");
     has(&r, "$num", "Num | Str");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
-    assert!(r.issues[0].message.contains("got Str"));
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
+    assert!(r.issues()[0].message.contains("got Str"));
 }
 #[test]
 fn iteration_carries_shapes_and_consumes_length_evidence() {
@@ -101,7 +101,7 @@ while(@a>@b){my $ok=pop @a;my $maybe=pop @a;}
 if(@a>=@b){my $equal=pop @a;}
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for (k, t) in [
         ("$k", "Int"),
         ("$r", "TupleRef<Int, Int> | Undef"),
@@ -124,7 +124,7 @@ package main;my $count=Chain->new->bump->count;
 my $text='a';my $ch=chomp $text;my $tr=$text =~ tr/a/b/;my $copy=$text =~ tr/a/b/r;
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for (k, t) in [
         ("$count", "Int"),
         ("$ch", "Int"),
@@ -147,7 +147,7 @@ fn each_removal_consumes_exactly_one_unit_of_the_length_bound() {
  }
  "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     has(&r, "$first", "Str");
     has(&r, "$last", "Str");
     has(&r, "$missing", "Str | Undef");

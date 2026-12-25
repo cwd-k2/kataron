@@ -1,0 +1,38 @@
+# Kataron development tools
+
+Use `perl tools/bin/kataron-dev help` from the repository root. This entry point is private to the checkout. It resolves input and output paths relative to the caller. Shipped commands are documented in the [CLI reference](../docs/reference/tools.md).
+
+| Command | Responsibility |
+| --- | --- |
+| `layout` | Check tracked paths and literal Rust includes. Stage moves before running it. |
+| `architecture` | Check declared workspace edges, resolved CLI and server graphs and selected source boundaries. |
+| `perl` | Build or verify the isolated Magic v2 interpreter under `local/perl`. |
+| `rules` | Generate example rules in a fresh Perl compilation phase. Use `--output PATH` for a disposable copy. |
+| `checkout` | Exercise the CGI over loopback with concurrent retries and competing purchases. |
+| `docs` | Highlight Kataron examples with the language server, then build the temporary Markdown tree with MkDocs. |
+| `libraries` | Check original and annotated releases, retained findings, guarded copies, consumers and incorrect returns. |
+| `scripts` | Check standalone scripts, audited diagnostics, annotations and short-read controls. |
+| `interfaces` | Check adjacent, paired and include-path interfaces against pinned releases. |
+| `catalog` | Check the external declaration catalog with and without upstream source. |
+| `editor` | Time break/repair pairs in consumers and providers through the language server. |
+
+## Dependencies
+
+Use Perl 5.36+ for the tool suite. Example rules and checkout require Perl 5.40+. Build XS with that same interpreter for checkout. Architecture checks use Git and Cargo. Corpus probes use Archive::Tar, tar with xz support and curl for online downloads. The documentation build uses MkDocs 1.6 and Material. Its highlighting uses the same semantic token legend as the editor.
+
+The corpus and docs commands default to `target/release/kataron`. Build with `cargo build --release --locked` or select an executable with `--binary PATH`. Use a build with the default LSP feature for docs, editor and library LSP checks.
+
+```sh
+prove -Itools/lib tools/t
+perl tools/bin/kataron-dev libraries --archives /path/to/downloads --lsp --runs 2
+perl tools/bin/kataron-dev libraries --survey --baseline /path/to/previous/kataron --requirements-audit target/changes.csv
+perl tools/bin/kataron-dev scripts --archives /path/to/downloads
+```
+
+With `--archives DIR` every archive must exist there and match its digest. Online probes use the [XDG cache](../docs/development/layout.md#generated-files-and-caches). These probes pass upstream sources to the checker as data. They never execute the upstream Perl.
+
+## Adding a tool
+
+Register a command and its options in `bin/kataron-dev`. Implement `run($options)` in a module under `lib/Kataron/Dev/`. The dispatcher loads only the selected module. Keep I/O, archive verification and JSON-RPC framing in the shared modules. Keep corpus-specific extraction, execution, audit comparison, repair controls and each suite in `Corpus/`. Store release pins and edits as JSON under `bench/corpus/`, with reviewed observations under `audit/`. Add negative cases to `t/` and keep transient output outside tracked source directories.
+
+The checks under `Architecture.pm` use Cargo metadata for declared dependencies and Cargo trees for resolved production graphs. Source checks cover selected imports and patterns. Rust visibility and tests enforce the semantic API boundaries. See the [architecture guide](../docs/development/architecture.md) for ownership.

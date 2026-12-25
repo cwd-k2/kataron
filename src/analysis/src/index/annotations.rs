@@ -1,0 +1,105 @@
+//! Explicit source contracts are stable across inference rounds. In particular,
+//! a missing annotation must not become a runtime guard after inference.
+use super::*;
+use crate::signature::contract;
+use crate::types::{Judgment, Ty};
+
+type Parsed<T> = Result<T, String>;
+#[derive(Clone, Default)]
+pub struct Annotations {
+    headers: BTreeMap<usize, Parsed<Sig>>,
+    values: BTreeMap<usize, Parsed<(Ty, Vec<Judgment>)>>,
+    checks: BTreeMap<usize, Parsed<Ty>>,
+    dictionaries: BTreeMap<usize, Parsed<(String, Vec<Judgment>)>>,
+    results: BTreeMap<usize, Parsed<Ty>>,
+}
+impl Annotations {
+    pub(crate) fn collect<'a>(
+        root: Expr<'_>,
+        statements: &[(&str, Expr<'_>)],
+        lookup: impl std::ops::Fn(&str) -> Option<&'a Names>,
+        outer: &[String],
+    ) -> Self {
+        let mut sites = Self::default();
+        let Some(c) = root.contracts() else {
+            return sites;
+        };
+        if c.subs.is_empty() && c.variables.is_empty() && c.validations.is_empty() {
+            return sites;
+        }
+        for &(pkg, node) in statements {
+            let Some(names) = lookup(pkg) else { continue };
+            let mut stack = vec![(node, outer.to_vec())];
+            while let Some((n, mut vars)) = stack.pop() {
+                let at = n.span().start;
+                if let Some(h) = n.header() {
+                    let sig = contract::signature(h, names, &vars);
+                    if let Ok(s) = &sig {
+                        vars.extend_from_slice(&s.vars);
+                    }
+                    sites.headers.insert(at, sig);
+                }
+                if let Some(text) = n.contract() {
+                    sites
+                        .values
+                        .entry(at)
+                        .or_insert_with(|| contract::constrained(text, names, &vars));
+                }
+                if let Some(raw) = c.validations.get(&at)
+                    && let Some(f) = n.field("function")
+                {
+                    let ty = contract::value(raw, names, &vars);
+                    if f.text() == "resolve" {
+                        sites.dictionaries.insert(
+                            at,
+                            ty.as_ref().map_err(Clone::clone).and_then(|t| {
+                                dictionary::resolve(names, t)
+                                    .map(|(key, goals)| (key.into(), goals))
+                            }),
+                        );
+                    }
+                    if f.text() == "validate" {
+                        sites.results.insert(
+                            at,
+                            contract::value(
+                                &format!("Result<{raw}, ValidationError>"),
+                                names,
+                                &vars,
+                            ),
+                        );
+                    }
+                    sites.checks.insert(at, ty);
+                }
+                stack.extend(n.children().into_iter().map(|child| (child, vars.clone())));
+            }
+        }
+        sites
+    }
+    pub fn signature(&self, at: usize) -> Parsed<Sig> {
+        self.headers.get(&at).ok_or("missing signature")?.clone()
+    }
+    pub(crate) fn constrained(&self, at: usize) -> Parsed<(Ty, Vec<Judgment>)> {
+        self.values.get(&at).ok_or("missing annotation")?.clone()
+    }
+    pub fn variable(&self, at: usize) -> Parsed<Ty> {
+        self.constrained(at).map(|(ty, _)| ty)
+    }
+    pub fn validation(&self, at: usize) -> Parsed<Ty> {
+        self.checks
+            .get(&at)
+            .ok_or("missing validation type")?
+            .clone()
+    }
+    pub(crate) fn result(&self, at: usize) -> Parsed<Ty> {
+        self.results
+            .get(&at)
+            .ok_or("missing validation result")?
+            .clone()
+    }
+    pub fn dictionary(&self, at: usize) -> Parsed<(String, Vec<Judgment>)> {
+        self.dictionaries
+            .get(&at)
+            .ok_or("missing dictionary")?
+            .clone()
+    }
+}

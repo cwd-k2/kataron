@@ -3,23 +3,38 @@
 use super::*;
 use std::collections::BTreeSet;
 
+#[derive(Clone)]
+struct Candidate<'a> {
+    path: &'a str,
+    scope: index::Scope<'a>,
+    report: crate::Report,
+    functions: Index,
+}
 impl Snapshot {
     pub fn update(&mut self, ws: &Workspace, changed: &str) -> bool {
         if self.global_change(ws, changed) {
             *self = ws.snapshot();
             return false;
         }
-        let mut next = Index::new();
         if let Some(doc) = ws.docs.get(changed) {
-            index::collect(
+            self.inputs.docs.insert(changed.into(), doc.clone());
+        } else {
+            self.inputs.docs.remove(changed);
+        }
+        let mut next = Index::new();
+        let candidate = ws.docs.get(changed).map(|doc| {
+            let mut report = crate::Report::default();
+            let bound = index::bind(changed, doc.root(), &mut report, &self.libraries, &ws.rules);
+            let scope = index::link(
                 changed,
                 doc.root(),
                 &mut next,
-                &mut Default::default(),
-                &self.libraries,
+                &mut report,
+                bound,
                 &ws.rules,
             );
-        }
+            (scope, report)
+        });
         // A new provider can introduce a collision in a previously clean file.
         if next
             .keys()
@@ -68,15 +83,38 @@ impl Snapshot {
             *self = ws.snapshot();
             return false;
         }
-        if !provider && old == next && ws.docs.contains_key(changed) {
+        // Provider cycles can change the imported bindings of the edit itself.
+        // In that case use the topological pass, not the provisional scope.
+        let reusable = !provider
+            || !ws.docs[changed].root().children().iter().any(|n| {
+                n.kind() == "use_statement"
+                    && affected.iter().any(|p| {
+                        self.library_files
+                            .get(p)
+                            .is_some_and(|m| m == n.get("module"))
+                    })
+            });
+        let prepared = candidate
+            .filter(|_| reusable)
+            .map(|(scope, report)| Candidate {
+                path: changed,
+                scope,
+                report,
+                functions: next,
+            });
+        if !provider
+            && prepared.as_ref().is_some_and(|p| old == p.functions)
+            && ws.docs.contains_key(changed)
+        {
             let before: Index = old
                 .keys()
                 .map(|k| (k.clone(), self.resolved[k].clone()))
                 .collect();
-            self.recheck(ws, BTreeSet::from([changed.to_owned()]));
             if affected.len() == 1 {
+                self.recheck(ws, affected, prepared);
                 return true;
             }
+            self.recheck(ws, BTreeSet::from([changed.to_owned()]), prepared.clone());
             // An edge to a downstream file can close a cycle. In that case
             // the local result is provisional even when its type looks stable.
             if before
@@ -91,13 +129,15 @@ impl Snapshot {
                 return true;
             }
         }
-        self.recheck(ws, affected);
+        self.recheck(ws, affected, prepared);
         false
     }
     fn global_change(&self, ws: &Workspace, changed: &str) -> bool {
         is_interface(changed)
             || self.source_rules
-            || !Arc::ptr_eq(&self.rules, &ws.rules)
+            || !Arc::ptr_eq(&self.inputs.rules, &ws.rules)
+            || !Arc::ptr_eq(&self.inputs.compiled, &ws.compiled)
+            || !self.matches_other_files(ws, changed)
             || !ws.compiled.is_empty()
             || self.hierarchy.changed(changed, ws.docs.get(changed))
             || self.global_files.contains(changed)
@@ -113,13 +153,31 @@ impl Snapshot {
                     .any(|(p, m)| p != changed && m == module)
             })
             || self.reports.values().any(|r| {
-                r.issues.iter().any(|d| {
-                    d.code == "DuplicateDefinition" && r.conflicts.is_empty()
-                        || d.message == "inference did not converge"
-                })
+                !r.inference_complete()
+                    || r.conflicts.is_empty()
+                        && r.issues.iter().any(|d| d.code == "DuplicateDefinition")
             })
     }
-    fn recheck(&mut self, ws: &Workspace, files: BTreeSet<String>) {
+    // An edit hint is insufficient if the caller staged several changes.
+    fn matches_other_files(&self, ws: &Workspace, changed: &str) -> bool {
+        let others = |p: &(&String, &Document)| p.0 != changed;
+        let mut previous = self.inputs.docs.iter().filter(others);
+        for (path, doc) in ws.docs.iter().filter(others) {
+            if !previous
+                .next()
+                .is_some_and(|(p, d)| p == path && d.same_revision(doc))
+            {
+                return false;
+            }
+        }
+        previous.next().is_none()
+    }
+    fn recheck<'a>(
+        &mut self,
+        ws: &'a Workspace,
+        files: BTreeSet<String>,
+        mut candidate: Option<Candidate<'a>>,
+    ) {
         self.declared.retain(|_, f| !files.contains(&f.def.file));
         self.resolved.retain(|_, f| !files.contains(&f.def.file));
         let mut reports = Reports::new();
@@ -129,10 +187,29 @@ impl Snapshot {
         for module in files.iter().filter_map(|p| self.library_files.get(p)) {
             self.libraries.remove(module);
         }
+        if let Some(c) = &candidate
+            && let Some(pkg) = self.library_files.get(c.path)
+        {
+            let names = c.scope.packages.get(pkg).cloned().unwrap_or_default();
+            extension::publish(
+                &mut self.libraries,
+                c.path,
+                ws.docs[c.path].root(),
+                pkg,
+                names,
+                &c.report,
+            );
+        }
+        let mut bindings = BTreeMap::new();
         extension::populate(
             &mut self.libraries,
-            files.iter().filter_map(|p| ws.docs.get_key_value(p)),
+            files
+                .iter()
+                .filter(|p| candidate.as_ref().is_none_or(|c| p.as_str() != c.path))
+                .filter_map(|p| ws.docs.get_key_value(p)),
             &ws.rules,
+            &mut reports,
+            &mut bindings,
         );
         for path in &files {
             self.dependencies.remove(path);
@@ -140,22 +217,25 @@ impl Snapshot {
             let Some(doc) = ws.docs.get(path) else {
                 continue;
             };
-            let out = reports.entry(path.clone()).or_default();
-            let mut scope = index::collect(
-                path,
-                doc.root(),
-                &mut declarations,
-                out,
-                &self.libraries,
-                &ws.rules,
-            );
+            let mut scope = if candidate.as_ref().is_some_and(|c| c.path == path) {
+                let c = candidate.take().unwrap();
+                reports.insert(path.clone(), c.report);
+                declarations.extend(c.functions);
+                c.scope
+            } else {
+                let out = reports.entry(path.clone()).or_default();
+                let bound = bindings.remove(path).unwrap_or_else(|| {
+                    index::bind(path, doc.root(), out, &self.libraries, &ws.rules)
+                });
+                index::link(path, doc.root(), &mut declarations, out, bound, &ws.rules)
+            };
             scope.hierarchy = self.hierarchy.clone();
             scope.defaults = self.defaults.clone();
-            scopes.insert(path.as_str(), scope);
             programs.insert(
                 path.as_str(),
-                crate::ir::Program::lower(doc.root(), path, &ws.compiled),
+                crate::ir::Program::lower(&scope.sites, path, &ws.compiled),
             );
+            scopes.insert(path.as_str(), scope);
         }
         self.declared.extend(declarations.clone());
         self.resolved.extend(declarations);

@@ -11,7 +11,7 @@ fn project() -> Rules {
 fn codes(w: &Workspace) -> Vec<&'static str> {
     w.analyze()
         .values()
-        .flat_map(|r| r.issues.iter().map(|d| d.code))
+        .flat_map(|r| r.issues().iter().map(|d| d.code))
         .collect()
 }
 
@@ -108,7 +108,7 @@ fn generated_and_checked_in_manifests_agree() {
     let manifest = dir.join("manual.json");
     let p = Command::new("perl")
         .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/perl/blib/arch"))
-        .args(["-Iperl/lib", "tools/generate-example-rules.pl"])
+        .args(["tools/bin/kataron-dev", "rules", "--output"])
         .arg(&manifest)
         .output()
         .unwrap();
@@ -267,7 +267,7 @@ my $path: Str | Undef = Cwd::getcwd();
         .into(),
     );
     let reports = w.analyze();
-    let issues = &reports["client"].issues;
+    let issues = &reports["client"].issues();
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].code, "Unchecked");
     assert!(issues[0].message.contains("no rule matches"), "{issues:?}");

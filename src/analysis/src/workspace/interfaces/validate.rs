@@ -23,7 +23,7 @@ fn declaration(n: Expr<'_>) -> bool {
         "subroutine_declaration_statement" => {
             n.field("body").is_none()
                 && n.field("name")
-                    .is_some_and(|v| crate::rules::identifier(v.text()))
+                    .is_some_and(|v| crate::source::identifier(v.text()))
                 && n.header()
                     .is_some_and(|h| h.result.is_some() && h.args.iter().all(Option::is_some))
                 && valid_parameters(n)

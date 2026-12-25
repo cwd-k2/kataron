@@ -24,7 +24,7 @@ fn export_only_closed_proofs_from_the_final_report() {
     let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
     assert!(
         reports["proof.pl"]
-            .issues
+            .issues()
             .iter()
             .all(|i| i.code == "Unchecked")
     );
@@ -76,7 +76,7 @@ sub fixed(): Int { my $x: Int = 42; $x }
     let mut ws = Workspace::default();
     ws.insert("locals.pl", text.into());
     let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
-    assert!(reports["locals.pl"].issues.is_empty());
+    assert!(reports["locals.pl"].issues().is_empty());
     assert_eq!(proofs.len(), 2);
     assert_eq!(
         proofs[0].shape,
@@ -112,11 +112,11 @@ sub callback($n: Int): Int { my $x: Int = $n; external($x); $x }
     let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
     assert!(
         reports["fallback.pl"]
-            .issues
+            .issues()
             .iter()
             .all(|i| i.code == "Unchecked"),
         "{:?}",
-        reports["fallback.pl"].issues
+        reports["fallback.pl"].issues()
     );
     assert!(proofs.is_empty(), "{proofs:?}");
 }

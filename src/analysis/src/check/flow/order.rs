@@ -16,7 +16,7 @@ fn comparison(s: &str) -> Option<(&str, &str, &str)> {
         })
 }
 fn term(s: &str) -> bool {
-    s.parse::<i128>().is_ok() || s.strip_prefix('$').is_some_and(crate::rules::identifier)
+    s.parse::<i128>().is_ok() || s.strip_prefix('$').is_some_and(crate::source::identifier)
 }
 impl Facts {
     pub fn add(&mut self, text: &str, truth: bool) {

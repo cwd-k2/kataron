@@ -9,17 +9,18 @@ my $sale: Sale=+{id=>1,item=>+{id=>'sku'}};
 my $id=$sale->{id};
 "#;
     w.insert("a.pl", src.into());
-    let reports = w.analyze();
+    let snapshot = w.snapshot();
+    let reports = snapshot.reports();
     assert!(
-        reports["a.pl"].issues.is_empty(),
+        reports["a.pl"].issues().is_empty(),
         "{:?}",
-        reports["a.pl"].issues
+        reports["a.pl"].issues()
     );
     for (site, expected) in [
         ("id: Str", ["id: Str", "id=>'sku'", "id} }"]),
         ("id: Int", ["id: Int", "id=>1", "id};"]),
     ] {
-        let g = kataron_editor::field_group(&w, &reports, "a.pl", src.find(site).unwrap()).unwrap();
+        let g = kataron_editor::field_group(&snapshot, "a.pl", src.find(site).unwrap()).unwrap();
         assert_eq!(g.sites.len(), 3);
         for text in expected {
             assert!(
@@ -42,11 +43,8 @@ fn rename_requires_write_access_to_every_field_site() {
         "Catalog.pt",
         "package Catalog; def Item: Type = +{price: Int}; sub item(): Item;".into(),
     );
-    let reports = ws.analyze();
-    let nav = Navigation {
-        workspace: &ws,
-        reports: &reports,
-    };
+    let snapshot = ws.snapshot();
+    let nav = Navigation::new(&snapshot);
     let target = || nav.target("app.pl", src.rfind("price").unwrap()).unwrap();
     let edits = nav.rename(target(), "cost", |_| false).unwrap();
     for path in ["app.pl", "Catalog.pt"] {

@@ -151,4 +151,4 @@ The server supports `textDocument/semanticTokens/full` and `textDocument/semanti
 
 The analyzer reads literal declarations, qualified names and simple qw imports. Supply the files that define the types you consume. Dynamic dispatch, prototypes, operator overloading, list flattening, alias mutation, regex captures and complex loops have partial coverage. A clean report covers only the checks the analyzer can express. Run Perl syntax checks and application tests separately.
 
-When switching a checkout to Kataron, rebuild the executable and editor bundle, update module imports and regenerate the example manifest `example/extension/kataron.rules.json` with `perl -Iperl/lib tools/generate-example-rules.pl`. The installed commands, environment variable and watched file all use the Kataron name.
+When switching a checkout to Kataron, rebuild the executable and editor bundle, update module imports and regenerate the example manifest `example/extension/kataron.rules.json` with `perl tools/bin/kataron-dev rules`. The installed commands, environment variable and watched file all use the Kataron name.

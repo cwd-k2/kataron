@@ -72,7 +72,7 @@ impl Check<'_> {
                 return Bool;
             }
             if !spread
-                && crate::rules::identifier(name)
+                && crate::source::identifier(name)
                 && self.demand(n, args[0].0, &args[0].1, Some(name), &args[1..])
             {
                 return Unknown;

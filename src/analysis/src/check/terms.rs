@@ -21,9 +21,11 @@ pub(crate) fn value(
         .and_then(Expr::first)
         .ok_or("missing expression")?;
     let compiled = Default::default();
-    let program = Program::lower(root, "", &compiled);
+    let statements = root.module_items();
+    let program = Program::lower(&index::declarations(root, &statements), "", &compiled);
     let definitions = Index::new();
     let mut c = Check {
+        annotations: &index::Annotations::collect(root, &statements, |_| Some(names), vars),
         constants: Default::default(),
         path: "",
         program: &program,

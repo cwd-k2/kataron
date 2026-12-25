@@ -6,18 +6,18 @@ fn analyze(s: &str) -> Report {
 }
 fn inferred(r: &Report, name: &str, want: &str) {
     let s = r
-        .symbols
+        .symbols()
         .iter()
         .find(|s| s.name == name && s.declaration)
         .unwrap();
-    assert_eq!(s.notation(), want, "{name}: {:?}", r.issues);
+    assert_eq!(s.notation(), want, "{name}: {:?}", r.issues());
 }
 #[test]
 fn c3_diamond_and_override_order() {
     let r = analyze(
         "package A;sub v { 'a' } package B;use parent 'A'; package C;use parent 'A';sub v {1} package D;use base qw(B C);use mro 'c3';my $v=D->v;",
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$v", "Int");
 }
 #[test]
@@ -30,9 +30,11 @@ fn conflicting_orders_and_cycles_are_open() {
             "package A;sub v {{1}} {deps} package D; use mro 'c3'; use base qw(B C); D->v;"
         ));
         assert!(
-            r.issues.iter().any(|d| d.message == "unresolved method v"),
+            r.issues()
+                .iter()
+                .any(|d| d.message == "unresolved method v"),
             "{:?}",
-            r.issues
+            r.issues()
         );
     }
 }
@@ -55,22 +57,23 @@ wrap('Other');
 "#,
     );
     assert!(
-        r.requirements
-            .values()
+        r.symbols()
+            .iter()
+            .filter_map(|s| r.requirements_at(s.span.start))
             .filter(|v| v.contains("arg 1: charge/1"))
             .count()
             >= 3,
         "{:?}",
-        r.requirements
+        r
     );
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .any(|d| d.code == "TypeMismatch" && d.message.contains("charge"))
     );
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .any(|d| d.code == "Unchecked" && d.message.contains("charge/1"))
     );
@@ -81,9 +84,9 @@ fn changed_arguments_and_dynamic_members_are_not_contracts() {
     for expr in ["$v='Unknown'; $v->total", "$v->$method", "$v->cost(@items)"] {
         let r = analyze(&format!("sub f {{ my $v=shift; {expr} }}"));
         assert!(
-            r.issues.iter().any(|d| d.code == "Unchecked"),
+            r.issues().iter().any(|d| d.code == "Unchecked"),
             "{expr}: {:?}",
-            r.requirements
+            r
         );
     }
 }
@@ -102,7 +105,7 @@ my $n = item();
 my $obj = 'Second'->code;
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$str", "Str");
     inferred(&r, "$obj", "Str");
     inferred(&r, "$n", "Int");
@@ -124,8 +127,8 @@ Box->new->set_sku('x');
 "#,
     );
     inferred(&r, "$n", "Int");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].message, "set_sku is a read-only setter");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].message, "set_sku is a read-only setter");
 }
 
 #[test]
@@ -142,8 +145,8 @@ my $unknown=$req->missing;
     );
     inferred(&r, "$verb", "Str");
     inferred(&r, "$ok", "Int | Undef");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].message, "unresolved method missing");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].message, "unresolved method missing");
 }
 #[test]
 fn external_assumptions_do_not_override_explicit_contracts() {
@@ -176,13 +179,13 @@ DateTime->is_between(undef,undef);
     inferred(&r, "$bad", "Int | Undef");
     inferred(&r, "$missing", "Int | Undef");
     assert_eq!(
-        r.issues
+        r.issues()
             .iter()
             .filter(|d| d.message.contains("requires defined argument"))
             .count(),
         2,
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 #[test]
@@ -199,8 +202,8 @@ my $bad=$len+2;
     );
     inferred(&r, "@names", "Array<Str>");
     inferred(&r, "$one", "Str | Undef");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 }
 
 #[test]
@@ -214,12 +217,12 @@ forward('price',4);
 forward('qty','wrong');
 "#,
     );
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
     assert!(
-        r.issues[0].message.contains("tag-selected value"),
+        r.issues()[0].message.contains("tag-selected value"),
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -229,7 +232,7 @@ fn next_method_uses_the_inherited_signature() {
         "package Base; sub label { 1 } package X; use parent 'Base'; use mro 'c3'; sub label { my $v = shift; $v->next::method() } my $x = X->label;",
     );
     inferred(&r, "$x", "Int");
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
 }
 
 #[test]
@@ -245,7 +248,7 @@ my @chain = Node->parents;
     );
     inferred(&r, "@chain", "Array<Unchecked>");
     let f = r
-        .symbols
+        .symbols()
         .iter()
         .find(|s| s.name == "parents" && s.declaration)
         .unwrap();
@@ -255,11 +258,11 @@ my @chain = Node->parents;
         f.notation()
     );
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .all(|d| d.message.starts_with("recursive inference for ")),
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -270,7 +273,7 @@ fn opaque_ancestry_keeps_the_known_lookup_prefix() {
     );
     inferred(&r, "$ok", "Str");
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .any(|d| d.message == "unresolved method hidden")
     );
@@ -287,11 +290,11 @@ my $next = $bytes + 1;
 "#,
     );
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .any(|d| d.code == "TypeMismatch" && d.message.contains("Int | Undef")),
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -310,9 +313,9 @@ Child->process;
     );
     inferred(&r, "$n", "Int");
     assert!(
-        r.issues.iter().any(|d| d.code == "TypeMismatch"),
+        r.issues().iter().any(|d| d.code == "TypeMismatch"),
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -354,7 +357,7 @@ my $label=$a->sku;
 my $id=$b->info;
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for (name, t) in [
         ("$cheap", "Int"),
         ("$quote", "Str"),
@@ -391,9 +394,9 @@ my $absent=wrap("Unavailable");
         inferred(&r, name, "Str")
     }
     inferred(&r, "$absent", "Unchecked");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
     assert!(
-        r.issues[0]
+        r.issues()[0]
             .message
             .contains("headers/0 -> content_length/0")
     );
@@ -421,8 +424,8 @@ check_price(Cart->new,"oops");
     inferred(&r, "$a", "Int");
     inferred(&r, "$b", "Str");
     inferred(&r, "$paid", "Int");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 }
 
 #[test]
@@ -502,8 +505,8 @@ my $bad=$one + 1;
 "#,
     );
     inferred(&r, "$opaque", "Unchecked");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 }
 
 #[test]
@@ -516,8 +519,9 @@ my $first=read_name({items=>["sku"]});
     );
     inferred(&r, "$first", "Str | Undef");
     assert!(
-        r.result_paths
-            .values()
+        r.symbols()
+            .iter()
+            .filter_map(|s| r.result_path_at(s.span.start))
             .any(|v| v == "arg 1 -> {items} -> [0]")
     );
 }
@@ -548,8 +552,8 @@ inspect(GET("x"));
 inspect(+{code=>[1]});
 "#,
     );
-    let codes = r.issues.iter().map(|d| d.code).collect::<Vec<_>>();
-    assert_eq!(codes, ["Unchecked", "TypeMismatch"], "{:?}", r.issues);
+    let codes = r.issues().iter().map(|d| d.code).collect::<Vec<_>>();
+    assert_eq!(codes, ["Unchecked", "TypeMismatch"], "{:?}", r.issues());
 }
 
 #[test]
@@ -564,8 +568,8 @@ if ($host =~ /x*/) { decode($host) }
 if ($host !~ /x+/) { decode($host) }
 "#,
     );
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
-    assert!(r.issues.iter().all(|d| d.code == "TypeMismatch"));
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
+    assert!(r.issues().iter().all(|d| d.code == "TypeMismatch"));
 }
 
 #[test]
@@ -582,7 +586,7 @@ my $next = Leaf->visit;
 package Other; use mro 'c3'; use parent qw(B C); my $other = Other->value;
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$first", "Str");
     inferred(&r, "$next", "Int");
     inferred(&r, "$other", "Int");
@@ -599,14 +603,14 @@ sub apply { my $cb=shift; $cb->(1,2) }
 my $n=apply(\&count_args);
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$unknown", "Unchecked");
     inferred(&r, "$n", "Int");
     let bad = analyze("sub apply { my $fn=shift; $fn->(2) } apply(sub ($x,$y) {1});");
     assert!(
-        bad.issues.iter().any(|d| d.message.contains("CALL/1")),
+        bad.issues().iter().any(|d| d.message.contains("CALL/1")),
         "{:?}",
-        bad.issues
+        bad.issues()
     );
 }
 
@@ -627,13 +631,13 @@ my $outside=$item->price;
     inferred(&r, "$changed", "Unchecked");
     inferred(&r, "$outside", "Unchecked");
     assert_eq!(
-        r.issues
+        r.issues()
             .iter()
             .filter(|d| d.message == "unresolved method price")
             .count(),
         2,
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -723,8 +727,8 @@ my $ok=defined($port) && ($port eq '' || $port == 80);
 my $bad=$mixed ne '' && $mixed == 80;
 "#,
     );
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 }
 
 #[test]
@@ -764,13 +768,13 @@ Unrelated->status;
     );
     for name in ["status", "ready"] {
         assert_eq!(
-            r.issues
+            r.issues()
                 .iter()
                 .filter(|d| d.message == format!("unresolved method {name}"))
                 .count(),
             1,
             "{:?}",
-            r.issues
+            r.issues()
         );
     }
 }
@@ -803,7 +807,7 @@ my $maybe=Remote->VERSION;
 my $checked=Remote->VERSION(1.23);
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$own", "Int");
     inferred(&r, "$maybe", "Str | Undef");
     inferred(&r, "$checked", "Str");
@@ -822,6 +826,6 @@ my $custom=Local->VERSION >= 1.2;
 "#,
     );
     inferred(&r, "$guard", "Bool");
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
-    assert!(r.issues.iter().all(|i| i.code == "TypeMismatch"));
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
+    assert!(r.issues().iter().all(|i| i.code == "TypeMismatch"));
 }

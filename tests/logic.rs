@@ -22,7 +22,7 @@ fn recursion_uses_local_argument_types_and_survives_edits() {
         my $bad: Str | Undef=Local::Nested::first_leaf([1]);"#;
     w.insert("app.pl", src.into());
     let mut state = w.snapshot();
-    let issues = &state.reports["app.pl"].issues;
+    let issues = &state.reports()["app.pl"].issues();
     assert_eq!(issues.len(), 1, "{issues:?}");
     assert_eq!(issues[0].code, "TypeMismatch");
     w.insert(
@@ -30,7 +30,7 @@ fn recursion_uses_local_argument_types_and_survives_edits() {
         src.replace("first_leaf([1])", "first_leaf(['ok'])"),
     );
     state.update(&w, "app.pl");
-    assert!(state.reports["app.pl"].issues.is_empty());
+    assert!(state.reports()["app.pl"].issues().is_empty());
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn disagreement_is_reported_and_claims_stay_separate() {
     );
     assert_eq!(
         w.analyze()["a.pl"]
-            .issues
+            .issues()
             .iter()
             .map(|d| d.code)
             .collect::<Vec<_>>(),

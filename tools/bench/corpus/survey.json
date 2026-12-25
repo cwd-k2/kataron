@@ -1,0 +1,58 @@
+[
+  {
+    "archive": "I/IS/ISHIGAKI/JSON-PP-4.16.tar.gz",
+    "sha256": "8bc2f162bafc42645c489905ad72540f0d3c284b360c96299095183c30cc9789",
+    "package": "JSON::PP",
+    "method": "get_max_depth",
+    "original": "sub get_max_depth { $_[0]->{max_depth}; }",
+    "annotated": "sub get_max_depth($self: +{max_depth: Int}): Int { $self->{max_depth}; }",
+    "result": "Int",
+    "valid": "+{max_depth => 512}",
+    "invalid": "+{max_depth => 'deep'}",
+    "extra": [],
+    "negative": "TypeMismatch",
+    "upstream_result": null
+  },
+  {
+    "archive": "K/KE/KENTNL/HTML-Tree-5.07.tar.gz",
+    "sha256": "f0374db84731c204b86c1d5b90975fef0d30a86bd9def919343e554e31a9dbbf",
+    "package": "HTML::Element",
+    "method": "_int2int",
+    "original": "sub _int2int { $_[0] }",
+    "annotated": "sub _int2int($value: Int): Int { $value }",
+    "result": "Int",
+    "valid": "42",
+    "invalid": "'text'",
+    "extra": [],
+    "negative": "TypeMismatch",
+    "upstream_result": null
+  },
+  {
+    "archive": "L/LE/LEEJO/CGI-4.66.tar.gz",
+    "sha256": "4697437688a193e3f02556e1d223015590c1f2800b40becf83dc12d5cc5ed8e1",
+    "package": "CGI::Util",
+    "method": "ascii2ebcdic",
+    "original": "sub ascii2ebcdic {\n  my $data = shift;",
+    "annotated": "sub ascii2ebcdic($data: Str): Str {\n",
+    "result": "Str",
+    "valid": "'text'",
+    "invalid": "42",
+    "extra": [],
+    "negative": "TypeMismatch",
+    "upstream_result": null
+  },
+  {
+    "archive": "T/TO/TODDR/Template-Toolkit-3.102.tar.gz",
+    "sha256": "d161c89dee9b213a7c55709ea782e2dd5923dbd1215b9576612889e6e74a2e06",
+    "package": "Template::Iterator",
+    "method": "count",
+    "original": "sub count {\n    return $_[0]->{COUNT};",
+    "annotated": "sub count($self: +{COUNT: Int}): Int {\n    return $self->{COUNT};",
+    "result": "Int",
+    "valid": "+{COUNT => 3}",
+    "invalid": "+{COUNT => 'many'}",
+    "extra": [],
+    "negative": "TypeMismatch",
+    "upstream_result": null
+  }
+]

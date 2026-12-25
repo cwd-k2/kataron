@@ -20,8 +20,9 @@ impl Check<'_> {
         }
         let env = self.env.clone();
         let parameters = index::params(n);
-        let annotation = n.header().and_then(|h| {
-            crate::signature::contract::signature(h, self.names, &self.params)
+        let annotation = n.header().and_then(|_| {
+            self.annotations
+                .signature(n.span().start)
                 .map_err(|e| self.out.emit(n.span(), "InvalidSignature", e))
                 .ok()
         });

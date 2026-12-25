@@ -62,13 +62,13 @@ impl<'a> Program<'a> {
         }
     }
 
-    pub(crate) fn lower(root: Expr<'a>, file: &str, compiled: &'a Compiled) -> Self {
+    pub(crate) fn lower(sites: &[(&str, Expr<'a>)], file: &str, compiled: &'a Compiled) -> Self {
         let mut program = Self::default();
-        for (pkg, sub) in crate::index::declarations(root) {
+        for &(pkg, sub) in sites {
             let (Some(name), Some(body)) = (sub.field("name"), sub.field("body")) else {
                 continue;
             };
-            let id = crate::index::qualify(pkg, name.text());
+            let id = crate::source::qualify(pkg, name.text());
             if let Some(linked) = compiled.link(file, &id, sub, body) {
                 program.pads.extend(linked.pads);
                 program.code.extend(linked.code);

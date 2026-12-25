@@ -2,7 +2,7 @@
 
 ## Warm edits over stdio
 
-Build the release executable and run `python3 -B -m tools.bench.corpus.editor --archives /path/to/downloads --edits 6 --budget-ms 100`. Use `--binary /path/to/other/kataron` without the budget to collect a comparison.
+Build the release executable and run `perl tools/bin/kataron-dev editor --archives /path/to/downloads --edits 6 --budget-ms 100`. Use `--binary /path/to/other/kataron` without the budget to collect a comparison.
 
 The harness opens each of the [18 pinned workspaces](../audit/perl-corpus.md) separately. It adds a short `Price` module and a typed client. For each file it alternates three broken versions with three repairs, checking the client version, line and diagnostic code. The clock starts before `didChange` and stops at the matching client diagnostics. The provider case changes an inferred return type.
 

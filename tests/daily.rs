@@ -13,7 +13,7 @@ fn analyze(src: &str) -> Report {
 fn types(r: &Report, expected: &[(&str, &str)]) {
     for &(name, ty) in expected {
         let s = r
-            .symbols
+            .symbols()
             .iter()
             .find(|s| s.name == name && s.declaration)
             .unwrap_or_else(|| panic!("no declaration for {name}"));
@@ -100,7 +100,7 @@ my $arg=$ARGV[0];
 { sub local_sub {my $value=shift; return $value;} }
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(
         &r,
         &[
@@ -115,7 +115,7 @@ my $arg=$ARGV[0];
         ],
     );
     let r = analyze("sub read_row[Pure](): Str { <STDIN> // '' }");
-    assert!(!r.issues.is_empty());
+    assert!(!r.issues().is_empty());
 }
 #[test]
 fn frequency_table_separates_written_keys_and_unknown_lookups() {
@@ -127,7 +127,7 @@ for my $key (sort keys %freq) {my $count=$freq{$key};}
 my $unknown=$freq{other};
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(
         &r,
         &[
@@ -165,8 +165,8 @@ my ($id,$tag)=$line =~ /^(\d+)-(\w+)$/;
             ("$tag", "Str | Undef"),
         ],
     );
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 }
 #[test]
 fn imported_models_check_destinations_and_leave_dynamic_shapes_open() {
@@ -198,23 +198,23 @@ my $unknown=decode_json(shift // '{}');
             ("$unknown", "Unchecked"),
         ],
     );
-    let codes: Vec<_> = r.issues.iter().map(|d| d.code).collect();
+    let codes: Vec<_> = r.issues().iter().map(|d| d.code).collect();
     assert_eq!(
         codes,
         ["TypeMismatch", "UnknownField", "Unchecked"],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 #[test]
 fn imports_and_local_definitions_take_priority() {
     let r = analyze("use JSON::PP (); my $x=decode_json('{}');");
-    assert_eq!(r.issues[0].code, "Unchecked");
+    assert_eq!(r.issues()[0].code, "Unchecked");
     let r = analyze(
         "package File::Spec; sub catfile($class: Str,$x: Int): Int { $x } package main; my $local=File::Spec->catfile(42);",
     );
     types(&r, &[("$local", "Int")]);
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn successful_open_defines_the_handle_and_readline_can_reach_eof() {
             ("$line", "Str | Undef"),
         ],
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn sibling_inputs_follow_calls_instead_of_declaration_order() {
     types(&r, &[("$got", "Int"), ("$after", "Undef")]);
     let bad = analyze(&src.replace("my $after", "sub uninitialized {forward();} my $after"));
     types(&bad, &[("$got", "Int | Undef")]);
-    assert!(bad.issues.iter().any(|i| i.code == "TypeMismatch"));
+    assert!(bad.issues().iter().any(|i| i.code == "TypeMismatch"));
 }
 
 #[test]
@@ -261,13 +261,13 @@ my $n=scalar context();
 "#,
     );
     types(&r, &[("@out", "Array<Int>"), ("$n", "Int")]);
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 
     let src = include_str!("fixtures/daily/config.pl");
     let bad = analyze(&src.replace("2,3", r#""a","b""#));
-    assert_eq!(bad.issues.len(), 1, "{:?}", bad.issues);
-    assert_eq!(bad.issues[0].code, "TypeMismatch");
+    assert_eq!(bad.issues().len(), 1, "{:?}", bad.issues());
+    assert_eq!(bad.issues()[0].code, "TypeMismatch");
 }
 
 #[test]
@@ -283,10 +283,10 @@ if ($line =~ /^(\d+)?x$/){my $optional: Str=$1;}
 "#,
     );
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch"; 3],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -343,9 +343,9 @@ fn the_typed_examples_reject_bad_inputs() {
         assert_eq!(src.matches(old).count(), 1);
         let r = analyze(&src.replace(old, new));
         assert!(
-            r.issues.iter().any(|d| d.code == "TypeMismatch"),
+            r.issues().iter().any(|d| d.code == "TypeMismatch"),
             "{new}: {:?}",
-            r.issues
+            r.issues()
         );
     }
 }
@@ -365,7 +365,7 @@ my @hex=unpack("(H2)*","abc");
 sub guarded($data: Str): Int {die "short" if length $data < 6;return unpack("N",substr($data,2,4));}
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(
         &r,
         &[
@@ -386,10 +386,10 @@ my $invalid=unpack("V","X")+1;
 if (length $input >= 4) { $input = 'x'; my $n: Int = unpack("V",$input); }"#,
     );
     assert_eq!(
-        bad.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        bad.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["Unchecked", "TypeMismatch", "TypeMismatch"],
         "{:?}",
-        bad.issues
+        bad.issues()
     );
 }
 
@@ -408,10 +408,10 @@ $arg="abc"; my $wrong=inferred($arg);
     );
     types(&r, &[("$ok", "Num")]);
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch", "TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -429,7 +429,7 @@ for ($i=0;$i<32;$i++){$holes[$i]=1 if $i%2;}
 my $missing=$holes[8];
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(
         &r,
         &[
@@ -454,7 +454,7 @@ sub system($n: Int): Str { 'ok' }
 my $s=system(123);
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(
         &r,
         &[
@@ -466,7 +466,7 @@ my $s=system(123);
         ],
     );
     let bad = analyze("sub child[Pure](): Int {system('command')}");
-    assert!(!bad.issues.is_empty());
+    assert!(!bad.issues().is_empty());
 }
 
 #[test]
@@ -481,14 +481,14 @@ try { my $a: Int=1; } catch Local::Error with { my $bad: Int='wrong'; }
 "#;
     let r = analyze(src);
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
-    assert_eq!(r.issues[0].span.start, src.find("'wrong'").unwrap());
+    assert_eq!(r.issues()[0].span.start, src.find("'wrong'").unwrap());
     let malformed = analyze("try { foo(); } catch Local::Error with { bar(); }");
-    assert!(malformed.issues.iter().any(|d| d.code == "Syntax"));
+    assert!(malformed.issues().iter().any(|d| d.code == "Syntax"));
 }
 
 #[test]
@@ -517,10 +517,10 @@ my $wrong: Str=BOTH;
         ],
     );
     assert_eq!(
-        r.issues.iter().map(|i| i.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|i| i.code).collect::<Vec<_>>(),
         ["TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -537,10 +537,10 @@ fn unknown_field_fixes_require_a_unique_close_match() {
         let r = analyze(&format!(
             "my $p=+{{ price=>1, site=>1, side=>1 }};my $v=$p->{{{key}}};"
         ));
-        assert_eq!(r.issues.len(), 1, "{key}: {:?}", r.issues);
-        assert_eq!(r.issues[0].code, "UnknownField");
+        assert_eq!(r.issues().len(), 1, "{key}: {:?}", r.issues());
+        assert_eq!(r.issues()[0].code, "UnknownField");
         assert_eq!(
-            r.issues[0].fix.as_ref().map(|e| e.replacement.as_str()),
+            r.issues()[0].fix.as_ref().map(|e| e.replacement.as_str()),
             fix.then_some("price"),
             "{key}"
         );
@@ -568,7 +568,7 @@ fn checkout_modules_pass_strict_and_preserve_the_boundary() {
     let r = w.analyze();
     assert!(
         r["quote.pl"]
-            .issues
+            .issues()
             .iter()
             .any(|d| d.code == "TypeMismatch" && d.message.contains("expected Int, got Str"))
     );
@@ -588,7 +588,7 @@ my $name=FIRST;
 my $two=SECOND;
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(
         &r,
         &[
@@ -616,7 +616,7 @@ my $blank = !$p->{item}{sku};
 my $known = defined $p->{item}{sku};
 "#;
     let r = analyze(src);
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     let uses: Vec<_> = src
         .match_indices("$x")
         .map(|(pos, _)| r.at(pos).unwrap().notation())
@@ -638,7 +638,7 @@ my $known = defined $p->{item}{sku};
     ] {
         for (start, _) in src.match_indices(expr) {
             let mut seen = r
-                .expressions
+                .expressions()
                 .iter()
                 .filter(|(span, _)| *span == (start..start + expr.len()));
             assert_eq!(seen.next().unwrap().1.notation(), expected);
@@ -714,8 +714,8 @@ my $after=$x; my $after2=$y;
             ("$after2", "Int"),
         ],
     );
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert!(r.issues[0].message.contains("constant initializer"));
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert!(r.issues()[0].message.contains("constant initializer"));
 }
 
 #[test]
@@ -733,7 +733,7 @@ my $count=chomp $rec->{name};
 my $method2=Store->chomp();
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(
         &r,
         &[
@@ -757,6 +757,6 @@ submit(['wrong']);
 submit(3);
 "#,
     );
-    assert_eq!(r.issues.len(), 3, "{:?}", r.issues);
-    assert!(r.issues.iter().all(|i| i.code == "TypeMismatch"));
+    assert_eq!(r.issues().len(), 3, "{:?}", r.issues());
+    assert!(r.issues().iter().all(|i| i.code == "TypeMismatch"));
 }

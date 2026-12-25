@@ -61,7 +61,7 @@ fn live_perl_and_tree_sitter_agree_on_sites_flow_calls_and_proofs() {
     let (after, linked) = kataron_emit::analyze_runtime(&ws);
     let report = &after[&path];
     assert_eq!(
-        report.compiled,
+        report.compiled(),
         [
             "main::scale",
             "main::choose",
@@ -77,10 +77,10 @@ fn live_perl_and_tree_sitter_agree_on_sites_flow_calls_and_proofs() {
             "main::upper"
         ]
     );
-    assert_eq!(report.issues, before[&path].issues);
-    assert_eq!(report.symbols, before[&path].symbols);
-    assert_eq!(report.expressions, before[&path].expressions);
-    assert_eq!(report.evidence, before[&path].evidence);
+    assert_eq!(report.issues(), before[&path].issues());
+    assert_eq!(report.symbols(), before[&path].symbols());
+    assert_eq!(report.expressions(), before[&path].expressions());
+    assert_eq!(report.evidence(), before[&path].evidence());
     assert!(proofs.iter().any(|f| f.function == "main::scale"));
     assert_eq!(json!(proofs), json!(linked));
 }
@@ -102,7 +102,7 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
     let expected = ws.analyze();
     assert!(
         expected["main.pl"]
-            .issues
+            .issues()
             .iter()
             .any(|d| d.code == "TypeMismatch")
     );
@@ -116,8 +116,8 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
     ]);
     ws.load_perl_ops(&input(ops.clone())).unwrap();
     let actual = ws.analyze();
-    assert_eq!(actual["main.pl"].compiled, ["main::bad"]);
-    assert_eq!(actual["main.pl"].issues, expected["main.pl"].issues);
+    assert_eq!(actual["main.pl"].compiled(), ["main::bad"]);
+    assert_eq!(actual["main.pl"].issues(), expected["main.pl"].issues());
     for (row, col, value) in [
         (4, 3, json!(3)),
         (1, 4, json!("KataronSlot(Str)")),
@@ -129,8 +129,8 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
         stale[row][col] = value;
         ws.load_perl_ops(&input(stale)).unwrap();
         let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
-        assert!(reports["main.pl"].compiled.is_empty());
-        assert_eq!(reports["main.pl"].issues, expected["main.pl"].issues);
+        assert!(reports["main.pl"].compiled().is_empty());
+        assert_eq!(reports["main.pl"].issues(), expected["main.pl"].issues());
         assert!(proofs.is_empty());
     }
     assert!(

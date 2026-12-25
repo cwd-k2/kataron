@@ -1,0 +1,38 @@
+use v5.36;
+use Test::More;
+use Kataron::Dev::Layout;
+use Kataron::Dev::Architecture;
+
+for my $file (qw(Cargo.toml ext/models/web.json src/syntax/native/scan.c perl/t/orders.t
+        example/extension/kataron.rules.json ext/lib/Net/Client.pt tools/bench/workspace.rs
+        tests/fixtures/daily/cost.pl tools/lib/Kataron/Dev/IO.pm tools/t/archive.t)) {
+    ok !Kataron::Dev::Layout::problem($file), $file;
+}
+for my $file (qw(kataron.rules.json ext/lib/core.json ext/models/X.pt src/analysis/web.json
+        new-root/model.json src/measure.py editors/vscode/out/kataron.vsix src/demo/kataron.rules.json
+        tools/archive.pl tools/lib/Kataron/Runtime.pm)) {
+    ok Kataron::Dev::Layout::problem($file), "reject $file";
+}
+my @inputs = Kataron::Dev::Layout::inputs('src/models/src/catalog.rs', 'include_str!(
+    "../../../ext/./models/core.json"
+)');
+is_deeply \@inputs, ['ext/models/core.json'], 'multiline relative include';
+for my $edge (qw(kataron:emit editor:project emit:editor lsp:emit models:kataron logic:types)) {
+    my ($owner, $dep) = map { $_ eq 'kataron' ? $_ : "kataron-$_" } split /:/, $edge;
+    my $pkg = {name => $owner, dependencies => [{name => $dep, rename => 'helper', optional => 1, path => '.'}]};
+    ok Kataron::Dev::Architecture::violations($pkg), "reject renamed dependency $edge";
+}
+my $dep = {name => 'kataron-lsp', optional => 1, path => '.', rename => 'server'};
+my $pkg = {name => 'kataron-tools', features => {}, dependencies => [$dep]};
+ok Kataron::Dev::Architecture::violations($pkg), 'missing feature';
+$pkg->{features}{lsp} = ['dep:server'];
+ok !Kataron::Dev::Architecture::violations($pkg), 'feature uses alias';
+$dep->{optional} = 0;
+ok Kataron::Dev::Architecture::violations($pkg), 'server must be optional';
+ok Kataron::Dev::Architecture::graph('cli', "kataron v1\nlsp-server v1\n"), 'transitive leak';
+ok Kataron::Dev::Architecture::graph('default', "kataron v1\n"), 'missing server';
+ok !Kataron::Dev::Architecture::graph('cli', "kataron v1\n"), 'minimal';
+ok Kataron::Dev::Architecture::boundary('src/analysis/src/ir/op.rs', 'use crate::{index, check};'), 'IR independence';
+ok Kataron::Dev::Architecture::boundary('src/emit/src/lib.rs', 'use kataron::signature::contract;'), 'contract ownership';
+ok Kataron::Dev::Architecture::boundary('src/editor/src/lib.rs', 'use std::fs;'), 'pure editor';
+done_testing;

@@ -3,11 +3,11 @@ use std::{path::Path, process::Command};
 
 fn inferred(report: &Report, name: &str, expected: &str) {
     let s = report
-        .symbols
+        .symbols()
         .iter()
         .find(|s| s.declaration && s.name == name)
-        .unwrap_or_else(|| panic!("missing {name}: {:?}", report.issues));
-    assert_eq!(s.notation(), expected, "{name}: {:?}", report.issues);
+        .unwrap_or_else(|| panic!("missing {name}: {:?}", report.issues()));
+    assert_eq!(s.notation(), expected, "{name}: {:?}", report.issues());
 }
 
 const API: &str = r#"
@@ -37,15 +37,15 @@ my $bad=product('tea');
         .into(),
     );
     let r = w.analyze();
-    assert!(r["types/Shop/Catalog.pt"].issues.is_empty());
+    assert!(r["types/Shop/Catalog.pt"].issues().is_empty());
     let app = &r["app.pl"];
     inferred(app, "$cost", "Int");
     inferred(app, "$label", "Str");
     inferred(app, "$qty", "Int");
-    assert_eq!(app.issues.len(), 1, "{:?}", app.issues);
-    assert_eq!(app.issues[0].code, "TypeMismatch");
+    assert_eq!(app.issues().len(), 1, "{:?}", app.issues());
+    assert_eq!(app.issues()[0].code, "TypeMismatch");
     assert_eq!(
-        app.origin(&app.issues[0]).unwrap().def.file,
+        app.origin(&app.issues()[0]).unwrap().def.file,
         "types/Shop/Catalog.pt"
     );
 }
@@ -69,14 +69,18 @@ sub stock { my ($klass,$sku)=@_; return 'bad'; }
             "use Shop::Catalog; my $amount=product(3)->{price};".into(),
         );
         let r = w.analyze();
-        assert!(r[stub].issues.is_empty());
-        assert!(r["app.pl"].issues.is_empty(), "{:?}", r["app.pl"].issues);
+        assert!(r[stub].issues().is_empty());
+        assert!(
+            r["app.pl"].issues().is_empty(),
+            "{:?}",
+            r["app.pl"].issues()
+        );
         inferred(&r["app.pl"], "$amount", "Int");
         let lib = &r[source];
         inferred(lib, "$id", "Int");
         inferred(lib, "$sku", "Int");
-        assert_eq!(lib.issues.len(), 1, "{:?}", lib.issues);
-        assert_eq!(lib.issues[0].code, "TypeMismatch");
+        assert_eq!(lib.issues().len(), 1, "{:?}", lib.issues());
+        assert_eq!(lib.issues()[0].code, "TypeMismatch");
     }
 }
 
@@ -102,11 +106,11 @@ fn invalid_interfaces_publish_no_partial_bindings() {
         let reports = w.analyze();
         assert!(
             reports["A.pt"]
-                .issues
+                .issues()
                 .iter()
                 .any(|d| d.code == "InvalidInterface"),
             "{extra} {:?}",
-            reports["A.pt"].issues
+            reports["A.pt"].issues()
         );
         inferred(&reports["app.pl"], "$x", "Unchecked");
     }
@@ -121,7 +125,7 @@ fn explicit_source_and_duplicate_contracts_are_not_silently_replaced() {
     let r = w.analyze();
     assert!(
         r["A.pt"]
-            .issues
+            .issues()
             .iter()
             .any(|d| d.code == "InterfaceConflict")
     );
@@ -129,17 +133,17 @@ fn explicit_source_and_duplicate_contracts_are_not_silently_replaced() {
     w.insert("A.pm", "package A; sub value($x) { $x }".into());
     assert!(
         w.analyze()["A.pt"]
-            .issues
+            .issues()
             .iter()
             .any(|d| d.code == "InterfaceConflict")
     );
     w.insert("A.pm", "package A; sub value(): Int { 1 }".into());
-    assert!(w.analyze().values().all(|r| r.issues.is_empty()));
+    assert!(w.analyze().values().all(|r| r.issues().is_empty()));
     w.insert("B.pt", "package A; sub value(): Str;".into());
     assert!(
         w.analyze()
             .values()
-            .flat_map(|r| &r.issues)
+            .flat_map(|r| r.issues())
             .any(|d| d.code == "DuplicateDefinition")
     );
 }
@@ -164,10 +168,10 @@ fn removing_or_repairing_a_contract_does_not_leave_a_stale_binding() {
             w.docs.remove(path);
         }
         snapshot.update(&w, path);
-        inferred(&snapshot.reports["app.pl"], "$n", want);
+        inferred(&snapshot.reports()["app.pl"], "$n", want);
         for (p, r) in w.analyze() {
-            assert_eq!(r.issues, snapshot.reports[&p].issues);
-            assert_eq!(r.symbols, snapshot.reports[&p].symbols);
+            assert_eq!(r.issues(), snapshot.reports()[&p].issues());
+            assert_eq!(r.symbols(), snapshot.reports()[&p].symbols());
         }
     }
 }
@@ -215,15 +219,15 @@ fn effect_bounds_and_defaults_survive_indirect_workspace_changes() {
         snapshot.update(&w, "Data.pm");
         let fresh = w.analyze();
         for (p, r) in fresh {
-            assert_eq!(r.issues, snapshot.reports[&p].issues);
-            assert_eq!(r.symbols, snapshot.reports[&p].symbols);
+            assert_eq!(r.issues(), snapshot.reports()[&p].issues());
+            assert_eq!(r.symbols(), snapshot.reports()[&p].symbols());
         }
         assert_eq!(
-            snapshot.reports["Catalog.pm"].issues.is_empty(),
+            snapshot.reports()["Catalog.pm"].issues().is_empty(),
             body == "2",
             "{body}"
         );
-        inferred(&snapshot.reports["app.pl"], "$n", "Int");
+        inferred(&snapshot.reports()["app.pl"], "$n", "Int");
     }
 }
 
@@ -281,9 +285,9 @@ fn single_file_loading_pairs_siblings_and_follows_only_named_interfaces() {
     assert_eq!(ws.docs.len(), 4);
     let r = ws.analyze();
     assert!(
-        r.values().all(|r| r.issues.is_empty()),
+        r.values().all(|r| r.issues().is_empty()),
         "{:?}",
-        r.values().flat_map(|r| &r.issues).collect::<Vec<_>>()
+        r.values().flat_map(|r| r.issues()).collect::<Vec<_>>()
     );
     let client = &r[app.canonicalize().unwrap().to_str().unwrap()];
     inferred(client, "$price", "Int");
@@ -294,8 +298,8 @@ fn single_file_loading_pairs_siblings_and_follows_only_named_interfaces() {
     let r = ws.analyze();
     let body = &r[module.canonicalize().unwrap().to_str().unwrap()];
     inferred(body, "$id", "Int");
-    assert_eq!(body.issues.len(), 1);
-    assert_eq!(body.issues[0].code, "TypeMismatch");
+    assert_eq!(body.issues().len(), 1);
+    assert_eq!(body.issues()[0].code, "TypeMismatch");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -416,7 +420,7 @@ fn interface_self_requires_class_evidence_in_the_implementation() {
             format!("package Client; sub new {{ {body} }} 1;"),
         );
         let r = w.analyze();
-        let issues = &r["Client.pm"].issues;
+        let issues = &r["Client.pm"].issues();
         assert_eq!(issues.is_empty(), valid, "{body}: {issues:?}");
         if !valid {
             assert_eq!(issues[0].code, "TypeMismatch", "{body}: {issues:?}");
@@ -455,7 +459,7 @@ my $oops=trim([]);
     inferred(app, "$code", "Int");
     inferred(app, "$text", "Str");
     inferred(app, "$form", "Str");
-    let codes = app.issues.iter().map(|i| i.code).collect::<Vec<&str>>();
+    let codes = app.issues().iter().map(|i| i.code).collect::<Vec<&str>>();
     assert_eq!(
         codes,
         [
@@ -468,7 +472,7 @@ my $oops=trim([]);
             "TypeMismatch"
         ],
         "{:?}",
-        app.issues
+        app.issues()
     );
 }
 

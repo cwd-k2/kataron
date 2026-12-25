@@ -41,7 +41,7 @@ pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
                 "Row" => "..",
                 k => return Err(format!("unsupported parameter kind {k}")),
             };
-            if !crate::rules::identifier(name)
+            if !crate::source::identifier(name)
                 || vars
                     .iter()
                     .any(|v: &String| v.trim_start_matches(['!', '.', '^', '?']) == name)

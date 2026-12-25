@@ -94,7 +94,7 @@ Here `column count => (kind => 'whole')` in a consumer of Schema describes a req
 
 ```sh
 cargo build --locked
-perl -Iperl/lib tools/generate-example-rules.pl
+perl tools/bin/kataron-dev rules
 target/debug/kataron prove --rules example/extension/kataron.rules.json > target/proof.json
 target/debug/kataron verify --rules example/extension/kataron.rules.json target/proof.json
 target/debug/kataron check --strict --rules example/extension/kataron.rules.json example

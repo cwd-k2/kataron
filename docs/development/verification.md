@@ -14,22 +14,22 @@ Run commands from the repository root unless a directory is specified. Rust 1.88
 | Rust checks | `mise run lint` | `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` |
 | Standalone analysis | `mise run standalone` | See the standalone commands below. Executable cases use Perl 5.40+ |
 | Stock Perl | | `(cd perl && perl Makefile.PL && make && make test)` with matching interpreter headers |
-| Magic v2 | `mise run xs` | `sh tools/build-perl.sh && (cd perl && ../local/perl/bin/perl Makefile.PL && make)` |
-| Integration | `mise run test` | Rust tests, Perl tests, examples and `python3 tools/check-orders-http.py` using the local Magic interpreter |
+| Magic v2 | `mise run xs` | `perl tools/bin/kataron-dev perl && (cd perl && ../local/perl/bin/perl Makefile.PL && make)` |
+| Integration | `mise run test` | Rust tests, Perl tests, examples and `perl tools/bin/kataron-dev checkout` using the local Magic interpreter |
 | Editor | `mise run editor` | In `editors/vscode`, run `npm ci --ignore-scripts` then `npm run build` for strict TypeScript checking and bundling. Use `npm run package` for a VSIX |
-| Documentation | `mise run docs` | Install MkDocs, Material and `./tools/docs/pygments-kataron`, then run `mkdocs build --strict -f tools/docs/mkdocs.yml` |
+| Documentation | `mise run docs` | Install MkDocs and Material, build the default binary, then run `perl tools/bin/kataron-dev docs --binary target/debug/kataron` |
 
 When changing Perl interpreters, clean the previous MakeMaker output with `make -C perl realclean` before configuring the new build. Keep its `blib` and interpreter together. Run `perl Makefile.PL` in `perl/` again after adding modules or headers. The scanner has a single source tree with separate compiler outputs for Cargo and MakeMaker.
 
 ## Integration from a checkout
 
-Use the same interpreter for building and loading XS. The [layout checks](layout.md) and archive tests need only Git and Python 3.10+. The dependency check uses offline Cargo metadata. Use `cargo tree --locked -p kataron-tools --no-default-features -e normal,build` to inspect the CLI without the server and editor. Cargo defaults to the executable package. Use `cargo test --locked --workspace` for every package. Disabling default features on the binary excludes the server. A workspace-wide test still exercises every member explicitly. The full suite also exercises a loopback checkout server.
+Use the same interpreter for building and loading XS. The [layout checks](layout.md) and archive tests use Git and Perl 5.36+. The dependency check reads Cargo metadata and resolves three production dependency graphs. A cold Cargo cache requires registry access. Use `cargo tree --locked -p kataron-tools --no-default-features -e normal,build` to inspect the CLI without the server and editor. Cargo defaults to the executable package. Use `cargo test --locked --workspace` for every package. Disabling default features on the binary excludes the server. A workspace-wide test still exercises every member explicitly. The full suite also exercises a loopback checkout server.
 
 ```sh
-python3 -B tools/check_layout.py
-python3 -B tools/check_architecture.py
-python3 -B -m unittest discover -s tools/tests
-sh tools/build-perl.sh
+perl tools/bin/kataron-dev layout
+perl tools/bin/kataron-dev architecture
+prove -Itools/lib tools/t
+perl tools/bin/kataron-dev perl
 export PATH="$PWD/local/perl/bin:$PATH"
 (cd perl && perl Makefile.PL && make)
 cargo build --locked --workspace
@@ -38,7 +38,7 @@ cargo test --locked --workspace
 make -C perl test
 PERL5LIB=perl/blib/lib:perl/blib/arch "$KATARON_BIN" run --native --strict example/magic.pl
 "$KATARON_BIN" check --strict --rules example/extension/kataron.rules.json example
-python3 tools/check-orders-http.py
+perl tools/bin/kataron-dev checkout
 ```
 
 Use `cargo test --locked --workspace --exclude kataron-tools`, `cargo test --locked --test cli --test standalone --test invariants --test executable` and `cargo test --locked --test tools standalone_` for the standalone subset. The incremental benchmark is `cargo run --locked --release --example bench_workspace -- 500`.
@@ -57,4 +57,4 @@ Run the [corpus checks](../audit/perl-corpus.md) when changing inference or diag
 
 ## Documentation
 
-Run `mkdocs build --strict -f tools/docs/mkdocs.yml`. Keep behavior in the reference, implementation ownership in [architecture](architecture.md), acceptance results in reviews and per-finding evidence in the audit. When moving a page, update the navigation and executable example tests together.
+Run `perl tools/bin/kataron-dev docs --binary target/debug/kataron`. Keep behavior in the reference, implementation ownership in [architecture](architecture.md), acceptance results in reviews and per-finding evidence in the audit. When moving a page, update the navigation and executable example tests together.

@@ -8,13 +8,13 @@ No upstream code is installed or run. Each distribution has its own workspace.
 
 ## External interface checks
 
-Run `python3 -B -m tools.bench.corpus.interfaces` after a release build. The same `--archives` option works offline. The probe covers one existing function in each of 21 distributions. The Try::Tiny control adds a synthetic function and has no upstream implementation to pair.
+Run `perl tools/bin/kataron-dev interfaces` after a release build. The same `--archives` option works offline. The probe covers one existing function in each of 21 distributions. The Try::Tiny control adds a synthetic function and has no upstream implementation to pair.
 
 For each function the probe checks a valid call, its inferred result and a bad argument, with a local `.pt`, alongside the unchanged module and from a separate consumer with only `-I` pointing to the distribution's library directory. The probe checks that the inferred symbols include the expected `.pt` from `lib/`. Module diagnostics must match the original baseline measured before writing the declaration. The original `HTTP::Status::is_success` can return its integer input on a false short circuit. Its interface uses `Bool | Int`. The separate rewritten control below always returns a comparison result.
 
 ## Client and source measurements
 
-Compare against [6b01948](https://github.com/cwd-k2/typist/commit/6b01948c10a058b5a15d53fab26ee71a92c51747) with project rules off. Use `python3 -B -m tools.bench.corpus.catalog` for the [five optional interfaces](../reference/extensions.md#optional-interface-collection). The script accepts the same offline archive directory as the larger suites.
+Compare against [6b01948](https://github.com/cwd-k2/typist/commit/6b01948c10a058b5a15d53fab26ee71a92c51747) with project rules off. Use `perl tools/bin/kataron-dev catalog` for the [five optional interfaces](../reference/extensions.md#optional-interface-collection). The script accepts the same offline archive directory as the larger suites.
 
 The unchanged catalog client has 14 variables. Counting only declarations from the client file, 2 are complete with the default checker and 14 with `-Iext/lib`. Unchecked diagnostics fall from 11 to 0. Tests check the actual class names, status union, response fields, missing arguments, wrong receiver types and invalid form values. The client never runs during the check.
 
@@ -36,11 +36,11 @@ At matching locations 27 declarations became complete and two became partial. Bo
 
 ## Reproduce
 
-Use Linux and Python 3.10 or later. From the repository root run
+Use Linux, Perl 5.36 or later, curl, tar and xz. From the repository root run
 
 ```sh
 cargo build --locked --release
-python3 -B -m tools.bench.corpus.libraries --runs 3 --lsp
+perl tools/bin/kataron-dev libraries --runs 3 --lsp
 ```
 
 Use `--archives /path/to/downloads` for offline runs. The runner verifies
@@ -99,7 +99,7 @@ SHA-256 before extracting regular `lib/**/*.pm` files and the top-level
 | Total | 859 | 259,928 | 28 | 28 | 20,023 | 18,700 | | |
 
 Median wall time includes process startup, file I/O and JSON serialization.
-Peak RSS is the maximum reported by Linux wait4 over three processes.
+The historical table uses Linux wait4 for peak RSS. The Perl runner samples the child’s Linux `VmHWM` while it runs. A short-lived process can exit before its final peak is observed. An unavailable measurement is reported as null.
 Downloads, extraction, decoding and editor checks are outside the timer.
 
 ## Disposition of findings
@@ -134,7 +134,7 @@ establish a reachable defect.
 The nine guarded workspaces preserve the hint counts of the corresponding
 inputs, using the isolated core for DBI. None of the controls changes the raw
 source measurement.
-The [runner](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/libraries.py) contains the edits. No library name
+The [release catalog](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/releases.json) contains the edits. No library name
 or source position is used to suppress a checker diagnostic.
 
 ## Inference and negative controls

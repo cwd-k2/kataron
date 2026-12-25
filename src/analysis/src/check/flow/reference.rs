@@ -93,7 +93,7 @@ impl Check<'_> {
                     }
                 } else if positive
                     && kind.contains("::")
-                    && kind.split("::").all(crate::rules::identifier)
+                    && kind.split("::").all(crate::source::identifier)
                 {
                     slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(
                         index::Instance::Fixed(kind.into()),

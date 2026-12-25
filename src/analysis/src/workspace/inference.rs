@@ -62,6 +62,7 @@ impl Batch<'_> {
                     f.sig.effects = None;
                 }
                 for r in reports.values_mut() {
+                    r.incomplete = true;
                     r.emit(0..0, "Unchecked", "inference did not converge");
                 }
             }
@@ -89,6 +90,6 @@ impl Batch<'_> {
             out.issues.sort_by_key(|d| d.span.start);
             out.issues.dedup();
         }
-        index::infer::check_cycles(self.docs, idx, reports);
+        index::infer::check_cycles(&self.scopes, idx, reports);
     }
 }

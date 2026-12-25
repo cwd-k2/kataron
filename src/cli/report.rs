@@ -21,16 +21,17 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
     } else {
         (ws.analyze(), vec![])
     };
+    let incomplete = reports.values().any(|r| !r.inference_complete());
     for (path, report) in reports {
         if verbose {
-            for name in &report.compiled {
+            for name in report.compiled() {
                 eprintln!("{path}: {name} [Perl OP/PAD]");
             }
         }
         let doc = &ws.docs[&path];
         if types {
             let mut declarations = report
-                .symbols
+                .symbols()
                 .iter()
                 .filter(|s| s.declaration)
                 .collect::<Vec<_>>();
@@ -39,16 +40,16 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
                 let (line, col) = doc.position(s.span.start);
                 if json {
                     let mut entry = json!({"file":path,"line":line+1,"column":col+1,"name":s.name,"type":s.notation()});
-                    if let Some(uses) = report.guarded_uses.get(&s.span.start) {
+                    if let Some(uses) = report.guarded_uses_at(s.span.start) {
                         entry["guardedUses"] = json!(uses);
                     }
-                    if let Some(req) = report.requirements.get(&s.span.start) {
+                    if let Some(req) = report.requirements_at(s.span.start) {
                         entry["requiresCalls"] = json!(req);
                     }
-                    if let Some(path) = report.result_paths.get(&s.span.start) {
+                    if let Some(path) = report.result_path_at(s.span.start) {
                         entry["resultPath"] = json!(path);
                     }
-                    if let Some(class) = report.dispatch.get(&s.span.start) {
+                    if let Some(class) = report.dispatch_at(s.span.start) {
                         entry["dispatchClass"] = json!(class);
                     }
                     symbols.push(entry)
@@ -61,13 +62,13 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
                         s.notation()
                     );
                     if explain {
-                        if let Some(path) = report.result_paths.get(&s.span.start) {
+                        if let Some(path) = report.result_path_at(s.span.start) {
                             println!("    result path: {path}");
                         }
-                        if let Some(class) = report.dispatch.get(&s.span.start) {
+                        if let Some(class) = report.dispatch_at(s.span.start) {
                             println!("    dispatch class: {class}");
                         }
-                        if let Some(req) = report.requirements.get(&s.span.start) {
+                        if let Some(req) = report.requirements_at(s.span.start) {
                             println!(
                                 "    requires calls: {}",
                                 req.iter()
@@ -76,7 +77,7 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
                                     .join(", ")
                             );
                         }
-                        if let Some(uses) = report.guarded_uses.get(&s.span.start) {
+                        if let Some(uses) = report.guarded_uses_at(s.span.start) {
                             println!(
                                 "    guarded uses: {}",
                                 uses.iter()
@@ -90,7 +91,7 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
             }
         }
         if explain {
-            for evidence in &report.evidence {
+            for evidence in report.evidence() {
                 let (line, col) = doc.position(evidence.span.start);
                 if json {
                     traces.push(json!({"file":path,"line":line+1,"column":col+1,"goal":evidence.goal,"steps":evidence.steps}))
@@ -110,7 +111,7 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
                 }
             }
         }
-        for d in &report.issues {
+        for d in report.issues() {
             let origin = report.origin(d).and_then(|s| {
                 let (l, c) = ws.docs.get(&s.def.file)?.position(s.def.span.start);
                 Some(format!(
@@ -158,6 +159,9 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
     }
     if json {
         let mut output = json!({"files":ws.docs.len(),"errors":errors,"unchecked":unchecked,"diagnostics":records});
+        if incomplete {
+            output["inferenceComplete"] = json!(false);
+        }
         if explain {
             output["evidence"] = traces.into()
         }

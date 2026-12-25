@@ -41,22 +41,22 @@ fn inline_declarations_agree_with_execution_and_proof_replay() {
     let mut w = Workspace::default();
     w.insert("app.pl", APP.into());
     let report = &w.analyze()["app.pl"];
-    assert!(report.issues.is_empty(), "{report:?}");
-    assert_eq!(report.evidence.len(), 5);
-    assert_eq!(report.evidence[4].goal, "main::copy_id [Pure]");
-    for proof in &report.evidence[..4] {
+    assert!(report.issues().is_empty(), "{report:?}");
+    assert_eq!(report.evidence().len(), 5);
+    assert_eq!(report.evidence()[4].goal, "main::copy_id [Pure]");
+    for proof in &report.evidence()[..4] {
         assert!(APP[proof.span.clone()].starts_with("def "));
     }
-    let proofs = Certificates::from([("app.pl".into(), report.evidence.clone())]);
+    let proofs = Certificates::from([("app.pl".into(), report.evidence().to_vec())]);
     assert!(
         w.verify_sources(&proofs).unwrap()["app.pl"]
-            .issues
+            .issues()
             .is_empty()
     );
     w.insert("app.pl", APP.replace("Printable<Int>", "Printable<Str>"));
     assert!(
         !w.verify_sources(&proofs).unwrap()["app.pl"]
-            .issues
+            .issues()
             .is_empty()
     );
     fs::remove_dir_all(dir).unwrap();
@@ -95,12 +95,12 @@ def proof9: IsSubtype<Int, Str> = auto_prove();
     let mut w = Workspace::default();
     w.insert("x", src.into());
     let report = &w.analyze()["x"];
-    assert_eq!(report.evidence.len(), 1, "{report:?}");
+    assert_eq!(report.evidence().len(), 1, "{report:?}");
     assert_eq!(
-        report.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        report.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["Unproven", "TypeMismatch"]
     );
-    assert_eq!(&src[report.issues[1].span.clone()], "'bad'");
+    assert_eq!(&src[report.issues()[1].span.clone()], "'bad'");
     let doc = w.docs.get_mut("x").unwrap();
     let at = src.find("'bad'").unwrap();
     assert_eq!(
@@ -108,7 +108,7 @@ def proof9: IsSubtype<Int, Str> = auto_prove();
         "my $note = '水😀'; my $id: Int = ".encode_utf16().count()
     );
     doc.replace(at..at + 5, "1");
-    assert_eq!(w.analyze()["x"].issues.len(), 1);
+    assert_eq!(w.analyze()["x"].issues().len(), 1);
 }
 
 #[test]
@@ -120,10 +120,10 @@ fn provider_edits_invalidate_other_files() {
         "use Kataron; def proof10: Printable<Int> = auto_prove();".into(),
     );
     let mut snap = w.snapshot();
-    assert!(snap.reports["c.pl"].issues.is_empty());
+    assert!(snap.reports()["c.pl"].issues().is_empty());
     w.insert("p.pm", "impl Printable<Str> = axiom();".into());
     assert!(!snap.update(&w, "p.pm"));
-    assert_eq!(snap.reports["c.pl"].issues[0].code, "Unproven");
+    assert_eq!(snap.reports()["c.pl"].issues()[0].code, "Unproven");
 }
 
 #[test]
@@ -139,10 +139,10 @@ fn bad_rules_cannot_establish_evidence() {
         w.insert("x", format!("use Kataron; {bad}"));
         let r = w.analyze();
         assert!(
-            r["x"].issues.iter().any(|i| i.code == "InvalidRule"),
+            r["x"].issues().iter().any(|i| i.code == "InvalidRule"),
             "{bad}"
         );
-        assert!(r["x"].evidence.is_empty());
+        assert!(r["x"].evidence().is_empty());
     }
 }
 #[test]
@@ -178,20 +178,20 @@ run(41);
     w.insert("app.pl", src.into());
     assert!(
         w.analyze()["app.pl"]
-            .issues
+            .issues()
             .iter()
             .any(|i| i.code == "Unchecked")
     );
     let frozen = command::ok("materialize", src);
     w.insert("app.pl", frozen.clone());
     let r = &w.analyze()["app.pl"];
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     assert!(
-        r.evidence
+        r.evidence()
             .iter()
             .any(|p| p.goal == "Printable<ArrayRef<Int>>")
     );
-    assert!(r.evidence.iter().any(|p| p.goal == "IsSubtype<Int, Num>"));
+    assert!(r.evidence().iter().any(|p| p.goal == "IsSubtype<Int, Num>"));
     w.insert("app.pl", frozen.replace("[IO]", "[Pure]"));
-    assert_eq!(w.analyze()["app.pl"].issues[0].code, "EffectMismatch");
+    assert_eq!(w.analyze()["app.pl"].issues()[0].code, "EffectMismatch");
 }

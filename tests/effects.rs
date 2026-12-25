@@ -13,7 +13,7 @@ fn workspace(src: &str) -> Workspace {
 }
 fn codes(src: &str) -> Vec<&'static str> {
     workspace(src).analyze()["app.pl"]
-        .issues
+        .issues()
         .iter()
         .map(|x| x.code)
         .collect()
@@ -21,9 +21,9 @@ fn codes(src: &str) -> Vec<&'static str> {
 fn passes(src: &str) {
     let r = workspace(src).analyze();
     assert!(
-        r["app.pl"].issues.is_empty(),
+        r["app.pl"].issues().is_empty(),
         "{src} {:?}",
-        r["app.pl"].issues
+        r["app.pl"].issues()
     );
 }
 
@@ -105,7 +105,7 @@ fn perl_effect_rules_can_inspect_callbacks_but_not_forge_observations() {
     w.set_rules(Rules::parse([MANIFEST, extra]).unwrap());
     assert!(
         w.analyze()["app.pl"]
-            .issues
+            .issues()
             .iter()
             .any(|i| i.code == "EffectMismatch")
     );
@@ -113,7 +113,7 @@ fn perl_effect_rules_can_inspect_callbacks_but_not_forge_observations() {
     missing.set_rules(Rules::parse([extra.as_slice()]).unwrap());
     assert!(
         missing.analyze()["app.pl"]
-            .issues
+            .issues()
             .iter()
             .any(|i| i.code == "InvalidDerivation")
     );
@@ -131,14 +131,14 @@ fn effect_certificates_cover_source_calls_rule_steps_and_obligations() {
     let proof: Certificates = w
         .analyze()
         .into_iter()
-        .map(|(k, r)| (k, r.evidence))
+        .map(|(k, r)| (k, r.into_evidence()))
         .collect();
     let xs = &proof["app.pl"];
     assert!(xs.iter().any(|x| {
         x.goal
             .contains("remote IsSubset<Audit | Network, Audit | Network>")
     }));
-    let verify = |p: &Certificates| w.verify_sources(p).unwrap()["app.pl"].issues.is_empty();
+    let verify = |p: &Certificates| w.verify_sources(p).unwrap()["app.pl"].issues().is_empty();
     assert!(verify(&proof));
     for rule in [
         "service/remote",
@@ -166,7 +166,7 @@ fn effect_certificates_cover_source_calls_rule_steps_and_obligations() {
     let changed = workspace(&EXAMPLE.replace("lookup('remote')", "lookup('cached')"));
     assert!(
         !changed.verify_sources(&proof).unwrap()["app.pl"]
-            .issues
+            .issues()
             .is_empty()
     );
     assert!(codes(&EXAMPLE.replace("[Audit | Network]", "[Network]")).contains(&"EffectMismatch"));
@@ -213,8 +213,8 @@ fn open_rows_preserve_tails_and_reject_fabrication() {
 fn effect_sets_are_distinct_from_types_and_function_inclusion_records_the_row() {
     let src = "use Kataron; def Network: Effect = axiom(); def Audit: Effect = axiom(); def proof7: Cacheable<Audit> = auto_prove(); def proof8: IsSubtype<[Pure](Int) -> Int, [IO](Int) -> Int> = auto_prove();";
     let r = workspace(src).analyze();
-    assert!(r["app.pl"].issues.is_empty());
-    let trace = &r["app.pl"].evidence[1].steps;
+    assert!(r["app.pl"].issues().is_empty());
+    let trace = &r["app.pl"].evidence()[1].steps;
     assert!(
         trace
             .last()

@@ -15,13 +15,27 @@ use surface::Surface;
 use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
 #[derive(Clone)]
-pub struct Document {
+pub struct Document(std::sync::Arc<Revision>);
+impl std::ops::Deref for Document {
+    type Target = Revision;
+    fn deref(&self) -> &Revision {
+        &self.0
+    }
+}
+#[derive(Clone)]
+pub struct Revision {
     pub text: String,
     tree: Tree,
     recoded: bool,
     surface: Option<Surface>,
     lines: Vec<usize>,
     packages: std::sync::OnceLock<Vec<(usize, String)>>,
+}
+impl Revision {
+    fn point(&self, i: usize) -> Point {
+        let row = self.lines.partition_point(|l| *l <= i) - 1;
+        Point::new(row, i - self.lines[row])
+    }
 }
 fn parser() -> Parser {
     let mut p = Parser::new();
@@ -80,7 +94,7 @@ impl Document {
                         let mut text = std::str::from_utf8(&bytes[..start]).unwrap().to_owned();
                         text.push_str(&tail);
                         let mut doc = Self::new(text);
-                        doc.recoded = true;
+                        std::sync::Arc::make_mut(&mut doc.0).recoded = true;
                         return Ok(doc);
                     }
                 }
@@ -96,18 +110,17 @@ impl Document {
     }
     pub fn new(text: String) -> Self {
         let (tree, surface) = parse_document(&text, None);
-        Self {
+        Self(std::sync::Arc::new(Revision {
             tree,
             lines: lines(&text),
             packages: Default::default(),
             recoded: false,
             text,
             surface,
-        }
+        }))
     }
-    fn point(&self, i: usize) -> Point {
-        let row = self.lines.partition_point(|l| *l <= i) - 1;
-        Point::new(row, i - self.lines[row])
+    pub fn same_revision(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
     }
     pub fn position(&self, i: usize) -> (usize, usize) {
         let pt = self.point(i);
@@ -146,17 +159,18 @@ impl Document {
             old_end_position: self.point(span.end),
             new_end_position: Point::default(),
         };
-        self.text.replace_range(span, replacement);
-        self.packages.take();
-        self.lines = lines(&self.text);
-        change.new_end_position = self.point(change.new_end_byte);
-        let old = if self.surface.is_none() {
-            self.tree.edit(&change);
-            Some(&self.tree)
+        let revision = std::sync::Arc::make_mut(&mut self.0);
+        revision.text.replace_range(span, replacement);
+        revision.packages.take();
+        revision.lines = lines(&revision.text);
+        change.new_end_position = revision.point(change.new_end_byte);
+        let old = if revision.surface.is_none() {
+            revision.tree.edit(&change);
+            Some(&revision.tree)
         } else {
             None
         };
-        (self.tree, self.surface) = parse_document(&self.text, old);
+        (revision.tree, revision.surface) = parse_document(&revision.text, old);
     }
     pub fn root(&self) -> Expr<'_> {
         Expr {

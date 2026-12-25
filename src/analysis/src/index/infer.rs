@@ -237,7 +237,7 @@ pub(crate) fn result_bound(f: &mut Function, mut body: Ty, recursive: bool) {
 // Walk only unresolved call edges. A successful declaration supplies a
 // cut point. An unresolved leaf is diagnosed at its original call site.
 pub(crate) fn check_cycles(
-    docs: &BTreeMap<String, crate::Document>,
+    scopes: &BTreeMap<&str, Scope<'_>>,
     idx: &Index,
     reports: &mut crate::Reports,
 ) {
@@ -251,8 +251,7 @@ pub(crate) fn check_cycles(
     }
     let mut edges = BTreeMap::new();
     for (path, report) in reports.iter() {
-        let doc = &docs[path];
-        for (_, n) in declarations(doc.root()) {
+        for &(_, n) in &scopes[path.as_str()].sites {
             let (Some(name), Some(block)) = (n.field("name"), n.field("body")) else {
                 continue;
             };

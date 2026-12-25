@@ -6,7 +6,7 @@ fn check(src: &str) -> Report {
 }
 fn inferred(r: &Report, name: &str, expected: &str) {
     let s = r
-        .symbols
+        .symbols()
         .iter()
         .find(|s| s.declaration && s.name == name)
         .unwrap();
@@ -32,7 +32,7 @@ my $v = Shop->new->via_shift;
 my $w = Shop->new->via_index;
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$sku", "Str");
     inferred(&r, "$v", "Int");
     inferred(&r, "$w", "Int");
@@ -44,11 +44,11 @@ fn mutated_argument_list_is_not_the_receiver() {
             "package Base; sub price {{10}} sub unknown {{ {setup} $_[0]->price }}"
         ));
         assert!(
-            r.issues
+            r.issues()
                 .iter()
                 .any(|d| d.message == "unresolved method price"),
             "{setup}: {:?}",
-            r.issues
+            r.issues()
         );
     }
 }
@@ -65,12 +65,16 @@ my $bad=run(sub ($v) { $v + 1 }, 'abc');
     inferred(&r, "$n", "Int");
     inferred(&r, "$v", "Int");
     for kind in ["EffectMismatch", "TypeMismatch"] {
-        assert!(r.issues.iter().any(|d| d.code == kind), "{:?}", r.issues);
+        assert!(
+            r.issues().iter().any(|d| d.code == kind),
+            "{:?}",
+            r.issues()
+        );
     }
     assert!(
-        !r.issues.iter().any(|d| d.code == "Unchecked"),
+        !r.issues().iter().any(|d| d.code == "Unchecked"),
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 #[test]
@@ -88,9 +92,9 @@ run(sub { $x='changed'; 0 });
 my $bad2: Int=$x;
 "#,
     );
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .all(|d| d.code == "TypeMismatch" && d.message.contains("Int | Str"))
     );
@@ -107,7 +111,7 @@ fn decimal_literals_do_not_round_into_integer_proofs() {
     for s in ["$c", "$d"] {
         inferred(&r, s, "Num")
     }
-    assert_eq!(r.issues.len(), 2, "{:?}", r.issues);
+    assert_eq!(r.issues().len(), 2, "{:?}", r.issues());
 }
 #[test]
 fn lower_and_upper_bounds_are_lexical_and_expire_on_resize() {
@@ -124,9 +128,14 @@ fn lower_and_upper_bounds_are_lexical_and_expire_on_resize() {
         let r = check(&format!(
             "sub at($xs:ArrayRef<Int>, $ys:ArrayRef<Int>, $i:Int): Int {{ die unless {guard}; {edit} return $xs->[$i]; }}"
         ));
-        assert_eq!(r.issues.is_empty(), ok, "{guard} {edit}: {:?}", r.issues);
+        assert_eq!(
+            r.issues().is_empty(),
+            ok,
+            "{guard} {edit}: {:?}",
+            r.issues()
+        );
         if !ok {
-            assert!(r.issues.iter().any(|d| d.code == "TypeMismatch"))
+            assert!(r.issues().iter().any(|d| d.code == "TypeMismatch"))
         }
     }
 }
@@ -140,15 +149,15 @@ fn nonempty_for_initializes_but_empty_and_skipped_do_not() {
         let r = check(&format!(
             "my @a={list}; my $last; for my $v (@a) {{ {skip} $last=$v; }} my $n:Int=$last;"
         ));
-        assert_eq!(r.issues.is_empty(), ok, "{list} {skip}: {:?}", r.issues);
+        assert_eq!(r.issues().is_empty(), ok, "{list} {skip}: {:?}", r.issues());
     }
 }
 #[test]
 fn byte_count_is_optional_and_buffer_is_written() {
     let r = check("my $buf=''; my $n=read(STDIN,$buf,4); my $b:Int=3; sysread(STDIN,$b,4);");
     inferred(&r, "$n", "Int | Undef");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].code, "TypeMismatch");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
 }
 #[test]
 fn fluent_attributes_require_a_literal_provider_and_respect_overrides() {
@@ -169,7 +178,7 @@ my $value=Child->new->name("hat")->price;
 my $title=Child->new->title;
 "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$id", "Int");
     inferred(&r, "$value", "Int");
     inferred(&r, "$title", "Str");
@@ -178,11 +187,11 @@ my $title=Child->new->title;
             "package Shop;use Mojo::Base {flags};has 'qty'; Shop->qty;"
         ));
         assert!(
-            r.issues
+            r.issues()
                 .iter()
                 .any(|d| d.message == "unresolved method qty"),
             "{flags}: {:?}",
-            r.issues
+            r.issues()
         );
     }
 }
@@ -206,7 +215,7 @@ fn hash_membership_and_definedness_follow_both_bindings() {
         let r = check(&format!(
             "sub fetch($h: HashRef<{element}>, $k: Str): Int {{die unless {guard};{edit} return $h->{{$k}};}}"
         ));
-        assert_eq!(r.issues.is_empty(), ok, "{guard} {edit} {:?}", r.issues);
+        assert_eq!(r.issues().is_empty(), ok, "{guard} {edit} {:?}", r.issues());
     }
 }
 
@@ -256,9 +265,9 @@ fn checkout_persisted_values_and_request_fields_are_checked() {
         }
         let reports = w.analyze();
         assert!(
-            reports[path].issues.iter().any(|d| d.code == code),
+            reports[path].issues().iter().any(|d| d.code == code),
             "{bad}: {:?}",
-            reports[path].issues
+            reports[path].issues()
         );
     }
 }
@@ -269,18 +278,18 @@ fn companion_initialization_is_one_way_and_expires() {
         let r = check(&format!(
             "sub read_it($ok:Bool, $input: Int | Undef): Int {{my $flag; my $value; if ($ok) {{ $flag=$input; $value=1; }} {edit} die unless defined $flag; return $value;}}"
         ));
-        assert_eq!(r.issues.is_empty(), ok, "{edit}: {:?}", r.issues);
+        assert_eq!(r.issues().is_empty(), ok, "{edit}: {:?}", r.issues());
     }
 }
 #[test]
 fn unknown_callback_write_cannot_hide_an_uninitialized_path() {
     let r = check("my $v; external(sub { $v=unknown() }); my $n:Int=$v;");
     assert!(
-        r.issues
+        r.issues()
             .iter()
             .any(|d| d.code == "TypeMismatch" && d.message.contains("Undef")),
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -292,11 +301,11 @@ fn explicit_scalar_and_rebound_self_do_not_dispatch_as_local_class() {
     ] {
         let r = check(&format!("package Store;sub price {{42}} {code}"));
         assert!(
-            r.issues
+            r.issues()
                 .iter()
                 .any(|d| d.message == "unresolved method price"),
             "{:?}",
-            r.issues
+            r.issues()
         );
     }
 }
@@ -310,7 +319,7 @@ sub id {{ 1 }}
 sub new {{ my $cls=shift; {normalize} my $order={{}}; bless $order,$cls; $order->{{sku}}='MUG'; $order->id; return $order; }}
 my $id=Order->new->id;"#
         ));
-        assert!(r.issues.is_empty(), "{normalize} {:?}", r.issues);
+        assert!(r.issues().is_empty(), "{normalize} {:?}", r.issues());
         inferred(&r, "$id", "Int");
     }
 }
@@ -320,6 +329,6 @@ fn callback_array_writes_join_elements_before_iteration() {
     let r = check(
         "my @values; my $save=sub { @values=(1,2); }; $save->(); for my $n (@values) { my $next=$n+1; }",
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     inferred(&r, "$n", "Int");
 }

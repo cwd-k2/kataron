@@ -37,8 +37,7 @@ impl<'a> Locals<'a> {
             while sites.last().is_some_and(|pos| {
                 bindings
                     .report
-                    .scopes
-                    .get(pos)
+                    .scope_at(*pos)
                     .is_some_and(|scope| scope.end <= span.start)
             }) {
                 sites.pop();

@@ -9,7 +9,7 @@ fn app(src: &str) -> Workspace {
 }
 fn assert_bad(src: &str, reason: &str) {
     let r = app(src).analyze();
-    let issues = &r["logic.pl"].issues;
+    let issues = &r["logic.pl"].issues();
     assert!(
         issues
             .iter()
@@ -22,9 +22,9 @@ fn assert_bad(src: &str, reason: &str) {
 fn higher_order_introduction_elimination_and_scope() {
     let r = app(LOGIC).analyze();
     assert!(
-        r["logic.pl"].issues.is_empty(),
+        r["logic.pl"].issues().is_empty(),
         "{:?}",
-        r["logic.pl"].issues
+        r["logic.pl"].issues()
     );
     for (a, b, reason) in [
         (
@@ -43,7 +43,7 @@ fn higher_order_introduction_elimination_and_scope() {
     }
     let shadow =
         "def inner<A: Prop,B: Prop>: (A) -> ((B) -> B) = sub ($x) { sub ($x) { (($x)) } };";
-    assert!(app(shadow).analyze()["logic.pl"].issues.is_empty());
+    assert!(app(shadow).analyze()["logic.pl"].issues().is_empty());
     assert_bad(
         &shadow.replace("(B) -> B", "(B) -> A"),
         "proof type mismatch",
@@ -79,7 +79,7 @@ fn every_chain_of_four_implications_has_one_well_typed_order() {
             = sub ($f,$g,$h,$k,$x) {{ {term} }};"#
         );
         let reports = app(&src).analyze();
-        let issues = &reports["logic.pl"].issues;
+        let issues = &reports["logic.pl"].issues();
         if issues.is_empty() {
             accepted.push(order)
         } else {
@@ -100,14 +100,14 @@ fn recursive_proofs_are_scoped_and_tampering_fails_at_every_step() {
     let certs: Certificates = w
         .analyze()
         .into_iter()
-        .map(|(f, r)| (f, r.evidence))
+        .map(|(f, r)| (f, r.into_evidence()))
         .collect();
     let certs: Certificates = serde_json::from_slice(&serde_json::to_vec(&certs).unwrap()).unwrap();
     let proofs = &certs["logic.pl"];
     assert_eq!(proofs.len(), 5);
     assert!(
         w.verify_sources(&certs).unwrap()["logic.pl"]
-            .issues
+            .issues()
             .is_empty()
     );
     for (i, p) in proofs.iter().enumerate() {
@@ -119,7 +119,7 @@ fn recursive_proofs_are_scoped_and_tampering_fails_at_every_step() {
             let r = w.verify_sources(&altered).unwrap();
             assert!(
                 r["logic.pl"]
-                    .issues
+                    .issues()
                     .iter()
                     .any(|d| d.code == "InvalidProof" && d.span == p.span),
                 "obligation {i} step {j}"
@@ -138,14 +138,14 @@ fn recursive_proofs_are_scoped_and_tampering_fails_at_every_step() {
         let changed = app(&wrong);
         assert!(
             changed.analyze()["logic.pl"]
-                .issues
+                .issues()
                 .iter()
                 .any(|d| d.code == "Unproven"),
             "{wrong}"
         );
         assert!(
             !changed.verify_sources(&certs).unwrap()["logic.pl"]
-                .issues
+                .issues()
                 .is_empty()
         );
     }

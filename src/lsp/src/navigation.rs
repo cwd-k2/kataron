@@ -10,14 +10,11 @@ impl Server {
         method: &str,
         p: &Json,
     ) -> std::result::Result<Json, (i32, &'static str)> {
-        let nav = Navigation {
-            workspace: &self.ws,
-            reports: &self.analysis.reports,
-        };
+        let nav = Navigation::new(&self.analysis);
         let Some(target) = nav.target(file, at) else {
             return Ok(Json::Null);
         };
-        let location = |loc: &kataron::Location| json!({"uri":uri(&loc.file),"range":range(&self.ws.docs[&loc.file],&loc.span)});
+        let location = |loc: &kataron::Location| json!({"uri":uri(&loc.file),"range":range(&self.analysis.workspace().docs[&loc.file],&loc.span)});
         match method {
             "textDocument/definition" => Ok(match target {
                 Target::Binding(s) => location(&s.def),
@@ -41,7 +38,7 @@ impl Server {
                 let mut changes: BTreeMap<String, Vec<Json>> = BTreeMap::new();
                 for edit in edits {
                     let loc = edit.location;
-                    changes.entry(uri(&loc.file)).or_default().push(json!({"range":range(&self.ws.docs[&loc.file],&loc.span),"newText":edit.text}));
+                    changes.entry(uri(&loc.file)).or_default().push(json!({"range":range(&self.analysis.workspace().docs[&loc.file],&loc.span),"newText":edit.text}));
                 }
                 Ok(json!({"changes":changes}))
             }

@@ -6,6 +6,10 @@ on:
     paths:
       - 'docs/**'
       - 'tools/docs/**'
+      - 'tools/lib/Kataron/Dev/**'
+      - 'tools/bin/kataron-dev'
+      - 'src/editor/**'
+      - 'src/lsp/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -26,8 +30,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - run: pip install 'mkdocs>=1.6,<2' mkdocs-material ./tools/docs/pygments-kataron
-      - run: mkdocs build --strict -f tools/docs/mkdocs.yml
+      - run: pip install 'mkdocs>=1.6,<2' mkdocs-material
+      - run: cargo build --locked --bin kataron
+      - run: perl tools/bin/kataron-dev docs --binary target/debug/kataron
       - uses: actions/upload-pages-artifact@v3
         with:
           path: target/site

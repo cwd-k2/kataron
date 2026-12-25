@@ -5,7 +5,7 @@ fn report(s: &str) -> kataron::Report {
     ws.analyze().remove("a").unwrap()
 }
 fn codes(s: &str) -> Vec<&'static str> {
-    report(s).issues.iter().map(|x| x.code).collect()
+    report(s).issues().iter().map(|x| x.code).collect()
 }
 #[test]
 fn shared_operators() {
@@ -26,7 +26,7 @@ fn shared_operators() {
         s.push(';');
         let r = report(&s);
         let ty = r
-            .expressions
+            .expressions()
             .iter()
             .find(|(range, _)| *range == (start..end))
             .map(|(_, t)| t.to_string());
@@ -88,13 +88,17 @@ fn packages() {
     w.insert("a.pl", "use Lib qw(f); f('bad'); Lib::f(3);".into());
     w.insert("Lib.pm", "package Lib; sub f($x: Int): Int{$x}".into());
     let r = w.analyze();
-    assert_eq!(r["a.pl"].issues.len(), 1, "{r:?}");
-    assert_eq!(r["a.pl"].symbols[0].def.file, "Lib.pm");
+    assert_eq!(r["a.pl"].issues().len(), 1, "{r:?}");
+    assert_eq!(r["a.pl"].symbols()[0].def.file, "Lib.pm");
 }
 #[test]
 fn shadow() {
     let r = report("my $x=4; if (1){my $x='hi';} my $y=$x;");
-    assert!(r.symbols.iter().any(|s| s.name == "$y" && s.ty == Ty::Int));
+    assert!(
+        r.symbols()
+            .iter()
+            .any(|s| s.name == "$y" && s.ty == Ty::Int)
+    );
 }
 #[test]
 fn effects() {
@@ -184,15 +188,15 @@ fn workspace_reuses_reports_until_exports_change() {
     ws.insert("a", "package A; sub value () {1}".into());
     ws.insert("b", "my $v: Int=A::value();".into());
     let mut snapshot = ws.snapshot();
-    assert!(snapshot.reports["b"].issues.is_empty());
+    assert!(snapshot.reports()["b"].issues().is_empty());
     ws.insert("a", "package A; sub value () {2}".into());
     assert!(snapshot.update(&ws, "a"));
     ws.insert("a", "package A; sub value () {'oops'}".into());
     assert!(!snapshot.update(&ws, "a"));
-    assert_eq!(snapshot.reports["b"].issues[0].code, "TypeMismatch");
+    assert_eq!(snapshot.reports()["b"].issues()[0].code, "TypeMismatch");
     ws.docs.remove("a");
     assert!(!snapshot.update(&ws, "a"));
-    assert_eq!(snapshot.reports["b"].issues[0].code, "Unchecked");
+    assert_eq!(snapshot.reports()["b"].issues()[0].code, "Unchecked");
 }
 
 #[test]
@@ -210,11 +214,11 @@ fn edits_recompute_inferred_effects() {
     ws.insert("a", "sub log_it(): Void {}".into());
     ws.insert("b", "sub pure[Pure](): Void { log_it() }".into());
     let mut snapshot = ws.snapshot();
-    assert!(snapshot.reports["b"].issues.is_empty());
+    assert!(snapshot.reports()["b"].issues().is_empty());
     ws.insert("a", "sub log_it(): Void { say 'test' }".into());
     assert!(!snapshot.update(&ws, "a"));
-    assert_eq!(snapshot.reports["b"].issues[0].code, "EffectMismatch");
-    assert!(snapshot.reports["a"].issues.is_empty());
+    assert_eq!(snapshot.reports()["b"].issues()[0].code, "EffectMismatch");
+    assert!(snapshot.reports()["a"].issues().is_empty());
 }
 
 #[test]
@@ -227,15 +231,15 @@ fn storage_bounds_follow_declarations_through_shadowing_and_unknown_calls() {
         $x = 1.25;
     "#;
     let r = report(src);
-    let diagnostics: Vec<_> = r.issues.iter().map(|i| i.code).collect();
+    let diagnostics: Vec<_> = r.issues().iter().map(|i| i.code).collect();
     assert_eq!(diagnostics, ["TypeMismatch", "Unchecked"]);
     assert!(
-        r.symbols
+        r.symbols()
             .iter()
             .any(|s| s.name == "$after" && s.ty == Ty::Num)
     );
     assert_eq!(
-        r.symbols
+        r.symbols()
             .iter()
             .rev()
             .find(|s| s.name == "$x")

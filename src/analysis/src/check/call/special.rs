@@ -23,9 +23,8 @@ impl Check<'_> {
             return Some(Bool);
         }
         if name == "resolve"
-            && let Some(raw) = n
-                .contracts()
-                .and_then(|s| s.validations.get(&n.span().start))
+            && n.contracts()
+                .is_some_and(|s| s.validations.contains_key(&n.span().start))
         {
             if !nodes.is_empty() {
                 self.out.emit(
@@ -34,8 +33,8 @@ impl Check<'_> {
                     "resolve takes no value arguments",
                 )
             }
-            match crate::signature::contract::value(raw, self.names, &self.params) {
-                Ok(t) => match index::dictionary::resolve(self.names, &t) {
+            match self.annotations.validation(n.span().start) {
+                Ok(t) => match self.annotations.dictionary(n.span().start) {
                     Ok((_, goals)) => {
                         for goal in goals {
                             self.out.require(n.span(), &goal, &self.given)
@@ -49,9 +48,8 @@ impl Check<'_> {
             return Some(Unknown);
         }
         if name == "validate"
-            && let Some(raw) = n
-                .contracts()
-                .and_then(|s| s.validations.get(&n.span().start))
+            && n.contracts()
+                .is_some_and(|s| s.validations.contains_key(&n.span().start))
         {
             for x in nodes {
                 self.scalar(*x);
@@ -60,17 +58,10 @@ impl Check<'_> {
                 self.out
                     .emit(n.span(), "ArityMismatch", "validate requires one value")
             }
-            return Some(
-                crate::signature::contract::value(
-                    &format!("Result<{raw}, ValidationError>"),
-                    self.names,
-                    &self.params,
-                )
-                .unwrap_or_else(|e| {
-                    self.out.emit(n.span(), "InvalidType", e);
-                    Unknown
-                }),
-            );
+            return Some(self.annotations.result(n.span().start).unwrap_or_else(|e| {
+                self.out.emit(n.span(), "InvalidType", e);
+                Unknown
+            }));
         }
         if name == "decide"
             && let Some((arg, domain, _)) = self.decision(n)

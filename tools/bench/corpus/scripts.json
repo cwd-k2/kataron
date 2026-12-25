@@ -1,0 +1,41 @@
+[
+  {
+    "url": "https://www.cpan.org/src/5.0/perl-5.40.1.tar.gz",
+    "sha256": "02f8c45bb379ed0c3de7514fad48c714fd46be8f0b536bfd5320050165a1ee26",
+    "members": [
+      "cpan/Archive-Tar/bin/ptar",
+      "cpan/Archive-Tar/bin/ptardiff",
+      "cpan/Archive-Tar/bin/ptargrep",
+      "cpan/Encode/bin/enc2xs",
+      "cpan/Encode/bin/encguess",
+      "cpan/Encode/bin/piconv",
+      "cpan/ExtUtils-MakeMaker/bin/instmodsh",
+      "cpan/IO-Compress/bin/streamzip",
+      "cpan/IO-Compress/bin/zipdetails",
+      "cpan/JSON-PP/bin/json_pp",
+      "cpan/Test-Harness/bin/prove"
+    ]
+  },
+  {
+    "url": "https://www.kernel.org/pub/software/scm/git/git-2.49.0.tar.xz",
+    "sha256": "618190cf590b7e9f6c11f91f23b1d267cd98c3ab33b850416d8758f8b5a85628",
+    "members": [
+      "git-archimport.perl",
+      "git-cvsexportcommit.perl",
+      "git-cvsimport.perl",
+      "git-cvsserver.perl",
+      "git-send-email.perl",
+      "git-svn.perl"
+    ]
+  },
+  {
+    "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/libwww-perl-6.83.tar.gz",
+    "sha256": "e75f0fa9d3c6f0daf5a5a72fa9f8b1c9c0d23e3a84a8522ccb4f835232b95505",
+    "members": [
+      "bin/lwp-dump",
+      "bin/lwp-mirror",
+      "bin/lwp-request",
+      "bin/lwp-download"
+    ]
+  }
+]

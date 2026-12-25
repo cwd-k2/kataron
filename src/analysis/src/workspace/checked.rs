@@ -24,6 +24,9 @@ pub struct Routine<'a> {
 }
 
 impl<'a> Checked<'a> {
+    pub fn annotations(&self, file: &str) -> &index::Annotations {
+        &self.batch.scopes[file].annotations
+    }
     pub fn program(&self, file: &str) -> &Program<'a> {
         &self.batch.programs[file]
     }
@@ -44,8 +47,10 @@ impl<'a> Checked<'a> {
 
     /// Pair each declaration with its actual definition, including its location.
     pub fn routines(&self, file: &str) -> impl Iterator<Item = Routine<'_>> {
-        index::declarations(self.docs[file].root())
-            .into_iter()
+        self.batch.scopes[file]
+            .sites
+            .iter()
+            .copied()
             .filter_map(move |(pkg, site)| {
                 let ident = site.field("name")?;
                 let name = index::qualify(pkg, ident.text());

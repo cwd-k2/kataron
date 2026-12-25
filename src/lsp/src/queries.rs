@@ -12,10 +12,10 @@ impl Server {
         let Some(file) = p["textDocument"]["uri"].as_str().and_then(path) else {
             return Err((-32601, "unsupported request"));
         };
-        let Some(doc) = self.ws.docs.get(&file) else {
+        let Some(doc) = self.analysis.workspace().docs.get(&file) else {
             return Ok(Json::Null);
         };
-        let Some(r) = self.analysis.reports.get(&file) else {
+        let Some(r) = self.analysis.reports().get(&file) else {
             return Ok(Json::Null);
         };
         if m == "textDocument/codeAction" {
@@ -33,7 +33,7 @@ impl Server {
             };
             // Recompute from the current report, never trust client-supplied edits.
             let mut actions = vec![];
-            for issue in &r.issues {
+            for issue in r.issues() {
                 if let Some(fix) = &issue.fix
                     && issue.span.end > start
                     && issue.span.start <= end
@@ -62,7 +62,7 @@ impl Server {
             return Ok(tokens::encode(doc, r, start..end));
         }
         let display = Symbol::notation;
-        let decls = || r.symbols.iter().filter(|s| s.declaration);
+        let decls = || r.symbols().iter().filter(|s| s.declaration);
         if m == "textDocument/documentSymbol" {
             return Ok(Json::Array(decls().map(|s|json!({"name":s.name,"detail":display(s),"kind":kind(s),"range":range(doc,&s.span),"selectionRange":range(doc,&s.span)})).collect()));
         }

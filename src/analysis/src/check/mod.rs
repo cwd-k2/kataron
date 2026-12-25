@@ -128,6 +128,7 @@ impl Body {
     }
 }
 struct Check<'a> {
+    annotations: &'a index::Annotations,
     path: &'a str,
     program: &'a Program<'a>,
     pkg: String,

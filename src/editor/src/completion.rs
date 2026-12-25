@@ -39,14 +39,14 @@ fn fields(prefix: &str, report: &Report) -> Option<Vec<Completion>> {
         .or_else(|| before.ends_with(['}', ']']).then_some(before))?;
     let end = object.trim_end().len();
     let ty = report
-        .expressions
+        .expressions()
         .iter()
         .filter(|(s, _)| s.end == end)
         .max_by_key(|(s, _)| s.len())
         .map(|(_, t)| t)
         .or_else(|| {
             report
-                .symbols
+                .symbols()
                 .iter()
                 .find(|s| s.span.end == end)
                 .map(|s| &s.ty)
@@ -79,14 +79,13 @@ pub fn complete(doc: &Document, r: &Report, file: &str, at: usize) -> Vec<Comple
     let mut items = BTreeMap::new();
     let package = doc.package_at(at);
     for s in r
-        .package_types
-        .get(package)
+        .package_types(package)
         .into_iter()
         .flat_map(|p| p.values())
     {
         items.insert(&s.name, Completion::symbol(s, Category::Type));
     }
-    for s in r.symbols.iter().filter(|s| s.declaration).filter(|s| {
+    for s in r.symbols().iter().filter(|s| s.declaration).filter(|s| {
         (s.span.start <= at || matches!(s.ty, Ty::Fn(_)))
             && r.visible(s, at)
             && (s.name.starts_with(['$', '@', '%']) || doc.package_at(s.span.start) == package)
@@ -103,7 +102,7 @@ pub fn complete(doc: &Document, r: &Report, file: &str, at: usize) -> Vec<Comple
             ),
         );
     }
-    for s in r.symbols.iter().filter(|s| {
+    for s in r.symbols().iter().filter(|s| {
         !s.declaration
             && s.def.file != file
             && matches!(s.ty, Ty::Fn(_))

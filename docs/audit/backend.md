@@ -29,9 +29,9 @@ Build the previous revision in a separate directory and set `BASELINE` to the ab
 
 ```sh
 cargo build --release --locked
-python3 -B -m tools.bench.corpus.libraries --baseline "$BASELINE" --lsp
-python3 -B -m tools.bench.corpus.libraries --survey --baseline "$BASELINE" --lsp
-python3 -B -m tools.bench.corpus.scripts --baseline "$BASELINE"
+perl tools/bin/kataron-dev libraries --baseline "$BASELINE" --lsp
+perl tools/bin/kataron-dev libraries --survey --baseline "$BASELINE" --lsp
+perl tools/bin/kataron-dev scripts --baseline "$BASELINE"
 ```
 
 See the [checkout exercise](../current/status.md#checkout-example) for runtime, HTTP and negative type tests. The external corpus runs static analysis only.

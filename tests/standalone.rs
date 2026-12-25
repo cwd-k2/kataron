@@ -5,10 +5,10 @@ fn report(s: &str) -> Report {
     ws.analyze().remove("app.pl").unwrap()
 }
 fn codes(s: &str) -> Vec<&'static str> {
-    report(s).issues.into_iter().map(|d| d.code).collect()
+    report(s).issues().iter().map(|d| d.code).collect()
 }
 fn inferred(r: &Report, key: &str) -> String {
-    r.symbols
+    r.symbols()
         .iter()
         .rfind(|s| s.declaration && s.name == key)
         .unwrap()
@@ -27,7 +27,7 @@ fn example(i: usize) -> &'static str {
 fn published_programs() {
     for i in [0, 1, 2, 3, 4, 11] {
         let r = report(example(i));
-        assert!(r.issues.is_empty(), "example {i}: {:?}", r.issues);
+        assert!(r.issues().is_empty(), "example {i}: {:?}", r.issues());
     }
     assert_eq!(inferred(&report(example(0)), "$numbers"), "ArrayRef<Int>");
     let r = report(example(1));
@@ -83,10 +83,10 @@ fn guard_and_cross_file_inference() {
     let reports = w.analyze();
     let r = &reports["app.pl"];
     assert_eq!(
-        r.issues.iter().map(|i| i.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|i| i.code).collect::<Vec<_>>(),
         ["TypeMismatch", "UnknownField", "Unchecked", "TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
     assert_eq!(inferred(r, "$u"), "+{ id: Int } | Undef");
     assert_eq!(inferred(&reports["A.pm"], "add"), "[Pure](Num, Num) -> Num");
@@ -118,8 +118,8 @@ fn evidence_and_constraints() {
     sub show<T: Type>[Pure]($x: T): Str where IsSerializable<T> { 'ok' }
     show([1]); show(['x']);";
     let r = report(s);
-    assert_eq!(codes(s), ["Unproven"], "{:?}", r.issues);
-    assert_eq!(&s[r.issues[0].span.clone()], "show(['x'])");
+    assert_eq!(codes(s), ["Unproven"], "{:?}", r.issues());
+    assert_eq!(&s[r.issues()[0].span.clone()], "show(['x'])");
     assert_eq!(
         codes(
             "def Port: Type = Int { 1 <= $_ && $_ <= 65535 }; my $ok: Port=443; my $bad: Port=70000;"
@@ -138,18 +138,18 @@ fn effect_variables_and_untyped_callers() {
         sub run(){apply(1, \\&noisy)}
         sub bad[Pure](): Int {run()}";
     let r = report(s);
-    assert_eq!(codes(s), ["EffectMismatch"], "{:?}", r.issues);
+    assert_eq!(codes(s), ["EffectMismatch"], "{:?}", r.issues());
     assert_eq!(inferred(&r, "run"), "[IO]() -> Int");
     let mut ws = Workspace::default();
     ws.insert("a", s.replace("bad[Pure]", "bad[IO]"));
     let mut snap = ws.snapshot();
-    assert!(snap.reports["a"].issues.is_empty());
+    assert!(snap.reports()["a"].issues().is_empty());
     ws.insert("a", s.replace("[IO]", "[Network]"));
     snap.update(&ws, "a");
-    assert_eq!(snap.reports["a"].issues, ws.analyze()["a"].issues);
+    assert_eq!(snap.reports()["a"].issues(), ws.analyze()["a"].issues());
     assert!(
-        snap.reports["a"]
-            .issues
+        snap.reports()["a"]
+            .issues()
             .iter()
             .any(|d| d.code == "Unproven")
     )
@@ -160,13 +160,17 @@ fn lexical_rows_and_alias_locations() {
         "def Box<T: Type>: Type = +{value: T}; my $x: Box<Int> = +{value=>1}; my $y=$x->{value};";
     let r = report(s);
     assert_eq!(r.at(s.find("Box<Int>").unwrap()).unwrap().def.span, 4..7);
-    assert!(r.symbols.iter().any(|s| s.name == "$y" && s.ty == Ty::Int));
+    assert!(
+        r.symbols()
+            .iter()
+            .any(|s| s.name == "$y" && s.ty == Ty::Int)
+    );
     let code = format!(
         "{}\nmy $renamed=rename_user(+{{ name=>'A', id=>42 }}, 'B'); my $v=$renamed->{{id}};",
         example(2)
     );
     let r = report(&code);
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     assert_eq!(inferred(&r, "$v"), "Int");
 }
 
@@ -183,7 +187,7 @@ fn static_terms_validation_and_effects() {
         };
         let text = format!("{prefix}\n{}", example(i));
         let r = report(&text);
-        assert!(r.issues.is_empty(), "example {i}: {:?}", r.issues)
+        assert!(r.issues().is_empty(), "example {i}: {:?}", r.issues())
     }
     let check = |i: usize, tail: &str| codes(&format!("{}\n{tail}", example(i)));
     assert_eq!(
@@ -213,12 +217,12 @@ fn static_terms_validation_and_effects() {
 fn unknowns_and_polymorphic_projections() {
     let r=report("sub id ($x) { $x } sub row {my ($n)=@_; +{n=>$n}} sub add {my $a=shift; my $b=shift; $a+$b}
         my $n=row(4)->{n}; my $s=row('hi')->{n}; my $x=id(1); my $y=id('x'); add('bad', 2);");
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
     for (name, ty) in [("$n", "Int"), ("$s", "Str"), ("$x", "Int"), ("$y", "Str")] {
         assert_eq!(inferred(&r, name), ty)
     }
     let s = "sub f[Pure]($r: +{n?: Int}): Int {return 0 unless defined $r->{n}; $r->{n}}";
-    assert!(codes(s).is_empty(), "{:?}", report(s).issues);
+    assert!(codes(s).is_empty(), "{:?}", report(s).issues());
     assert_eq!(codes("sub bad[Pure]() { say 1 }"), ["EffectMismatch"]);
 }
 #[test]
@@ -227,13 +231,13 @@ fn changing_a_premise_invalidates_proof_replay() {
     let mut ws = Workspace::default();
     ws.insert("a", src.into());
     let r = ws.analyze().remove("a").unwrap();
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
-    let cert = kataron::Certificates::from([("a".into(), r.evidence)]);
-    assert!(ws.verify_sources(&cert).unwrap()["a"].issues.is_empty());
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    let cert = kataron::Certificates::from([("a".into(), r.into_evidence())]);
+    assert!(ws.verify_sources(&cert).unwrap()["a"].issues().is_empty());
     ws.insert("a", src.replace("only(1)", "only('x')"));
     assert!(
         ws.verify_sources(&cert).unwrap()["a"]
-            .issues
+            .issues()
             .iter()
             .any(|d| d.code == "InvalidProof")
     );
@@ -246,14 +250,20 @@ fn edits_remove_inferred_requirements_and_default_exports() {
     ws.insert("A.pm", lib.into());
     ws.insert("script.pl", "use A; convert('sample');".into());
     let mut snapshot = ws.snapshot();
-    assert_eq!(snapshot.reports["script.pl"].issues[0].code, "TypeMismatch");
+    assert_eq!(
+        snapshot.reports()["script.pl"].issues()[0].code,
+        "TypeMismatch"
+    );
     let edited = lib.replace("$n + 1", "$n . '!'");
     ws.insert("A.pm", edited.clone());
     snapshot.update(&ws, "A.pm");
-    assert!(snapshot.reports["script.pl"].issues.is_empty());
+    assert!(snapshot.reports()["script.pl"].issues().is_empty());
     ws.insert("A.pm", edited.replace("@EXPORT", "@EXPORT_OK"));
     snapshot.update(&ws, "A.pm");
-    assert_eq!(snapshot.reports["script.pl"].issues[0].code, "Unchecked");
+    assert_eq!(
+        snapshot.reports()["script.pl"].issues()[0].code,
+        "Unchecked"
+    );
 }
 #[test]
 fn storage_and_reference_contexts() {
@@ -285,7 +295,7 @@ fn unchanged_shop_and_typed_boundary() {
         .to_string_lossy()
         .into_owned();
     let mut snapshot = w.snapshot();
-    assert!(snapshot.reports.values().all(|r| r.issues.is_empty()));
+    assert!(snapshot.reports().values().all(|r| r.issues().is_empty()));
     let original = w.docs[&app].text.clone();
     w.insert(
         &app,
@@ -294,9 +304,9 @@ fn unchanged_shop_and_typed_boundary() {
             .replace("total(120", "total('oops'"),
     );
     snapshot.update(&w, &app);
-    let r = &snapshot.reports[&app];
+    let r = &snapshot.reports()[&app];
     assert_eq!(
-        r.issues
+        r.issues()
             .iter()
             .filter(|i| i.code != "Unchecked")
             .map(|i| i.code)
@@ -310,9 +320,12 @@ fn unchanged_shop_and_typed_boundary() {
             .into(),
     );
     snapshot.update(&w, &price);
-    assert_eq!(inferred(&snapshot.reports[&app], "$total"), "Int");
-    assert!(snapshot.reports.values().all(|r| r.issues.is_empty()));
-    assert_eq!(snapshot.reports[&app].symbols, w.analyze()[&app].symbols);
+    assert_eq!(inferred(&snapshot.reports()[&app], "$total"), "Int");
+    assert!(snapshot.reports().values().all(|r| r.issues().is_empty()));
+    assert_eq!(
+        snapshot.reports()[&app].symbols(),
+        w.analyze()[&app].symbols()
+    );
 }
 
 const TYPES: &str = r#"package Local::Types;
@@ -347,10 +360,10 @@ fn type_exports_are_resolved_before_consumers() {
         "use Bridge qw(User); my $u: User = +{ id=>42 };".into(),
     );
     let mut snap = ws.snapshot();
-    for (path, r) in &snap.reports {
-        assert!(r.issues.is_empty(), "{path}: {:?}", r.issues);
+    for (path, r) in snap.reports() {
+        assert!(r.issues().is_empty(), "{path}: {:?}", r.issues());
     }
-    let main = &snap.reports["app.pl"];
+    let main = &snap.reports()["app.pl"];
     assert_eq!(inferred(main, "$row"), "+{ value: +{ id: Int } }");
     for (pos, _) in app.match_indices("User") {
         assert_eq!(main.at(pos).unwrap().def.file, "Types.pm");
@@ -358,14 +371,18 @@ fn type_exports_are_resolved_before_consumers() {
     ws.insert("Types.pm", TYPES.replace("Type = Int", "Type = Str"));
     snap.update(&ws, "Types.pm");
     for path in ["app.pl", "default.pl", "qualified.pl", "via.pl"] {
-        assert_eq!(snap.reports[path].issues[0].code, "TypeMismatch", "{path}");
-        assert_eq!(snap.reports[path].issues, ws.analyze()[path].issues);
+        assert_eq!(
+            snap.reports()[path].issues()[0].code,
+            "TypeMismatch",
+            "{path}"
+        );
+        assert_eq!(snap.reports()[path].issues(), ws.analyze()[path].issues());
     }
     ws.insert("Types.pm", TYPES.replace("qw(User Box", "qw(Box"));
     snap.update(&ws, "Types.pm");
     assert!(
-        snap.reports["app.pl"]
-            .issues
+        snap.reports()["app.pl"]
+            .issues()
             .iter()
             .any(|d| d.code == "InvalidType")
     );
@@ -392,9 +409,9 @@ fn type_visibility_and_collisions() {
         ws.insert("app.pl", source.into());
         let r = ws.analyze();
         assert!(
-            r["app.pl"].issues.iter().any(|d| d.code == code),
+            r["app.pl"].issues().iter().any(|d| d.code == code),
             "{source}: {:?}",
-            r["app.pl"].issues
+            r["app.pl"].issues()
         );
     }
 }
@@ -408,8 +425,11 @@ fn unverified_writes_keep_the_bound_but_do_not_prove_it() {
         assert_eq!(inferred(&r, name), "Unchecked");
     }
     assert_eq!(inferred(&r, "$b"), "Int");
-    assert_eq!(r.issues.iter().filter(|d| d.code == "Unchecked").count(), 5);
-    assert_eq!(r.issues.last().unwrap().code, "TypeMismatch");
+    assert_eq!(
+        r.issues().iter().filter(|d| d.code == "Unchecked").count(),
+        5
+    );
+    assert_eq!(r.issues().last().unwrap().code, "TypeMismatch");
     assert_eq!(
         codes("sub narrow[Pure]($x: Any): Int { $x }"),
         ["TypeMismatch"]
@@ -428,10 +448,10 @@ fn partial_signatures_keep_inferred_slots() {
     assert_eq!(inferred(&r, "$b"), "Str");
     assert_eq!(inferred(&r, "as_int"), "[Pure](Int) -> Int");
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch"; 2],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -449,7 +469,7 @@ fn imported_types_in_rules_and_nominal_constructors() {
             .into(),
     );
     let r = w.analyze();
-    let issues = &r["check.pl"].issues;
+    let issues = &r["check.pl"].issues();
     assert_eq!(
         issues.iter().map(|d| d.code).collect::<Vec<_>>(),
         ["Unproven"],
@@ -473,10 +493,13 @@ fn destructuring_separates_bounds_from_unchecked_values() {
     assert_eq!(inferred(&r, "$s"), "Str");
     assert_eq!(inferred(&r, "$y"), "Int");
     assert_eq!(
-        r.issues.iter().filter(|d| d.code == "TypeMismatch").count(),
+        r.issues()
+            .iter()
+            .filter(|d| d.code == "TypeMismatch")
+            .count(),
         3,
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -491,7 +514,7 @@ fn omitted_effects_propagate_through_bodies_callbacks_and_recursion() {
     my $logged = sub (): Int { relay(sub { log_rec(2) }) };
     "#;
     let r = report(src);
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for name in ["even", "odd", "$plain"] {
         assert!(inferred(&r, name).contains("[Pure]"), "{name}");
     }
@@ -515,7 +538,7 @@ fn pure_requires_a_body_or_an_explicit_promise() {
         ));
         assert!(!inferred(&r, "wrapper").contains("[Pure]"));
         assert!(
-            r.issues.iter().any(|d| d.code == "Unproven"),
+            r.issues().iter().any(|d| d.code == "Unproven"),
             "{declaration}"
         );
     }
@@ -529,14 +552,17 @@ fn recursive_effects_can_shrink_after_an_editor_change() {
     w.insert("lib.pl", source.into());
     w.insert("app.pl", "sub run[Pure](): Int { count(4) }".into());
     let mut snapshot = w.snapshot();
-    assert_eq!(snapshot.reports["app.pl"].issues[0].code, "EffectMismatch");
+    assert_eq!(
+        snapshot.reports()["app.pl"].issues()[0].code,
+        "EffectMismatch"
+    );
     w.insert("lib.pl", source.replace("say 1;", ""));
     snapshot.update(&w, "lib.pl");
     assert_eq!(
-        inferred(&snapshot.reports["lib.pl"], "count"),
+        inferred(&snapshot.reports()["lib.pl"], "count"),
         "[Pure](Int) -> Int"
     );
-    assert!(snapshot.reports["app.pl"].issues.is_empty());
+    assert!(snapshot.reports()["app.pl"].issues().is_empty());
 }
 
 #[test]
@@ -562,8 +588,8 @@ fn implicit_argument_tails_and_list_producers() {
     ] {
         assert_eq!(inferred(&r, name), expected, "{name}");
     }
-    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
-    assert_eq!(r.issues[0].message, "unresolved call to external");
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].message, "unresolved call to external");
 }
 
 #[test]
@@ -582,7 +608,7 @@ fn aggregate_writes_respect_sigils_and_declared_shapes() {
     assert_eq!(inferred(&r, "$field"), "Int | Undef");
     assert_eq!(inferred(&r, "$b"), "Str");
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         [
             "TypeMismatch",
             "TypeMismatch",
@@ -590,7 +616,7 @@ fn aggregate_writes_respect_sigils_and_declared_shapes() {
             "UnknownField"
         ],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -608,10 +634,10 @@ fn implicit_callbacks_own_their_arguments() {
     assert_eq!(inferred(&r, "$n"), "Int");
     assert_eq!(inferred(&r, "$s"), "Str");
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch", "ArityMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -631,10 +657,10 @@ fn bare_constants_and_custom_imports_remain_distinct_from_literals() {
     let r = &w.analyze()["app.pl"];
     assert_eq!(inferred(r, "$known"), "Int");
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["Unchecked", "Unchecked", "TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -649,20 +675,20 @@ fn duplicate_bodies_and_growing_recursion_do_not_poison_other_files() {
     );
     let mut s = w.snapshot();
     assert!(
-        s.reports["b.pm"]
-            .issues
+        s.reports()["b.pm"]
+            .issues()
             .iter()
             .any(|d| d.code == "DuplicateDefinition")
     );
     assert!(
-        s.reports["c.pm"]
-            .issues
+        s.reports()["c.pm"]
+            .issues()
             .iter()
             .any(|d| d.code == "Unchecked")
     );
-    assert_eq!(inferred(&s.reports["c.pm"], "count"), "[Pure]() -> Int");
-    assert!(s.reports.values().all(|r| {
-        r.issues
+    assert_eq!(inferred(&s.reports()["c.pm"], "count"), "[Pure]() -> Int");
+    assert!(s.reports().values().all(|r| {
+        r.issues()
             .iter()
             .all(|d| d.message != "inference did not converge")
     }));
@@ -671,8 +697,8 @@ fn duplicate_bodies_and_growing_recursion_do_not_poison_other_files() {
         "package C; sub nested { 42 } sub count { 1 }".into(),
     );
     s.update(&w, "c.pm");
-    assert_eq!(s.reports["c.pm"].symbols, w.analyze()["c.pm"].symbols);
-    assert!(s.reports["c.pm"].issues.is_empty());
+    assert_eq!(s.reports()["c.pm"].symbols(), w.analyze()["c.pm"].symbols());
+    assert!(s.reports()["c.pm"].issues().is_empty());
 }
 
 #[test]
@@ -680,7 +706,7 @@ fn joined_arrays_are_indexed_in_each_branch() {
     let r = report(
         "my @items=(1); if ($flag) { push @items, 's' } my $first=$items[0]; my $last=$items[-1]; my $maybe=$items[1];",
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     assert_eq!(inferred(&r, "$first"), "Int");
     assert_eq!(inferred(&r, "$last"), "Int | Str");
     assert_eq!(inferred(&r, "$maybe"), "Str | Undef");
@@ -703,7 +729,7 @@ fn perl_context_and_destructive_lists() {
         my $amount=(@v=(1,2));
     "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for name in [
         "$i", "$x", "$one", "$count", "$parts", "$sec", "$min", "$amount",
     ] {
@@ -728,7 +754,7 @@ fn inferred_storage_and_explicit_bounds() {
         my $ref=[]; my $alias=$ref; $alias->[0]=7; my $after=$ref;
     "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     assert_eq!(inferred(&r, "$seen"), "Int");
     assert_eq!(inferred(&r, "$other"), "Str");
     assert_eq!(inferred(&r, "$last"), "Str");
@@ -759,7 +785,7 @@ fn loop_and_guard_facts_expire() {
         my $after=$found;
     "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for name in ["$safe", "$val"] {
         assert_eq!(inferred(&r, name), "Int");
     }
@@ -782,10 +808,10 @@ fn numeric_guards_are_lexical_and_dont_change_string_contracts() {
     assert_eq!(inferred(&r, "$text"), "Str");
     assert_eq!(inferred(&r, "$b"), "Str");
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
     assert!(
         codes("my $x='bad'; if(Scalar::Util::looks_like_number($x)){ $x='bad'; my $y=$x+1;}")
@@ -805,7 +831,7 @@ fn captures_keep_text_and_match_failure() {
         my $ref={};my $address=Scalar::Util::refaddr($ref);
     "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for name in ["$len", "$first", "$last"] {
         assert_eq!(inferred(&r, name), "Str | Undef");
     }
@@ -830,7 +856,7 @@ fn initializers_and_wantarray_have_separate_contexts() {
         my $n=choose(); my ($left,$right)=choose();
     "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     for name in ["$n", "$a"] {
         assert_eq!(inferred(&r, name), "Int");
     }
@@ -854,7 +880,7 @@ fn equality_does_not_force_object_parameters_to_numbers() {
         my $same=$item==$item;
     "#,
     );
-    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
     assert_eq!(inferred(&r, "$position"), "Int");
     assert_eq!(inferred(&r, "$score"), "Num");
     assert_eq!(inferred(&r, "$same"), "Bool");
@@ -869,7 +895,7 @@ fn forward_declarations_and_explicit_replacements_are_not_duplicate_bodies() {
         "sub run { 'old' } BEGIN { undef &run; } sub run { 3 } my $n=run();",
     ] {
         let r = report(source);
-        assert!(r.issues.is_empty(), "{:?}", r.issues);
+        assert!(r.issues().is_empty(), "{:?}", r.issues());
         assert_eq!(inferred(&r, "$n"), "Int");
     }
     for source in [
@@ -887,13 +913,13 @@ fn package_scope_and_imported_block_calls_preserve_following_declarations() {
         let r = report(&format!(
             "package Top; {header} {{ package Nested; }} sub tail {{ 5 }} my $x=Top::tail();"
         ));
-        assert_eq!(inferred(&r, "$x"), "Int", "{:?}", r.issues);
+        assert_eq!(inferred(&r, "$x"), "Int", "{:?}", r.issues());
     }
     let r = report("use Try::Tiny; try { 1 } or warn 'bad'; sub following { 1 }");
     assert!(
-        r.issues.iter().all(|d| d.code == "Unchecked"),
+        r.issues().iter().all(|d| d.code == "Unchecked"),
         "{:?}",
-        r.issues
+        r.issues()
     );
     assert!(inferred(&r, "following").ends_with(" -> Int"));
     assert!(!codes("use Try::Tiny; try { 1 } or ;").is_empty());
@@ -915,15 +941,15 @@ fn scalar_and_list_consumers_project_each_return_path() {
     "#,
     );
     for key in ["$n", "$a", "$b", "$micros", "$count"] {
-        assert_eq!(inferred(&r, key), "Int", "{key} {:?}", r.issues);
+        assert_eq!(inferred(&r, key), "Int", "{key} {:?}", r.issues());
     }
     assert_eq!(inferred(&r, "$empty"), "Undef");
     assert_eq!(inferred(&r, "$seconds"), "Num");
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -942,7 +968,7 @@ fn index_evidence_expires_on_resize_and_does_not_cover_conditional_pushes() {
         for my $k (0..$#keys){my $partial=$some[$k];}
     "#,
     );
-    assert_eq!(inferred(&r, "$inside"), "Int", "{:?}", r.issues);
+    assert_eq!(inferred(&r, "$inside"), "Int", "{:?}", r.issues());
     for name in ["$outside", "$changed", "$partial"] {
         assert!(
             inferred(&r, name).contains("Undef"),
@@ -990,13 +1016,13 @@ fn universal_can_keeps_a_known_method_signature_and_local_overrides() {
     "#,
     );
     assert!(inferred(&r, "$reader").contains("Undef"));
-    assert_eq!(inferred(&r, "$value"), "Str", "{:?}", r.issues);
+    assert_eq!(inferred(&r, "$value"), "Str", "{:?}", r.issues());
     assert_eq!(inferred(&r, "$own"), "Int");
     assert_eq!(
-        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["TypeMismatch"],
         "{:?}",
-        r.issues
+        r.issues()
     );
 }
 
@@ -1036,10 +1062,10 @@ fn defined_index_and_file_test_facts_require_a_live_guard() {
     "#,
     );
     for key in ["$value", "$atime"] {
-        assert_eq!(inferred(&r, key), "Int", "{key} {:?}", r.issues);
+        assert_eq!(inferred(&r, key), "Int", "{key} {:?}", r.issues());
     }
     for key in ["$changed", "$stime"] {
-        assert_eq!(inferred(&r, key), "Int | Undef", "{key} {:?}", r.issues);
+        assert_eq!(inferred(&r, key), "Int | Undef", "{key} {:?}", r.issues());
     }
 }
 
@@ -1051,9 +1077,9 @@ fn try_callback_returns_do_not_constrain_the_enclosing_function() {
     "#,
     );
     assert!(
-        r.issues.iter().all(|d| d.code == "Unchecked"),
+        r.issues().iter().all(|d| d.code == "Unchecked"),
         "{:?}",
-        r.issues
+        r.issues()
     );
     assert!(inferred(&r, "run").ends_with(" -> Int"));
 }

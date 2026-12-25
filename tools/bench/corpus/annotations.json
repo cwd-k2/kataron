@@ -1,0 +1,18 @@
+{
+  "git-send-email.perl": [
+    "sub format_2822_time {\n\tmy ($time) = @_;",
+    "sub format_2822_time($time: Num): Str {\n"
+  ],
+  "git-archimport.perl": [
+    "sub archive_reachable {\n    my $archive = shift;",
+    "sub archive_reachable($archive: Str | Undef): Int {\n"
+  ],
+  "lwp-download": [
+    "sub fbytes {\n    my $n = int(shift);",
+    "sub fbytes($bytes: Num): Str {\n    my $n = int($bytes);"
+  ],
+  "zipdetails": [
+    "sub expectedMessage\n{\n    my $expected = shift;\n    my $got = shift;",
+    "sub expectedMessage($expected: Num, $got: Num): Str\n{\n\n"
+  ]
+}

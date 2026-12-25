@@ -17,10 +17,10 @@ fn codes(ws: &Workspace) -> Vec<&'static str> {
     let reports = ws.analyze();
     for (file, report) in &reports {
         if file != "a.pl" {
-            assert!(report.issues.is_empty(), "{file}: {:?}", report.issues);
+            assert!(report.issues().is_empty(), "{file}: {:?}", report.issues());
         }
     }
-    reports["a.pl"].issues.iter().map(|d| d.code).collect()
+    reports["a.pl"].issues().iter().map(|d| d.code).collect()
 }
 #[test]
 fn refinement_checks_do_not_execute_providers() {
@@ -53,16 +53,16 @@ fn source_obligations_require_positive_evidence() {
 fn library_edits_invalidate_consumers() {
     let mut ws = setup("use NetworkTypes qw(Port); my $p: Port = 3; my $n: Int = $p;");
     let mut s = ws.snapshot();
-    assert!(s.reports["a.pl"].issues.is_empty());
+    assert!(s.reports()["a.pl"].issues().is_empty());
     ws.insert(
         "NetworkTypes.pm",
         LIB.replace("= Int { IsPort($_) }", "= Str"),
     );
     assert!(!s.update(&ws, "NetworkTypes.pm"));
-    assert_eq!(s.reports["a.pl"].issues.len(), 2);
+    assert_eq!(s.reports()["a.pl"].issues().len(), 2);
     ws.insert("NetworkTypes.pm", "package NetworkTypes; 1;".into());
     assert!(!s.update(&ws, "NetworkTypes.pm"));
-    assert_eq!(s.reports["a.pl"].issues[0].code, "InvalidType");
+    assert_eq!(s.reports()["a.pl"].issues()[0].code, "InvalidType");
 }
 #[test]
 fn classes_check_construction_getters_and_setters() {
@@ -99,7 +99,7 @@ fn classes_check_construction_getters_and_setters() {
     let r = ws.analyze();
     assert!(
         r["a.pl"]
-            .symbols
+            .symbols()
             .iter()
             .any(|s| s.name == "port" && s.def.file == "Endpoint.pm")
     );

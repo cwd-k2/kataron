@@ -34,7 +34,7 @@ target/release/kataron check --strict --types example/checkout
 cargo test --locked --test backend
 cargo test --locked --test tools field_operations
 make -C perl test
-python3 tools/check-orders-http.py
+perl tools/bin/kataron-dev checkout
 ```
 
 The HTTP test starts a temporary loopback server, forwards each request to a fresh Perl process and checks status, JSON and ledger contents. Four identical POSTs produce one creation and three successful retries. Two mugs cost 4,200 yen including shipping. Four competing orders for the remaining six mugs produce one sale at 10,800 yen and three conflicts. GET after each sale reads the persisted amount. The CGI suite also checks truncated input, an attempted price override, corrupt history and a failed staging write.

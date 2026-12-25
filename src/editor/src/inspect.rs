@@ -17,11 +17,11 @@ pub fn signature<'a>(prefix: &str, r: &'a Report) -> Option<(&'a str, &'a Sig, u
     // Different calls to one function may select different signatures.
     let current = pre.trim_end().trim_end_matches("->").trim_end().len();
     let symbol = r
-        .symbols
+        .symbols()
         .iter()
         .find(|s| s.name == name && s.span.end == current)
         .or_else(|| {
-            r.symbols
+            r.symbols()
                 .iter()
                 .filter(|s| s.declaration)
                 .find(|s| s.name == name)
@@ -38,20 +38,20 @@ pub fn hover(r: &Report, at: usize) -> Option<(&Span, String)> {
     let mut lines = vec![];
     if let Some(s) = symbol {
         lines.push(format!("{}: {}", s.name, s.notation()));
-        if let Some(class) = r.dispatch.get(&s.span.start) {
+        if let Some(class) = r.dispatch_at(s.span.start) {
             lines.push(format!("dispatch class: {class}"));
         }
         if s.declaration {
-            if let Some(path) = r.result_paths.get(&s.span.start) {
+            if let Some(path) = r.result_path_at(s.span.start) {
                 lines.push(format!("result path: {path}"));
             }
-            if let Some(req) = r.requirements.get(&s.span.start) {
+            if let Some(req) = r.requirements_at(s.span.start) {
                 lines.push(format!(
                     "requires calls: {}",
                     req.iter().cloned().collect::<Vec<_>>().join(", ")
                 ));
             }
-            if let Some(uses) = r.guarded_uses.get(&s.span.start) {
+            if let Some(uses) = r.guarded_uses_at(s.span.start) {
                 lines.push(format!(
                     "guarded uses: {}",
                     uses.iter().cloned().collect::<Vec<_>>().join(", ")
@@ -61,12 +61,12 @@ pub fn hover(r: &Report, at: usize) -> Option<(&Span, String)> {
     }
     // For nested calls use only the innermost obligation at the cursor.
     let proof = r
-        .evidence
+        .evidence()
         .iter()
         .filter(|e| e.span.contains(&at))
         .min_by_key(|e| e.span.len());
     if let Some(first) = proof {
-        for e in r.evidence.iter().filter(|e| e.span == first.span) {
+        for e in r.evidence().iter().filter(|e| e.span == first.span) {
             let reason = e
                 .steps
                 .last()
@@ -75,7 +75,7 @@ pub fn hover(r: &Report, at: usize) -> Option<(&Span, String)> {
             lines.push(format!("{}  [{}]", e.goal, reason));
         }
     }
-    let failure = r.issues.iter().find(|d| d.span.contains(&at));
+    let failure = r.issues().iter().find(|d| d.span.contains(&at));
     if let Some(d) = failure {
         lines.push(format!("{}: {}", d.code, d.message));
         if let Some(source) = r.origin(d) {
@@ -84,7 +84,7 @@ pub fn hover(r: &Report, at: usize) -> Option<(&Span, String)> {
     }
     if lines.is_empty() {
         if let Some((site, t)) = r
-            .expressions
+            .expressions()
             .iter()
             .filter(|(s, t)| s.contains(&at) && *t != Ty::Unknown)
             .min_by_key(|(s, _)| s.len())
@@ -109,7 +109,7 @@ pub struct Hint {
 /// Build the offset index once per request, not once per declaration.
 pub fn hints(doc: &Document, r: &Report, visible: Span) -> Vec<Hint> {
     let mut expressions = BTreeMap::new();
-    for (span, t) in &r.expressions {
+    for (span, t) in r.expressions() {
         if span.start >= visible.start && *t != Ty::Unknown {
             expressions
                 .entry(span.start)
@@ -118,7 +118,7 @@ pub fn hints(doc: &Document, r: &Report, visible: Span) -> Vec<Hint> {
         }
     }
     let mut items = vec![];
-    for s in &r.symbols {
+    for s in r.symbols() {
         if !s.declaration
             || s.span.end < visible.start
             || s.span.end > visible.end

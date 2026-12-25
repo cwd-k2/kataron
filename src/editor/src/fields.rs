@@ -1,7 +1,7 @@
 //! Source identity for record operations. Only follow explicit bindings,
 //! projections and resolved calls. Identical record shapes are unrelated.
 use kataron::syntax::{Expr, Part};
-use kataron::{Document, Location, Report, Reports, Span, Symbol, Workspace, source, types::Ty};
+use kataron::{Document, Location, Report, Span, Symbol, source, types::Ty, workspace::Snapshot};
 use std::collections::{HashMap, HashSet};
 
 pub struct FieldSite {
@@ -123,7 +123,7 @@ struct Source<'a> {
 impl<'a> Source<'a> {
     fn new(path: &'a str, doc: &'a Document, report: &'a Report) -> Self {
         let records = report
-            .expressions
+            .expressions()
             .iter()
             .filter(|(_, t)| matches!(t, Ty::Record(_) | Ty::Open(..)))
             .map(|(s, _)| (s.start, s.end))
@@ -131,7 +131,7 @@ impl<'a> Source<'a> {
         Self {
             path,
             doc,
-            symbols: report.symbols.iter().map(|s| (s.span.start, s)).collect(),
+            symbols: report.symbols().iter().map(|s| (s.span.start, s)).collect(),
             records,
         }
     }
@@ -349,15 +349,10 @@ impl<'a> Source<'a> {
     }
 }
 
-pub fn field_group(
-    workspace: &Workspace,
-    reports: &Reports,
-    file: &str,
-    at: usize,
-) -> Option<FieldGroup> {
+pub fn field_group(snapshot: &Snapshot, file: &str, at: usize) -> Option<FieldGroup> {
     let mut links = Links::default();
-    for (path, report) in reports {
-        Source::new(path, workspace.docs.get(path)?, report).collect(&mut links);
+    for (path, report) in snapshot.reports() {
+        Source::new(path, snapshot.workspace().docs.get(path)?, report).collect(&mut links);
     }
     links.group(file, at)
 }

@@ -25,9 +25,9 @@ impl<'a> Facts<'a> {
     pub fn new(report: &'a Report, file: &str, program: &'a Program<'a>) -> Self {
         Self {
             program,
-            types: report.expressions.iter().map(|(s, t)| (s, t)).collect(),
+            types: report.expressions().iter().map(|(s, t)| (s, t)).collect(),
             definitions: report
-                .symbols
+                .symbols()
                 .iter()
                 .filter(|s| !s.declaration && s.def.file == file && s.name.starts_with('$'))
                 .map(|s| (&s.span, s.def.span.start))

@@ -40,7 +40,7 @@ fn collect(checked: &Checked<'_>) -> Vec<RuntimeProof> {
     let reports = checked.reports;
     if reports
         .values()
-        .any(|r| r.issues.iter().any(|d| d.code != "Unchecked"))
+        .any(|r| r.issues().iter().any(|d| d.code != "Unchecked"))
     {
         return vec![];
     }
@@ -53,9 +53,11 @@ fn collect(checked: &Checked<'_>) -> Vec<RuntimeProof> {
         let facts = witness::Facts::new(report, file, checked.program(file));
         for routine in checked.routines(file) {
             let span = routine.site.span();
-            let i = report.issues.partition_point(|d| d.span.start < span.start);
+            let i = report
+                .issues()
+                .partition_point(|d| d.span.start < span.start);
             if report
-                .issues
+                .issues()
                 .get(i)
                 .is_some_and(|d| d.span.start < span.end)
             {

@@ -48,6 +48,7 @@ pub(super) fn collect(
                 requires.extend(goals(premise, names, &vars)?)
             }
             let key = super::dictionary_key(&expected);
+            out.static_heads.insert(span.start, key.clone());
             if super::dictionary::overlap(names, &expected, &vars) || names.contains_key(&key) {
                 out.emit(
                     span.clone(),
@@ -92,7 +93,8 @@ pub(super) fn collect(
     let data = lhs.starts_with("data");
     let raw = lhs[if data { 4 } else { 3 }..].trim();
     let (name, mut params, rest) = head(raw, h)?;
-    if !crate::rules::identifier(name)
+    out.static_heads.insert(span.start, name.into());
+    if !crate::source::identifier(name)
         || names.contains_key(name)
         || signature::value(name, &Names::new()).is_ok()
     {
@@ -261,7 +263,7 @@ fn predicate(param: &str, rhs: &str, names: &Names) -> Result<Ty, String> {
     if !var
         .trim()
         .strip_prefix('$')
-        .is_some_and(crate::rules::identifier)
+        .is_some_and(crate::source::identifier)
     {
         return Err("invalid predicate parameter".into());
     }

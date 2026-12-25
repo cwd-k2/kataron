@@ -1,10 +1,9 @@
 //! Definition and rename queries share the same binding and field identities.
 use crate::{FieldGroup, field_group};
-use kataron::{Location, Reports, Symbol, Workspace, source};
+use kataron::{Location, Symbol, source, workspace::Snapshot};
 
 pub struct Navigation<'a> {
-    pub workspace: &'a Workspace,
-    pub reports: &'a Reports,
+    snapshot: &'a Snapshot,
 }
 pub enum Target<'a> {
     Binding(&'a Symbol),
@@ -15,10 +14,15 @@ pub struct Edit {
     pub text: String,
 }
 
+impl<'a> Navigation<'a> {
+    pub fn new(snapshot: &'a kataron::workspace::Snapshot) -> Self {
+        Self { snapshot }
+    }
+}
 impl Navigation<'_> {
     pub fn target(&self, file: &str, at: usize) -> Option<Target<'_>> {
-        let Some(symbol) = self.reports.get(file)?.at(at) else {
-            return field_group(self.workspace, self.reports, file, at).map(Target::Field);
+        let Some(symbol) = self.snapshot.reports().get(file)?.at(at) else {
+            return field_group(self.snapshot, file, at).map(Target::Field);
         };
         // Rules can provide a signature without a corresponding source definition.
         if !symbol.declaration && symbol.def.file == file && symbol.def.span == symbol.span {
@@ -28,13 +32,16 @@ impl Navigation<'_> {
     }
 
     fn uses<'a>(&'a self, symbol: &'a Symbol) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
-        self.reports.iter().flat_map(move |(file, report)| {
-            report
-                .symbols
-                .iter()
-                .filter(move |other| other.def == symbol.def)
-                .map(move |s| (file.as_str(), s))
-        })
+        self.snapshot
+            .reports()
+            .iter()
+            .flat_map(move |(file, report)| {
+                report
+                    .symbols()
+                    .iter()
+                    .filter(move |other| other.def == symbol.def)
+                    .map(move |s| (file.as_str(), s))
+            })
     }
 
     pub fn references(&self, target: Target<'_>, declarations: bool) -> Vec<Location> {
@@ -116,10 +123,10 @@ impl Navigation<'_> {
     }
 
     fn conflict(&self, file: &str, usage: &Symbol, replacement: &str) -> bool {
-        let report = &self.reports[file];
-        let doc = &self.workspace.docs[file];
+        let report = &self.snapshot.reports()[file];
+        let doc = &self.snapshot.workspace().docs[file];
         let pkg = doc.package_at(usage.span.start);
-        let local = report.symbols.iter().any(|x| {
+        let local = report.symbols().iter().any(|x| {
             x.declaration
                 && x.name == replacement
                 && x.def != usage.def
@@ -129,8 +136,7 @@ impl Navigation<'_> {
         });
         local
             || report
-                .package_types
-                .get(pkg)
+                .package_types(pkg)
                 .and_then(|names| names.get(replacement))
                 .is_some_and(|x| x.def != usage.def)
     }

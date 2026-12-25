@@ -2,7 +2,7 @@
 
 These measurements describe the earlier baseline. See the [backend and inference audit](backend.md) for the current counts and changed diagnostics.
 
-Run `python3 -B -m tools.bench.corpus.libraries --survey --runs 3 --lsp`. The archive, baseline and CLI options match the [acceptance suite](perl-corpus.md). The two populations are kept separate so that additional releases cannot hide a regression against the original sample.
+Run `perl tools/bin/kataron-dev libraries --survey --runs 3 --lsp`. The archive, baseline and CLI options match the [acceptance suite](perl-corpus.md). The two populations are kept separate so that additional releases cannot hide a regression against the original sample.
 
 These 62 modules contain 899 indexed functions. The [survey ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-survey.csv) records the exact location, previous number of hints, diagnostic and disposition of 59 reviewed findings. The runner verifies all 31 outstanding diagnostics and rejects additional hints at any reviewed location. The raw and annotated runs each have 1,796 hints against a ceiling of 1,800. These workspaces have no zero-error guard control yet.
 

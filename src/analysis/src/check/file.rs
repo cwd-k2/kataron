@@ -12,6 +12,7 @@ pub(crate) fn file(
 ) -> (Index, BTreeSet<String>) {
     let mut updates = Index::new();
     let mut c = Check {
+        annotations: &scope.annotations,
         path,
         program,
         pkg: "main".into(),

@@ -1,12 +1,6 @@
 //! Read-only interfaces to local type providers. Resolve dependencies from
 //! literal declarations. Loading a project never invokes Perl's import().
-use crate::{
-    Document, Report, Symbol,
-    index::{self, Index},
-    signature,
-    syntax::Expr,
-    types::Names,
-};
+use crate::{Document, Report, Symbol, index, signature, syntax::Expr, types::Names};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
@@ -54,15 +48,12 @@ pub(crate) fn export_list(n: Expr<'_>) -> Option<(bool, Expr<'_>)> {
     Some((key == "@EXPORT", words))
 }
 
-pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::Rules) -> Libraries {
-    let mut libs = Libraries::new();
-    populate(&mut libs, crate::source::providers(docs), rules);
-    libs
-}
 pub(crate) fn populate<'a>(
     libs: &mut Libraries,
     docs: impl Iterator<Item = (&'a String, &'a Document)>,
     rules: &crate::rules::Rules,
+    reports: &mut crate::Reports,
+    bindings: &mut BTreeMap<String, index::Bindings<'a>>,
 ) {
     let mut pending = BTreeMap::new();
     for (path, doc) in docs {
@@ -87,46 +78,55 @@ pub(crate) fn populate<'a>(
         }
         for pkg in ready {
             let (path, root) = pending.remove(pkg).unwrap();
-            let mut report = Report::default();
-            let names = index::collect(path, root, &mut Index::new(), &mut report, libs, rules)
-                .packages
-                .remove(pkg)
-                .unwrap_or_default();
-            let mut symbols = report.imported_types;
-            for sym in report
-                .symbols
-                .into_iter()
-                .filter(|s| s.declaration && names.contains_key(&s.name))
-            {
-                symbols.insert(sym.name.clone(), sym);
-            }
-            let mut lib = Library {
-                static_exports: crate::source::is_interface(path)
-                    || !names.is_empty()
-                    || uses(root, pkg).any(|n| n.get("module") == "Exporter"),
-                names,
-                symbols,
-                ..Default::default()
-            };
-
-            for (default, words) in root.children().into_iter().filter_map(export_list) {
-                lib.listed = true;
-                lib.exports
-                    .extend(words.text().split_whitespace().map(str::to_owned));
-                for key in words
-                    .text()
-                    .split_whitespace()
-                    .filter(|s| lib.names.contains_key(*s))
-                {
-                    lib.public.insert(key.into());
-                    if default {
-                        lib.defaults.insert(key.into());
-                    }
-                }
-            }
-            libs.insert(pkg.into(), lib);
+            let report = reports.entry(path.clone()).or_default();
+            let bound = index::bind(path, root, report, libs, rules);
+            let names = bound.packages.get(pkg).cloned().unwrap_or_default();
+            bindings.insert(path.clone(), bound);
+            publish(libs, path, root, pkg, names, report);
         }
     }
+}
+pub(crate) fn publish(
+    libs: &mut Libraries,
+    path: &str,
+    root: Expr<'_>,
+    pkg: &str,
+    names: Names,
+    report: &Report,
+) {
+    let mut symbols = report.imported_types.clone();
+    for sym in report
+        .symbols
+        .iter()
+        .filter(|s| s.declaration && names.contains_key(&s.name))
+    {
+        symbols.insert(sym.name.clone(), sym.clone());
+    }
+    let mut lib = Library {
+        static_exports: crate::source::is_interface(path)
+            || !names.is_empty()
+            || uses(root, pkg).any(|n| n.get("module") == "Exporter"),
+        names,
+        symbols,
+        ..Default::default()
+    };
+
+    for (default, words) in root.children().into_iter().filter_map(export_list) {
+        lib.listed = true;
+        lib.exports
+            .extend(words.text().split_whitespace().map(str::to_owned));
+        for key in words
+            .text()
+            .split_whitespace()
+            .filter(|s| lib.names.contains_key(*s))
+        {
+            lib.public.insert(key.into());
+            if default {
+                lib.defaults.insert(key.into());
+            }
+        }
+    }
+    libs.insert(pkg.into(), lib);
 }
 pub(crate) fn uses<'a>(root: Expr<'a>, package: &'a str) -> impl Iterator<Item = Expr<'a>> {
     let mut pkg = "main";
@@ -259,7 +259,7 @@ pub fn import_arguments(n: Expr<'_>) -> Option<ImportArguments<'_>> {
                 names.extend(words(content));
             }
         } else if matches!(arg.kind(), "string_literal" | "interpolated_string_literal") {
-            if let Some(name) = literal(arg).filter(|s| crate::rules::identifier(s)) {
+            if let Some(name) = literal(arg).filter(|s| crate::source::identifier(s)) {
                 names.push((name, arg.span().start + 1..arg.span().end - 1))
             } else {
                 replaceable = None;

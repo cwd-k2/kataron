@@ -44,7 +44,7 @@ Set `BASELINE` to the release checker built at the linked revision in a separate
 ```sh
 cargo build --locked --release
 cargo test --locked --test dispatch --test workspace --test tools
-python3 -B -m tools.bench.corpus.libraries --runs 2 --baseline "$BASELINE" --lsp
-python3 -B -m tools.bench.corpus.libraries --runs 2 --survey --baseline "$BASELINE" --lsp
-python3 -B -m tools.bench.corpus.scripts --baseline "$BASELINE"
+perl tools/bin/kataron-dev libraries --runs 2 --baseline "$BASELINE" --lsp
+perl tools/bin/kataron-dev libraries --runs 2 --survey --baseline "$BASELINE" --lsp
+perl tools/bin/kataron-dev scripts --baseline "$BASELINE"
 ```

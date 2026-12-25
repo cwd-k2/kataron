@@ -1,0 +1,51 @@
+#!/usr/bin/env perl
+use v5.36;
+use FindBin qw($RealBin);
+use lib "$RealBin/../lib";
+use Cwd qw(abs_path);
+use File::Spec;
+use Getopt::Long qw(GetOptionsFromArray :config no_auto_abbrev no_ignore_case);
+
+# The checkout is independent of the caller's working directory.
+# Resolve command-line paths before entering the project.
+my %commands = (
+    layout       => ['Layout'],
+    architecture => ['Architecture'],
+    checkout     => ['Checkout'],
+    perl         => ['Interpreter'],
+    rules        => ['ExampleRules', 'output=s'],
+    docs         => ['Docs', 'binary=s'],
+    scripts      => ['Corpus::Scripts', 'baseline=s'],
+    libraries    => ['Corpus::Libraries', qw(baseline=s lsp survey runs=i requirements-audit=s)],
+    interfaces   => ['Corpus::Interfaces'],
+    catalog      => ['Corpus::Catalog'],
+    editor       => ['Corpus::Editor', qw(edits=i budget-ms=f)],
+);
+my $command = shift // 'help';
+if (!exists $commands{$command}) {
+    say "Usage: perl tools/bin/kataron-dev COMMAND [OPTIONS]";
+    for my $name (sort keys %commands) {
+        my ($mod, @opts) = $commands{$name}->@*;
+        unshift @opts, qw(binary=s archives=s) if $mod =~ /^Corpus::/;
+        my %values = (s => 'PATH', i => 'COUNT', f => 'MS');
+        say join ' ', $name, map {
+            my ($flag, $type) = split /=/;
+            defined $type ? "--$flag $values{$type}" : "--$flag";
+        } @opts;
+    }
+    exit($command =~ /^(?:help|--help)$/ ? 0 : 2);
+}
+my ($module, @spec) = $commands{$command}->@*;
+unshift @spec, qw(binary=s archives=s) if $module =~ /^Corpus::/;
+my %options;
+GetOptionsFromArray(\@ARGV, \%options, @spec) && !@ARGV or die "Invalid $command arguments\n";
+for my $key (qw(binary archives baseline requirements-audit output)) {
+    next unless defined $options{$key};
+    $options{$key} = File::Spec->rel2abs($options{$key});
+}
+chdir "$RealBin/../.." or die $!;
+$options{binary} //= abs_path('.') . '/target/release/kataron';
+$| = 1;
+my $path = $module =~ s{::}{/}gr;
+require "Kataron/Dev/$path.pm";
+"Kataron::Dev::$module"->can('run')->(\%options);

@@ -1,7 +1,7 @@
 //! Compile declarative providers without executing Perl. Clauses from
 //! manifests and the current source snapshot share validation and replay.
 use super::{Clause, Manifest, Result, Rules, Term, calls};
-use crate::{Document, Reports, extension, signature, types::Ty};
+use crate::{Document, Reports, index, signature, types::Ty};
 use std::collections::BTreeMap;
 
 fn pattern(t: &Ty, bound: &mut bool) -> Result<Term> {
@@ -129,10 +129,11 @@ impl Rules {
         &self,
         docs: &BTreeMap<String, Document>,
         reports: &mut Reports,
+        bindings: &BTreeMap<String, index::Bindings<'_>>,
     ) -> Option<Self> {
         let mut rules = None;
         let mut last = None;
-        let mut providers = None;
+
         for (path, doc) in docs {
             if let Some(contracts) = doc.root().contracts() {
                 let mut types = None;
@@ -146,18 +147,11 @@ impl Rules {
                             continue;
                         }
                         let names = types.get_or_insert_with(|| {
-                            crate::index::collect(
-                                path,
-                                doc.root(),
-                                &mut Default::default(),
-                                &mut Default::default(),
-                                providers.get_or_insert_with(|| extension::exports(docs, self)),
-                                self,
-                            )
-                            .packages
-                            .into_values()
-                            .flatten()
-                            .collect()
+                            bindings[path]
+                                .packages
+                                .values()
+                                .flat_map(|names| names.clone())
+                                .collect()
                         });
                         match implementation(text, h, names)
                             .and_then(|m| rules.get_or_insert_with(|| self.clone()).extend(m))
@@ -179,7 +173,12 @@ impl Rules {
         rules.types.clear();
         rules
             .saturate()
-            .map_err(|e| reports.get_mut(path).unwrap().emit(span, "InvalidRule", e))
+            .map_err(|e| {
+                reports
+                    .entry(path.clone())
+                    .or_default()
+                    .emit(span, "InvalidRule", e)
+            })
             .ok()
     }
 }

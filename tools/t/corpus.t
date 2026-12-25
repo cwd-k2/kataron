@@ -1,0 +1,35 @@
+use v5.36;
+use Test::More;
+use Kataron::Dev::Corpus::Audit qw(excess ledger);
+use Kataron::Dev::Corpus::Requirements qw(compare);
+use Kataron::Dev::Corpus::Runner;
+use Kataron::Dev::Corpus::Source qw(replace_once);
+use Kataron::Dev::Corpus::Libraries;
+use Kataron::Dev::Corpus::Scripts;
+use Kataron::Dev::Corpus::Interfaces;
+use Kataron::Dev::Corpus::Catalog;
+use Kataron::Dev::Corpus::Editor;
+use Kataron::Dev::Checkout;
+use Kataron::Dev::Interpreter;
+
+is_deeply [Kataron::Dev::Corpus::Audit::fields('a,"b,c","d""e",')], ['a','b,c','d"e',''], 'quoted CSV';
+eval { Kataron::Dev::Corpus::Audit::fields('a,"b') };
+like $@, qr/Malformed/, 'reject partial rows';
+is scalar ledger(0)->@*, 298, 'all release ledgers';
+ok scalar ledger(1)->@*, 'script ledger';
+is scalar(excess({a=>3}, {a=>1})), 2, 'duplicate findings';
+eval { replace_once('xx','x','y') };
+like $@, qr/one occurrence/, 'ambiguous edits fail';
+sub hints (@messages) {
+    return {diagnostics => [map { +{file=>'/p/a', line=>1, column=>3, code=>'Unchecked',
+        message=>"cannot verify argument 1 supports $_"} } @messages]};
+}
+my @rows = compare(hints(qw(a a b)), hints(qw(c a)), '/p', 'pkg');
+is_deeply [map { $_->{state} } @rows], [qw(unchanged changed cleared)], 'match exact obligations before changes';
+is $rows[1]{after}, 'c', 'added operation';
+is $rows[0]{file}, 'a', 'relative source';
+like $rows[1]{new_hints_on_line}, qr/supports c/, 'new nearby hint';
+my $report = {errors=>0, files=>1, inferenceComplete=>0};
+eval { Kataron::Dev::Corpus::Runner::validate($report, 0, ['a'], []) };
+like $@, qr/Inference/, 'typed solver state independent of message';
+done_testing;

@@ -2,11 +2,10 @@
 //! coordinates. Never execute a phase block during collection or analysis.
 use super::schema::{descriptor, quote};
 use kataron::{
-    Document, Report, Workspace,
-    signature::{self, contract},
-    source,
+    Document, Report, Workspace, source,
     syntax::Expr,
     types::{Names, Ty::*},
+    workspace::Annotations,
     workspace::Checked,
 };
 use std::collections::BTreeMap;
@@ -171,7 +170,7 @@ impl Output<'_> {
     }
     pub(crate) fn validate_emission(&self, strict: bool, runtime_only: bool) -> Result<(), String> {
         for (file, r) in self.checked.reports {
-            if let Some(d) = r.issues.iter().find(|d| {
+            if let Some(d) = r.issues().iter().find(|d| {
                 strict
                     || if runtime_only {
                         matches!(
@@ -279,12 +278,13 @@ impl Output<'_> {
                 edits: &mut edits,
                 checked: self.checked,
                 report: &self.checked.reports[path],
+                annotations: self.checked.annotations(path),
                 names: package_names,
                 pkg,
                 dictionaries: &mut dictionaries,
                 callees: &mut callees,
             };
-            emitter.walk(node, &[], 0, "+{}")?;
+            emitter.walk(node, 0, "+{}")?;
         }
         let mut body = edits.apply(&doc.text);
         body.drain(..start);
@@ -298,27 +298,22 @@ struct Emitter<'a> {
     edits: &'a mut Edits,
     checked: &'a Checked<'a>,
     report: &'a Report,
+    annotations: &'a Annotations,
     names: &'a Names,
     pkg: &'a str,
     callees: &'a mut BTreeMap<String, (String, kataron::types::Ty)>,
     dictionaries: &'a mut BTreeMap<(String, String), String>,
 }
 impl Emitter<'_> {
-    fn walk(
-        &mut self,
-        n: Expr<'_>,
-        outer: &[String],
-        depth: u16,
-        inherited: &str,
-    ) -> Result<(), String> {
+    fn walk(&mut self, n: Expr<'_>, depth: u16, inherited: &str) -> Result<(), String> {
         if depth > 180 {
             return Err("executable nesting limit".into());
         }
         let start = n.span().start;
-        if let Some((_, text, h)) = n.contracts().and_then(|c| c.terms.get(&start))
+        if let Some((span, text, _)) = n.contracts().and_then(|c| c.terms.get(&start))
             && n.kind() == "expression_statement"
         {
-            let code = self.term(text, h, start)?;
+            let code = self.term(text, span.start)?;
             self.edits.at(start, code);
             return Ok(());
         }
@@ -332,11 +327,10 @@ impl Emitter<'_> {
                 .replace(n.span(), format!("sub {};", name.text()));
             return Ok(());
         }
-        let mut vars = outer.to_vec();
+
         let mut env = inherited.to_owned();
         if let (Some(h), Some(body)) = (n.header(), n.field("body")) {
-            let sig = contract::signature(h, self.names, outer)?;
-            vars.extend(sig.vars.clone());
+            let sig = self.annotations.signature(start)?;
             let name = n.field("name").map_or("closure", Expr::text);
             if self.native && native::eligible(n, body, &sig) {
                 self.bind_native(n, name, &sig)?;
@@ -417,7 +411,7 @@ impl Emitter<'_> {
                 .field("variable")
                 .filter(|v| v.kind() == "scalar" && v.contract().is_some())
         {
-            let t = contract::value(v.contract().unwrap(), self.names, &vars)?;
+            let t = self.annotations.variable(v.span().start)?;
             self.guard_native(v, &t)?;
         }
         if n.kind() == "assignment_expression"
@@ -472,10 +466,11 @@ impl Emitter<'_> {
             if name == "decide" {
                 self.edits.replace(f.span(), "scalar".to_string())
             }
-            if let Some(raw) = n.contracts().and_then(|c| c.validations.get(&start)) {
-                let ty = contract::value(raw, self.names, &vars)?;
+            if n.contracts()
+                .is_some_and(|c| c.validations.contains_key(&start))
+            {
                 if name == "resolve" {
-                    let (key, _) = signature::resolve(self.names, &ty)?;
+                    let (key, _) = self.annotations.dictionary(start)?;
                     let value = self
                         .dictionaries
                         .get(&(self.pkg.to_owned(), key.to_owned()))
@@ -484,6 +479,7 @@ impl Emitter<'_> {
                     return Ok(());
                 }
                 if name == "validate" {
+                    let ty = self.annotations.validation(start)?;
                     let arg = n.field("arguments").ok_or("missing validation subject")?;
                     self.edits.replace(f.span(), format!("{RT}::validate"));
                     self.edits.at(
@@ -494,7 +490,7 @@ impl Emitter<'_> {
             }
         }
         for child in n.children() {
-            self.walk(child, &vars, depth + 1, &env)?
+            self.walk(child, depth + 1, &env)?
         }
         Ok(())
     }
@@ -538,16 +534,11 @@ impl Emitter<'_> {
                 *t == sig.ret && p.child("scalar").is_some_and(|v| v.text() == item.text())
             })
     }
-    fn term(
-        &mut self,
-        s: &str,
-        h: &kataron::syntax::Header,
-        start: usize,
-    ) -> Result<String, String> {
+    fn term(&mut self, s: &str, start: usize) -> Result<String, String> {
         let (lhs, rhs) = s.split_once('=').ok_or("missing static body")?;
         let rhs = rhs.trim();
-        if let Some(raw) = lhs.strip_prefix("data") {
-            let (name, _, _) = signature::head(raw.trim(), h)?;
+        if lhs.starts_with("data") {
+            let name = self.report.static_head(start).ok_or("missing data head")?;
             let id = source::qualify(self.pkg, name);
             let mut variants = self.checked.variants(&id);
             if self.native
@@ -575,8 +566,8 @@ impl Emitter<'_> {
             }
             return Ok(code);
         }
-        if let Some(raw) = lhs.strip_prefix("def") {
-            let (name, _, _) = signature::head(raw.trim(), h)?;
+        if lhs.starts_with("def") {
+            let name = self.report.static_head(start).unwrap_or_default();
             if name.is_empty() {
                 return Err("computed definitions require materialization".into());
             }
@@ -591,15 +582,13 @@ impl Emitter<'_> {
                 return Ok(format!("sub {name} () {{ {} }}", erase_inline(rhs)));
             }
         }
-        if let Some(raw) = lhs.strip_prefix("impl") {
-            let (_, params, target) = signature::head(raw, h)?;
-            if let Ok(t) = contract::value(target.trim(), self.names, &params) {
-                let key = signature::dictionary_key(&t);
-                let var = format!("$__kataron_dict_{start}");
-                self.dictionaries
-                    .insert((self.pkg.to_owned(), key), var.clone());
-                return Ok(format!("my {var} = {}", erase_inline(rhs)));
-            }
+        if lhs.starts_with("impl")
+            && let Some(key) = self.report.static_head(start)
+        {
+            let var = format!("$__kataron_dict_{start}");
+            self.dictionaries
+                .insert((self.pkg.to_owned(), key.into()), var.clone());
+            return Ok(format!("my {var} = {}", erase_inline(rhs)));
         }
         Ok(String::new())
     }

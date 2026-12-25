@@ -6,7 +6,7 @@ impl Check<'_> {
             return Some(literal);
         }
         let name = key.text().strip_prefix('+')?.trim();
-        if !crate::rules::identifier(name) {
+        if !crate::source::identifier(name) {
             return None;
         }
         match self.lookup(name)?.generated.as_ref()? {

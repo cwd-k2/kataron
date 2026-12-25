@@ -43,10 +43,7 @@ pub struct Rules {
     offsets: BTreeSet<usize>,
     emits: bool,
 }
-pub fn identifier(s: &str) -> bool {
-    s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
+use crate::source::identifier;
 impl Rules {
     /// Verify supplied derivations without running the solver.
     pub fn replay<'a>(sources: impl IntoIterator<Item = &'a [u8]>, proofs: &[Proof]) -> Result<()> {
@@ -261,6 +258,9 @@ impl Rules {
         // the current observations. Local facts cannot prove a global goal.
         db.validate(&self.program, &facts)?;
         Ok(db)
+    }
+    pub(crate) fn same_imports(&self, other: &Self) -> bool {
+        self.types == other.types
     }
     pub(crate) fn imports(
         &self,
