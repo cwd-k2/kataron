@@ -61,7 +61,7 @@ The [typed daily examples](example/daily) pair with [ordinary Perl fixtures](fix
 
 The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
 
-Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them, and `--explain --json` for proof steps and diagnostic origins. Start `kataron-lsp` over stdio.
+Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them, and `--explain --json` for proof steps and diagnostic origins. Start `kataron-lsp` over stdio. The [VS Code client](editors/vscode) enables [semantic highlighting](docs/reference/tools.md#semantic-highlighting) for Perl and Kataron. An optional [dark palette](editors/vscode/examples/dark.json) gives fields, parameters and local variables distinct colors.
 
 ## Examples
 

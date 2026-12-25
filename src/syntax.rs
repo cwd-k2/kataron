@@ -1,5 +1,7 @@
 mod contract;
 mod editor;
+pub mod highlight;
+mod lexemes;
 mod recover;
 mod surface;
 use crate::{Report, Span};

@@ -16,71 +16,6 @@ impl Document {
         let end = entries.partition_point(|(pos, _)| *pos <= at);
         entries[..end].last().map_or("main", |(_, p)| p)
     }
-    // Semantic token indices follow the LSP legend in the server.
-    pub fn contract_tokens(&self) -> Vec<(Span, u32)> {
-        let mut tokens = vec![];
-        let Some(c) = self.root().contracts() else {
-            return tokens;
-        };
-        for region in c.regions.iter().chain(
-            c.erasures
-                .iter()
-                .filter(|r| self.text[r.start..].starts_with("where")),
-        ) {
-            let mut i = region.start;
-            let buf = self.text.as_bytes();
-            while i < region.end {
-                let b = buf[i];
-                let start = i;
-                i += 1;
-                match b {
-                    b'\'' | b'"' => {
-                        while i < region.end {
-                            let ch = buf[i];
-                            i += 1;
-                            if ch == b {
-                                break;
-                            }
-                            if ch == b'\\' {
-                                i += 1
-                            }
-                        }
-                    }
-                    b'#' => {
-                        while i < region.end && buf[i] != b'\n' {
-                            i += 1
-                        }
-                    }
-                    b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
-                        while i < region.end {
-                            if buf[i].is_ascii_alphanumeric() || buf[i] == b'_' {
-                                i += 1
-                            } else if buf[i..].starts_with(b"::") {
-                                i += 2
-                            } else {
-                                break;
-                            }
-                        }
-                        if start > 0 && b"$@%".contains(&buf[start - 1]) {
-                            continue;
-                        }
-                        let name = &self.text[start..i];
-                        let kind = match name {
-                            "def" | "data" | "where" | "impl" | "axiom" | "auto_prove" => 0,
-                            "Type" | "Prop" | "Row" | "Kind" | "Effect" => 1,
-                            _ if name.starts_with(char::is_uppercase) => 1,
-                            _ => continue,
-                        };
-                        tokens.push((start..i, kind))
-                    }
-                    _ => {}
-                }
-            }
-        }
-        tokens.sort_by_key(|(r, _)| r.start);
-        tokens.dedup();
-        tokens
-    }
     pub(crate) fn register_scopes(&self, path: &str, out: &mut Report) {
         let root = self.root();
         let mut todo = vec![(root, 0..self.text.len())];
@@ -88,7 +23,10 @@ impl Document {
         while let Some((n, mut scope)) = todo.pop() {
             if matches!(
                 n.kind(),
-                "block" | "subroutine_declaration_statement" | "anonymous_subroutine_expression"
+                "block"
+                    | "block_statement"
+                    | "subroutine_declaration_statement"
+                    | "anonymous_subroutine_expression"
             ) {
                 scope = n.span();
             }

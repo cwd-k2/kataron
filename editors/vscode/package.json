@@ -21,6 +21,22 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "configurationDefaults": {
+      "[perl]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
+    "semanticTokenScopes": [
+      {
+        "language": "perl",
+        "scopes": {
+          "property": ["variable.other.property.perl", "entity.other.attribute-name"],
+          "parameter": ["variable.parameter.perl"],
+          "typeParameter": ["entity.name.type.parameter.perl"],
+          "enumMember": ["variable.other.enummember.perl", "constant.other.perl"]
+        }
+      }
+    ],
     "configuration": {
       "title": "Kataron",
       "properties": {

@@ -97,11 +97,10 @@ pub(crate) fn links(
             }
         }
     }
-    for (span, _) in doc.contract_tokens() {
+    for span in doc.contract_names() {
         let pos = span.start;
         let word = &doc.text[span.clone()];
-        let suffix = doc.text[span.end..].trim_start();
-        if suffix.starts_with(':') && !suffix.starts_with("::") {
+        if doc.contract_label(span.end) {
             continue;
         }
         let binder = out

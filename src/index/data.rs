@@ -80,6 +80,7 @@ pub(super) fn register(
                 effects: Some(Default::default()),
             },
         };
+        out.constructors.insert(span.start, constructor.def.clone());
         let id = qualify(pkg, tag);
         if idx.insert(id.clone(), constructor.clone()).is_some() {
             out.emit(

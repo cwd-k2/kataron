@@ -961,3 +961,70 @@ fn nested_hover_and_inlay_hints_follow_the_selected_field() {
     assert_eq!(published[1][0]["range"]["start"]["line"], line + 1);
     assert_eq!(published[2], &json!([]));
 }
+
+#[test]
+fn semantic_tokens_follow_utf16_ranges_and_incremental_edits() {
+    let uri = Url::from_file_path(std::env::temp_dir().join("kataron-color.pl"))
+        .unwrap()
+        .to_string();
+    let td = json!({"uri":uri});
+    let prefix = "茶🍵\"; say $item->{";
+    let src = format!("my $s = \"line one\r\n{prefix}price}};\r\n");
+    let start = prefix.encode_utf16().count();
+    let range = json!({"start":{"line":1,"character":start},"end":{"line":1,"character":start+5}});
+    let mut m = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":src,"languageId":"perl","version":1}}}),
+        json!({"id":2,"method":"textDocument/semanticTokens/full","params":{"textDocument":td}}),
+        json!({"id":3,"method":"textDocument/semanticTokens/range","params":{"textDocument":td,"range":range}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"range":range,"text":"$key"}]}}),
+        json!({"id":4,"method":"textDocument/semanticTokens/range","params":{"textDocument":td,"range":range}}),
+        json!({"id":5,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for msg in &mut m {
+        msg["jsonrpc"] = json!("2.0")
+    }
+    let replies = serve(&m);
+    let result = |id: i32| &replies.iter().find(|r| r["id"] == id).unwrap()["result"];
+    let provider = &result(1)["capabilities"]["semanticTokensProvider"];
+    assert_eq!(provider["range"], true);
+    let legend = &provider["legend"];
+    assert_eq!(
+        legend["tokenModifiers"],
+        json!(["declaration", "defaultLibrary"])
+    );
+    let kind = |name: &str| {
+        legend["tokenTypes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|k| k == name)
+            .unwrap()
+    };
+    assert_eq!(result(3)["data"], json!([1, start, 5, kind("property"), 0]));
+    assert_eq!(result(4)["data"], json!([1, start, 4, kind("variable"), 0]));
+    let mut pos = (0, 0);
+    let mut end = (0, 0);
+    let data: Vec<usize> = serde_json::from_value(result(2)["data"].clone()).unwrap();
+    let mut seen = vec![];
+    for chunk in data.chunks_exact(5) {
+        let [dy, dx, n, k, flags] = chunk else {
+            unreachable!()
+        };
+        pos = (pos.0 + dy, if *dy > 0 { *dx } else { pos.1 + dx });
+        assert!(pos >= end && *n > 0);
+        end = (pos.0, pos.1 + n);
+        let line = src
+            .lines()
+            .nth(pos.0)
+            .unwrap()
+            .encode_utf16()
+            .collect::<Vec<_>>();
+        seen.push((String::from_utf16(&line[pos.1..end.1]).unwrap(), *k, *flags));
+    }
+    assert!(seen.contains(&("茶🍵\"".into(), kind("string"), 0)));
+    assert!(seen.contains(&("say".into(), kind("function"), 2)));
+    assert!(seen.contains(&("price".into(), kind("property"), 0)));
+}

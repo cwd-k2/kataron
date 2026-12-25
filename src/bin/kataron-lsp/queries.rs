@@ -54,25 +54,12 @@ impl Server {
             });
         }
         if m == "textDocument/semanticTokens/full" {
-            let mut data = vec![];
-            let mut prev = (0, 0);
-            for (span, kind) in doc.contract_tokens() {
-                let (line, col) = doc.position(span.start);
-                let kind = if r.at(span.start).is_some_and(|s| matches!(s.ty, Ty::Var(_))) {
-                    2
-                } else {
-                    kind
-                };
-                data.extend([
-                    line - prev.0,
-                    if prev.0 == line { col - prev.1 } else { col },
-                    span.len(),
-                    kind as usize,
-                    0,
-                ]);
-                prev = (line, col);
-            }
-            return Ok(json!({"data":data}));
+            return Ok(tokens::encode(doc, r, 0..doc.text.len()));
+        }
+        if m == "textDocument/semanticTokens/range" {
+            let start = offset(doc, &p["range"]["start"]).ok_or((-32602, "invalid range start"))?;
+            let end = offset(doc, &p["range"]["end"]).ok_or((-32602, "invalid range end"))?;
+            return Ok(tokens::encode(doc, r, start..end));
         }
         let display = Symbol::notation;
         let decls = || r.symbols.iter().filter(|s| s.declaration);

@@ -94,11 +94,19 @@ The runner checks annotated arguments, callback arguments and results, consumed 
 
 ## Editor
 
-Configure a Perl language client to run `kataron-lsp` over stdio. The VS Code extension accepts an absolute executable path in `kataron.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help, inlay hints, document formatting and semantic tokens for annotations. Type parameters participate in rename and completion within their declaring scope. Diagnostics can include the location and type of the called subroutine.
+Configure a Perl language client to run `kataron-lsp` over stdio. The VS Code extension accepts an absolute executable path in `kataron.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help, inlay hints, document formatting and semantic tokens for both Perl and Kataron. Type parameters participate in rename and completion within their declaring scope. Diagnostics can include the location and type of the called subroutine.
 
 For an unknown record field the server can suggest a `quickfix` code action. A literal identifier of at least three ASCII characters must have exactly one candidate a single insertion, deletion, substitution or adjacent transposition away. The edit preserves surrounding quotes. It cannot make a failing program type-check until applied. Dependent operations may also report errors while the key is misspelled.
 
 Renames cover resolved symbols. Review the edit before applying it. Literal `qw` import and export lists participate in rename. Dynamic names and interpolation can require separate edits. Completion and signature help are lexical suggestions. The bundled client watches Perl source files and the rule manifest. Clients can send `workspace/didChangeWatchedFiles` for closed dependencies. Open buffers take precedence over disk changes.
+
+### Semantic highlighting
+
+The VS Code client enables semantic highlighting for Perl. Your theme chooses the colors. To use the checkout demo colors, merge the [dark palette](https://github.com/cwd-k2/typist/blob/develop/editors/vscode/examples/dark.json) into your VS Code `settings.json`. The selectors apply only to Perl. To disable the feature, set `editor.semanticHighlighting.enabled` to `false` under `[perl]`.
+
+In `my $price = $order->{item}{price};`, both keys are properties. The destination is a variable declaration. In `shipping($subtotal)`, `shipping` is a function, while in `$order->{quote}{shipping}` it is a property. Hover shows the inferred type independently of the color. For example, a dynamic key such as `$key` in `$item->{$key}` is a variable even when the checker cannot identify the selected field.
+
+The server supports `textDocument/semanticTokens/full` and `textDocument/semanticTokens/range`. It distinguishes keywords, types, type parameters, namespaces, functions, methods, parameters, variables, properties, enum members, operators, numbers, strings, regular expressions and comments. Clients can also style declarations and built-in functions via the `declaration` and `defaultLibrary` modifiers.
 
 ## Diagnostics
 

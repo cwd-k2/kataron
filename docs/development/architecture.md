@@ -15,6 +15,9 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
 | Kataron.xs | Load the Magic block hook and expose the native runtime API |
 | src/syntax/contract.rs and surface.rs | Recognize contracts at Perl syntax nodes and preserve byte offsets in the parser buffer |
+| src/syntax/lexemes.rs | Share contract lexemes between name resolution and highlighting within the confirmed annotation ranges |
+| src/syntax/highlight/ | Combine the Perl grammar’s highlight captures with declaration identities, lexical scopes and contract lexemes. Produce disjoint source byte ranges |
+| src/bin/kataron-lsp/tokens.rs | Advertise token kinds, clip ranges, split lines and encode UTF-16 deltas for the editor |
 | src/syntax/recover.rs | Retry ambiguous extended regex comments and imported catch syntax at parser errors. Require a complete parse and preserve offsets for contract anchors and editor diagnostics |
 | src/check/constants.rs | Resolve package constants in declaration order. Check closed expressions through ordinary operator inference |
 | src/check/field.rs | Suggest unambiguous literal field edits without changing the type judgment. The LSP translates the byte span into a UTF-16 edit |

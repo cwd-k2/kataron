@@ -1,4 +1,5 @@
 mod queries;
+mod tokens;
 use kataron::{
     Document, Span, Workspace,
     rules::{MANIFEST, Rules},
@@ -176,7 +177,7 @@ fn main() -> Result<()> {
     let init=c.initialize(json!({
         "documentFormattingProvider":true,
         "codeActionProvider":{"codeActionKinds":["quickfix"]},
-        "semanticTokensProvider":{"legend":{"tokenTypes":["keyword","type","typeParameter"],"tokenModifiers":[]},"full":true},
+        "semanticTokensProvider":tokens::capabilities(),
         "positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":2,"save":true},
         "hoverProvider":true,"definitionProvider":true,"referencesProvider":true,
         "documentSymbolProvider":true,"completionProvider":{"triggerCharacters":[":","{","<","|"]},"renameProvider":true,"inlayHintProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]}

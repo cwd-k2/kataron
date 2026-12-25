@@ -1,0 +1,23 @@
+{
+  "editor.semanticTokenColorCustomizations": {
+    "rules": {
+      "keyword:perl": "#CBA5FF",
+      "type:perl": "#61E4CD",
+      "type.declaration:perl": { "foreground": "#61E4CD", "bold": true },
+      "typeParameter:perl": "#FF9BC6",
+      "namespace:perl": "#8BB7FF",
+      "function:perl": "#FFDE84",
+      "function.declaration:perl": { "foreground": "#FFDE84", "bold": true },
+      "method:perl": "#FDD595",
+      "parameter:perl": "#FFAC79",
+      "variable:perl": "#97CDFF",
+      "property:perl": "#FF9CB3",
+      "enumMember:perl": "#DDB3FF",
+      "operator:perl": "#ADBBD6",
+      "number:perl": "#FFC894",
+      "string:perl": "#AAE79F",
+      "regexp:perl": "#EFABF5",
+      "comment:perl": "#92A3BE"
+    }
+  }
+}

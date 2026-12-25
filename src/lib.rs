@@ -14,6 +14,7 @@ pub mod types;
 pub mod workspace;
 use std::{collections::BTreeMap, ops::Range};
 pub use syntax::Document;
+pub use syntax::highlight;
 use types::Ty;
 pub use workspace::Workspace;
 pub type Span = Range<usize>;
@@ -66,6 +67,7 @@ pub struct Report {
     pub(crate) hash_writes: BTreeMap<usize, Ty>,
     pub(crate) storage: BTreeMap<usize, Ty>,
     pub symbols: Vec<Symbol>,
+    pub(crate) constructors: BTreeMap<usize, Location>,
     pub(crate) blocked_imports: std::collections::BTreeSet<(usize, String)>,
     pub scopes: BTreeMap<usize, Span>,
     pub package_types: BTreeMap<String, BTreeMap<String, Symbol>>,
