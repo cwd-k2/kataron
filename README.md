@@ -121,7 +121,7 @@ The optional [object adapter](example/extension/objects.pl) also needs Moo and M
 - [Generics](docs/reference/generics.md), [effects](docs/reference/effects.md) and [proofs](docs/reference/constraints.md)
 - [Sharing types](docs/reference/extensions.md), [gradual adoption](docs/reference/tools.md#gradual-adoption) and [providers](docs/rules/providers.md)
 - [Typing](docs/reference/typing.md), [phases](docs/development/phases.md), [architecture](docs/development/architecture.md) and [native runtime](docs/reference/magic.md)
-- [Current support](docs/current/status.md), [roadmap](docs/roadmap/ecosystem.md) and [history](docs/history/milestones.md)
+- [Current support](docs/current/status.md), [roadmap](docs/roadmap/overview.md) and [history](docs/history/milestones.md)
 - [Analysis decisions](docs/decisions/analysis.md), [verification](docs/development/verification.md) and [editor latency](docs/reviews/editor.md)
 - [21 released Perl scripts](docs/audit/scripts.md)
 - [18-distribution acceptance suite](docs/audit/perl-corpus.md) and [four additional distributions](docs/audit/survey.md)

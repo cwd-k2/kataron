@@ -1,6 +1,6 @@
 # Current standalone support
 
-The CLI and editor check ordinary Perl without building the project. The [language reference](../reference/syntax.md) describes the optional contracts. The [roadmap](../roadmap/ecosystem.md) keeps unimplemented integrations separate.
+The CLI and editor check ordinary Perl without building the project. The [language reference](../reference/syntax.md) describes the optional contracts. The [roadmap](../roadmap/overview.md) sets milestones for the type system, inference and external libraries.
 
 ## External libraries
 
@@ -41,7 +41,7 @@ The HTTP test starts a temporary loopback server, forwards each request to a fre
 
 For manual use, set `CHECKOUT_DIR` to a private directory with an empty `orders.tsv`. The CGI interpreter needs `-Iexample/checkout/lib` and a built Kataron installation or `-Mblib`. Send a body such as `id=order001&sku=MUG&qty=2` in this field order with a form content type, matching byte length and no query string. GET takes `id=order001`. Reuse of a key with changed input returns 409. The ledger and temporary file share a filesystem. The lock is independent of the replaced file. This single-SKU fixture assumes cooperative local writers, with no authentication, payment processing or power-loss durability guarantee.
 
-See the [external corpus audit](../audit/requirements.md) for coverage outside the examples.
+See the [external corpus audit](../audit/perl-corpus.md#client-and-source-measurements) for coverage outside the examples.
 
 ## Notation coverage
 

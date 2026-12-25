@@ -1,6 +1,6 @@
 # Checking real Perl libraries
 
-These measurements describe the earlier baseline. See the [backend and inference audit](backend.md) for the current counts and changed diagnostics.
+See [client and source measurements](#client-and-source-measurements) for the [roadmap](../roadmap/overview.md) baseline. The acceptance suite and earlier comparisons below describe the original corpus.
 
 The acceptance suite covers 18 pinned Perl distributions. A separate [challenge set](survey.md) exercises four more.
 The checker analyzes 859 modules and 259,928 lines including POD and comments.

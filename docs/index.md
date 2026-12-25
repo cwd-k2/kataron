@@ -64,4 +64,4 @@ See the [syntax reference](reference/syntax.md), [CLI and editor](reference/tool
 | How do I extend checking? | [Rule providers](rules/providers.md) |
 | How is the implementation organized? | [Architecture](development/architecture.md), [decisions](decisions/analysis.md), [development checks](development/verification.md) |
 | How was it evaluated? | [Editor review](reviews/editor.md), [diagnostic audit](audit/perl-corpus.md) |
-| What has changed and what is planned? | [History](history/milestones.md), [roadmap](roadmap/ecosystem.md) |
+| What has changed and what is planned? | [History](history/milestones.md), [roadmap](roadmap/overview.md) |

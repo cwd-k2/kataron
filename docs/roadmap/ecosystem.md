@@ -1,6 +1,6 @@
 # Ecosystem roadmap
 
-See [current support](../current/status.md) for implemented features. These milestones concern independent definition packages and their distribution.
+This page expands track C of the [Kataron roadmap](overview.md). The [optional collection](../reference/extensions.md#optional-interface-collection) is the starting point for C1. The extension cases below belong to C2, and independent distribution belongs to C3. CPAN packaging remains deferred.
 
 ## Make library coverage independently maintainable
 

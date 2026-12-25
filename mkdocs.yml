@@ -39,5 +39,7 @@ nav:
       - Released scripts: audit/scripts.md
       - Acceptance suite: audit/perl-corpus.md
       - Additional distributions: audit/survey.md
-  - Roadmap: roadmap/ecosystem.md
+  - Roadmap:
+      - Three tracks: roadmap/overview.md
+      - External libraries: roadmap/ecosystem.md
   - History: history/milestones.md
