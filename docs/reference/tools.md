@@ -27,6 +27,29 @@ twice('bad');
 
 The unresolved call and unverified initializer produce `Unchecked`. Both initial bindings stay unverified. The checked write restores the known type for subsequent reads of `$n`. The last call is a type error even in the default mode. `Any` is a top type. A function accepting `Any` still needs evidence to return its argument as `Int`. An unknown value supplies no such evidence.
 
+The JSON `unchecked` count measures diagnostics. The type display also uses
+`Unchecked` for missing type information, including inside a type such as
+`ArrayRef<Unchecked>`. One unknown input can affect many checks or none.
+A zero count under `--strict` does not imply that every inferred declaration
+has a complete type.
+
+For example, a subroutine can accept a name or a numeric key.
+
+```perl
+sub read_key {
+    my ($key) = @_;
+    return $key + 1 if $key =~ /^-?[0-9]+$/;
+    return $key;
+}
+```
+
+The match establishes a numeric use on its success path. It leaves the
+overall parameter domain open. Run `kataron-check --types --explain` to
+see the tests on the parameter. The same information appears on declaration
+hover and in the optional `guardedUses` array under `--types --json`. A test
+describes a use of the variable within the body. It imposes no precondition
+on callers and cannot justify a later read after reassignment.
+
 Use `--verbose` during adoption and `--strict` to require all reported checks to succeed. JSON and the language server expose unchecked sites even when the CLI hides hints. Static analysis inserts no casts or runtime guards. Use the standalone runner for inline contracts.
 
 ## Direct execution

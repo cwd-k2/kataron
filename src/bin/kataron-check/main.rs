@@ -226,7 +226,11 @@ fn run() -> Result<u8, String> {
             for s in declarations {
                 let (line, col) = doc.position(s.span.start);
                 if json {
-                    symbols.push(json!({"file":path,"line":line+1,"column":col+1,"name":s.name,"type":s.notation()}))
+                    let mut entry = json!({"file":path,"line":line+1,"column":col+1,"name":s.name,"type":s.notation()});
+                    if let Some(uses) = report.guarded_uses.get(&s.span.start) {
+                        entry["guardedUses"] = json!(uses);
+                    }
+                    symbols.push(entry)
                 } else {
                     println!(
                         "{path}:{}:{} {}: {}",
@@ -234,7 +238,15 @@ fn run() -> Result<u8, String> {
                         col + 1,
                         s.name,
                         s.notation()
-                    )
+                    );
+                    if explain {
+                        if let Some(uses) = report.guarded_uses.get(&s.span.start) {
+                            println!(
+                                "    guarded uses: {}",
+                                uses.iter().cloned().collect::<Vec<_>>().join(", ")
+                            );
+                        }
+                    }
                 }
             }
         }

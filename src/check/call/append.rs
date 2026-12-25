@@ -23,7 +23,11 @@ impl Check<'_> {
                 added.push(elem);
                 continue;
             }
-            let t = self.list_value(*x);
+            let t = if flexible && x.kind() == "anonymous_array_expression" {
+                self.capture(*x, true)
+            } else {
+                self.list_value(*x)
+            };
             let items = match t {
                 Tuple(xs) => xs,
                 Array(v) if lists::spread_node(*x) => vec![*v],

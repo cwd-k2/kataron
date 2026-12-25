@@ -54,10 +54,7 @@ impl Check<'_> {
         } else {
             self.env.get(&key).map_or(Unknown, |s| s.current.clone())
         };
-        let nonempty = self
-            .env
-            .get(&key)
-            .is_some_and(|s| s.relation == Relation::Nonempty);
+        let available = self.env.get(&key).map_or(0, Slot::minimum_length);
         let numeric = self.env.get(&key).is_some_and(|s| s.numeric);
         self.forget(&key);
         if let Some(s) = self.env.get_mut(&key) {
@@ -131,7 +128,12 @@ impl Check<'_> {
                 }
                 result
             }
-            Array(t) if nonempty => *t,
+            Array(t) if available > 0 => {
+                if let Some(slot) = self.env.get_mut(&key) {
+                    slot.require_length(available - 1);
+                }
+                *t
+            }
             Array(t) => t.nullable(),
             Unknown if array.is_none() || array.is_some_and(|x| x.text() == "@_") => Unknown,
             Unknown => {
@@ -160,6 +162,22 @@ impl Check<'_> {
         }
         let first = args.first().copied();
         match name {
+            "splice"
+                if !args.is_empty()
+                    && matches!(args[0].kind(), "array" | "array_deref_expression") =>
+            {
+                Some(self.splice(n, args))
+            }
+            "chomp" | "chop" if args.iter().all(|v| v.kind() == "scalar") => {
+                if args.is_empty() {
+                    self.edit_string(n, Binding::Named("$_".into()));
+                }
+                for arg in args {
+                    self.scalar(*arg);
+                    self.edit_string(*arg, self.program.binding(*arg));
+                }
+                Some(if name == "chomp" { Int } else { Str })
+            }
             "shift" | "pop" if args.len() <= 1 => Some(self.remove_item(n, first, name == "shift")),
             "__PACKAGE__" if args.is_empty() => Some(Str),
             "bless"

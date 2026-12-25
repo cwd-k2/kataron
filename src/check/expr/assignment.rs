@@ -1,5 +1,17 @@
 use super::*;
 impl Check<'_> {
+    pub(in crate::check) fn edit_string(&mut self, site: Expr<'_>, key: Binding) {
+        if let Some(ty) = self.binding_bound(&key).cloned() {
+            self.check_arg(site, &ty, &Str, "string mutation");
+        }
+        self.forget(&key);
+        if let Some(slot) = self.env.get_mut(&key) {
+            self.body.writes.extend(&slot.origins);
+            // A no-match edit can leave its operand untouched.
+            slot.current = slot.current.clone().join(Str);
+        }
+        self.body.facts = Default::default();
+    }
     pub(super) fn assign(&mut self, n: Expr<'_>, l: Expr<'_>, r: Expr<'_>, operator: &str) -> Ty {
         if matches!(
             l.kind(),

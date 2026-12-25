@@ -179,6 +179,14 @@ impl Server {
             let mut lines = vec![];
             if let Some(s) = symbol {
                 lines.push(format!("{}: {}", s.name, display(s)));
+                if s.declaration {
+                    if let Some(uses) = r.guarded_uses.get(&s.span.start) {
+                        lines.push(format!(
+                            "guarded uses: {}",
+                            uses.iter().cloned().collect::<Vec<_>>().join(", ")
+                        ));
+                    }
+                }
             }
             // For nested calls use only the innermost obligation at the cursor.
             let proof = r

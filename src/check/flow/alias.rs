@@ -56,6 +56,7 @@ impl Check<'_> {
             .filter(|s| !s.origins.is_disjoint(&ids))
         {
             slot.shape = match (slot.shape.as_deref(), key, &slot.current) {
+                (Some(relations::Shape::Instance(_)), _, _) if element => slot.shape.clone(),
                 (Some(relations::Shape::Zero(flag, dep)), Some(name), Record(fs))
                     if name == dep
                         && value.defined() == *value

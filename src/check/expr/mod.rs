@@ -77,6 +77,11 @@ impl Check<'_> {
                 {
                     return self.call(n, Some((a.text(), &[b])));
                 }
+                if matches!(op, "=~" | "!~") && b.kind() == "transliteration_expression" {
+                    self.scalar(a);
+                    let result = self.transliterate(b, Some(a));
+                    return if op == "!~" { Bool } else { result };
+                }
                 let left = self.scalar(a);
                 if op == "=~" && b.kind() == "substitution_regexp" && !b.text().ends_with('r') {
                     let key = self.program.binding(a);
@@ -168,6 +173,16 @@ impl Check<'_> {
         }
     }
 
+    fn transliterate(&mut self, n: Expr<'_>, target: Option<Expr<'_>>) -> Ty {
+        if n.child("transliteration_modifiers")
+            .is_some_and(|m| m.text().contains('r'))
+        {
+            return Str;
+        }
+        let key = target.map_or_else(|| Binding::Named("$_".into()), |v| self.program.binding(v));
+        self.edit_string(n, key);
+        Int
+    }
     fn source_expr(&mut self, n: Expr<'_>) -> Ty {
         let first = || n.first();
         match n.kind() {
@@ -194,6 +209,11 @@ impl Check<'_> {
                 Int
             }
             "slice_expression" => self.list_value(n),
+            "transliteration_expression" => self.transliterate(n, None),
+            "require_version_expression" => {
+                self.observe(n, "Perl version", &Effects::label("Exn"));
+                Bool
+            }
             "refgen_expression"
                 if first().is_some_and(|x| {
                     matches!(
@@ -205,6 +225,19 @@ impl Check<'_> {
                             | "string_literal"
                             | "number"
                     )
+                }) =>
+            {
+                ScalarRef(Box::new(self.expr(first().unwrap())))
+            }
+            "refgen_expression"
+                if first().is_some_and(|x| x.kind() == "interpolated_string_literal") =>
+            {
+                ScalarRef(Box::new(Str))
+            }
+            "refgen_expression"
+                if first().is_some_and(|x| {
+                    x.kind() == "variable_declaration"
+                        && x.field("variable").is_some_and(|v| v.kind() == "scalar")
                 }) =>
             {
                 ScalarRef(Box::new(self.expr(first().unwrap())))
@@ -255,6 +288,9 @@ impl Check<'_> {
                 Never
             }
             "preinc_expression" | "postinc_expression" => self.increment(n),
+            "eval_expression" if n.child("block").is_some() => {
+                self.scoped_block(n, n.child("block").unwrap(), true)
+            }
             "do_expression" if n.text().starts_with("try") && n.child("block").is_some() => {
                 // An imported block callback owns its returns. Exceptions
                 // are caught and the result can be undefined.

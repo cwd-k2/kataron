@@ -376,7 +376,7 @@ def audit(case, root, report):
     archive = Path(case.archive).name
     rows = []
     for ledger in ("perl-audit.csv", "perl-audit-extended.csv", "perl-audit-io.csv",
-                   "perl-audit-survey.csv"):
+                   "perl-audit-flow.csv", "perl-audit-survey.csv"):
         with Path(__file__).with_name(ledger).open(encoding="utf-8") as src:
             rows.extend(r for r in csv.DictReader(src)
                         if archive in (r["distribution"] + ".tar.gz", r["distribution"] + ".tgz"))
@@ -412,6 +412,11 @@ def compare_types(old, new):
 # Independent controls on disposable copies only. Never modify the raw,
 # annotated or consumer workspaces when testing these preconditions.
 GUARDS = {
+    "Test2/IPC/Driver/Files.pm": [
+        ("my ($pid, $tid, $eid) = splice(@parts, 0, 3);",
+         "my ($pid, $tid, $eid) = splice(@parts, 0, 3);"
+         r" die 'invalid event id' unless defined $eid && $eid =~ /^[0-9]+$/; $eid = int($eid);")
+    ],
     "Mojo/UserAgent/Transactor.pm": [("$current_size = -s $file;", "$current_size = -s $file // die $!;")],
     "Plack/Util.pm": [("(-s $body) - tell($body)", "(-s $body // die $!) - tell($body)")],
     "DBI/ProfileDumper.pm": [("if (-s $fh == 0)", "if ((-s $fh // die $!) == 0)")],
@@ -558,12 +563,12 @@ def main():
                           typed=stats["typed"]["unchecked"], functions=stats["functions"])
     if args.survey:
         require(audited == 57 and totals["files"] == 62, "incomplete survey")
-        require(max(totals["unchecked"], totals["typed"]) <= 2050, "survey hint regression")
+        require(max(totals["unchecked"], totals["typed"]) <= 1960, "survey hint regression")
         return
-    require(audited == 131 + 73 + 3 + 6, "incomplete historical audit")
+    require(audited == 131 + 73 + 3 + 6 + 2, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
-    require(max(totals["unchecked"], totals["typed"]) <= 20600, "unchecked budget exceeded")
+    require(max(totals["unchecked"], totals["typed"]) <= 20150, "unchecked budget exceeded")
 
 
 if __name__ == "__main__":

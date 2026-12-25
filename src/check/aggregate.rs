@@ -1,9 +1,19 @@
 use super::*;
 
-fn array_slot(container: Ty, index: &str, write: bool) -> Ty {
+// Keep index, slice, guard and splice projections consistent. A leading
+// zero can select Perl octal syntax, so do not treat it as decimal.
+pub(super) fn decimal_offset(text: &str) -> Option<isize> {
+    let digits = text.trim_start_matches(['-', '+']);
+    if digits.len() > 1 && digits.starts_with('0') {
+        return None;
+    }
+    text.parse().ok()
+}
+
+pub(super) fn array_slot(container: Ty, index: &str, write: bool) -> Ty {
     match container {
         Tuple(xs) | TupleRef(xs) => {
-            if let Ok(i) = index.parse::<isize>() {
+            if let Some(i) = decimal_offset(index) {
                 let offset = if i < 0 {
                     xs.len().checked_sub(i.unsigned_abs())
                 } else {
@@ -250,19 +260,24 @@ impl Check<'_> {
             return Unknown;
         }
         if let (Some(index), Array(elem)) = (n.field("index"), &container) {
-            if matches!((self.env.get(&binding).map(|s|s.relation),self.env.get(&self.program.binding(index))),
-                (Some(Relation::PresentAt(i)),Some(s)) if i==s.def.start)
-            {
+            let proven = match self.env.get(&binding).map(|s| s.relation) {
+                Some(Relation::MinLength(_, Some(offset))) => {
+                    decimal_offset(index.text()) == Some(offset)
+                }
+                Some(Relation::PresentAt(id)) => self
+                    .env
+                    .get(&self.program.binding(index))
+                    .is_some_and(|s| s.def.start == id),
+                _ => false,
+            };
+            if proven {
                 return elem.defined();
             }
         }
         if n.field("index").is_some_and(|index| {
             self.in_range(&binding, index)
-                || matches!(index.text(), "0" | "-1")
-                    && self
-                        .env
-                        .get(&binding)
-                        .is_some_and(|s| s.relation == Relation::Nonempty)
+                || decimal_offset(index.text())
+                    .is_some_and(|i| self.env.get(&binding).is_some_and(|s| s.contains_offset(i)))
         }) {
             if let Array(t) = container {
                 return *t;

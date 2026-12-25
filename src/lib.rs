@@ -63,6 +63,9 @@ pub struct Report {
     pub package_types: BTreeMap<String, BTreeMap<String, Symbol>>,
     pub imported_types: BTreeMap<String, Symbol>,
     pub expressions: Vec<(Span, Ty)>,
+    /// Tests on parameter storage, by declaration offset. These apply
+    /// only on the matching path and never constrain all callers.
+    pub guarded_uses: BTreeMap<usize, std::collections::BTreeSet<String>>,
 }
 impl Report {
     pub fn visible(&self, s: &Symbol, at: usize) -> bool {

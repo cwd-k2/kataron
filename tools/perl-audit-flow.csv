@@ -1,0 +1,3 @@
+id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
+flow-257,Test-Simple-1.302226,lib/Test2/IPC/Driver/Files.pm,257,17,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Filename event ID may be missing or nonnumeric,retain,0
+flow-263,Test-Simple-1.302226,lib/Test2/IPC/Driver/Files.pm,263,82,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Filename event ID may be missing or nonnumeric,retain,0

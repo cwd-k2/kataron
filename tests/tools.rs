@@ -769,3 +769,51 @@ fn latin1_pod_after_end_is_static_only() {
     assert!(!run("--types").status.success());
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn guarded_parameter_evidence_is_shared_by_cli_and_hover() {
+    let src = r#"sub read_key { my ($key)=@_; if(ref $key eq 'ARRAY'){return 0;} if($key =~ /^-?\d+$/){return $key+1;} return $key; }"#;
+    let uri = "file:///tmp/kataron-guards.pl";
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        .args(["--types", "--strict", "--json", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(src.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let cli: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(out.status.success(), "{cli}");
+    assert_eq!(cli["unchecked"], 0);
+    let key = cli["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["name"] == "$key")
+        .unwrap();
+    assert_eq!(key["type"], "Unchecked");
+    assert_eq!(
+        key["guardedUses"],
+        json!(["ref eq ARRAY", "signed decimal"])
+    );
+    let replies = serve(&[
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":0,"character":src.find("$key").unwrap()+1}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"shutdown","params":null}),
+        json!({"jsonrpc":"2.0","method":"exit","params":null}),
+    ]);
+    let hover = &replies.iter().find(|v| v["id"] == 2).unwrap()["result"];
+    assert!(
+        hover
+            .to_string()
+            .contains("guarded uses: ref eq ARRAY, signed decimal"),
+        "{hover}"
+    );
+}

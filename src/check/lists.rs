@@ -145,13 +145,15 @@ impl Check<'_> {
             return Int;
         }
         let ty = scalar_projection(ty);
-        if inner.kind() == "anonymous_slice_expression"
-            || (inner.kind() == "do_expression"
-                && inner
-                    .child("block")
-                    .and_then(|b| b.children().last().copied())
-                    .and_then(Expr::first)
-                    .is_some_and(|e| e.kind() == "anonymous_slice_expression"))
+        if matches!(
+            inner.kind(),
+            "anonymous_slice_expression" | "slice_expression"
+        ) || (inner.kind() == "do_expression"
+            && inner
+                .child("block")
+                .and_then(|b| b.children().last().copied())
+                .and_then(Expr::first)
+                .is_some_and(|e| e.kind() == "anonymous_slice_expression"))
         {
             if let Tuple(values) = ty {
                 return values.into_iter().last().unwrap_or(Undef);
@@ -243,7 +245,11 @@ impl Check<'_> {
     pub(super) fn sorted(&mut self, n: Expr<'_>) -> Ty {
         let elem = self.elements(n.field("list"));
         if let Some(cb) = n.field("callback") {
-            self.expr(cb);
+            if cb.kind() == "block" {
+                self.scoped_block(n, cb, false);
+            } else {
+                self.expr(cb);
+            }
         }
         elem.array()
     }
@@ -478,90 +484,6 @@ impl Check<'_> {
             }
         }
         result
-    }
-    pub(super) fn assign_slice(&mut self, l: Expr<'_>, r: Expr<'_>) -> Ty {
-        let result = self.sequence(r.list());
-        let (Some(base), Some(keys)) = (l.field("hash"), l.child("quoted_word_list")) else {
-            self.slice(l);
-            return result;
-        };
-        let id = if let Some(var) = base.first().and_then(Expr::first) {
-            if var.kind() == "block" {
-                self.block(var, false);
-                return result;
-            }
-            self.program.binding(var)
-        } else {
-            Binding::Named(format!("%{}", base.text().trim_start_matches('@')))
-        };
-        for (i, key) in keys.get("content").split_whitespace().enumerate() {
-            let item = match &result {
-                Tuple(xs) => xs.get(i).cloned().unwrap_or(Undef),
-                Array(t) => t.clone().nullable(),
-                _ => Unknown,
-            };
-            match self.binding_bound(&id).cloned() {
-                Some(Hash(t)) => self.check_arg(r, &t, &item, "slice assignment"),
-                Some(Record(fs) | Open(fs, _)) => match fs.get(key) {
-                    Some((t, _)) => self.check_arg(r, t, &item, "slice assignment"),
-                    None => {
-                        self.out
-                            .emit(keys.span(), "UnknownField", format!("unknown field {key}"))
-                    }
-                },
-                _ => {}
-            }
-            self.write_binding(id.clone(), Some(key), &item, true);
-        }
-        result
-    }
-    fn slice(&mut self, n: Expr<'_>) -> Ty {
-        let source = n.field("hashref").or_else(|| n.field("hash"));
-        let t = match source {
-            Some(v) if v.kind() == "slice_container_variable" => {
-                match v.first().and_then(Expr::first) {
-                    Some(block) if block.kind() == "block" => self.block(block, false),
-                    Some(var) => self.expr(var),
-                    None => {
-                        let binding =
-                            Binding::Named(format!("%{}", v.text().trim_start_matches('@')));
-                        self.env
-                            .get(&binding)
-                            .map_or(Unknown, |s| s.current.clone())
-                    }
-                }
-            }
-            Some(v) => self.expr(v),
-            None => Unknown,
-        };
-        let Some(keys) = n.child("quoted_word_list").filter(|_| source.is_some()) else {
-            for arg in n
-                .children()
-                .into_iter()
-                .filter(|x| source.is_none_or(|s| s.id() != x.id()))
-            {
-                self.list_value(arg);
-            }
-            self.out.emit(n.span(), "Unchecked", "dynamic slice");
-            return Unknown;
-        };
-        let mut slots = vec![];
-        for key in keys.get("content").split_whitespace() {
-            slots.push(match &t {
-                Record(fs) | Open(fs, _) => match fs.get(key) {
-                    Some((v, true)) => v.clone().nullable(),
-                    Some((v, false)) => v.clone(),
-                    None => {
-                        self.out
-                            .emit(keys.span(), "UnknownField", format!("unknown field {key}"));
-                        Unknown
-                    }
-                },
-                Hash(v) => v.clone().nullable(),
-                _ => Unknown,
-            })
-        }
-        Tuple(slots)
     }
     // Unlike positional destructuring, collecting the elements actually
     // produced by either arm adds no undef padding for an empty arm.

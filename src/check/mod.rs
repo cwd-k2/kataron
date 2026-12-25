@@ -10,6 +10,7 @@ use call::external;
 mod flow;
 
 mod lists;
+mod slices;
 
 use flow::order;
 mod patterns;
@@ -39,8 +40,10 @@ struct Slot {
     current: Ty,
 }
 type Env = BTreeMap<Binding, Slot>;
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Body {
+    preview: bool,
+    exits: bool,
     instances: BTreeMap<(usize, usize), index::Instance>,
     result_class: Option<index::Instance>,
     counters: BTreeSet<String>,

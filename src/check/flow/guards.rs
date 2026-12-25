@@ -18,6 +18,8 @@ impl Check<'_> {
         Some((arg, domain.clone(), body.clone()))
     }
     pub(in crate::check) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
+        self.length_guard(cond, truth);
+        self.reference_guard(cond, truth);
         if matches!((cond.get("operator"), truth), ("=~", true) | ("!~", false)) {
             if let (Some(input), Some(pattern)) = (
                 cond.field("left").filter(|x| x.kind() == "scalar"),
@@ -25,8 +27,23 @@ impl Check<'_> {
             ) {
                 if captures::integer_guard(pattern) {
                     if let Some(slot) = self.env.get_mut(&self.program.binding(input)) {
+                        if self.body.inputs.contains_key(&slot.def.start) {
+                            self.out
+                                .guarded_uses
+                                .entry(slot.def.start)
+                                .or_default()
+                                .insert("signed decimal".into());
+                        }
                         slot.numeric = true;
-                        slot.current = slot.current.defined();
+                        slot.current = match &slot.current {
+                            Unknown | Any => Num.join(Str),
+                            Union(arms) => arms
+                                .iter()
+                                .filter(|t| matches!(t, Int | Num | Str | Bool))
+                                .cloned()
+                                .fold(Never, Ty::join),
+                            t => t.defined(),
+                        };
                     }
                 }
                 let lit = pattern.get("content");
@@ -108,7 +125,7 @@ impl Check<'_> {
             }
             if cond.kind() == "array" {
                 if let Some(slot) = self.env.get_mut(&self.program.binding(cond)) {
-                    slot.relation = Relation::Nonempty;
+                    slot.require_length(1);
                 }
             }
             if let Some((arg, domain, p)) = self.decision(cond) {

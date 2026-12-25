@@ -63,6 +63,7 @@ impl Check<'_> {
     }
 
     pub(in crate::check) fn iteration(&mut self, n: Expr<'_>) -> Ty {
+        self.widen_loop_arrays(n);
         let before = self.env.clone();
         let facts = self.body.facts.clone();
         if let Some(init) = n.field("initialiser") {

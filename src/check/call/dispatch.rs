@@ -19,6 +19,16 @@ impl Check<'_> {
             _ => None,
         }
     }
+    // A method returning its unchanged first parameter forwards the
+    // receiver's class. Plain function calls never instantiate this fact.
+    pub(in crate::check) fn return_instance(&self, site: Expr<'_>) -> Option<Instance> {
+        if let Some(class) = self.instance(site) {
+            return Some(class);
+        }
+        let slot = self.env.get(&self.program.binding(site))?;
+        (site.kind() == "scalar" && self.body.invocant == Some(slot.def.start))
+            .then_some(Instance::Invocant)
+    }
     pub(super) fn remember_instance(&mut self, site: Expr<'_>, class: Instance) {
         let span = site.span();
         self.body.instances.insert((span.start, span.end), class);

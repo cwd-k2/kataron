@@ -21,7 +21,7 @@ pub(in crate::check) enum Relation {
     PresentAt(usize),
     HashKey,
     KeyOf(usize),
-    Nonempty,
+    MinLength(usize, Option<isize>),
     Accumulator,
     DecimalPart,
 }
@@ -137,8 +137,13 @@ impl Check<'_> {
         if let Some(slot) = self.env.get_mut(&array) {
             if let Some(id) = id.filter(|_| defined && index.kind() == "scalar") {
                 slot.relation = Relation::PresentAt(id);
-            } else if index.text().parse::<isize>().is_ok() {
-                slot.relation = Relation::Nonempty;
+            } else if let Some(i) = aggregate::decimal_offset(index.text()) {
+                slot.require_length(i.unsigned_abs().saturating_add(usize::from(i >= 0)));
+                if defined {
+                    if let Relation::MinLength(_, ref mut offset) = slot.relation {
+                        *offset = Some(i);
+                    }
+                }
             }
         }
     }

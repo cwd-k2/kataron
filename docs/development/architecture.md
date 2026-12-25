@@ -36,6 +36,11 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | src/workspace/update.rs | Select affected files, refresh providers and decide when to rebuild |
 | src/check/call/dispatch.rs | Track object class separately from structural storage |
 | src/check/call/arguments.rs and apply.rs | Prepare argument projections and enforce signatures |
+| src/check/call/splice.rs | Project removed values by context and update the residual array and aliases |
+| src/check/slices.rs | Share selector traversal between slice reads and writes |
+| src/check/flow/backedge.rs | Preview resizing loops and widen changing element types at loop entry |
+| src/check/flow/caught.rs | Give eval blocks and sort comparators independent returns while sharing lexical storage |
+| src/check/flow/length.rs and reference.rs | Refine array bounds and reference kinds on conditional paths |
 | src/check/call/io.rs | Model stream and file operations with IO effects |
 | src/check/flow/relations.rs and order.rs | Track lexical dependencies and path-specific comparisons |
 | src/runtime/mod.rs | Select eligible functions and export runtime proofs |

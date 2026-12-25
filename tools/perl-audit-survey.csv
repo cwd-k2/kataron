@@ -1,13 +1,13 @@
 id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
 survey-1,JSON-PP-4.16,lib/JSON/PP.pm,1268,17,TypeMismatch,"numeric operand: expected Num, got Undef",Compile-time integer limit,review,0
 survey-2,JSON-PP-4.16,lib/JSON/PP.pm,1279,26,TypeMismatch,"numeric operand: expected Num, got Str",Numeric text assembled across parser branches,review,0
-survey-3,HTML-Tree-5.07,lib/HTML/Element.pm,645,22,TypeMismatch,"numeric operand: expected Num, got Undef",Run stack shape,review,0
-survey-4,HTML-Tree-5.07,lib/HTML/Element.pm,675,21,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,review,0
-survey-5,HTML-Tree-5.07,lib/HTML/Element.pm,678,19,TypeMismatch,"index: expected Num, got Int | Undef",Run stack shape,review,0
-survey-6,HTML-Tree-5.07,lib/HTML/Element.pm,679,43,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,review,0
-survey-7,HTML-Tree-5.07,lib/HTML/Element.pm,679,56,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,review,0
-survey-8,HTML-Tree-5.07,lib/HTML/Element.pm,1505,45,TypeMismatch,"index: expected Num, got Undef",Parallel traversal stacks,review,0
-survey-9,HTML-Tree-5.07,lib/HTML/Element.pm,1581,28,TypeMismatch,"index: expected Num, got Undef",Parallel traversal stacks,review,0
+survey-3,HTML-Tree-5.07,lib/HTML/Element.pm,645,22,TypeMismatch,"numeric operand: expected Num, got Undef",Run stack shape,resolved,0
+survey-4,HTML-Tree-5.07,lib/HTML/Element.pm,675,21,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,resolved,0
+survey-5,HTML-Tree-5.07,lib/HTML/Element.pm,678,19,TypeMismatch,"index: expected Num, got Int | Undef",Run stack shape,resolved,0
+survey-6,HTML-Tree-5.07,lib/HTML/Element.pm,679,43,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,resolved,0
+survey-7,HTML-Tree-5.07,lib/HTML/Element.pm,679,56,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,resolved,0
+survey-8,HTML-Tree-5.07,lib/HTML/Element.pm,1505,45,TypeMismatch,"index: expected Num, got Int | Undef",Parallel traversal stacks,review,0
+survey-9,HTML-Tree-5.07,lib/HTML/Element.pm,1581,28,TypeMismatch,"index: expected Num, got Int | Undef",Parallel traversal stacks,review,0
 survey-10,HTML-Tree-5.07,lib/HTML/Element.pm,1788,33,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Dotted numeric address components,review,0
 survey-11,HTML-Tree-5.07,lib/HTML/Element.pm,1795,25,TypeMismatch,"numeric operand: expected Num, got Str",Dotted numeric address components,review,0
 survey-12,HTML-Tree-5.07,lib/HTML/Element.pm,1798,42,TypeMismatch,"index: expected Num, got Str",Dotted numeric address components,review,0

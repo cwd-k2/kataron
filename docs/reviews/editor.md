@@ -8,8 +8,8 @@ The harness opens each of the [18 pinned workspaces](../audit/perl-corpus.md) se
 
 | Edit | Samples | Previous p95 (ms) | Current p95 (ms) |
 | --- | ---: | ---: | ---: |
-| Client annotation | 108 | 1,169.00 | 0.68 |
-| Provider result | 108 | 1,317.84 | 0.95 |
+| Client annotation | 108 | 1,169.00 | 1.18 |
+| Provider result | 108 | 1,317.84 | 1.75 |
 
 The previous binary is [c6a917a](../history/milestones.md). The target is a pooled nearest-rank p95 of at most 100 ms for each edit kind on this host. Times exclude startup and editor rendering. These additions have one consumer. A large existing module, a widely shared definition or a full rebuild can take much longer.
 

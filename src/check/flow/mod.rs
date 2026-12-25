@@ -1,7 +1,11 @@
 mod alias;
+mod backedge;
+mod caught;
 mod guards;
 mod iteration;
+mod length;
 pub(super) mod order;
+mod reference;
 pub(super) mod relations;
 use super::*;
 impl Check<'_> {
@@ -77,7 +81,7 @@ impl Check<'_> {
         explicit: bool,
     ) {
         if *ty != Never {
-            let class = expr.and_then(|v| self.instance(v));
+            let class = expr.and_then(|v| self.return_instance(v));
             if self.body.returns.iter().all(|t| *t == Never) {
                 self.body.result_class = class;
             } else if self.body.result_class != class {
@@ -142,6 +146,9 @@ impl Check<'_> {
                         if first && slot.def == other.def {
                             slot.shape = other.shape.clone();
                             slot.relation = other.relation;
+                            if *ta == Never || *tb == Never {
+                                slot.numeric = other.numeric;
+                            }
                         }
                         first = false;
                         if slot.shape != other.shape {

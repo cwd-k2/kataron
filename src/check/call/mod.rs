@@ -6,6 +6,7 @@ mod dispatch;
 pub(super) mod external;
 mod io;
 mod named;
+mod splice;
 use super::*;
 use crate::index::Function;
 impl Check<'_> {
@@ -412,6 +413,7 @@ impl Check<'_> {
             "uc" | "lc" | "join" | "sprintf" | "ref" => Str,
             "scalar" => args.into_iter().last().map_or(Undef, |(_, v)| v),
             "die" | "exit" => {
+                self.body.exits |= name == "exit";
                 self.observe(n, name, &Effects::label("Exn"));
                 Never
             }
