@@ -493,18 +493,7 @@ fn catalog_client_preserves_types_through_the_perl_include_path() {
         .filter(|s| s["file"].as_str().unwrap().ends_with("catalog.pl"))
         .map(|s| (s["name"].as_str().unwrap(), s["type"].as_str().unwrap()))
         .collect::<std::collections::BTreeMap<_, _>>();
-    assert_eq!(vars.len(), 14);
-    assert!(vars.values().all(|v| !v.contains("Unchecked")));
-    for (name, ty) in [
-        ("$adapter", "Str"),
-        ("$url", "Str"),
-        ("$base", "Object<Mojo::URL>"),
-        ("$client", "Object<HTTP::Tiny>"),
-        ("$body", "Str"),
-        ("$status", "Int | Str"),
-        ("$missing", "Int"),
-        ("$message", "Str"),
-    ] {
-        assert_eq!(vars[name], ty, "{name}");
-    }
+    let expected: std::collections::BTreeMap<&str, &str> =
+        serde_json::from_str(include_str!("fixtures/interfaces/catalog.types.json")).unwrap();
+    assert_eq!(vars, expected);
 }

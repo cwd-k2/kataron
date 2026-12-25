@@ -1,0 +1,16 @@
+{
+  "$adapter": "Str",
+  "$filename": "Str",
+  "$sku": "Str",
+  "$path": "Str",
+  "$base": "Object<Mojo::URL>",
+  "$url": "Str",
+  "$client": "Object<HTTP::Tiny>",
+  "$query": "Str",
+  "$response": "+{ content: Str, headers: HashRef<ArrayRef<Str> | Int | Str>, protocol?: Str, reason: Str, redirects?: ArrayRef<HashRef<Any>>, status: Int | Str, success: Bool | Str, url: Str }",
+  "$body": "Str",
+  "$status": "Int | Str",
+  "$missing": "Int",
+  "$failed": "Bool | Int",
+  "$message": "Str"
+}

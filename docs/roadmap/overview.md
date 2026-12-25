@@ -4,6 +4,10 @@ Kataron should reject a broken contract, infer useful types in an ordinary Perl 
 
 The [current support page](../current/status.md) describes shipped behavior. The milestones below are plans. The starting point is [e04114e](https://github.com/cwd-k2/typist/commit/e04114e7994ac07aacb35160c08269c0e814717f).
 
+## How to judge progress
+
+Define the expected behavior and its counterexamples before changing the analyzer. Keep the reasoning and the tests together. Use [corpus measurements](../audit/perl-corpus.md#client-and-source-measurements) to locate changes for review. Aggregate counts cannot establish completion. A soundness fix may legitimately expose more uncertainty. Retain the fix and explain the changed sites.
+
 ## Work that can start together
 
 | Track | First work | What must wait |
@@ -36,25 +40,23 @@ A1 closes when the matrix has executable tests, known counterexamples in scope a
 
 **B1. Follow a result into its use.** Group failures by the first point where information disappears. Start with receivers, inherited calls, argument projections, callbacks and scalar versus list context. For each change test a call, its result, a field or element and a variable assigned from it. Include a second call at a different type, a broken use and its repair. Retain unresolved results for genuinely dynamic cases.
 
-The following are proposed B1 review targets on the [fixed corpus](../audit/perl-corpus.md#client-and-source-measurements). Aim for roughly 10% fewer unresolved checks and 5% fewer partial declarations in the first review. These targets do not change existing CI limits.
+| Case | Evidence for completion |
+| --- | --- |
+| Receiver and inherited method | Resolve the defining method and resulting field. An override changes the result, and removing it restores the inherited behavior. |
+| Parameter projected into a record | Calling the same unannotated wrapper with an integer and a string preserves the corresponding field type at each use. An incompatible consumer fails at the call. |
+| Callback and mutation | A read-only callback preserves a valid guard. An aliased write invalidates it before the next read. An unknown callback cannot establish purity. |
+| Call context | Scalar and list callers get their respective results. Discarding a result preserves effects. |
+| Missing evidence | Removing a definition invalidates dependent conclusions. An unrelated type error remains visible. Restoring the definition restores the original result. |
 
-| Measurement | Starting value | B1 target at most |
-| --- | ---: | ---: |
-| Unresolved methods across 921 modules | 4,560 | 4,100 |
-| Declarations with unknown components out of 33,290 | 23,769 | 22,500 |
-| Unverified requirements at calls | 304 | 270 |
-| Library `Unchecked` diagnostics | 8,426 | 7,500 |
-| Script `Unchecked` diagnostics across 21 programs | 1,309 | 1,150 |
+B1 closes when these behaviors have reproducible tests, changed judgments have been reviewed and the results follow from general Perl rules. Repeat the cases with renamed packages and different field names. Reject fixes that hard-code a fixture, widen a type to `Any` without justification, drop a declaration, suppress a diagnostic or merely transfer an unresolved requirement to a caller.
 
-Keep the bundled definitions, input versions, flags and include paths fixed for an inference comparison. Disable project rules and exclude optional interfaces. Report changed sites in both directions, including lost declarations, newly introduced `Any`, and complete routine results. Review changes to the 72 library and 136 script errors individually. A missing diagnostic needs a demonstrated correction. Moving uncertainty from a callee to a caller earns no credit.
-
-B1 closes when the targets hold together, the changed sites have been reviewed and the paired positive and negative tests pass. If a soundness correction raises a count, retain the correction and document the difference.
+For an inference comparison, keep bundled definitions, input versions, flags and include paths fixed. Disable project rules and exclude optional interfaces. Review gained and lost information at matching source locations, including changes to result types and diagnostics that disappear. Record the reason and a regression test for each distinct change in behavior.
 
 **B2. Test generalization.** Reserve unseen scripts and multi-module applications before tuning. Compare ordinary source, sparse boundary annotations and deliberately invalid variants. Report results separately from B1. Require detection of every seeded defect in the supported subset, no unexplained regressions and agreement between CLI and editor after edits. Keep the [daily scripts](../current/status.md#daily-scripts) clean in strict mode, including their inferred declarations.
 
 ## C. External libraries
 
-**C1. Make coverage reproducible.** Begin with HTTP::Tiny, HTTP::Status, Mojo::URL, Mojo::Util and Module::Runtime. Record versions, supported symbols, omissions and assumptions. Check the same client without declarations, with declarations and with declarations plus upstream source. Keep the catalog client at 14 of 14 complete variables with declarations. For each covered API family test valid, invalid and unsupported uses. Remove the interface and confirm that no stale type survives. Review any new obligations inside the implementation separately.
+**C1. Make coverage reproducible.** Begin with HTTP::Tiny, HTTP::Status, Mojo::URL, Mojo::Util and Module::Runtime. Record versions, supported symbols, omissions and assumptions. Check the same client without declarations, with declarations and with declarations plus upstream source. Check the catalog client's expected types by variable name, including the response record, the status union and the body assigned from a field. Loading the implementation alongside its interface must preserve the client's public types. For each covered API family test valid, invalid and unsupported uses. Remove the interface and confirm that no stale type survives. Review any new obligations inside the implementation separately.
 
 **C2. Cover three distinct Perl behaviors.** Exercise Exporter and List::Util for imports and aliased blocks, Type::Tiny and Moo for validation and generated methods, and DBI for call context, missing rows, NULL and errors. Follow the [integration plan](ecosystem.md#test-the-extension-model-before-scaling-it). Keep package-specific behavior in declarations or providers. Demonstrate another module using the same capabilities without changing Rust.
 
