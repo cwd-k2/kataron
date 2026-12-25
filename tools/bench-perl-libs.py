@@ -412,7 +412,22 @@ def compare_types(old, new):
 # Independent controls on disposable copies only. Never modify the raw,
 # annotated or consumer workspaces when testing these preconditions.
 GUARDS = {
+    "DBD/Proxy.pm": [
+        ("$max_proto_ver = $server_ver_num >=",
+         r"die 'invalid version' unless defined $server_ver_num && $server_ver_num =~ /^\d+(?:\.\d+)?$/;"
+         " $server_ver_num = 0 + $server_ver_num; $max_proto_ver = $server_ver_num >=")
+    ],
+    "DBD/ExampleP.pm": [
+        ("($f) = ($f =~ m/^(.*)$/);", "($f) = ($f =~ m/^(.*)$/); die 'invalid filename' unless defined $f;")
+    ],
+    "DBIx/Class/Storage/DBI.pm": [
+        (r"my @verparts = split (/\./, $numeric_version);",
+         r"my @verparts = map { die 'invalid part' unless /^\d+$/; int($_) } split (/\./, $numeric_version);")
+    ],
     "Test2/IPC/Driver/Files.pm": [
+        ("my ($pid, $tid) = <$fh>;", "my ($pid, $tid) = <$fh>;"
+         r" die 'invalid ids' unless defined $pid && defined $tid && $pid =~ /^\d+$/ && $tid =~ /^\d+$/;"
+         " ($pid,$tid)=(int($pid),int($tid));"),
         ("my ($pid, $tid, $eid) = splice(@parts, 0, 3);",
          "my ($pid, $tid, $eid) = splice(@parts, 0, 3);"
          r" die 'invalid event id' unless defined $eid && $eid =~ /^[0-9]+$/; $eid = int($eid);")
@@ -562,10 +577,10 @@ def main():
             totals.update(files=stats["files"], unchecked=stats["raw"]["unchecked"],
                           typed=stats["typed"]["unchecked"], functions=stats["functions"])
     if args.survey:
-        require(audited == 57 and totals["files"] == 62, "incomplete survey")
+        require(audited == 57 + 2 and totals["files"] == 62, "incomplete survey")
         require(max(totals["unchecked"], totals["typed"]) <= 1960, "survey hint regression")
         return
-    require(audited == 131 + 73 + 3 + 6 + 2, "incomplete historical audit")
+    require(audited == 131 + 73 + 3 + 6 + 2 + 6, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
     require(max(totals["unchecked"], totals["typed"]) <= 20150, "unchecked budget exceeded")

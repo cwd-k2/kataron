@@ -2,15 +2,9 @@
 use super::*;
 impl Check<'_> {
     pub(super) fn append(&mut self, n: Expr<'_>, name: &str, nodes: &[Expr<'_>]) {
-        let target = self.array_type(nodes[0]);
-        self.forget(&self.program.binding(nodes[0]));
-        let base = if nodes[0].text().starts_with("@$") {
-            nodes[0].first().and_then(Expr::first).unwrap_or(nodes[0])
-        } else {
-            nodes[0]
-        };
-        let flexible =
-            self.bound(base).is_none() && self.env.contains_key(&self.program.binding(base));
+        let base = array_base(nodes[0]);
+        let (target, flexible) = self.array_target(nodes[0]);
+        self.forget(&self.program.binding(base));
         let mut added = vec![];
         for x in &nodes[1..] {
             if x.kind() == "conditional_expression" && matches!(target, Array(_)) {
@@ -41,6 +35,23 @@ impl Check<'_> {
                 }
             }
             added.extend(items);
+        }
+        if flexible
+            && matches!(
+                base.kind(),
+                "hash_element_expression" | "array_element_expression"
+            )
+        {
+            let ty = added.into_iter().fold(
+                match target {
+                    Array(t) => *t,
+                    TupleRef(ts) => ts.into_iter().fold(Never, Ty::join),
+                    _ => Never,
+                },
+                Ty::join,
+            );
+            self.store_element(base, &ty.array());
+            return;
         }
         if flexible && matches!(target, Array(_)) {
             for item in &added {

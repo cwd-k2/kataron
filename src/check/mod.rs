@@ -1,4 +1,7 @@
 mod aggregate;
+mod ambient;
+mod arrays;
+use arrays::array_base;
 
 use call::builtins;
 mod call;
@@ -46,6 +49,7 @@ struct Body {
     exits: bool,
     instances: BTreeMap<(usize, usize), index::Instance>,
     result_class: Option<index::Instance>,
+    probe: Option<flow::nested::Probe>,
     counters: BTreeSet<String>,
     text_cases: BTreeSet<usize>,
     open_arguments: bool,
@@ -274,6 +278,7 @@ pub(crate) fn file(
             }
         }
     }
+    c.finish_collections();
     (updates, c.idx.finish())
 }
 impl Check<'_> {
@@ -327,9 +332,14 @@ impl Check<'_> {
         );
     }
     fn read(&mut self, n: Expr<'_>) -> Ty {
-        let Some(slot) = self.env.get(&self.program.binding(n)).cloned() else {
-            return Unknown;
+        let key = self.program.binding(n);
+        let Some(slot) = self.env.get(&key) else {
+            return self.incoming(&key);
         };
+        if slot.is_implicit() {
+            return slot.current.clone();
+        }
+        let slot = slot.clone();
         self.symbol(
             n,
             slot.current.clone(),

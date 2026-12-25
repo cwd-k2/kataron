@@ -6,6 +6,10 @@ impl Check<'_> {
             return Unknown;
         };
         let outer = std::mem::take(&mut self.body);
+        self.body.preview = outer.preview;
+        if n.kind() == "subroutine_declaration_statement" {
+            self.body.probe = outer.probe.clone();
+        }
         let env = self.env.clone();
         let parameters = index::params(n);
         let annotation = n.header().and_then(|h| {
@@ -58,7 +62,10 @@ impl Check<'_> {
             "callback",
             annotation.as_ref().and_then(|s| s.effects.as_ref()),
         );
-        let body = std::mem::replace(&mut self.body, outer);
+        let mut body = std::mem::replace(&mut self.body, outer);
+        if body.probe.is_some() {
+            self.body.probe = body.probe.take();
+        }
         self.env = env;
         if let Some((params, given)) = scope {
             self.params = params;

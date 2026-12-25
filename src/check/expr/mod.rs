@@ -18,6 +18,9 @@ impl Check<'_> {
         ty
     }
     fn eval(&mut self, n: Expr<'_>) -> Ty {
+        if matches!(n.kind(), "match_regexp" | "substitution_regexp") {
+            self.invalidate_captures();
+        }
         let ir = self.program.instruction(n);
         let args = ir.inputs.as_slice();
         match ir.op {
@@ -188,9 +191,26 @@ impl Check<'_> {
         match n.kind() {
             "stub_expression" if n.text() == "()" => Tuple(vec![]),
             "anonymous_subroutine_expression" => self.closure(n, &[]),
+            "subroutine_declaration_statement" => {
+                // Nested declarations do not execute in the enclosing body.
+                let sig = self.closure(n, &[]);
+                if let Some(name) = n.field("name") {
+                    self.symbol(
+                        name,
+                        sig,
+                        Location {
+                            file: self.path.into(),
+                            span: name.span(),
+                        },
+                        true,
+                    );
+                }
+                Void
+            }
             "scalar_deref_expression" => self.dereference(n.first()),
             "quoted_word_list" => Tuple(n.get("content").split_whitespace().map(|_| Str).collect()),
             "hash" => self.read(n),
+            "readline_expression" => self.readline(n),
             "array" | "array_deref_expression" => {
                 self.array_type(n);
                 Int
@@ -325,17 +345,6 @@ impl Check<'_> {
             ScalarRef(t) => *t,
             _ => Unknown,
         }
-    }
-    pub(super) fn array_type(&mut self, n: Expr<'_>) -> Ty {
-        if n.text().starts_with("@$") {
-            if let Some(x) = n.first().and_then(Expr::first) {
-                return self.read(x);
-            }
-        }
-        if n.kind() == "array_deref_expression" {
-            return n.first().map_or(Unknown, |x| self.expr(x));
-        }
-        self.read(n)
     }
     // A literal hash and a reference to a lexical hash expose the same
     // known fields. Still visit every expression when a key is dynamic.

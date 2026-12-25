@@ -141,7 +141,9 @@ impl Check<'_> {
             let accumulator =
                 matches!(operator, "+=" | "-=") && target == Undef && self.bound(l).is_none();
             self.forget(&binding);
-            self.relate(l, r);
+            if operator == "=" {
+                self.relate(l, r);
+            }
             let slot = self.env.get_mut(&binding).unwrap();
             slot.numeric = numeric;
             if accumulator {
@@ -179,6 +181,10 @@ impl Check<'_> {
             (_, Some(r), _) => self.scalar(r),
             ("array", None, _) if l.text().starts_with("my") => Never.array(),
             ("array", None, _) => Unknown.array(),
+            ("hash", None, _) if l.text().starts_with("my") => {
+                self.out.hash_writes.insert(var.span().start, Never);
+                Hash(Box::new(Never))
+            }
             ("hash", None, _) => Hash(Box::new(Unknown)),
             _ => Undef,
         };

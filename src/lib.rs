@@ -56,6 +56,7 @@ pub struct Report {
     // Storage bounds belong to declarations. The flow environment holds
     // only the current type of each visible binding.
     pub(crate) writes: BTreeMap<usize, Ty>,
+    pub(crate) hash_writes: BTreeMap<usize, Ty>,
     pub(crate) storage: BTreeMap<usize, Ty>,
     pub symbols: Vec<Symbol>,
     pub(crate) blocked_imports: std::collections::BTreeSet<(usize, String)>,

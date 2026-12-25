@@ -38,6 +38,7 @@ For static analysis, the language server or opt-in checking, install the command
 
 ```sh
 cargo install --locked --path .
+kataron-check --strict --types --no-project-rules fixtures/daily
 kataron-check --strict --types --root fixtures/standalone
 kataron-check --strict example
 kataron-check --run example/generics.pl
@@ -53,6 +54,8 @@ perl compiled.pl
 | `use Kataron qw(:check :runtime);` | Both checks, with verified check elimination where supported |
 
 The flags require `kataron-check`. A [Magic v2 build](docs/reference/magic.md) adds native guards and proof installation. See [direct execution](docs/reference/tools.md#direct-execution) for the behavior of type-directed operations.
+
+The [daily scripts](fixtures/daily) cover line input, summing a TSV column, counting words, collection transforms, dates, arguments, options, literal JSON, file paths and a typed calculation. Try `perl fixtures/daily/lines.pl fixtures/daily/in.tsv` with ordinary Perl. After building the extension, run `perl -Mblib fixtures/daily/cost.pl` for the typed example. See [coverage and limits](docs/current/status.md#daily-scripts).
 
 The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
 

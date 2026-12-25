@@ -16,15 +16,32 @@ pub(in crate::check) enum Behavior {
     Predicate,
 }
 pub(in crate::check) fn defaults(module: &str) -> Vec<&'static str> {
-    match module {
-        "Carp" => vec!["carp", "croak", "confess"],
-        _ => vec![],
-    }
+    EXTERNAL
+        .defaults
+        .get(module)
+        .map(|names| names.iter().map(String::as_str).collect())
+        .unwrap_or_default()
 }
-static EXTERNAL: LazyLock<BTreeMap<String, Behavior>> = LazyLock::new(|| {
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Definitions {
+    defaults: BTreeMap<String, Vec<String>>,
+    builtins: BTreeMap<String, Behavior>,
+    functions: BTreeMap<String, library::Model>,
+    methods: BTreeMap<String, library::Model>,
+}
+static EXTERNAL: LazyLock<Definitions> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../definitions/perl.json"))
         .expect("bundled Perl definitions")
 });
+pub(super) fn model(name: &str, method: bool) -> Option<library::Model> {
+    let entries = if method {
+        &EXTERNAL.methods
+    } else {
+        &EXTERNAL.functions
+    };
+    entries.get(name).copied()
+}
 impl Check<'_> {
     pub(in crate::check) fn external(&self, name: &str) -> Option<Behavior> {
         let key = self.imports.get(name).map_or(name, String::as_str);
@@ -34,12 +51,13 @@ impl Check<'_> {
                 .get(key)
                 .or_else(|| self.idx.get(&qualify(&self.pkg, name)))
                 .is_some_and(|f| {
-                    f.annotated || !matches!(EXTERNAL.get(key), Some(Behavior::NumericGuard))
+                    f.annotated
+                        || !matches!(EXTERNAL.builtins.get(key), Some(Behavior::NumericGuard))
                 })
         {
             return None;
         }
-        EXTERNAL.get(key).copied()
+        EXTERNAL.builtins.get(key).copied()
     }
     pub(in crate::check) fn assumed_call(
         &mut self,

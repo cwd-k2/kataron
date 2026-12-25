@@ -120,6 +120,15 @@ impl Check<'_> {
                 .trim_start()
                 .starts_with("until");
             self.refine(cond, until == post_test);
+            // The loop condition implicitly assigns a bare readline to $_.
+            if cond.kind() == "readline_expression" {
+                let topic = self
+                    .env
+                    .entry(Binding::Named("$_".into()))
+                    .or_insert_with(|| Slot::implicit(Unknown));
+                topic.current = if until == post_test { Str } else { Undef };
+                topic.numeric = false;
+            }
         }
         if let Some(block) = n.field("block") {
             self.block(block, false);
@@ -169,10 +178,20 @@ impl Check<'_> {
         }
         let new = match old {
             Int | Undef | Bool => Int,
+            Union(ref items) if items.iter().all(|x| matches!(x, Int | Undef | Bool)) => Int,
             Num => Num,
             Str if n.text().contains("++") => Str,
             _ => Unknown,
         };
+        if arg.kind() == "hash_element_expression" && new != Unknown {
+            if let Some(base) = arg.first() {
+                let key = self.element_binding(arg, base);
+                if let Some(Hash(t)) = self.binding_bound(&key).cloned() {
+                    self.check_arg(arg, &t, &new, "increment");
+                }
+                self.store_element(arg, &new);
+            }
+        }
         if arg.kind() == "scalar" {
             self.body.facts.invalidate(arg.text());
             let binding = self.program.binding(arg);

@@ -817,3 +817,38 @@ fn guarded_parameter_evidence_is_shared_by_cli_and_hover() {
         "{hover}"
     );
 }
+
+#[test]
+fn daily_json_hover_and_edits_use_the_same_shape() {
+    let src = include_str!("../fixtures/daily/config.pl");
+    let uri = "file:///tmp/kataron-daily-json.pl";
+    let line = src.lines().position(|s| s.contains("my $data")).unwrap();
+    let replies = serve(&[
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":4}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":src.replace("->{items}","->{unknown}")}]}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":3},"contentChanges":[{"text":src}]}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"shutdown","params":null}),
+        json!({"jsonrpc":"2.0","method":"exit","params":null}),
+    ]);
+    let hover = &replies.iter().find(|v| v["id"] == 2).unwrap()["result"];
+    assert!(
+        hover.to_string().contains("items: ArrayRef<Int>"),
+        "{hover}"
+    );
+    let updates: Vec<_> = replies
+        .iter()
+        .filter(|v| v["method"] == "textDocument/publishDiagnostics")
+        .map(|v| {
+            v["params"]["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| d["code"].clone())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(updates, [vec![], vec![json!("UnknownField")], vec![]]);
+}

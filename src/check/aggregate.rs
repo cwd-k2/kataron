@@ -122,7 +122,6 @@ impl Check<'_> {
         };
         let binding = self.element_binding(n, base);
         let direct = binding != self.program.binding(base);
-        let slot = self.env.get(&binding);
         let bound = self
             .binding_bound(&binding)
             .filter(|t| {
@@ -150,7 +149,7 @@ impl Check<'_> {
         } else if binding == Binding::Named("%ENV".into()) {
             Hash(Box::new(Str))
         } else if direct {
-            slot.map_or(Unknown, |s| s.current.clone())
+            self.incoming(&binding)
         } else if write
             && matches!(
                 base.kind(),
@@ -303,6 +302,19 @@ impl Check<'_> {
             }
             t @ (Tuple(_) | TupleRef(_) | Array(_)) => array_slot(t, n.get("index"), write),
             Hash(t) => {
+                if !write {
+                    if let Some(relations::Shape::Fields(fields)) =
+                        self.env.get(&binding).and_then(|s| s.shape.as_deref())
+                    {
+                        if let Some(ty) = n
+                            .field("key")
+                            .and_then(crate::extension::literal)
+                            .and_then(|key| fields.get(key))
+                        {
+                            return ty.clone();
+                        }
+                    }
+                }
                 if write || n.field("key").is_some_and(|k| self.key_of(k, &binding)) {
                     *t
                 } else {

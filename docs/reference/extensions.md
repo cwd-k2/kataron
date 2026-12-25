@@ -48,6 +48,16 @@ kataron-check --strict --run --root example/extension --rules kataron.rules.json
 
 The runner packages literal local dependencies and loads them in Perl's usual order. The type names are resolved before execution. Imports of ordinary Perl values and functions still go through the module's own import mechanism.
 
+## Standard library calls
+
+The checker uses the import defaults and qualified call models in [perl.json](https://github.com/cwd-k2/typist/blob/develop/definitions/perl.json). A local contract takes precedence. An explicit empty import list disables the implicit exports.
+
+- `Getopt::Long` supports literal GetOptions specifications with scalar destinations. A destination retains its earlier alternative when the option can be absent. Aliases share one value type. Callback, collection and computed forms may remain unchecked.
+- `JSON::PP` supports the encode and decode functions and the basic codec methods. The analyzer recognizes simple ASCII JSON literals up to 64 KiB, including values tracked through lexical variables. Objects produce records, arrays join their element types and null produces `Undef`. A dynamic document has no inferred schema. Check its shape at the boundary before relying on its fields.
+- `File::Spec` and `File::Spec::Functions` share contracts for path components and context-dependent results. A path string supplies no evidence of filesystem existence.
+
+A capture in a supported literal pattern is a string. A successful match can establish a numeric use of a digit group. Optional captures can still be undefined. Global matches and interpolated patterns can produce an unknown number of results.
+
 ## Object systems
 
 `example/extension/Local/Objects.pm` is a Perl provider for a small subset of Moo and Mouse declarations. It recognizes literal attribute names and option patterns. One rule produces a method signature, another a named constructor parameter. A read-only attribute gets a getter. A writable attribute also accepts an updated value. An optional attribute can return undef.

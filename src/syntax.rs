@@ -197,6 +197,16 @@ impl<'a> Expr<'a> {
         self.contracts()
             .is_some_and(|s| s.terms.contains_key(&self.span().start))
     }
+    // Perl's implicit shift/pop target depends on lexical enclosure.
+    // Nested package blocks and anonymous subs need no indexed function.
+    pub(crate) fn inside_subroutine(self) -> bool {
+        std::iter::successors(self.node.parent(), |n| n.parent()).any(|n| {
+            matches!(
+                n.kind(),
+                "subroutine_declaration_statement" | "anonymous_subroutine_expression"
+            )
+        })
+    }
     pub fn top_level(self) -> bool {
         self.node.parent().is_some_and(|n| n.parent().is_none())
     }

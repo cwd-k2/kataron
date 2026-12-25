@@ -204,4 +204,9 @@ PL
         runs($src =~ s/use Kataron;/use Kataron qw($flags);/r, "42\n12\n2:3:7\n", "recursive fold $flags");
     }
 }
+{
+    open my $sample, '<', 'fixtures/daily/cost.pl' or die $!;
+    local $checker = 'must-not-run';
+    runs(do {local $/; <$sample>}, "700\n", 'typed daily script runs without a checker');
+}
 done_testing;

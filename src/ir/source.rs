@@ -4,7 +4,7 @@ use crate::syntax::Expr;
 pub(super) fn lower(n: Expr<'_>) -> Inst<'_> {
     let mut inputs = vec![];
     let op = match n.kind() {
-        "block" => {
+        "block" | "block_statement" => {
             for statement in n.children().into_iter().filter(|s| !s.declaration()) {
                 let expr = if statement.kind() == "expression_statement" {
                     match statement.children().as_slice() {

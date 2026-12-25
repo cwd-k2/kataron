@@ -2,6 +2,17 @@
 //! merges. Keep the storage contract separate from transient branch facts.
 use super::*;
 impl Check<'_> {
+    // At the declaration show the combined writes, never feed this summary
+    // back into an earlier read. The flow environment starts genuinely empty.
+    pub(in crate::check) fn finish_collections(&mut self) {
+        for s in &mut self.out.symbols {
+            if s.declaration {
+                if let Some(t) = self.out.hash_writes.remove(&s.span.start) {
+                    s.ty = Hash(Box::new(if t == Never { Unknown } else { t }));
+                }
+            }
+        }
+    }
     pub(in crate::check) fn alias(&mut self, to: Expr<'_>, rhs: Expr<'_>) {
         let key = self.program.binding(to);
         let Some(slot) = self.env.get(&key) else {
@@ -55,8 +66,28 @@ impl Check<'_> {
             .values_mut()
             .filter(|s| !s.origins.is_disjoint(&ids))
         {
+            if extend {
+                if let Some(ty) = self.out.hash_writes.get_mut(&slot.def.start) {
+                    *ty = ty.clone().join(value.clone());
+                }
+            }
             slot.shape = match (slot.shape.as_deref(), key, &slot.current) {
                 (Some(relations::Shape::Instance(_)), _, _) if element => slot.shape.clone(),
+                (prior, Some(k), Hash(_))
+                    if element
+                        && matches!(value, Int | Num | Str | Bool | Undef)
+                        && !k.contains(['$', '@', '{', '}', '\\']) =>
+                {
+                    let mut fields = match prior {
+                        Some(relations::Shape::Fields(map)) => map.clone(),
+                        _ => BTreeMap::new(),
+                    };
+                    if fields.len() >= 64 {
+                        fields.clear();
+                    }
+                    fields.insert(k.trim_matches(['\'', '"']).to_owned(), value.clone());
+                    Some(std::sync::Arc::new(relations::Shape::Fields(fields)))
+                }
                 (Some(relations::Shape::Zero(flag, dep)), Some(name), Record(fs))
                     if name == dep
                         && value.defined() == *value

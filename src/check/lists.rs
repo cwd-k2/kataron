@@ -24,7 +24,7 @@ pub(super) fn scalar_projection(t: Ty) -> Ty {
 
 // Join alternatives by slot in list context, preserving missing positions.
 // An array reference is one value even if it contains multiple elements.
-fn list_projection(t: Ty) -> Ty {
+pub(super) fn list_projection(t: Ty) -> Ty {
     match t {
         Context(_, list) => list_projection(*list),
         Union(arms) if arms.iter().any(|v| matches!(v, Tuple(_) | Context(..))) => {
@@ -191,8 +191,7 @@ impl Check<'_> {
                 t => t,
             },
             "readline_expression" => {
-                self.observe(n, "readline", &Effects::label("IO"));
-                return (Str.array(), true);
+                return (list_projection(self.readline(n)), true);
             }
             "slice_expression" => return (self.slice(n), true),
             "map_grep_expression" => self.map_list(n),
@@ -200,15 +199,16 @@ impl Check<'_> {
             "parenthesized_expression" | "list_expression" => {
                 return (self.sequence(n.list()), true);
             }
-            "binary_expression"
-                if n.get("operator") == "=~"
-                    && n.field("right").is_some_and(|v| v.kind() == "match_regexp") =>
+            "match_regexp" | "binary_expression"
+                if n.kind() == "match_regexp"
+                    || n.get("operator") == "=~"
+                        && n.field("right").is_some_and(|v| v.kind() == "match_regexp") =>
             {
                 self.expr(n);
                 // A failed match has no slots. Capture count and optional
                 // groups depend on the regex and cannot be read as a Bool.
-                if let Some(count) = captures::numeric(n) {
-                    return (Tuple(vec![Str.nullable(); count]), true);
+                if let Some(groups) = captures::groups(n) {
+                    return (Tuple(vec![Str.nullable(); groups.len()]), true);
                 }
                 return (Unknown.array(), true);
             }
@@ -411,7 +411,13 @@ impl Check<'_> {
         } else {
             l.list()
         };
-        let digits = r.and_then(captures::numeric).unwrap_or(0);
+        let groups = r.and_then(captures::groups).unwrap_or_default();
+        let copied = r.map_or_else(Vec::new, Expr::list);
+        let numeric: Vec<_> = copied
+            .iter()
+            .take_while(|x| x.kind() == "scalar")
+            .map(|x| self.numeric_text(*x))
+            .collect();
         for (i, site) in vars.into_iter().enumerate() {
             let var = site.field("variable").unwrap_or(site);
             let value = if var.kind() == "hash" {
@@ -445,7 +451,8 @@ impl Check<'_> {
                 let was_numeric = self.env.get(&binding).is_some_and(|s| s.numeric);
                 self.forget(&binding);
                 if let Some(slot) = self.env.get_mut(&binding) {
-                    slot.numeric = i < digits
+                    slot.numeric = numeric.get(i) == Some(&true)
+                        || groups.get(i).is_some_and(|g| g.numeric)
                         || was_numeric
                             && (matches!(value, Num | Int)
                                 || r.and_then(|src| src.list().get(i).copied())
@@ -474,7 +481,7 @@ impl Check<'_> {
                     n.field("arguments").is_some_and(|args|matches!(args.list().as_slice(),[sep,input,..] if matches!(sep.get("content"),"e"|"E"|"[eE]"|"[Ee]") && crate::extension::literal(*input).is_none()))){
                 self.env.get_mut(&self.program.binding(var)).unwrap().relation=Relation::DecimalPart;
             }
-            if (i < digits || r.is_some_and(|expr| expr.kind() == "readline_expression"))
+            if (groups.get(i).is_some_and(|g| g.numeric) || numeric.get(i) == Some(&true))
                 && var.kind() == "scalar"
             {
                 self.env

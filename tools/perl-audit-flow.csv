@@ -1,3 +1,9 @@
 id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
 flow-257,Test-Simple-1.302226,lib/Test2/IPC/Driver/Files.pm,257,17,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Filename event ID may be missing or nonnumeric,retain,0
 flow-263,Test-Simple-1.302226,lib/Test2/IPC/Driver/Files.pm,263,82,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Filename event ID may be missing or nonnumeric,retain,0
+scripts-379,DBI-1.656,lib/DBD/ExampleP.pm,379,43,TypeMismatch,"path component: expected Num | Str, got Str | Undef",Newline inside a filename can defeat the capture,retain,0
+scripts-180,DBI-1.656,lib/DBD/Proxy.pm,180,24,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Missing or malformed proxy version,retain,0
+scripts-1173,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI.pm,1173,9,TypeMismatch,"numeric operand: expected Num, got Str",First version component can be empty,retain,0
+scripts-1179,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI.pm,1179,19,TypeMismatch,"numeric operand: expected Num, got Str",Interior version component can be empty,retain,0
+scripts-109,Test-Simple-1.302226,lib/Test2/IPC/Driver/Files.pm,109,16,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Hub file process ID is unvalidated text,retain,0
+scripts-112,Test-Simple-1.302226,lib/Test2/IPC/Driver/Files.pm,112,16,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Hub file thread ID is unvalidated text,retain,1

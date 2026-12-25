@@ -56,3 +56,5 @@ survey-54,Template-Toolkit-3.102,lib/Template/Stash/Context.pm,249,40,TypeMismat
 survey-55,Template-Toolkit-3.102,lib/Template/Stash/Context.pm,305,45,TypeMismatch,"argument 3 of _assign: expected Num, got ArrayRef<Int | Str> | Num",Polymorphic argument conventions for tree traversal,resolved,0
 survey-56,Template-Toolkit-3.102,lib/Template/VMethods.pm,602,25,TypeMismatch,"numeric operand: expected Num, got Str",Numeric ordering of text values,review,0
 survey-57,Template-Toolkit-3.102,lib/Template/VMethods.pm,608,20,TypeMismatch,"numeric operand: expected Num, got Str",Numeric ordering of text values,review,0
+scripts-366,CGI-4.66,lib/CGI/Carp.pm,366,48,TypeMismatch,"path component: expected Num | Str, got Str | Undef",Caller filename may be missing,review,0
+scripts-290,CGI-4.66,lib/CGI/Util.pm,290,17,TypeMismatch,"numeric operand: expected Num, got Str",Duration regex accepts a bare decimal point,review,0

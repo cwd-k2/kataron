@@ -3,7 +3,10 @@
 use super::*;
 #[derive(PartialEq, Eq)]
 pub(in crate::check) enum Shape {
+    Text(String),
     Words(Vec<String>),
+    // A homogeneous hash can also have definitely written literal keys.
+    Fields(BTreeMap<String, Ty>),
     Contains(String),
     Instance(index::Instance),
     // A field initialized to zero is only assigned after its companion
@@ -63,6 +66,9 @@ impl Check<'_> {
             _ => None,
         };
         let shape = match rhs.kind() {
+            "string_literal" | "interpolated_string_literal" if rhs.text().len() <= 65538 => {
+                crate::extension::literal(rhs).map(|s| Shape::Text(s.into()))
+            }
             "quoted_word_list" => Some(Shape::Words(
                 rhs.get("content")
                     .split_whitespace()

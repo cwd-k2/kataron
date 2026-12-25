@@ -2,6 +2,27 @@
 
 The CLI and editor check ordinary Perl without building the project. The [language reference](../reference/syntax.md) describes the optional contracts. The [roadmap](../roadmap/ecosystem.md) keeps unimplemented integrations separate.
 
+## Daily scripts
+
+Run `kataron-check --strict --no-project-rules --types fixtures/daily`. The ten fixtures must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
+
+| Input | Evidence checked |
+| --- | --- |
+| File and standard input | Successful open, possible EOF in scalar context, line lists, loop-local line and topic |
+| TSV and frequency tables | Decimal guard, accumulation, written keys, optional lookup, key iteration |
+| Arrays and dates | Map and filter elements, capture positions, optional groups and match scope |
+| Arguments and options | Top-level shift, defaults, validation and possible writes by GetOptions |
+| JSON and paths | Known object keys, array elements and File::Spec arguments |
+| Typed arithmetic | Inferred effects, explicit argument and result types, direct Perl execution |
+
+`cargo test --locked --test daily` runs eleven input cases for the nine plain scripts. `make test` runs the typed script with the checker unavailable. `cargo test --locked --test tools daily_json` checks hover, a misspelled key inside an array dereference and the repair. See [library coverage](../reference/extensions.md#standard-library-calls).
+
+## Notation coverage
+
+The [original design](https://github.com/cwd-k2/typist/blob/5caf16db2e0f1d5a56fe41164bc384ea7f5e2003/docs/provisional-syntax.md) and the [language reference](../reference/syntax.md) each contain 15 examples. The original examples were checked with earlier declarations in scope, including the explicit `[Pure]` annotations. The current examples are exercised by the reference tests. Type inference can supply omitted effects.
+
+Ordinary `use Kataron;` reads the syntax and leaves type checks off. Executable validation and dictionary lookup need `:runtime`. A computed declaration in a trusted generator must be materialized for strict static analysis. An editor session cannot obtain evidence by running `BEGIN`. The [proof rules](../reference/constraints.md) restrict which expressions establish obligations.
+
 ## Acceptance case
 
 The CLI and LSP already share a [Rust analyzer](../development/architecture.md) and can

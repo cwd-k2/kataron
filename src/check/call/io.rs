@@ -11,6 +11,7 @@ impl Check<'_> {
             "tell" => Int, // -1 on error
             "unlink" | "chmod" | "chown" | "utime" => Int,
             "readlink" => Str.nullable(),
+            "readline" => builtins::contexts(Str.nullable(), Str.array()),
             _ if name.len() == 2
                 && name.starts_with('-')
                 && "rwxoRWXOezsfdlpSbctugkTBMAC".contains(&name[1..]) =>
@@ -32,12 +33,29 @@ impl Check<'_> {
             }
             _ => return None,
         };
-        for &arg in args {
-            self.list_value(arg);
-        }
-        if matches!(name, "open" | "sysopen" | "opendir") {
-            if let Some(first) = args.first() {
-                self.escaped(first.field("variable").unwrap_or(*first), false);
+        let opens = matches!(name, "open" | "sysopen" | "opendir");
+        for (i, &arg) in args.iter().enumerate() {
+            if opens && i == 0 {
+                if arg.kind() == "variable_declaration"
+                    && let Some(var) = arg.field("variable").filter(|v| v.kind() == "scalar")
+                {
+                    let handle = if name == "opendir" {
+                        "DirHandle"
+                    } else {
+                        "IO::Handle"
+                    };
+                    let annotation = self.annotation(var);
+                    let ty = Named(handle.into()).nullable();
+                    if let Some(bound) = &annotation {
+                        self.check_arg(var, bound, &ty, "handle destination");
+                    }
+                    self.define(var, annotation, ty);
+                    continue;
+                }
+                self.list_value(arg);
+                self.escaped(arg, false);
+            } else {
+                self.list_value(arg);
             }
         }
         self.observe(site, name, &Effects::label("IO"));

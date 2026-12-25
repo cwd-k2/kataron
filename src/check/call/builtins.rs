@@ -37,22 +37,23 @@ impl Check<'_> {
     // Only genuine scalar lvalues can be tracked across destructive operations.
     fn remove_item(&mut self, n: Expr<'_>, array: Option<Expr<'_>>, front: bool) -> Ty {
         let key = array.map_or_else(
-            || Binding::Named("@_".into()),
-            |arg| {
-                self.program.binding(if arg.text().starts_with("@$") {
-                    arg.first().and_then(Expr::first).unwrap_or(arg)
-                } else {
-                    arg
-                })
-            },
+            || Binding::Named(if n.inside_subroutine() { "@_" } else { "@ARGV" }.into()),
+            |arg| self.program.binding(array_base(arg)),
         );
         if front && key == Binding::Named("@_".into()) {
             self.body.first_shift.get_or_insert(n.span().start);
         }
         let ty = if let Some(arg) = array {
-            self.array_type(arg)
+            let (ty, flexible) = self.array_target(arg);
+            if let TupleRef(items) = &ty
+                && flexible
+                && !self.env.contains_key(&key)
+            {
+                return items.iter().cloned().fold(Undef, Ty::join);
+            }
+            ty
         } else {
-            self.env.get(&key).map_or(Unknown, |s| s.current.clone())
+            self.incoming(&key)
         };
         let available = self.env.get(&key).map_or(0, Slot::minimum_length);
         let numeric = self.env.get(&key).is_some_and(|s| s.numeric);

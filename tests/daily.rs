@@ -1,0 +1,289 @@
+use kataron::{Report, Workspace};
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+
+fn analyze(src: &str) -> Report {
+    let mut w = Workspace::default();
+    w.insert("daily.pl", src.to_owned());
+    w.analyze().remove("daily.pl").unwrap()
+}
+
+fn types(r: &Report, expected: &[(&str, &str)]) {
+    for &(name, ty) in expected {
+        let s = r
+            .symbols
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap_or_else(|| panic!("no declaration for {name}"));
+        assert_eq!(s.notation(), ty, "{name}");
+    }
+}
+
+#[test]
+fn scripts_pass_strict_and_plain_scripts_run_without_xs() {
+    let checked = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        .args([
+            "--strict",
+            "--types",
+            "--json",
+            "--no-project-rules",
+            "fixtures/daily",
+        ])
+        .output()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
+    assert!(checked.status.success(), "{json}");
+    assert_eq!(json["unchecked"], 0);
+    assert_eq!(json["files"], 10);
+    assert!(
+        json["types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| !s["type"].as_str().unwrap().contains("Unchecked")),
+        "{json}"
+    );
+    for (name, args, input, expected) in [
+        ("lines", vec!["fixtures/daily/in.tsv"], "", "2\n"),
+        ("sum", vec![], "a\t2\nb\tbogus\nbad\nc\t3\n", "5\n"),
+        ("count", vec![], "", "blue 1\nred 2\n"),
+        ("squares", vec![], "", "4,16\n"),
+        ("date", vec!["2025-08-14"], "", "2026-08-14\n"),
+        ("port", vec![], "", "8081\n"),
+        ("port", vec!["1234"], "", "1235\n"),
+        ("options", vec![], "", "11\n"),
+        ("options", vec!["--limit", "21"], "", "22\n"),
+        ("config", vec![], "", "5\n"),
+        ("path", vec![], "", "data/log.txt\n"),
+    ] {
+        let mut child = Command::new("perl")
+            .arg(format!("fixtures/daily/{name}.pl"))
+            .args(args)
+            .env("KATARON_CHECK_BIN", "must-not-run")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(
+            result.status.success() && result.stderr.is_empty(),
+            "{name}: {result:?}"
+        );
+        assert_eq!(
+            String::from_utf8(result.stdout).unwrap().replace('\\', "/"),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn stream_context_and_cli_inputs() {
+    let r = analyze(
+        r#"
+my $one=<STDIN>; my @lines=readline(STDIN);
+while (<>) { my $topic=$_; }
+while (my $row=<STDIN>) { my $in=$row; }
+my $head=shift; my $next=shift @ARGV // 'default';
+my $arg=$ARGV[0];
+{ sub local_sub {my $value=shift; return $value;} }
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    types(
+        &r,
+        &[
+            ("$one", "Str | Undef"),
+            ("@lines", "Array<Str>"),
+            ("$topic", "Str"),
+            ("$in", "Str"),
+            ("$head", "Str | Undef"),
+            ("$next", "Str"),
+            ("$arg", "Str | Undef"),
+            ("$value", "Unchecked"),
+        ],
+    );
+    let r = analyze("sub read_row[Pure](): Str { <STDIN> // '' }");
+    assert!(!r.issues.is_empty());
+}
+#[test]
+fn frequency_table_separates_written_keys_and_unknown_lookups() {
+    let r = analyze(
+        r#"
+my %freq; my $prior=$freq{a}; $freq{a}++; my $a=$freq{a};
+for my $word (qw(red red blue)) { $freq{$word}++; }
+for my $key (sort keys %freq) {my $count=$freq{$key};}
+my $unknown=$freq{other};
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    types(
+        &r,
+        &[
+            ("%freq", "Hash<Int>"),
+            ("$prior", "Undef"),
+            ("$a", "Int"),
+            ("$count", "Int"),
+            ("$unknown", "Int | Undef"),
+        ],
+    );
+}
+#[test]
+fn match_variables_are_local_to_the_success_path() {
+    let r = analyze(
+        r#"
+my $line='42-x';
+if ($line =~ /^(\d+)-([a-z]+)(!)?$/){
+ my ($number,$text,$opt)=($1,$2,$3);
+ my $a=$number+1;
+ my $bad=$text+1;
+}
+my $outside=$1;
+while (<STDIN>) {next unless /^(\d+)$/;my $after=$1;}
+my ($id,$tag)=$line =~ /^(\d+)-(\w+)$/;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$number", "Str"),
+            ("$text", "Str"),
+            ("$opt", "Str | Undef"),
+            ("$outside", "Unchecked"),
+            ("$after", "Str"),
+            ("$tag", "Str | Undef"),
+        ],
+    );
+    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert_eq!(r.issues[0].code, "TypeMismatch");
+}
+#[test]
+fn imported_models_check_destinations_and_leave_dynamic_shapes_open() {
+    let r = analyze(
+        r#"
+use Getopt::Long;
+use JSON::PP;
+use File::Spec::Functions qw(catfile);
+my $name; my $amount=1;
+GetOptions('name=s'=>\$name,'size|s=i'=>\$amount);
+my $seen=$name;my $next=$amount;
+my $bad: Int=1;GetOptions('word=s'=>\$bad);
+my $codec=JSON::PP->new;
+my $text='{"obj":{"n":42}}';
+my $data=$codec->decode($text);
+my $answer=$data->{obj}{n};
+my $typo=$data->{missing};
+my $path=catfile('a','b');
+my $unknown=decode_json(shift // '{}');
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$seen", "Str | Undef"),
+            ("$next", "Int"),
+            ("$answer", "Int"),
+            ("$path", "Str"),
+            ("$unknown", "Unchecked"),
+        ],
+    );
+    let codes: Vec<_> = r.issues.iter().map(|d| d.code).collect();
+    assert_eq!(
+        codes,
+        ["TypeMismatch", "UnknownField", "Unchecked"],
+        "{:?}",
+        r.issues
+    );
+}
+#[test]
+fn imports_and_local_definitions_take_priority() {
+    let r = analyze("use JSON::PP (); my $x=decode_json('{}');");
+    assert_eq!(r.issues[0].code, "Unchecked");
+    let r = analyze(
+        "package File::Spec; sub catfile($class: Str,$x: Int): Int { $x } package main; my $local=File::Spec->catfile(42);",
+    );
+    types(&r, &[("$local", "Int")]);
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+}
+
+#[test]
+fn successful_open_defines_the_handle_and_readline_can_reach_eof() {
+    let r = analyze("open my $fh,'<','input' or die $!; my $live=$fh; my $line=<$fh>; close $fh;");
+    types(
+        &r,
+        &[
+            ("$fh", "IO::Handle | Undef"),
+            ("$live", "IO::Handle"),
+            ("$line", "Str | Undef"),
+        ],
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+}
+
+#[test]
+fn sibling_inputs_follow_calls_instead_of_declaration_order() {
+    let src = r#"{
+        my $offset;
+        sub consume {my $got=$offset; return $offset+1;}
+        sub forward {consume();}
+        sub start {$offset=1;forward();}
+        my $after=$offset;
+    }"#;
+    let r = analyze(src);
+    types(&r, &[("$got", "Int"), ("$after", "Undef")]);
+    let bad = analyze(&src.replace("my $after", "sub uninitialized {forward();} my $after"));
+    types(&bad, &[("$got", "Int | Undef")]);
+    assert!(bad.issues.iter().any(|i| i.code == "TypeMismatch"));
+}
+
+#[test]
+fn array_dereferences_preserve_mutability_and_check_nested_expressions() {
+    let r = analyze(
+        r#"
+my $rec=+{items=>[]};
+push @{$rec->{items}},42;
+my @out=@{$rec->{items}};
+my $ref: ArrayRef<Int>=[1,2];
+push @{$ref},'x';
+sub context {return wantarray ? @{ shift->{children} || return () } : scalar @{ shift->{children} || return 0 };}
+my $n=scalar context();
+"#,
+    );
+    types(&r, &[("@out", "Array<Int>"), ("$n", "Int")]);
+    assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
+    assert_eq!(r.issues[0].code, "TypeMismatch");
+
+    let src = include_str!("../fixtures/daily/config.pl");
+    let bad = analyze(&src.replace("2,3", r#""a","b""#));
+    assert_eq!(bad.issues.len(), 1, "{:?}", bad.issues);
+    assert_eq!(bad.issues[0].code, "TypeMismatch");
+}
+
+#[test]
+fn optional_inputs_need_validation_before_use() {
+    let r = analyze(
+        r#"
+use File::Spec;
+my ($pid,$tid)=<STDIN>;
+my $match=$pid == $$;
+my $path=File::Spec->catfile("dir",shift);
+my $line='x';
+if ($line =~ /^(\d+)?x$/){my $optional: Str=$1;}
+"#,
+    );
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch"; 3],
+        "{:?}",
+        r.issues
+    );
+}

@@ -18,6 +18,16 @@ impl Check<'_> {
         Some((arg, domain.clone(), body.clone()))
     }
     pub(in crate::check) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
+        if truth
+            && matches!(cond.get("function"), "open" | "opendir" | "sysopen")
+            && let Some(var) = cond
+                .field("arguments")
+                .and_then(|a| a.list().first().and_then(|v| v.field("variable")))
+            && let Some(slot) = self.env.get_mut(&self.program.binding(var))
+        {
+            slot.current = slot.current.defined();
+        }
+        self.capture_guard(cond, truth);
         self.length_guard(cond, truth);
         self.reference_guard(cond, truth);
         if matches!((cond.get("operator"), truth), ("=~", true) | ("!~", false)) {
@@ -177,6 +187,28 @@ impl Check<'_> {
                     {
                         slot.current = slot.current.defined();
                         slot.relation = Relation::HashKey;
+                    }
+                }
+                if let Some(groups) = cond.field("right").and_then(captures::groups) {
+                    let vars = if lhs.kind() == "variable_declaration"
+                        && lhs.field("variable").is_none()
+                    {
+                        lhs.children()
+                    } else if lhs.kind() == "parenthesized_expression" {
+                        lhs.list()
+                    } else {
+                        vec![]
+                    };
+                    for (v, group) in vars.into_iter().zip(groups) {
+                        if v.kind() != "scalar" {
+                            break;
+                        }
+                        if let Some(slot) = self.env.get_mut(&self.program.binding(v)) {
+                            if group.current == Str {
+                                slot.current = slot.current.defined();
+                            }
+                            slot.numeric = group.numeric;
+                        }
                     }
                 }
                 let var = lhs.field("variable").unwrap_or(lhs);

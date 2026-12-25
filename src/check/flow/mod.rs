@@ -4,6 +4,7 @@ mod caught;
 mod guards;
 mod iteration;
 mod length;
+pub(super) mod nested;
 pub(super) mod order;
 mod reference;
 pub(super) mod relations;
@@ -26,9 +27,20 @@ impl Check<'_> {
         let saved = self.env.clone();
         let block = self.program.instruction(n);
         let stmts = &block.inputs;
+        let mut entries = None;
         let mut ty = Undef;
         for (i, stmt) in stmts.iter().enumerate() {
             let last = tail && i + 1 == stmts.len();
+            if stmt.kind() == "subroutine_declaration_statement" {
+                let map = entries.get_or_insert_with(|| self.sibling_entries(&stmts[i..]));
+                let old = self.env.clone();
+                if let Some(input) = map.get(stmt.get("name")) {
+                    nested::enter(&mut self.env, input);
+                }
+                ty = self.expr(*stmt);
+                self.env = old;
+                continue;
+            }
             if matches!(
                 self.program.instruction(*stmt).op,
                 Op::Branch {
@@ -63,6 +75,9 @@ impl Check<'_> {
         self.env = saved
             .into_iter()
             .map(|(k, old)| {
+                if captures::binding(&k) {
+                    return (k, old);
+                }
                 let slot = self
                     .env
                     .get(&k)
@@ -137,6 +152,17 @@ impl Check<'_> {
     }
     pub(super) fn merge(&mut self, base: Env, a: Env, b: Env, ta: &Ty, tb: &Ty) {
         self.env = base;
+        // A guard such as "next unless /.../" introduces captures only on
+        // the continuing edge. They may have no previous slot in the base.
+        if (*ta == Never) != (*tb == Never) {
+            let live = if *ta == Never { &b } else { &a };
+            self.invalidate_captures();
+            self.env.extend(
+                live.iter()
+                    .filter(|(key, _)| captures::binding(key))
+                    .map(|(key, s)| (key.clone(), s.clone())),
+            );
+        }
         for (k, slot) in &mut self.env {
             // A returning arm contributes no facts to the continuation.
             let mut first = true;
@@ -177,6 +203,8 @@ impl Check<'_> {
                 b
             } else if *tb == Never {
                 a
+            } else if let (Hash(x), Hash(y)) = (&a, &b) {
+                Hash(Box::new(x.as_ref().clone().join(*y.clone())))
             } else if let (Array(x), Array(y)) = (&a, &b) {
                 x.as_ref().clone().join(*y.clone()).array()
             } else if matches!(slot.current, Record(_) | Open(..))
@@ -218,9 +246,23 @@ impl Check<'_> {
             && rest.len() == 1
         {
             let prior = self.env.clone();
+            // Early returns inside either arm are also context-specific.
+            let start = self.body.returns.len();
             let list = self.list_value(yes);
+            let list = self
+                .body
+                .returns
+                .drain(start..)
+                .map(lists::list_projection)
+                .fold(list, Ty::join);
             let left = std::mem::replace(&mut self.env, prior.clone());
             let scalar = self.scalar(rest[0]);
+            let scalar = self
+                .body
+                .returns
+                .drain(start..)
+                .map(lists::scalar_projection)
+                .fold(scalar, Ty::join);
             self.merge(prior, left, self.env.clone(), &list, &scalar);
             return Context(Box::new(scalar), Box::new(list));
         }

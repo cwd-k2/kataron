@@ -1,6 +1,6 @@
 //! Infer slots only for the shared literal subset of Perl and regex-syntax.
 //! Unsupported constructs, interpolation and global matches have open arity.
-use super::Expr;
+use super::*;
 use regex_syntax::hir::{Class, Hir, HirKind};
 
 // Anchored decimal patterns establish numeric use, not an Int storage
@@ -27,12 +27,21 @@ pub(super) fn integer_guard(pattern: Expr<'_>) -> bool {
     matches!(unsigned, r"\d+" | "[0-9]+")
 }
 
-pub(super) fn numeric(expr: Expr<'_>) -> Option<usize> {
-    if expr.get("operator") != "=~" {
+pub(super) fn groups(expr: Expr<'_>) -> Option<Vec<Slot>> {
+    let re = if expr.kind() == "match_regexp" {
+        expr
+    } else if expr.get("operator") == "=~" {
+        expr.field("right")?
+    } else {
         return None;
-    }
-    let re = expr.field("right")?;
-    if re.kind() != "match_regexp" || !re.text().ends_with('/') {
+    };
+    let tree = literal_pattern(re)?;
+    let mut slots = vec![];
+    collect(&tree, true, &mut slots);
+    (!slots.is_empty() && slots.len() <= 128).then_some(slots)
+}
+fn literal_pattern(re: Expr<'_>) -> Option<Hir> {
+    if re.kind() != "match_regexp" || !re.text().trim_end_matches('s').ends_with('/') {
         return None;
     }
     let pattern = re.field("content")?;
@@ -49,29 +58,60 @@ pub(super) fn numeric(expr: Expr<'_>) -> Option<usize> {
         .build()
         .parse(pattern.text())
         .ok()?;
-    let mut count = 0;
-    let mut stack = vec![&hir];
-    while let Some(h) = stack.pop() {
-        if let HirKind::Capture(c) = h.kind() {
-            if !digits(&c.sub) {
-                return None;
-            }
-            count += 1;
-        }
-        stack.extend(h.kind().subs());
-    }
-    (count > 0).then_some(count)
+    Some(hir)
 }
-
-fn digits(h: &Hir) -> bool {
+// Numbered captures are dynamically scoped. A successful match replaces
+// the previous set. Optional groups can be absent even on success.
+pub(super) fn binding(key: &Binding) -> bool {
+    matches!(key,Binding::Named(s) if s.strip_prefix('$').is_some_and(|raw|raw.parse::<u32>().is_ok_and(|i|i>0)))
+}
+fn collect(h: &Hir, required: bool, slots: &mut Vec<Slot>) {
+    let all = match h.kind() {
+        HirKind::Capture(c) => {
+            let mut slot = Slot::implicit(if required { Str } else { Str.nullable() });
+            slot.numeric = decimal(&c.sub);
+            // Capture indices follow opening parentheses, including nested groups.
+            slots.push(slot);
+            required
+        }
+        HirKind::Alternation(_) => false,
+        HirKind::Repetition(r) => required && r.min > 0,
+        _ => required,
+    };
+    for sub in h.kind().subs() {
+        collect(sub, all, slots);
+    }
+}
+fn decimal(h: &Hir) -> bool {
     match h.kind() {
-        HirKind::Repetition(r) => digits(&r.sub),
-        HirKind::Class(Class::Bytes(c)) => c.iter().all(|r| {
-            r.start().is_ascii_digit() && r.end().is_ascii_digit()
-                || r.start() == b'.' && r.end() == b'.'
-        }),
-        HirKind::Literal(bytes) => bytes.0.iter().all(u8::is_ascii_digit),
-        HirKind::Concat(v) => v.iter().all(digits),
+        HirKind::Repetition(r) => decimal(&r.sub),
+        HirKind::Capture(c) => decimal(&c.sub),
+        HirKind::Class(Class::Bytes(c)) => c
+            .iter()
+            .all(|r| r.start().is_ascii_digit() && r.end().is_ascii_digit()),
+        HirKind::Literal(l) => l.0.iter().all(u8::is_ascii_digit),
+        HirKind::Concat(xs) | HirKind::Alternation(xs) => xs.iter().all(decimal),
         _ => false,
+    }
+}
+impl Check<'_> {
+    pub(super) fn invalidate_captures(&mut self) {
+        self.env.retain(|k, _| !binding(k));
+    }
+    pub(super) fn capture_guard(&mut self, cond: Expr<'_>, truth: bool) {
+        let re = match (cond.get("operator"), truth) {
+            ("=~", true) | ("!~", false) => cond.field("right"),
+            _ if truth && cond.kind() == "match_regexp" => Some(cond),
+            _ => None,
+        };
+        if let Some(re) = re {
+            self.invalidate_captures();
+            if let Some(slots) = groups(re) {
+                for (i, slot) in slots.into_iter().enumerate() {
+                    self.env
+                        .insert(Binding::Named(format!("{}{}", "$", i + 1)), slot);
+                }
+            }
+        }
     }
 }

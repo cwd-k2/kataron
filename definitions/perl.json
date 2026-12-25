@@ -1,15 +1,80 @@
 {
-  "Time::HiRes::gettimeofday": "time_of_day",
-  "Carp::croak": "throw",
-  "Carp::confess": "throw",
-  "Carp::carp": "warn",
-  "Carp::cluck": "warn",
-  "Scalar::Util::looks_like_number": "numeric_guard",
-  "DBI::looks_like_number": "numeric_guard",
-  "Scalar::Util::blessed": "class_name",
-  "Scalar::Util::weaken": "weaken",
-  "Scalar::Util::isweak": "predicate",
-  "Scalar::Util::readonly": "predicate",
-  "Scalar::Util::refaddr": "address",
-  "Scalar::Util::reftype": "class_name"
+  "defaults": {
+    "Carp": [
+      "carp",
+      "croak",
+      "confess"
+    ],
+    "Getopt::Long": [
+      "GetOptions"
+    ],
+    "JSON::PP": [
+      "encode_json",
+      "decode_json"
+    ],
+    "File::Spec::Functions": [
+      "canonpath",
+      "catdir",
+      "catfile",
+      "curdir",
+      "rootdir",
+      "updir",
+      "no_upwards",
+      "file_name_is_absolute",
+      "path"
+    ]
+  },
+  "builtins": {
+    "Time::HiRes::gettimeofday": "time_of_day",
+    "Carp::croak": "throw",
+    "Carp::confess": "throw",
+    "Carp::carp": "warn",
+    "Carp::cluck": "warn",
+    "Scalar::Util::looks_like_number": "numeric_guard",
+    "DBI::looks_like_number": "numeric_guard",
+    "Scalar::Util::blessed": "class_name",
+    "Scalar::Util::weaken": "weaken",
+    "Scalar::Util::isweak": "predicate",
+    "Scalar::Util::readonly": "predicate",
+    "Scalar::Util::refaddr": "address",
+    "Scalar::Util::reftype": "class_name"
+  },
+  "functions": {
+    "Getopt::Long::GetOptions": "options",
+    "JSON::PP::decode_json": "decode_json",
+    "JSON::PP::encode_json": "encode_json",
+    "File::Spec::Functions::catfile": "path_join",
+    "File::Spec::Functions::catdir": "path_directory",
+    "File::Spec::Functions::catpath": "path_triple",
+    "File::Spec::Functions::canonpath": "path_unary",
+    "File::Spec::Functions::curdir": "path_constant",
+    "File::Spec::Functions::updir": "path_constant",
+    "File::Spec::Functions::rootdir": "path_constant",
+    "File::Spec::Functions::devnull": "path_constant",
+    "File::Spec::Functions::tmpdir": "path_temp",
+    "File::Spec::Functions::rel2abs": "path_relative",
+    "File::Spec::Functions::abs2rel": "path_relative",
+    "File::Spec::Functions::file_name_is_absolute": "path_test",
+    "File::Spec::Functions::splitpath": "path_split",
+    "File::Spec::Functions::splitdir": "path_parts"
+  },
+  "methods": {
+    "File::Spec::catfile": "path_join",
+    "File::Spec::catdir": "path_directory",
+    "File::Spec::catpath": "path_triple",
+    "File::Spec::canonpath": "path_unary",
+    "File::Spec::curdir": "path_constant",
+    "File::Spec::updir": "path_constant",
+    "File::Spec::rootdir": "path_constant",
+    "File::Spec::devnull": "path_constant",
+    "File::Spec::tmpdir": "path_temp",
+    "File::Spec::rel2abs": "path_relative",
+    "File::Spec::abs2rel": "path_relative",
+    "File::Spec::file_name_is_absolute": "path_test",
+    "File::Spec::splitpath": "path_split",
+    "File::Spec::splitdir": "path_parts",
+    "JSON::PP::new": "new_codec",
+    "JSON::PP::decode": "decode_json",
+    "JSON::PP::encode": "encode_json"
+  }
 }

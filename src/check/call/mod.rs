@@ -5,6 +5,7 @@ pub(super) mod builtins;
 mod dispatch;
 pub(super) mod external;
 mod io;
+mod library;
 mod named;
 mod splice;
 use super::*;
@@ -35,6 +36,15 @@ impl Check<'_> {
         } else {
             name.strip_prefix("CORE::").unwrap_or(name)
         };
+        if let Some(probe) = &mut self.body.probe
+            && (!method
+                || probe.on_receiver(
+                    n.field("invocant")
+                        .and_then(|v| self.env.get(&self.program.binding(v))),
+                ))
+        {
+            probe.record(name, &self.env);
+        }
         let nodes = if let Some((_, args)) = direct {
             args.to_vec()
         } else {
@@ -357,6 +367,15 @@ impl Check<'_> {
         }
         if unmatched {
             return self.unresolved(n, &args, format!("no rule matches the arguments of {name}"));
+        }
+        // Use the resolved qualified name after source and project rules.
+        // Pass already evaluated arguments, excluding a method invocant.
+        if let Some(model) = effect_key
+            .as_deref()
+            .and_then(|key| external::model(key, method))
+        {
+            let open = self.body.open_arguments && nodes.iter().any(|v| v.text() == "@_");
+            return self.library_call(n, model, &args[usize::from(method)..], spread || open);
         }
         if method {
             if name == "can" && args.len() == 2 && !spread {
