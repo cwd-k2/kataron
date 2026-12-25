@@ -45,7 +45,9 @@ pub(crate) fn declarations(root: Expr<'_>) -> Vec<(&str, Expr<'_>)> {
     let mut out = vec![];
     for n in root.declaration_candidates() {
         match n.kind() {
-            "package_statement" if n.child("block").is_none() => pkg = n.get("name"),
+            "package_statement" if n.top_level() && n.child("block").is_none() => {
+                pkg = n.get("name")
+            }
             "subroutine_declaration_statement" if n.top_level() => out.push((pkg, n)),
             "expression_statement" if n.declaration() => {
                 if let Some(call) = n.first() {
@@ -112,11 +114,48 @@ pub(crate) fn collect<'a>(
         }
     }
     let projected = crate::rules::project(rules, path, root, &packages[primary], idx, out);
+    let bodies: std::collections::BTreeSet<_> = items
+        .iter()
+        .filter(|(_, n)| n.field("body").is_some())
+        .map(|(pkg, n)| qualify(pkg, n.get("name")))
+        .collect();
+    let mut replacements = std::collections::BTreeSet::new();
+    let mut package = "main";
+    for stmt in &statements {
+        if stmt.kind() == "package_statement" {
+            package = stmt.get("name");
+        }
+        if stmt.kind() == "phaser_statement" && stmt.text().starts_with("BEGIN") {
+            if let Some(block) = stmt.child("block") {
+                for line in block.children() {
+                    if let Some(call) = line.first().filter(|v| v.kind() == "undef_expression") {
+                        let arg = call.first().and_then(|v| v.list().first().copied());
+                        if let Some(name) =
+                            arg.and_then(|a| a.text().strip_prefix('&')).filter(|s| {
+                                s.chars()
+                                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ':'))
+                            })
+                        {
+                            replacements.insert((qualify(package, name), stmt.span().end));
+                        }
+                    }
+                }
+            }
+        }
+    }
     for (pkg, n) in items {
         let names = &packages[pkg];
         let Some(name) = n.field("name") else {
             continue;
         };
+        // Bare forward declarations reserve a name, not a second body.
+        if n.field("body").is_none()
+            && n.header().is_none()
+            && n.child("signature").is_none()
+            && bodies.contains(&qualify(pkg, name.text()))
+        {
+            continue;
+        }
         let ps = params(n);
         let mut minimum = ps
             .iter()
@@ -173,6 +212,13 @@ pub(crate) fn collect<'a>(
             span: name.span(),
         };
         let implicit = n.child("signature").is_none() && !typed;
+        let replace = replacements
+            .iter()
+            .find(|(key, at)| key == &id && *at < n.span().start)
+            .cloned();
+        if let Some(key) = &replace {
+            replacements.remove(key);
+        }
         if idx
             .insert(
                 id.clone(),
@@ -192,6 +238,7 @@ pub(crate) fn collect<'a>(
                 },
             )
             .is_some()
+            && replace.is_none()
         {
             out.emit(
                 name.span(),

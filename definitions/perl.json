@@ -1,4 +1,5 @@
 {
+  "Time::HiRes::gettimeofday": "time_of_day",
   "Carp::croak": "throw",
   "Carp::confess": "throw",
   "Carp::carp": "warn",

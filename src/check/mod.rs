@@ -31,6 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 struct Slot {
+    shape: Option<std::sync::Arc<relations::Shape>>,
     relation: Relation,
     numeric: bool,
     origins: BTreeSet<usize>,
@@ -41,6 +42,7 @@ type Env = BTreeMap<Binding, Slot>;
 #[derive(Default)]
 struct Body {
     counters: BTreeSet<String>,
+    text_cases: BTreeSet<usize>,
     open_arguments: bool,
     loop_exits: Vec<Vec<Env>>,
     writes: BTreeSet<usize>,
@@ -143,6 +145,9 @@ pub(crate) fn file(
                     continue;
                 };
                 let Some(block) = n.field("body") else {
+                    if f.def.file != path || f.def.span != name.span() {
+                        continue;
+                    }
                     c.symbol(name, Fn(Box::new(f.sig)), f.def, true);
                     continue;
                 };
@@ -203,7 +208,11 @@ pub(crate) fn file(
                 );
                 for (&i, ty) in &c.body.constraints {
                     if let Some(arg) = f.sig.args.get_mut(i) {
-                        *arg = ty.clone()
+                        *arg = if *ty == Num && c.body.text_cases.contains(&i) {
+                            Num.join(Str)
+                        } else {
+                            ty.clone()
+                        }
                     }
                 }
                 if infer_result {
@@ -260,6 +269,7 @@ impl Check<'_> {
         self.env.insert(
             Binding::Named("@_".into()),
             Slot {
+                shape: None,
                 relation: Relation::None,
                 numeric: false,
                 origins: Default::default(),
@@ -295,6 +305,7 @@ impl Check<'_> {
         self.env.insert(
             self.program.binding(n),
             Slot {
+                shape: None,
                 relation: Relation::None,
                 numeric: false,
                 origins: BTreeSet::from([def.start]),

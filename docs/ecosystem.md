@@ -46,9 +46,9 @@ The first acceptance case is `fixtures/standalone`. Run `kataron-check --strict 
 One Linux release run on 1,000 files took 161 ms for initial parsing and analysis. The median update was 2.58 ms and the 95th percentile was 10.69 ms. Peak resident memory before the verification rebuild was 28,504 KiB. The valid fixture had zero diagnostics and all 20 injected mismatches were detected. This synthetic workload measures isolated edits. It does not estimate accuracy on arbitrary applications or include editor transport time.
 
 The [real Perl library experiment](perl-corpus.md) measures original and
-partially annotated releases of nine distributions, including Mojolicious,
+partially annotated releases of 18 distributions, including Mojolicious,
 Type-Tiny, DBI and DBIx::Class. It compares inferred types and diagnostics,
-checks the historical 131 error sites and tests negative controls with
+checks both audit ledgers and verifies negative controls with
 unsaved editor changes.
 
 ## 2. Make library coverage independently maintainable

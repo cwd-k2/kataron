@@ -76,6 +76,22 @@ impl Check<'_> {
                     return self.call(n, Some((a.text(), &[b])));
                 }
                 let left = self.scalar(a);
+                if op == "=~" && b.kind() == "substitution_regexp" && !b.text().ends_with('r') {
+                    let key = self.program.binding(a);
+                    let decimal = self
+                        .env
+                        .get(&key)
+                        .is_some_and(|s| s.relation == Relation::DecimalPart)
+                        && matches!(b.text(), r"s/^\+//" | r"s/^\-//" | r"s/^\./0./");
+                    self.forget(&key);
+                    self.body.facts.invalidate(a.text());
+                    if decimal {
+                        if let Some(slot) = self.env.get_mut(&key) {
+                            slot.relation = Relation::DecimalPart;
+                            slot.numeric = true;
+                        }
+                    }
+                }
                 if left == Never {
                     return Never;
                 }
@@ -89,6 +105,25 @@ impl Check<'_> {
                 } else {
                     self.scalar(b)
                 };
+                if right == Never
+                    && matches!(op, "&&" | "and")
+                    && a.get("function") == "push"
+                    && a.field("arguments").is_some_and(|v| {
+                        v.list().iter().skip(1).any(|x| {
+                            matches!(
+                                x.kind(),
+                                "anonymous_array_expression"
+                                    | "anonymous_hash_expression"
+                                    | "number"
+                                    | "string_literal"
+                            )
+                        })
+                    })
+                {
+                    // push returns the positive new length when at least one
+                    // scalar was appended, so the terminating arm is mandatory.
+                    return Never;
+                }
                 if let Some(old) = old {
                     let rhs = self.env.clone();
                     self.env = old.clone();
@@ -102,7 +137,13 @@ impl Check<'_> {
                 self.binary(n, op, left, right)
             }
             Op::Unary(op) => {
-                let t = args.first().map_or(Unknown, |e| self.expr(*e));
+                let t = args.first().map_or(Unknown, |e| {
+                    if matches!(op, "!" | "not") && e.kind() == "hash_element_expression" {
+                        self.subscript(*e, false, true)
+                    } else {
+                        self.expr(*e)
+                    }
+                });
                 match op {
                     "!" | "not" => Bool,
                     "+" => t,
@@ -212,6 +253,16 @@ impl Check<'_> {
                 Never
             }
             "preinc_expression" | "postinc_expression" => self.increment(n),
+            "do_expression" if n.text().starts_with("try") && n.child("block").is_some() => {
+                // An imported block callback owns its returns. Exceptions
+                // are caught and the result can be undefined.
+                let outer = std::mem::take(&mut self.body);
+                let tail = self.block(n.child("block").unwrap(), true);
+                let body = std::mem::replace(&mut self.body, outer);
+                self.body.uncertain = true;
+                self.body.writes.extend(body.writes.iter().copied());
+                body.result_type(tail).nullable()
+            }
             "do_expression" if n.child("block").is_some() => {
                 self.block(n.child("block").unwrap(), false)
             }
@@ -242,10 +293,49 @@ impl Check<'_> {
             return true;
         }
         if n.kind() == "scalar" {
-            return self
-                .env
-                .get(&self.program.binding(n))
-                .is_some_and(|slot| slot.numeric || slot.relation == Relation::HashKey);
+            return self.env.get(&self.program.binding(n)).is_some_and(|slot| {
+                slot.numeric || matches!(slot.relation, Relation::HashKey | Relation::KeyOf(_))
+            });
+        }
+        if n.kind() == "conditional_expression"
+            && ["consequent", "alternative"].iter().all(|field| {
+                n.field(field).is_some_and(|v| {
+                    self.numeric_text(v)
+                        || (v.get("operator") == "-"
+                            && v.get("left") == "0"
+                            && v.field("right").is_some_and(|x| self.numeric_text(x)))
+                })
+            })
+        {
+            return true;
+        }
+        if n.kind() == "array_element_expression" {
+            return n
+                .first()
+                .and_then(|base| self.env.get(&self.element_binding(n, base)))
+                .is_some_and(|s| s.numeric);
+        }
+        if n.kind() == "conditional_expression"
+            && n.field("consequent")
+                .is_some_and(|e| e.first().is_some_and(|base| base.text() == "$ENV"))
+            && n.field("alternative").is_some_and(|e| e.kind() == "number")
+        {
+            return true;
+        }
+        if matches!(self.program.instruction(n).op, Op::Builtin("shift" | "pop")) {
+            return n
+                .first()
+                .and_then(|v| self.env.get(&self.program.binding(v)))
+                .is_some_and(|s| s.numeric);
+        }
+        if n.get("function") == "split" {
+            let args = n.field("arguments").map_or_else(Vec::new, Expr::list);
+            if let [delim, input, ..] = args.as_slice() {
+                let separator = delim.get("content");
+                return separator.contains('.')
+                    && (self.numeric_text(*input)
+                        || self.body.facts.version_sources.contains(input.text()));
+            }
         }
         if n.get("function") == "sprintf" {
             return n
@@ -261,6 +351,21 @@ impl Check<'_> {
         crate::extension::literal(n).is_some_and(|s| s.trim().parse::<f64>().is_ok())
     }
     fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
+        if matches!(op, "eq" | "ne") {
+            if let Some(left) = n.field("left").filter(|_| {
+                n.field("right")
+                    .and_then(crate::extension::literal)
+                    .is_some()
+            }) {
+                if let Some(pos) = self
+                    .env
+                    .get(&self.program.binding(left))
+                    .and_then(|s| self.body.inputs.get(&s.def.start))
+                {
+                    self.body.text_cases.insert(*pos);
+                }
+            }
+        }
         if matches!(
             op,
             "+" | "-" | "*" | "/" | "%" | "**" | "<=>" | "==" | "!=" | "<" | ">" | "<=" | ">="
@@ -276,20 +381,25 @@ impl Check<'_> {
                     self.constrain(right, &Num)
                 }
             }
+            let code_identity = matches!(op, "==" | "!=")
+                && (["left", "right"]
+                    .iter()
+                    .any(|f| n.get(f).starts_with(r"\&"))
+                    || matches!((a.defined(), b.defined()), (Fn(_), Fn(_))));
             let identity = matches!(op, "==" | "!=")
                 && ["left", "right"].iter().all(|field| {
                     n.field(field).is_some_and(|site| {
                         matches!(
                             self.external(site.get("function")),
                             Some(external::Behavior::Address)
-                        ) && site.field("arguments").is_some_and(|arg| {
-                            matches!(arg.kind(), "scalar" | "method_call_expression")
-                        })
+                        ) && site.field("arguments").is_some_and(|a| a.list().len() == 1)
                     })
                 });
             for (t, field) in [(&a, "left"), (&b, "right")] {
                 if *t == Unknown
                     || *t == Bool
+                    || matches!(op, "==" | "!=")
+                        && matches!(t,Union(ts) if ts.iter().all(|v|matches!(v,Fn(_)|Int|Num|Bool|Array(_)|TupleRef(_)|ScalarRef(_)|Record(_)|Open(..)|Hash(_))))
                     || matches!(
                         t,
                         Fn(_)
@@ -304,7 +414,8 @@ impl Check<'_> {
                     continue;
                 }
                 if let Some(site) = n.field(field) {
-                    if identity && *t != Undef
+                    if code_identity && matches!(t.defined(), Fn(_))
+                        || identity && *t != Undef
                         || self.numeric_text(site)
                         || site.kind() == "postinc_expression" && *t == Undef
                         || site.kind() == "hash_element_expression"
@@ -315,7 +426,7 @@ impl Check<'_> {
                             && field == "right"
                             && crate::extension::literal(site).is_none()
                             && (*t == Str
-                                || matches!(t, Union(arms) if arms.iter().all(|a| matches!(a, Int | Num | Str))))
+                                || matches!(t, Union(arms) if arms.iter().all(|a| matches!(a, Int | Num | Str | Undef))))
                     {
                         continue;
                     }
@@ -367,7 +478,11 @@ impl Check<'_> {
                 known = false;
             }
             if let Some(value) = pair.get(1) {
-                let t = self.expr(*value);
+                let t = if value.kind() == "do_expression" {
+                    self.scalar(*value)
+                } else {
+                    self.expr(*value)
+                };
                 if matches!(value.kind(), "array" | "hash" | "list_expression") {
                     known = false;
                 }
@@ -460,7 +575,14 @@ impl Check<'_> {
             self.read(l)
         };
         if operator != "=" {
-            let prior = if target == Undef
+            let prior = if element
+                && matches!(operator, "+=" | "-=")
+                && l.first()
+                    .is_some_and(|v| self.binding_bound(&self.element_binding(l, v)).is_none())
+                && target.defined() == Num
+            {
+                Num
+            } else if target == Undef
                 && matches!(operator, "+=" | "-=" | "*=")
                 && self.bound(l).is_none()
                 && self.env.contains_key(&binding)
@@ -473,7 +595,16 @@ impl Check<'_> {
         }
         if element {
             self.body.counters.remove(l.text());
-            self.check_arg(r, &target, &t, "element assignment");
+            // Defaults widen the current value of an inferred field.
+            // An explicit storage contract still bounds every assignment.
+            let defaulting = matches!(operator, "||=" | "//=")
+                && l.first().is_some_and(|base| {
+                    let key = self.element_binding(l, base);
+                    self.env.contains_key(&key) && self.binding_bound(&key).is_none()
+                });
+            if !defaulting {
+                self.check_arg(r, &target, &t, "element assignment");
+            }
             self.out.writes.insert(l.span().start, target);
             self.store_element(l, &t);
             return t;
@@ -494,10 +625,15 @@ impl Check<'_> {
                 t.clone()
             };
             let numeric = self.numeric_text(r) && operator == "=";
+            let accumulator =
+                matches!(operator, "+=" | "-=") && target == Undef && self.bound(l).is_none();
             self.forget(&binding);
             self.relate(l, r);
             let slot = self.env.get_mut(&binding).unwrap();
             slot.numeric = numeric;
+            if accumulator {
+                slot.relation = Relation::Accumulator;
+            }
             slot.current = next;
             self.alias(l, r);
         }
@@ -510,6 +646,9 @@ impl Check<'_> {
         let annotation = self.annotation(var);
         let mut t = match (var.kind(), rhs, &annotation) {
             ("hash", Some(r), Some(t @ Hash(_))) if r.text() == "()" => t.clone(),
+            ("hash", Some(r), _) if r.text() == "()" && l.text().starts_with("our") => {
+                Hash(Box::new(Never))
+            }
             ("hash", Some(r), _) if r.text() == "()" => Record(Default::default()),
             ("hash", Some(r), _) if r.kind() == "parenthesized_expression" => self.record(r.list()),
             ("hash", Some(r), _) => {
@@ -525,6 +664,7 @@ impl Check<'_> {
                 self.closure(r, &sig.args)
             }
             (_, Some(r), _) => self.scalar(r),
+            ("array", None, _) if l.text().starts_with("my") => Never.array(),
             ("array", None, _) => Unknown.array(),
             ("hash", None, _) => Hash(Box::new(Unknown)),
             _ => Undef,

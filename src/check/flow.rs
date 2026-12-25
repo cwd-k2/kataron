@@ -46,6 +46,10 @@ impl Check<'_> {
         if tail && stmts.is_empty() {
             self.check_result(None, n, &Undef, false)
         }
+        self.restore_locals(saved);
+        ty
+    }
+    pub(super) fn restore_locals(&mut self, saved: Env) {
         // Discard inner declarations while keeping writes to visible outer slots.
         self.env = saved
             .into_iter()
@@ -59,7 +63,6 @@ impl Check<'_> {
                 (k, slot)
             })
             .collect();
-        ty
     }
     pub(super) fn check_result(
         &mut self,
@@ -133,8 +136,88 @@ impl Check<'_> {
         Some((arg, domain.clone(), body.clone()))
     }
     pub(super) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
+        if matches!((cond.get("operator"), truth), ("=~", true) | ("!~", false)) {
+            if let (Some(input), Some(pattern)) = (
+                cond.field("left").filter(|x| x.kind() == "scalar"),
+                cond.field("right").filter(|x| x.kind() == "match_regexp"),
+            ) {
+                let lit = pattern.get("content");
+                if (matches!(lit, r"\t" | r"\n" | r"\r")
+                    || !lit.is_empty()
+                        && lit
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || " ,:;-_".contains(c)))
+                    && pattern.text() == format!("/{lit}/")
+                {
+                    if let Some(s) = self.env.get_mut(&self.program.binding(input)) {
+                        s.shape = Some(std::sync::Arc::new(relations::Shape::Contains(
+                            lit.to_owned(),
+                        )));
+                    }
+                }
+            }
+        }
+        if (cond.get("operator") == "==" && !truth || cond.get("operator") == "!=" && truth)
+            && cond.get("right") == "0"
+        {
+            if let Some(left) = cond
+                .field("left")
+                .filter(|e| e.kind() == "hash_element_expression")
+            {
+                if let Some(slot) = left
+                    .first()
+                    .and_then(|base| self.env.get_mut(&self.program.binding(base)))
+                {
+                    if let (Some(relations::Shape::Zero(flag, dep)), Record(fields)) =
+                        (slot.shape.as_deref(), &mut slot.current)
+                    {
+                        if left.get("key") == flag {
+                            if let Some((t, _)) = fields.get_mut(dep) {
+                                *t = t.defined();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if truth && cond.kind() == "array_element_expression" {
+            self.assume_element(cond, true)
+        }
+        if truth && cond.kind() == "hash_element_expression" {
+            if let (Some(base), Some(key)) = (
+                cond.first(),
+                cond.field("key").and_then(crate::extension::literal),
+            ) {
+                let binding = self.element_binding(cond, base);
+                let inferred = self.binding_bound(&binding).is_none();
+                if let Some(slot) = self.env.get_mut(&binding) {
+                    if let Record(fields) = &mut slot.current {
+                        if let Some((ty, opt)) = fields.get_mut(key) {
+                            *ty = ty.defined();
+                            *opt = false;
+                        } else if inferred {
+                            // A missing field cannot be true on this edge.
+                            fields.insert(key.into(), (Never, false));
+                        }
+                    }
+                }
+            }
+        }
         if truth {
             self.apply_guard(cond);
+            if matches!(cond.text(), "-e _" | "-f _" | "-r _" | "-d _") {
+                self.body.facts.stat_cache = true;
+            }
+            if cond.get("operator") == "=~"
+                && cond
+                    .field("right")
+                    .is_some_and(|r| r.get("content").starts_with(r"^(\d+)\.(\d+)"))
+            {
+                self.body
+                    .facts
+                    .version_sources
+                    .insert(cond.get("left").into());
+            }
             if cond.kind() == "array" {
                 if let Some(slot) = self.env.get_mut(&self.program.binding(cond)) {
                     slot.relation = Relation::Nonempty;
@@ -147,6 +230,28 @@ impl Check<'_> {
                     }
                 }
                 return;
+            }
+        }
+        if !truth
+            && cond.get("operator") == "eq"
+            && cond
+                .field("right")
+                .and_then(crate::extension::literal)
+                .is_some()
+        {
+            if let Some(slot) = cond
+                .field("left")
+                .and_then(|v| self.env.get_mut(&self.program.binding(v)))
+            {
+                if self
+                    .body
+                    .inputs
+                    .get(&slot.def.start)
+                    .is_some_and(|i| self.body.text_cases.contains(i))
+                    && slot.current == Num.join(Str)
+                {
+                    slot.current = Num;
+                }
             }
         }
         if cond.kind() == "parenthesized_expression" {
@@ -170,6 +275,18 @@ impl Check<'_> {
                     }
                 }
                 let var = lhs.field("variable").unwrap_or(lhs);
+                if var.kind() == "array"
+                    && cond.field("right").is_some_and(|r| {
+                        matches!(
+                            self.program.instruction(r).op,
+                            Op::Builtin("stat" | "lstat") | Op::Call("stat" | "lstat")
+                        )
+                    })
+                {
+                    if let Some(s) = self.env.get_mut(&self.program.binding(var)) {
+                        s.current = Tuple(vec![Int; 13]);
+                    }
+                }
                 if let Some(s) = self.env.get_mut(&self.program.binding(var)) {
                     s.current = s.current.defined();
                 }
@@ -228,6 +345,16 @@ impl Check<'_> {
                 }
                 return;
             }
+            Op::Builtin("defined" | "exists")
+                if truth
+                    && ir
+                        .inputs
+                        .first()
+                        .is_some_and(|x| x.kind() == "array_element_expression") =>
+            {
+                self.assume_element(ir.inputs[0], matches!(ir.op, Op::Builtin("defined")));
+                return;
+            }
             Op::Builtin("defined") => (ir.inputs.first().copied(), truth),
             Op::Read(_) if truth => (Some(cond), true),
             Op::Unary("!" | "not") => {
@@ -249,10 +376,23 @@ impl Check<'_> {
     pub(super) fn merge(&mut self, base: Env, a: Env, b: Env, ta: &Ty, tb: &Ty) {
         self.env = base;
         for (k, slot) in &mut self.env {
+            // A returning arm contributes no facts to the continuation.
+            let mut first = true;
             for (env, ret) in [(&a, ta), (&b, tb)] {
                 if *ret != Never {
                     if let Some(other) = env.get(k) {
+                        if first && slot.def == other.def {
+                            slot.shape = other.shape.clone();
+                            slot.relation = other.relation;
+                        }
+                        first = false;
+                        if slot.shape != other.shape {
+                            slot.shape = None;
+                        }
                         slot.numeric &= other.numeric || matches!(&other.current, Int | Num);
+                        if slot.current == Undef && other.relation == Relation::Accumulator {
+                            slot.numeric = true;
+                        }
                         if slot.relation != other.relation {
                             slot.relation = Relation::None;
                         }

@@ -1,0 +1,77 @@
+id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
+1,DBI-1.656,lib/DBI/W32ODBC.pm,64,5,DuplicateDefinition,duplicate definition of DBI::connect,Alternative package installed alongside DBI,retain,0
+2,DBI-1.656,lib/DBI/W32ODBC.pm,165,5,DuplicateDefinition,duplicate definition of DBI::disconnect,Alternative package installed alongside DBI,retain,0
+3,DBI-1.656,lib/DBI/W32ODBC.pm,173,5,DuplicateDefinition,duplicate definition of DBI::err,Alternative package installed alongside DBI,retain,0
+4,DBI-1.656,lib/DBI/W32ODBC.pm,176,5,DuplicateDefinition,duplicate definition of DBI::errstr,Alternative package installed alongside DBI,retain,0
+5,DBIx-Class-0.082844,lib/DBIx/Class/ResultSet.pm,3873,31,TypeMismatch,"index: expected Num, got Int | Undef",Nonzero score implies a defined companion position,clear,0
+6,DBIx-Class-0.082844,lib/DBIx/Class/ResultSet.pm,3876,17,TypeMismatch,"index: expected Num, got Int | Undef",Nonzero score implies a defined companion position,clear,0
+7,DBIx-Class-0.082844,lib/DBIx/Class/ResultSet.pm,3879,17,TypeMismatch,"index: expected Num, got Int | Undef",Nonzero score implies a defined companion position,clear,0
+8,DBIx-Class-0.082844,lib/DBIx/Class/SQLMaker/ClassicExtensions.pm,1161,7,ResultCount,list result in scalar context; select a slot or capture with [...],Scalar projection inside a record,clear,0
+9,DBIx-Class-0.082844,lib/DBIx/Class/SQLMaker/Oracle.pm,168,7,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Loop accumulator and corresponding array lengths,clear,0
+10,DBIx-Class-0.082844,lib/DBIx/Class/SQLMaker/Oracle.pm,181,7,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Loop accumulator and corresponding array lengths,clear,0
+11,DBIx-Class-0.082844,lib/DBIx/Class/SQLMaker/Oracle.pm,182,22,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Loop accumulator and corresponding array lengths,clear,0
+12,DBIx-Class-0.082844,lib/DBIx/Class/SQLMaker/Oracle.pm,185,54,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Loop accumulator and corresponding array lengths,clear,0
+13,DBIx-Class-0.082844,lib/DBIx/Class/Schema/Versioned.pm,729,11,TypeMismatch,"numeric operand: expected Num, got Undef",List context of gettimeofday,clear,0
+14,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI.pm,1173,9,TypeMismatch,"numeric operand: expected Num, got Str",Version number components and nested list projection,clear,0
+15,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI.pm,1179,19,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Version number components and nested list projection,clear,0
+16,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI.pm,2482,11,TypeMismatch,cannot index ArrayRef<Unchecked> | Undef,Version number components and nested list projection,clear,0
+17,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI/Cursor.pm,257,4,Syntax,expected {,Imported try in expression position,clear,0
+18,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI/Cursor.pm,273,3,Syntax,expected },Imported try in expression position,clear,0
+19,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI/Pg.pm,193,47,Syntax,incomplete or invalid Perl expression,Imported try before short-circuit operator,clear,0
+20,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBIHacks.pm,424,17,UnknownField,unknown field multiplying,Finite keys in a loop populating nested fields,clear,0
+21,DBIx-Class-0.082844,lib/DBIx/Class/Storage/TxnScopeGuard.pm,74,7,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Reference address comparison,clear,0
+22,DBIx-Class-0.082844,lib/SQL/Translator/Parser/DBIx/Class.pm,430,9,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Key iteration over source hash,clear,0
+23,DateTime-1.68,lib/DateTime.pm,183,16,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Month index depends on an external validator,retain,0
+24,DateTime-1.68,lib/DateTime.pm,748,21,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Month index depends on an external validator,retain,0
+25,DateTime-1.68,lib/DateTime.pm,749,17,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Month index depends on an external validator,retain,0
+26,DateTime-1.68,lib/DateTime.pm,1899,39,TypeMismatch,"numeric operand: expected Num, got Undef",Implicit parameter list with unknown length,clear,0
+27,DateTime-1.68,lib/DateTime.pm,1899,57,TypeMismatch,"numeric operand: expected Num, got Undef",Implicit parameter list with unknown length,clear,0
+28,Email-MIME-1.954,lib/Email/MIME.pm,568,41,ResultCount,list result in scalar context; select a slot or capture with [...],Array return in count context,clear,0
+29,Email-MIME-1.954,lib/Email/MIME.pm,912,7,ResultCount,list result in scalar context; select a slot or capture with [...],Array return in count context,clear,0
+30,HTTP-Message-7.04,lib/HTTP/Headers/Auth.pm,97,5,DuplicateDefinition,duplicate definition of HTTP::Headers::www_authenticate,Explicit removal before redefinition,clear,0
+31,HTTP-Message-7.04,lib/HTTP/Headers/Auth.pm,98,5,DuplicateDefinition,duplicate definition of HTTP::Headers::proxy_authenticate,Explicit removal before redefinition,clear,0
+32,Moo-2.005005,lib/Moo/HandleMoose.pm,121,27,TypeMismatch,cannot index Int,Nested list context in grep,clear,0
+33,PPI-1.236,lib/PPI/Document.pm,604,4,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Captured separator proves nonempty split,clear,0
+34,PPI-1.236,lib/PPI/Document.pm,628,3,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Captured separator proves nonempty split,clear,0
+35,PPI-1.236,lib/PPI/Document/Normalized.pm,275,10,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Unary prototype before comparison,clear,0
+36,PPI-1.236,lib/PPI/Element.pm,162,18,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Reference address comparison,clear,0
+37,PPI-1.236,lib/PPI/Element.pm,181,18,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Reference address comparison,clear,0
+38,PPI-1.236,lib/PPI/Element.pm,721,9,TypeMismatch,cannot index ArrayRef<Unchecked> | Undef,Location may be absent before indexing,retain,0
+39,PPI-1.236,lib/PPI/Element.pm,853,31,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Reference address comparison,clear,0
+40,PPI-1.236,lib/PPI/Normal/Standard.pm,84,20,TypeMismatch,cannot index Int,Scalar map count used as a hash reference,retain,0
+41,PPI-1.236,lib/PPI/Token/Number/Exp.pm,60,6,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Numeric mantissa and exponent after normalization,clear,0
+42,PPI-1.236,lib/PPI/Token/Number/Exp.pm,62,3,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Numeric mantissa and exponent after normalization,clear,0
+43,PPI-1.236,lib/PPI/Token/Number/Exp.pm,75,19,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Numeric mantissa and exponent after normalization,clear,0
+44,PPI-1.236,lib/PPI/Token/Number/Exp.pm,76,19,TypeMismatch,"numeric operand: expected Num, got Num | Str | Undef",Numeric mantissa and exponent after normalization,clear,0
+45,PPI-1.236,lib/PPI/Token/Number/Exp.pm,76,36,TypeMismatch,"numeric operand: expected Num, got Num | Str | Undef",Numeric mantissa and exponent after normalization,clear,0
+46,Test-Simple-1.302226,lib/Test/Builder.pm,139,48,UnknownField,unknown field Original_Pid,Probe before record initialization,clear,0
+47,Test-Simple-1.302226,lib/Test/Builder.pm,139,73,UnknownField,unknown field Original_Pid,Probe before record initialization,clear,0
+48,Test-Simple-1.302226,lib/Test/Builder.pm,689,33,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Explicit numeric conversion,clear,0
+49,Test-Simple-1.302226,lib/Test/Builder/Tester.pm,232,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Line number from caller,clear,0
+50,Test-Simple-1.302226,lib/Test/Builder/Tester.pm,385,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Line number from caller,clear,0
+51,Test-Simple-1.302226,lib/Test2/Compare/Delta.pm,290,17,TypeMismatch,"numeric operand: expected Num, got Int | Str",Numeric default and nested record values,clear,0
+52,Test-Simple-1.302226,lib/Test2/Compare/Delta.pm,291,61,TypeMismatch,"numeric operand: expected Num, got Int | Str",Numeric default and nested record values,clear,0
+53,Test-Simple-1.302226,lib/Test2/Compare/Delta.pm,303,26,UnknownField,unknown field id,Numeric default and nested record values,clear,1
+54,Test-Simple-1.302226,lib/Test2/Compare/Delta.pm,304,26,UnknownField,unknown field id,Numeric default and nested record values,clear,1
+55,Test-Simple-1.302226,lib/Test2/Event.pm,173,21,ResultCount,list result in scalar context; select a slot or capture with [...],Scalar context of record values,clear,0
+56,Test-Simple-1.302226,lib/Test2/Event.pm,175,22,ResultCount,list result in scalar context; select a slot or capture with [...],Scalar context of record values,clear,0
+57,Test-Simple-1.302226,lib/Test2/IPC/Driver/Files.pm,112,16,TypeMismatch,"numeric operand: expected Num, got Undef",Unknown-length positional return,clear,1
+58,Test-Simple-1.302226,lib/Test2/Mock.pm,18,5,DuplicateDefinition,duplicate definition of Test2::Mock::new,Forward declaration with a body,clear,0
+59,Test-Simple-1.302226,lib/Test2/Util.pm,52,21,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Numeric components of the Perl version,clear,0
+60,Test-Simple-1.302226,lib/Test2/Util.pm,52,39,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Numeric components of the Perl version,clear,0
+61,Test-Simple-1.302226,lib/Test2/Util.pm,52,57,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Numeric components of the Perl version,clear,0
+62,Test-Simple-1.302226,lib/Test2/Workflow/BlockBase.pm,59,44,TypeMismatch,"element assignment: expected Tuple<> | Tuple<Unchecked, Unchecked>, got ArrayRef<Never> | Tuple<> | Tuple<Unchecked, Unchecked>",Resizing unbounded array storage,clear,0
+63,URI-5.40,lib/URI/_server.pm,152,45,TypeMismatch,"numeric operand: expected Num, got Undef",Default port requires an overriding method,retain,0
+64,libwww-perl-6.83,lib/LWP/ConnCache.pm,79,27,TypeMismatch,"index: expected Num, got ArrayRef<Int>",Reverse numeric range,clear,0
+65,libwww-perl-6.83,lib/LWP/Debug.pm,49,25,UnknownField,unknown field trace,Finite keys in a loop populating a hash,clear,0
+66,libwww-perl-6.83,lib/LWP/Debug.pm,50,25,UnknownField,unknown field debug,Finite keys in a loop populating a hash,clear,0
+67,libwww-perl-6.83,lib/LWP/Debug.pm,51,25,UnknownField,unknown field conns,Finite keys in a loop populating a hash,clear,0
+68,libwww-perl-6.83,lib/LWP/Protocol/file.pm,70,24,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Cached file test and stat tuple,clear,0
+69,libwww-perl-6.83,lib/LWP/Protocol/http.pm,371,18,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Time initialized under a different condition,retain,0
+70,libwww-perl-6.83,lib/LWP/UserAgent.pm,165,21,TypeMismatch,"argument 2 of progress: expected Num, got Str",Status-dependent argument and file size,clear,0
+71,libwww-perl-6.83,lib/LWP/UserAgent.pm,250,21,TypeMismatch,"argument 2 of progress: expected Num, got Str",Status-dependent argument and file size,clear,0
+72,libwww-perl-6.83,lib/LWP/UserAgent.pm,1114,42,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Status-dependent argument and file size,clear,0
+73,libwww-perl-6.83,lib/LWP/UserAgent.pm,1118,45,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Status-dependent argument and file size,clear,0
+new-89,DateTime-1.68,lib/DateTime/PP.pm,89,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Derived month must be in the cumulative table,retain,0
+new-100,DateTime-1.68,lib/DateTime/PP.pm,100,17,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Derived month must be in the cumulative table,retain,0
+new-351,Mojolicious-9.55,lib/Mojo/DOM.pm,351,36,TypeMismatch,cannot index ArrayRef<Unchecked> | Undef,Conditional empty return before dereference,retain,0

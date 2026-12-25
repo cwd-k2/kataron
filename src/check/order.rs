@@ -1,7 +1,11 @@
-//! Integer comparison facts valid along one control-flow path.
+//! Comparison and file-test facts valid along one control-flow path.
 use super::*;
 #[derive(Default, Clone)]
-pub(super) struct Facts(Vec<(String, String, bool)>);
+pub(super) struct Facts {
+    comparisons: Vec<(String, String, bool)>,
+    pub(super) stat_cache: bool,
+    pub(super) version_sources: BTreeSet<String>,
+}
 fn comparison(s: &str) -> Option<(&str, &str, &str)> {
     ["<=", ">=", "==", "!=", "<", ">"]
         .into_iter()
@@ -15,7 +19,7 @@ fn term(s: &str) -> bool {
 }
 impl Facts {
     pub fn add(&mut self, text: &str, truth: bool) {
-        if self.0.len() >= 64 {
+        if self.comparisons.len() >= 64 {
             return;
         }
         let Some((x, op, y)) = comparison(text) else {
@@ -37,20 +41,25 @@ impl Facts {
             }
         };
         match op {
-            "<" | "<=" => self.0.push((x.into(), y.into(), op == "<")),
-            ">" | ">=" => self.0.push((y.into(), x.into(), op == ">")),
+            "<" | "<=" => self.comparisons.push((x.into(), y.into(), op == "<")),
+            ">" | ">=" => self.comparisons.push((y.into(), x.into(), op == ">")),
             "==" => {
-                self.0.push((x.into(), y.into(), false));
-                self.0.push((y.into(), x.into(), false))
+                self.comparisons.push((x.into(), y.into(), false));
+                self.comparisons.push((y.into(), x.into(), false))
             }
             _ => {}
         }
     }
     pub fn invalidate(&mut self, name: &str) {
-        self.0.retain(|(a, b, _)| a != name && b != name)
+        self.version_sources.retain(|s| !s.starts_with(name));
+        self.comparisons.retain(|(a, b, _)| a != name && b != name)
     }
     pub fn common(&mut self, other: &Self) {
-        self.0.retain(|edge| other.0.contains(edge))
+        self.stat_cache &= other.stat_cache;
+        self.version_sources
+            .retain(|k| other.version_sources.contains(k));
+        self.comparisons
+            .retain(|edge| other.comparisons.contains(edge))
     }
     fn reaches(&self, x: &str, y: &str, strict: bool) -> bool {
         let mut seen = BTreeSet::new();
@@ -67,7 +76,7 @@ impl Facts {
                     return true;
                 }
             }
-            for (src, dst, less) in &self.0 {
+            for (src, dst, less) in &self.comparisons {
                 if src == node {
                     pending.push((dst, lt || *less))
                 } else if let (Ok(a), Ok(b)) = (node.parse::<i128>(), src.parse::<i128>()) {

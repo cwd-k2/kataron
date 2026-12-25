@@ -201,7 +201,10 @@ impl<'a> Expr<'a> {
         self.node.parent().is_some_and(|n| n.parent().is_none())
     }
     pub fn declaration_candidates(self) -> Vec<Self> {
-        if self.surface.is_some() {
+        if self
+            .contracts()
+            .is_some_and(|c| !c.regions.is_empty() || !c.terms.is_empty())
+        {
             self.statements()
         } else {
             self.children()

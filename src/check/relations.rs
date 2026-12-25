@@ -1,6 +1,14 @@
 //! Local dependencies between lexicals. Keys are declaration sites, so
 //! shadowing never turns a fact about an outer binding into a new one.
 use super::*;
+#[derive(PartialEq, Eq)]
+pub(super) enum Shape {
+    Words(Vec<String>),
+    Contains(String),
+    // A field initialized to zero is only assigned after its companion
+    // has become defined. The implication must survive every incoming edge.
+    Zero(String, String),
+}
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Relation {
     #[default]
@@ -9,8 +17,12 @@ pub(super) enum Relation {
     Repeated(usize),
     Last(usize),
     Index(usize),
+    PresentAt(usize),
     HashKey,
+    KeyOf(usize),
     Nonempty,
+    Accumulator,
+    DecimalPart,
 }
 impl Check<'_> {
     fn id_of(&self, n: Expr<'_>) -> Option<usize> {
@@ -19,10 +31,11 @@ impl Check<'_> {
     pub(super) fn forget(&mut self, key: &Binding) {
         if let Some(s) = self.env.get_mut(key) {
             let id = s.def.start;
+            s.shape = None;
             s.relation = Relation::None;
             s.numeric = false;
             for v in self.env.values_mut() {
-                if matches!(v.relation,Relation::DefinedWhen(i)|Relation::Repeated(i)|Relation::Last(i)|Relation::Index(i) if i == id)
+                if matches!(v.relation,Relation::DefinedWhen(i)|Relation::Repeated(i)|Relation::Last(i)|Relation::PresentAt(i)|Relation::Index(i)|Relation::KeyOf(i) if i == id)
                 {
                     v.relation = Relation::None;
                 }
@@ -45,20 +58,59 @@ impl Check<'_> {
                 .map(Relation::Last),
             _ => None,
         };
+        let shape = match rhs.kind() {
+            "quoted_word_list" => Some(Shape::Words(
+                rhs.get("content")
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect(),
+            )),
+            "anonymous_hash_expression" => {
+                let list = rhs.first().map_or_else(Vec::new, Expr::list);
+                let field = |v: &str| {
+                    list.chunks_exact(2)
+                        .find(|p| p[1].text() == v)
+                        .and_then(|p| crate::extension::literal(p[0]))
+                        .map(str::to_owned)
+                };
+                field("0")
+                    .zip(field("undef"))
+                    .map(|(k, v)| Shape::Zero(k, v))
+            }
+            _ => None,
+        };
         if let Some(s) = self.env.get_mut(&self.program.binding(var)) {
+            s.shape = shape.map(std::sync::Arc::new);
             s.relation = relation.unwrap_or_default();
         }
     }
     pub(super) fn iterator_relation(&self, list: Expr<'_>) -> Relation {
+        if list.kind() == "parenthesized_expression" && list.list().len() == 1 {
+            return self.iterator_relation(list.first().unwrap());
+        }
         if list.kind() == "sort_expression" {
             if let Some(input) = list.field("list") {
                 return self.iterator_relation(input);
             }
         }
         if matches!(self.program.instruction(list).op, Op::Builtin("keys")) {
-            return Relation::HashKey;
+            let key = list
+                .first()
+                .map(|v| v.first().and_then(Expr::first).unwrap_or(v));
+            return key
+                .and_then(|v| self.id_of(v))
+                .map_or(Relation::HashKey, Relation::KeyOf);
         }
         if list.get("operator") == ".." && list.get("left") == "0" {
+            if let Some(name) = list
+                .field("right")
+                .filter(|x| x.kind() == "arraylen")
+                .and_then(|x| x.text().strip_prefix("$#"))
+            {
+                if let Some(slot) = self.env.get(&Binding::Named(format!("@{name}"))) {
+                    return Relation::Index(slot.def.start);
+                }
+            }
             if let Some(Relation::Last(count)) = list
                 .field("right")
                 .and_then(|v| self.env.get(&self.program.binding(v)))
@@ -68,6 +120,23 @@ impl Check<'_> {
             }
         }
         Relation::None
+    }
+    pub(super) fn key_of(&self, key: Expr<'_>, owner: &Binding) -> bool {
+        matches!((self.env.get(&self.program.binding(key)).map(|s|s.relation),self.env.get(owner)),(Some(Relation::KeyOf(id)),Some(slot)) if slot.def.start==id)
+    }
+    pub(super) fn assume_element(&mut self, element: Expr<'_>, defined: bool) {
+        let (Some(base), Some(index)) = (element.first(), element.field("index")) else {
+            return;
+        };
+        let array = self.element_binding(element, base);
+        let id = self.id_of(index);
+        if let Some(slot) = self.env.get_mut(&array) {
+            if let Some(id) = id.filter(|_| defined && index.kind() == "scalar") {
+                slot.relation = Relation::PresentAt(id);
+            } else if index.text().parse::<isize>().is_ok() {
+                slot.relation = Relation::Nonempty;
+            }
+        }
     }
     pub(super) fn in_range(&self, array: &Binding, index: Expr<'_>) -> bool {
         matches!((self.env.get(array).map(|s|s.relation), self.env.get(&self.program.binding(index)).map(|s|s.relation)),(Some(Relation::Repeated(a)),Some(Relation::Index(b))) if a==b)

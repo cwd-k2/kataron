@@ -61,16 +61,41 @@ impl Check<'_> {
                 let Some(slot) = self.env.get(&binding) else {
                     return;
                 };
-                let Some(field) = node.field("key").and_then(crate::extension::literal) else {
+                let Some(index) = node.field("key") else {
                     return;
+                };
+                let keys = if let Some(key) = crate::extension::literal(index) {
+                    vec![key.to_owned()]
+                } else {
+                    match self
+                        .env
+                        .get(&self.program.binding(index))
+                        .and_then(|v| v.shape.as_deref())
+                    {
+                        Some(relations::Shape::Words(keys)) => keys.clone(),
+                        _ => return,
+                    }
                 };
                 let Record(fields) = &slot.current else {
                     return;
                 };
-                let mut nested = fields.get(field).map_or(Undef, |(t, _)| t.clone());
+                let mut updated = fields.clone();
                 path.pop();
-                if update_path(&mut nested, &mut path, value) {
-                    self.write_binding(binding, key, &nested, true);
+                for field in keys {
+                    let (child, _) = updated.entry(field).or_insert((Undef, false));
+                    if !update_path(child, &mut path.clone(), value) {
+                        return;
+                    }
+                }
+                let ids = slot.origins.clone();
+                self.body.writes.extend(&ids);
+                for slot in self
+                    .env
+                    .values_mut()
+                    .filter(|s| !s.origins.is_disjoint(&ids))
+                {
+                    slot.current = Record(updated.clone());
+                    slot.shape = None;
                 }
                 return;
             }
@@ -137,10 +162,16 @@ impl Check<'_> {
             } else {
                 parent
             }
+        } else if flexible && base.kind() == "hash_element_expression" {
+            self.subscript(base, false, true)
         } else {
-            self.expr(base)
+            self.scalar(base)
         };
-        if flexible && !direct && container != Undef && container.defined() != container {
+        if (flexible || base.kind() == "array_element_expression" && !self.env.contains_key(&root))
+            && !direct
+            && container != Undef
+            && container.defined() != container
+        {
             let defined = container.defined();
             if matches!(defined, Record(_) | Array(_) | Hash(_) | TupleRef(_))
                 || matches!(&defined, Union(ts) if ts.iter().all(|t| matches!(t, Array(_) | TupleRef(_) | Record(_) | Hash(_))))
@@ -218,6 +249,13 @@ impl Check<'_> {
         {
             return Unknown;
         }
+        if let (Some(index), Array(elem)) = (n.field("index"), &container) {
+            if matches!((self.env.get(&binding).map(|s|s.relation),self.env.get(&self.program.binding(index))),
+                (Some(Relation::PresentAt(i)),Some(s)) if i==s.def.start)
+            {
+                return elem.defined();
+            }
+        }
         if n.field("index").is_some_and(|index| {
             self.in_range(&binding, index)
                 || matches!(index.text(), "0" | "-1")
@@ -250,7 +288,7 @@ impl Check<'_> {
             }
             t @ (Tuple(_) | TupleRef(_) | Array(_)) => array_slot(t, n.get("index"), write),
             Hash(t) => {
-                if write {
+                if write || n.field("key").is_some_and(|k| self.key_of(k, &binding)) {
                     *t
                 } else {
                     t.nullable()

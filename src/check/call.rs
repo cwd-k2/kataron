@@ -21,6 +21,11 @@ impl Check<'_> {
         } else {
             n.get("function")
         };
+        let name = if method {
+            name
+        } else {
+            name.strip_prefix("CORE::").unwrap_or(name)
+        };
         let nodes = if let Some((_, args)) = direct {
             args.to_vec()
         } else {
@@ -96,6 +101,7 @@ impl Check<'_> {
         }
         if !method && matches!(name, "push" | "unshift") && !nodes.is_empty() {
             let target = self.array_type(nodes[0]);
+            self.forget(&self.program.binding(nodes[0]));
             let base = if nodes[0].text().starts_with("@$") {
                 nodes[0].first().and_then(Expr::first).unwrap_or(nodes[0])
             } else {
@@ -105,6 +111,16 @@ impl Check<'_> {
                 self.bound(base).is_none() && self.env.contains_key(&self.program.binding(base));
             let mut added = vec![];
             for x in &nodes[1..] {
+                if x.kind() == "conditional_expression" && matches!(target, Array(_)) {
+                    let elem = self.produced_element(*x);
+                    if let Array(expected) = &target {
+                        if !flexible {
+                            self.check_arg(*x, expected, &elem, name);
+                        }
+                    }
+                    added.push(elem);
+                    continue;
+                }
                 let t = self.list_value(*x);
                 let items = match t {
                     Tuple(xs) => xs,
@@ -218,7 +234,11 @@ impl Check<'_> {
                 None
             }
         } else {
-            let local = self.lookup(name);
+            let local = if n.get("function").starts_with("CORE::") {
+                None
+            } else {
+                self.lookup(name)
+            };
             if let Some(f) = &local {
                 mutates.clone_from(&f.mutates);
                 parameters = f.parameters.clone()
@@ -356,10 +376,10 @@ impl Check<'_> {
             }
         }
         let mut extra = Effects::default();
-        if let Some(key) = effect_key {
+        if let Some(key) = &effect_key {
             match self
                 .rules
-                .emissions(&key, &nodes, &args[usize::from(method)..])
+                .emissions(key, &nodes, &args[usize::from(method)..])
             {
                 Ok(rows) => {
                     for (label, steps) in rows {
@@ -555,6 +575,29 @@ impl Check<'_> {
             return self.unresolved(n, &args, format!("no rule matches the arguments of {name}"));
         }
         if method {
+            if name == "can" && args.len() == 2 && !spread {
+                // UNIVERSAL::can returns an unbound code reference or undef.
+                // Retain the invocant parameter. No purity assumption for an
+                // external override, nor a fixed signature for dynamic names.
+                self.body.uncertain = true;
+                let target = effect_key
+                    .as_deref()
+                    .and_then(|k| k.strip_suffix("::can"))
+                    .zip(crate::extension::literal(args[1].0))
+                    .and_then(|(pkg, method)| self.idx.get(&qualify(pkg, method)));
+                let sig = target.map_or_else(
+                    || crate::types::Sig {
+                        implicit_args: true,
+                        requires: vec![],
+                        vars: vec![],
+                        args: vec![],
+                        ret: Unknown,
+                        effects: None,
+                    },
+                    |f| f.sig.clone(),
+                );
+                return Fn(Box::new(sig)).nullable();
+            }
             if matches!(name, "isa" | "DOES") && args.len() == 2 {
                 // UNIVERSAL returns a truth value. An override outside this
                 // workspace may have effects, so never infer purity here.

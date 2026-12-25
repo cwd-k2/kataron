@@ -861,3 +861,199 @@ fn equality_does_not_force_object_parameters_to_numbers() {
     assert!(codes("my $a: +{n:Int} = {n=>0}; $a->{n}=1.5;").contains(&"TypeMismatch"));
     assert!(codes("my $r = {}; my $n = $r + 1;").contains(&"TypeMismatch"));
 }
+
+#[test]
+fn forward_declarations_and_explicit_replacements_are_not_duplicate_bodies() {
+    for source in [
+        "sub run; sub run { 3 } my $n=run();",
+        "sub run { 'old' } BEGIN { undef &run; } sub run { 3 } my $n=run();",
+    ] {
+        let r = report(source);
+        assert!(r.issues.is_empty(), "{:?}", r.issues);
+        assert_eq!(inferred(&r, "$n"), "Int");
+    }
+    for source in [
+        "sub run; sub run {1} sub run {2}",
+        "sub run {1} BEGIN { undef &other; } sub run {2}",
+        "sub run {1} BEGIN { undef &run; } sub run {2} sub run {3}",
+    ] {
+        assert!(codes(source).contains(&"DuplicateDefinition"), "{source}")
+    }
+}
+
+#[test]
+fn package_scope_and_imported_block_calls_preserve_following_declarations() {
+    for header in ["", "use Kataron; sub value($x: Int): Int { $x }"] {
+        let r = report(&format!(
+            "package Top; {header} {{ package Nested; }} sub tail {{ 5 }} my $x=Top::tail();"
+        ));
+        assert_eq!(inferred(&r, "$x"), "Int", "{:?}", r.issues);
+    }
+    let r = report("use Try::Tiny; try { 1 } or warn 'bad'; sub following { 1 }");
+    assert!(
+        r.issues.iter().all(|d| d.code == "Unchecked"),
+        "{:?}",
+        r.issues
+    );
+    assert!(inferred(&r, "following").ends_with(" -> Int"));
+    assert!(!codes("use Try::Tiny; try { 1 } or ;").is_empty());
+}
+
+#[test]
+fn scalar_and_list_consumers_project_each_return_path() {
+    let r = report(
+        r#"
+        sub items { my @xs=(1,2); return @xs; }
+        my $n=items(); my ($a,$b)=items();
+        sub absent {return ()}
+        my $empty=absent();
+        my @clock=Time::HiRes::gettimeofday();
+        my $micros=$clock[1];
+        my $seconds=Time::HiRes::gettimeofday();
+        my $count=map { $_=>1 } qw(a b);
+        my $bad=$count->{a};
+    "#,
+    );
+    for key in ["$n", "$a", "$b", "$micros", "$count"] {
+        assert_eq!(inferred(&r, key), "Int", "{key} {:?}", r.issues);
+    }
+    assert_eq!(inferred(&r, "$empty"), "Undef");
+    assert_eq!(inferred(&r, "$seconds"), "Num");
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch"],
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn index_evidence_expires_on_resize_and_does_not_cover_conditional_pushes() {
+    let r = report(
+        r#"
+        my @keys=@_; my @lens;
+        for (@keys){push @lens,length($_);}
+        for my $i (0..$#keys){my $inside=$lens[$i];}
+        my $outside=$lens[8];
+        push @keys,'extra';
+        for my $j (0..$#keys){my $changed=$lens[$j];}
+        my @some;
+        for (@keys){push @some,length($_) if $_;}
+        for my $k (0..$#keys){my $partial=$some[$k];}
+    "#,
+    );
+    assert_eq!(inferred(&r, "$inside"), "Int", "{:?}", r.issues);
+    for name in ["$outside", "$changed", "$partial"] {
+        assert!(
+            inferred(&r, name).contains("Undef"),
+            "{name}: {}",
+            inferred(&r, name)
+        );
+    }
+}
+
+#[test]
+fn split_can_only_use_a_matching_live_capture() {
+    for (pre, pat, defined) in [
+        ("", r"/(\t)/", true),
+        ("", r"/\t/", false),
+        ("", r"/(,)/", false),
+        ("$s='';", r"/(\t)/", false),
+    ] {
+        let r = report(&format!(
+            r#"sub measure {{
+            my $s=shift; return 0 if $s !~ /\t/; {pre}
+            my $last;
+            for my $part (split({pat},$s)) {{ $last=length $part; }}
+            my $result=$last;
+        }}"#
+        ));
+        assert_eq!(
+            inferred(&r, "$result"),
+            if defined { "Int" } else { "Int | Undef" },
+            "{pre} {pat}"
+        );
+    }
+}
+
+#[test]
+fn universal_can_keeps_a_known_method_signature_and_local_overrides() {
+    let r = report(
+        r#"
+        package Field;
+        sub read_value($self: Str,$index: Int): Str {"ok"}
+        my $reader=Field->can('read_value');
+        if($reader){my $value=$reader->('Field',2); my $bad=$reader->('Field','no');}
+        package Override;
+        sub can($self: Str,$name: Str): Int {1}
+        my $own=Override->can('x');
+    "#,
+    );
+    assert!(inferred(&r, "$reader").contains("Undef"));
+    assert_eq!(inferred(&r, "$value"), "Str", "{:?}", r.issues);
+    assert_eq!(inferred(&r, "$own"), "Int");
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch"],
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn lexical_guards_do_not_launder_bad_operands_or_declared_storage() {
+    for source in [
+        r"my $n='-oops'; $n =~ s/^\-//; my $bad=$n+1;",
+        r"my ($a,$b)=split /e/, 'nope'; $a =~ s/^\-//; my $bad=$a+1;",
+        r"my $x: +{width: Int} = +{width=>1}; $x->{width} ||= 'wide';",
+        r"my @a: Array<Int> = (2,3); push @a, (shift ? 'oops' : 4);",
+        r"my $s: Str='no'; my $v=$s+2;",
+    ] {
+        assert!(
+            codes(source).contains(&"TypeMismatch"),
+            "{source}: {:?}",
+            codes(source)
+        );
+    }
+    assert!(
+        codes("my $h=+{}; my $ok=!$h->{x} || $h->{x}==0; my $bad=$h->{oops};")
+            .contains(&"UnknownField")
+    );
+}
+
+#[test]
+fn defined_index_and_file_test_facts_require_a_live_guard() {
+    let r = report(
+        r#"
+        my @a: Array<Int> = (1, 2); my $i=shift;
+        if(defined $a[$i]){
+            my $value=$a[$i];
+            $i=9;
+            my $changed=$a[$i];
+        }
+        if(-r _){ my @st=stat(_); my $atime=$st[8]; }
+        my @maybe=stat(_); my $stime=$maybe[8];
+    "#,
+    );
+    for key in ["$value", "$atime"] {
+        assert_eq!(inferred(&r, key), "Int", "{key} {:?}", r.issues);
+    }
+    for key in ["$changed", "$stime"] {
+        assert_eq!(inferred(&r, key), "Int | Undef", "{key} {:?}", r.issues);
+    }
+}
+
+#[test]
+fn try_callback_returns_do_not_constrain_the_enclosing_function() {
+    let r = report(
+        r#"use Try::Tiny;
+        sub run(): Int { try { return 'text' } or warn 'no'; return 2; }
+    "#,
+    );
+    assert!(
+        r.issues.iter().all(|d| d.code == "Unchecked"),
+        "{:?}",
+        r.issues
+    );
+    assert!(inferred(&r, "run").ends_with(" -> Int"));
+}

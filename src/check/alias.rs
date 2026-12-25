@@ -55,6 +55,21 @@ impl Check<'_> {
             .values_mut()
             .filter(|s| !s.origins.is_disjoint(&ids))
         {
+            slot.shape = match (slot.shape.as_deref(), key, &slot.current) {
+                (Some(relations::Shape::Zero(flag, dep)), Some(name), Record(fs))
+                    if name == dep
+                        && value.defined() == *value
+                        && !value.uncertain()
+                        && *value != Undef
+                        || name == flag
+                            && fs.get(dep).is_some_and(|(t, opt)| {
+                                !opt && !t.uncertain() && *t != Undef && t.defined() == *t
+                            }) =>
+                {
+                    slot.shape.clone()
+                }
+                _ => None,
+            };
             slot.relation = Relation::None;
             slot.numeric = false;
             match &mut slot.current {
@@ -125,6 +140,7 @@ impl Check<'_> {
             .values_mut()
             .filter(|s| !s.origins.is_disjoint(&ids))
         {
+            slot.shape = None;
             slot.relation = Relation::None;
             slot.numeric = false;
             slot.current = match self.out.storage.get(&slot.def.start) {

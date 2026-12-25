@@ -2,9 +2,9 @@
 //! array reference occupies exactly one slot. Do not repeat evaluation.
 use super::*;
 
-fn scalar_projection(t: Ty) -> Ty {
+pub(super) fn scalar_projection(t: Ty) -> Ty {
     match t {
-        Context(s, _) => *s,
+        Context(s, _) => scalar_projection(*s),
         Union(arms) => arms
             .into_iter()
             .map(scalar_projection)
@@ -17,8 +17,26 @@ fn scalar_projection(t: Ty) -> Ty {
 // An array reference is one value even if it contains multiple elements.
 fn list_projection(t: Ty) -> Ty {
     match t {
-        Context(_, list) => *list,
+        Context(_, list) => list_projection(*list),
         Union(arms) if arms.iter().any(|v| matches!(v, Tuple(_) | Context(..))) => {
+            if arms
+                .iter()
+                .any(|v| matches!(v,Context(_,xs) if matches!(xs.as_ref(),Array(_))))
+            {
+                return arms
+                    .into_iter()
+                    .map(|v| {
+                        let list = matches!(v, Context(..));
+                        match list_projection(v) {
+                            Array(t) if list => *t,
+                            Tuple(xs) => xs.into_iter().fold(Never, Ty::join),
+                            other => other,
+                        }
+                    })
+                    .fold(Never, Ty::join)
+                    .array();
+            }
+
             let rows: Vec<_> = arms
                 .into_iter()
                 .map(|arm| match list_projection(arm) {
@@ -102,12 +120,23 @@ impl Check<'_> {
             return Int;
         }
         let ty = scalar_projection(ty);
-        if inner.kind() == "anonymous_slice_expression" {
+        if inner.kind() == "anonymous_slice_expression"
+            || (inner.kind() == "do_expression"
+                && inner
+                    .child("block")
+                    .and_then(|b| b.children().last().copied())
+                    .and_then(Expr::first)
+                    .is_some_and(|e| e.kind() == "anonymous_slice_expression"))
+        {
             if let Tuple(values) = ty {
                 return values.into_iter().last().unwrap_or(Undef);
             }
         }
-        if matches!(ty, Tuple(_)) {
+        if let Tuple(items) = &ty {
+            if items.is_empty() && inner.kind() == "stub_expression" {
+                return Undef;
+            }
+
             self.out.emit(
                 n.span(),
                 "ResultCount",
@@ -134,6 +163,10 @@ impl Check<'_> {
                 TupleRef(xs) => Tuple(xs),
                 t => t,
             },
+            "readline_expression" => {
+                self.observe(n, "readline", &Effects::label("IO"));
+                return (Str.array(), true);
+            }
             "slice_expression" => return (self.slice(n), true),
             "map_grep_expression" => self.map_list(n),
             "sort_expression" => self.sorted(n),
@@ -170,7 +203,9 @@ impl Check<'_> {
             }
             _ => self.expr(n),
         };
-        let expands = spread_node(n) || matches!(t, Context(..));
+        let expands = spread_node(n)
+            || matches!(&t,Union(arms) if arms.iter().any(|t|matches!(t,Context(..))))
+            || matches!(t, Context(..));
         (list_projection(t), expands)
     }
     pub(super) fn sorted(&mut self, n: Expr<'_>) -> Ty {
@@ -221,6 +256,7 @@ impl Check<'_> {
     pub(super) fn sequence(&mut self, nodes: Vec<Expr<'_>>) -> Ty {
         let mut slots = vec![];
         let mut spread = Never;
+        let single = nodes.len() == 1;
         for n in nodes {
             let (ty, expansion) = self.list_item(n);
             if ty == Never {
@@ -236,7 +272,7 @@ impl Check<'_> {
                     spread = spread.join(*t.clone());
                     *t
                 }
-                Unknown if expansion => {
+                Unknown if expansion || single && n.kind().ends_with("_call_expression") => {
                     spread = Unknown;
                     Unknown
                 }
@@ -263,6 +299,13 @@ impl Check<'_> {
         }
     }
     pub(super) fn result(&mut self, n: Expr<'_>) -> Ty {
+        if n.kind() == "stub_expression" && n.text() == "()" && self.body.expected.is_none() {
+            return builtins::contexts(Undef, Tuple(vec![]));
+        }
+        if matches!(n.kind(), "array" | "array_deref_expression") && self.body.expected.is_none() {
+            let list = self.list_value(n);
+            return builtins::contexts(Int, list);
+        }
         if n.kind() == "anonymous_slice_expression" {
             let slots = self.list_slice(n);
             let scalar = if let Tuple(xs) = &slots {
@@ -386,7 +429,16 @@ impl Check<'_> {
                 expected.clone().unwrap_or(value)
             };
             self.define(var, expected, current);
-            if i < digits && var.kind() == "scalar" {
+            // Only paired components produced by a scientific-notation
+            // split can use the subsequent sign/decimal normalization.
+            if i<2 && var.kind()=="scalar" && self.bound(var).is_none()
+                && r.is_some_and(|n| n.get("function")=="split" &&
+                    n.field("arguments").is_some_and(|args|matches!(args.list().as_slice(),[sep,input,..] if matches!(sep.get("content"),"e"|"E"|"[eE]"|"[Ee]") && crate::extension::literal(*input).is_none()))){
+                self.env.get_mut(&self.program.binding(var)).unwrap().relation=Relation::DecimalPart;
+            }
+            if (i < digits || r.is_some_and(|expr| expr.kind() == "readline_expression"))
+                && var.kind() == "scalar"
+            {
                 self.env
                     .get_mut(&self.program.binding(var))
                     .unwrap()
@@ -479,7 +531,9 @@ impl Check<'_> {
         }
         Tuple(slots)
     }
-    fn map_result(&mut self, n: Expr<'_>) -> Ty {
+    // Unlike positional destructuring, collecting the elements actually
+    // produced by either arm adds no undef padding for an empty arm.
+    pub(super) fn produced_element(&mut self, n: Expr<'_>) -> Ty {
         if n.kind() == "conditional_expression" {
             if let (Some(cond), Some(a), Some(b)) = (
                 n.field("condition"),
@@ -507,6 +561,7 @@ impl Check<'_> {
         let old = self.env.insert(
             key.clone(),
             Slot {
+                shape: None,
                 relation,
                 numeric: false,
                 origins: Default::default(),
@@ -514,14 +569,27 @@ impl Check<'_> {
                 current: element.clone(),
             },
         );
-        let t = if n.text().starts_with("map") && cb.kind() == "block" && cb.children().len() == 1 {
-            // map flattens its final expression. References stay in one slot.
-            let expr = cb
-                .first()
-                .filter(|s| s.kind() == "expression_statement")
-                .and_then(Expr::first)
-                .unwrap_or(cb);
-            self.map_result(expr)
+        let t = if n.text().starts_with("map") {
+            if cb.kind() == "block" {
+                let saved = self.env.clone();
+                let stmts = cb.children();
+                let ty = if let Some((last, prefix)) = stmts.split_last() {
+                    for stmt in prefix {
+                        self.expr(*stmt);
+                    }
+                    self.produced_element(if last.kind() == "expression_statement" {
+                        last.first().unwrap_or(*last)
+                    } else {
+                        *last
+                    })
+                } else {
+                    Never
+                };
+                self.restore_locals(saved);
+                ty
+            } else {
+                self.produced_element(cb)
+            }
         } else {
             self.expr(cb)
         };

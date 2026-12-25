@@ -10,6 +10,7 @@ pub(super) enum Behavior {
     Warn,
     NumericGuard,
     ClassName,
+    TimeOfDay,
     Address,
 }
 static EXTERNAL: LazyLock<BTreeMap<String, Behavior>> = LazyLock::new(|| {
@@ -42,16 +43,44 @@ impl Check<'_> {
         if self.idx.contains_key(&qualify(&self.pkg, name)) {
             return None;
         }
+        if matches!(behavior, Behavior::TimeOfDay) && args.is_empty() {
+            self.observe(site, name, &Effects::label("IO"));
+            return Some(builtins::contexts(Num, Tuple(vec![Int, Int])));
+        }
         if !matches!(behavior, Behavior::Throw | Behavior::Warn)
             && (args.len() != 1 || lists::spread_node(args[0]))
         {
             return None;
+        }
+        // A unary prototype binds more tightly than == or !=. Without
+        // prototype information Perl's source grammar groups the comparison
+        // as the function argument. Visit the real operands exactly once.
+        if matches!(behavior, Behavior::Address)
+            && site.kind() == "ambiguous_function_call_expression"
+            && matches!(args[0].get("operator"), "==" | "!=")
+            && args[0].field("right").is_some_and(|r| {
+                matches!(self.external(r.get("function")), Some(Behavior::Address))
+            })
+        {
+            let left = args[0].field("left")?;
+            let right = args[0].field("right")?;
+            let a = self.scalar(left);
+            let b = self.scalar(right);
+            if matches!(a, Undef | Int | Num | Str | Bool) || b == Undef {
+                self.out.emit(
+                    site.span(),
+                    "TypeMismatch",
+                    "reference identity needs references",
+                );
+            }
+            return Some(Bool);
         }
         let mut arg = Unknown;
         for a in args {
             arg = self.list_value(*a);
         }
         Some(match behavior {
+            Behavior::TimeOfDay => return None,
             Behavior::Throw => {
                 self.observe(site, name, &Effects::label("Exn"));
                 Never

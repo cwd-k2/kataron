@@ -51,7 +51,15 @@ impl Check<'_> {
         } else {
             self.env.get(&key).map_or(Unknown, |s| s.current.clone())
         };
+        let nonempty = self
+            .env
+            .get(&key)
+            .is_some_and(|s| s.relation == Relation::Nonempty);
+        let numeric = self.env.get(&key).is_some_and(|s| s.numeric);
         self.forget(&key);
+        if let Some(s) = self.env.get_mut(&key) {
+            s.numeric = numeric;
+        }
         match ty {
             Tuple(mut items) => {
                 if self.binding_bound(&key).is_some() {
@@ -120,6 +128,7 @@ impl Check<'_> {
                 }
                 result
             }
+            Array(t) if nonempty => *t,
             Array(t) => t.nullable(),
             Unknown if array.is_none() || array.is_some_and(|x| x.text() == "@_") => Unknown,
             Unknown => {
@@ -186,7 +195,14 @@ impl Check<'_> {
                 }
                 Some(contexts(
                     Str.nullable(),
-                    Tuple(fields.into_iter().map(Ty::nullable).collect()),
+                    if args.is_empty()
+                        && (self.body.open_arguments
+                            || self.env.contains_key(&Binding::Named("@_".into())))
+                    {
+                        Tuple(fields)
+                    } else {
+                        Tuple(fields.into_iter().map(Ty::nullable).collect())
+                    },
                 ))
             }
             "keys" | "values" | "each" if args.len() == 1 => {
@@ -225,13 +241,19 @@ impl Check<'_> {
                         Str,
                         match types.as_slice() {
                             [Tuple(xs)] => Tuple(xs.iter().cloned().rev().collect()),
-                            [Array(t)] if args[0].kind() == "array" => Array(t.clone()),
+                            [Array(t)] if lists::spread_node(args[0]) => Array(t.clone()),
                             _ => types.into_iter().fold(Never, Ty::join).array(),
                         },
                     ),
                     "stat" | "lstat" => {
                         self.observe(n, name, &Effects::label("IO"));
-                        contexts(Bool, Tuple(vec![Int.nullable(); 13]))
+                        let cached = args.first().is_some_and(|a| a.text() == "_")
+                            && self.body.facts.stat_cache;
+                        self.body.facts.stat_cache = cached;
+                        contexts(
+                            Bool,
+                            Tuple(vec![if cached { Int } else { Int.nullable() }; 13]),
+                        )
                     }
                     "localtime" | "gmtime" => {
                         if args.is_empty() {
