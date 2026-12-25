@@ -11,6 +11,11 @@ pub(super) enum Model {
     DecodeJson,
     EncodeJson,
     NewCodec,
+    NewFile,
+    Position,
+    Reposition,
+    EndOfFile,
+    CloseFile,
     PathJoin,
     PathDirectory,
     PathTest,
@@ -38,6 +43,9 @@ impl Check<'_> {
             PathJoin | PathDirectory => (0, usize::MAX),
             PathTest | PathParts => (1, 1),
             NewCodec => (0, 0),
+            NewFile => (0, 3),
+            Position | EndOfFile | CloseFile => (0, 0),
+            Reposition => (2, 2),
             PathTriple => (3, 3),
             PathConstant | PathTemp => (0, 0),
             PathRelative | PathSplit => (1, 2),
@@ -64,6 +72,27 @@ impl Check<'_> {
             return Unknown;
         }
         match model {
+            NewFile | Position | Reposition | EndOfFile | CloseFile => {
+                self.observe(site, "file handle", &Effects::label("IO"));
+                match model {
+                    NewFile => {
+                        let Some(class) = site.field("invocant").filter(|v| v.kind() == "bareword")
+                        else {
+                            return self.unresolved(site, args, "dynamic handle class".into());
+                        };
+                        self.remember_instance(site, index::Instance::Fixed(class.text().into()));
+                        Named(class.text().into()).nullable()
+                    }
+                    Position => Int,
+                    Reposition => {
+                        for (arg, t) in args {
+                            self.check_arg(*arg, &Num, t, "seek position");
+                        }
+                        Bool
+                    }
+                    _ => Bool,
+                }
+            }
             NewCodec => {
                 let class = site.get("invocant");
                 if site

@@ -246,7 +246,23 @@ impl Check<'_> {
         let elem = self.elements(n.field("list"));
         if let Some(cb) = n.field("callback") {
             if cb.kind() == "block" {
+                let relation = n
+                    .field("list")
+                    .map_or(Relation::None, |v| self.iterator_relation(v));
+                let mut saved = vec![];
+                for name in ["$a", "$b"] {
+                    let key = Binding::Named(name.into());
+                    let mut slot = Slot::implicit(elem.clone());
+                    slot.relation = relation;
+                    if !self.env.contains_key(&key) {
+                        self.env.insert(key.clone(), slot);
+                        saved.push(key);
+                    }
+                }
                 self.scoped_block(n, cb, false);
+                for key in saved {
+                    self.env.remove(&key);
+                }
             } else {
                 self.expr(cb);
             }

@@ -4,7 +4,7 @@ The CLI and editor check ordinary Perl without building the project. The [langua
 
 ## Daily scripts
 
-Run `kataron-check --strict --no-project-rules --types fixtures/daily`. The ten fixtures must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
+Run `kataron-check --strict --no-project-rules --types fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/typist/tree/develop/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
 
 | Input | Evidence checked |
 | --- | --- |
@@ -15,7 +15,7 @@ Run `kataron-check --strict --no-project-rules --types fixtures/daily`. The ten 
 | JSON and paths | Known object keys, array elements and File::Spec arguments |
 | Typed arithmetic | Inferred effects, explicit argument and result types, direct Perl execution |
 
-`cargo test --locked --test daily` runs eleven input cases for the nine plain scripts. `make test` runs the typed script with the checker unavailable. `cargo test --locked --test tools daily_json` checks hover, a misspelled key inside an array dereference and the repair. See [library coverage](../reference/extensions.md#standard-library-calls).
+`cargo test --locked --test daily` runs eleven input cases for the nine plain scripts. `make test` runs the same eleven cases with the annotated programs and one additional calculation with the checker unavailable. Each paired example also has a negative static test. `cargo test --locked --test tools daily_json` checks hover, a misspelled key inside an array dereference and the repair. See [library coverage](../reference/extensions.md#standard-library-calls).
 
 ## Notation coverage
 
@@ -54,4 +54,4 @@ The analyzer follows literal package names, quoted imports, `qw` lists and stati
 
 A successful test of a file path cannot guarantee that a later lookup will succeed. The checker retains `Undef` for a fresh `-s` lookup. Use `my $size = -s $file // die $!` when failure must stop execution. Zero is a valid size.
 
-Use the [corpus audit](../audit/perl-corpus.md) to evaluate diagnostic coverage and the [editor review](../reviews/editor.md) for latency. Ordinary unmodified distributions still have unresolved calls. Strict checking is appropriate for boundaries whose inputs and effects are known.
+The [released script audit](../audit/scripts.md) reports results on 21 upstream programs, including four annotation experiments. Use the [corpus audit](../audit/perl-corpus.md) to evaluate diagnostic coverage and the [editor review](../reviews/editor.md) for latency. Ordinary unmodified distributions still have unresolved calls. Strict checking is appropriate for boundaries whose inputs and effects are known.

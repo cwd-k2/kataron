@@ -268,7 +268,11 @@ pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
     if edits.is_empty() {
         return None;
     }
-    let tree = super::parser().parse(mask(src, &edits), None)?;
+    // Discover anchors on the same Perl surface used for final checking.
+    // Otherwise an ambiguous regex can hide later type annotations.
+    let candidate = mask(src, &edits);
+    let tree = super::parser().parse(&candidate, None)?;
+    let tree = super::recover::retry(&candidate, &tree).unwrap_or(tree);
     let mut valid = BTreeSet::new();
     let mut todo = vec![tree.root_node()];
     while let Some(n) = todo.pop() {

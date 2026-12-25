@@ -64,10 +64,17 @@ impl Check<'_> {
 
     pub(in crate::check) fn iteration(&mut self, n: Expr<'_>) -> Ty {
         self.widen_loop_arrays(n);
-        let before = self.env.clone();
+        let mut before = self.env.clone();
         let facts = self.body.facts.clone();
         if let Some(init) = n.field("initialiser") {
             self.expr(init);
+            // The initializer runs even if the first test fails. Retain writes
+            // to outer lexicals and exclude loop-local declarations at exit.
+            for (key, slot) in &mut before {
+                if let Some(current) = self.env.get(key).filter(|s| s.def == slot.def) {
+                    slot.clone_from(current);
+                }
+            }
         }
         let list = n.field("list");
         let mut localized = None;
@@ -130,6 +137,12 @@ impl Check<'_> {
                 topic.numeric = false;
             }
         }
+        let range = self.counted_range(n);
+        if let Some((ref counter, limit)) = range
+            && let Some(slot) = self.env.get_mut(counter)
+        {
+            slot.relation = Relation::Below(limit);
+        }
         if let Some(block) = n.field("block") {
             self.block(block, false);
         } else if let Some(expr) = n.first().filter(|_| !post_test) {
@@ -154,6 +167,9 @@ impl Check<'_> {
             },
             &Void,
         );
+        if let Some((counter, limit)) = range {
+            self.initialized_prefix(n, &counter, limit);
+        }
         if let Some((key, id, ty)) = parallel {
             if let Some(slot) = self.env.get_mut(&key) {
                 slot.current = ty;

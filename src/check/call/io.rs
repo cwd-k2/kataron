@@ -7,6 +7,8 @@ impl Check<'_> {
             "open" | "sysopen" | "opendir" | "close" | "closedir" | "binmode" | "seek"
             | "truncate" | "mkdir" | "rmdir" | "chdir" | "rename" | "link" | "symlink"
             | "flock" | "eof" => Bool,
+            "system" => Int,
+            "printf" => Bool,
             "fileno" => Int.nullable(),
             "tell" => Int, // -1 on error
             "unlink" | "chmod" | "chown" | "utime" => Int,
@@ -52,8 +54,28 @@ impl Check<'_> {
                     self.define(var, annotation, ty);
                     continue;
                 }
-                self.list_value(arg);
-                self.escaped(arg, false);
+                if matches!(
+                    arg.kind(),
+                    "hash_element_expression" | "array_element_expression"
+                ) {
+                    let target = self.element(arg, true);
+                    let ty = Named(
+                        if name == "opendir" {
+                            "DirHandle"
+                        } else {
+                            "IO::Handle"
+                        }
+                        .into(),
+                    )
+                    .nullable();
+                    if !matches!(target, Unknown | Undef | Never) {
+                        self.check_arg(arg, &target, &ty, "handle destination");
+                    }
+                    self.store_element(arg, &ty);
+                } else {
+                    self.list_value(arg);
+                    self.escaped(arg, false);
+                }
             } else {
                 self.list_value(arg);
             }

@@ -8,6 +8,7 @@ mod io;
 mod library;
 mod named;
 mod splice;
+mod template;
 use super::*;
 use crate::index::Function;
 impl Check<'_> {
@@ -132,6 +133,7 @@ impl Check<'_> {
             let rhs = self.expr(nodes[0]);
             return rules::binary("-", self.constants[name].clone(), rhs, &self.given);
         }
+        let mut numeric_context = false;
         let mut mutates = BTreeSet::new();
         let mut parameters = vec![];
         let mut unmatched = false;
@@ -179,6 +181,7 @@ impl Check<'_> {
                             self.remember_instance(n, index::Instance::Fixed(class))
                         }
                     }
+                    numeric_context = !f.annotated;
                     parameters = f.parameters.clone();
                     mutates.clone_from(&f.mutates);
                     variadic = f.variadic;
@@ -210,6 +213,7 @@ impl Check<'_> {
                 self.lookup(name)
             };
             if let Some(f) = &local {
+                numeric_context = !f.annotated;
                 mutates.clone_from(&f.mutates);
                 parameters = f.parameters.clone()
             }
@@ -229,6 +233,7 @@ impl Check<'_> {
                 match self.rules.call(&qualified, &nodes, None, self.names) {
                     Ok(model) => {
                         if model.modeled {
+                            numeric_context = false;
                             variadic = false;
                             chosen = model.signature.map(|sig| (sig.args.len(), sig));
                             inferred = model.result;
@@ -352,6 +357,7 @@ impl Check<'_> {
                 name,
                 target,
                 apply::Application {
+                    numeric_context,
                     args,
                     parameters,
                     mutates,
@@ -388,6 +394,11 @@ impl Check<'_> {
                     .and_then(|k| k.strip_suffix("::can"))
                     .zip(crate::extension::literal(args[1].0))
                     .and_then(|(pkg, method)| self.hierarchy.method(&self.idx, pkg, method));
+                let loaded = target.is_some()
+                    && n.field("invocant").is_some_and(|v| {
+                        v.kind() == "bareword"
+                            && self.body.required_package.as_deref() == Some(v.text())
+                    });
                 let sig = target.map_or_else(
                     || crate::types::Sig {
                         implicit_args: true,
@@ -399,7 +410,8 @@ impl Check<'_> {
                     },
                     |f| f.sig.clone(),
                 );
-                return Fn(Box::new(sig)).nullable();
+                let code = Fn(Box::new(sig));
+                return if loaded { code } else { code.nullable() };
             }
             if matches!(name, "isa" | "DOES") && args.len() == 2 {
                 // UNIVERSAL returns a truth value. An override outside this

@@ -172,9 +172,9 @@ impl Check<'_> {
                         if first && slot.def == other.def {
                             slot.shape = other.shape.clone();
                             slot.relation = other.relation;
-                            if *ta == Never || *tb == Never {
-                                slot.numeric = other.numeric;
-                            }
+                            // Start with the first *live* edge, not the fact
+                            // before the conditional. Both arms may establish it.
+                            slot.numeric = other.numeric || matches!(other.current, Int | Num);
                         }
                         first = false;
                         if slot.shape != other.shape {
@@ -234,6 +234,10 @@ impl Check<'_> {
             } else {
                 a.join(b)
             };
+            // Numeric storage alone is not a textual validation fact.
+            if matches!(slot.current, Int | Num) {
+                slot.numeric = false;
+            }
         }
     }
     pub(super) fn branch(&mut self, n: Expr<'_>, tail: bool) -> Ty {

@@ -2,6 +2,7 @@
 use super::*;
 pub(super) struct Application<'s> {
     pub args: Vec<(Expr<'s>, Ty)>,
+    pub numeric_context: bool,
     pub parameters: Vec<String>,
     pub mutates: BTreeSet<usize>,
     pub inferred: Option<Ty>,
@@ -17,6 +18,7 @@ impl Check<'_> {
         call: Application<'_>,
     ) -> Ty {
         let Application {
+            numeric_context,
             args,
             parameters,
             mutates,
@@ -100,6 +102,15 @@ impl Check<'_> {
             }
         }
         for (i, ((node, actual), expected)) in args.iter().zip(&applied.args).enumerate() {
+            // An inferred numeric demand can use the same digit evidence as
+            // arithmetic at the call site. Explicit contracts still check storage.
+            if numeric_context
+                && *expected == Num
+                && actual.defined() == *actual
+                && self.numeric_text(*node)
+            {
+                continue;
+            }
             let specialized;
             let expected = if let Constraint(base, p) = expected {
                 specialized = Constraint(base.clone(), order::apply(p, &parameters, &args));

@@ -102,7 +102,13 @@ impl Check<'_> {
                 }
                 _ => None,
             };
-            slot.relation = Relation::None;
+            // A store at an array offset cannot shrink its dense prefix.
+            slot.relation = match (&slot.current, slot.relation) {
+                (Array(_), Relation::MinLength(len, _)) if element => {
+                    Relation::MinLength(len, None)
+                }
+                _ => Relation::None,
+            };
             slot.numeric = false;
             match &mut slot.current {
                 Record(fs) | Open(fs, _) => {

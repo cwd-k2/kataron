@@ -1,5 +1,6 @@
 mod contract;
 mod editor;
+mod recover;
 mod surface;
 use crate::{Report, Span};
 pub(crate) use contract::{Contracts, Header, variants};
@@ -25,6 +26,22 @@ fn lines(text: &str) -> Vec<usize> {
     std::iter::once(0)
         .chain(text.match_indices('\n').map(|(i, _)| i + 1))
         .collect()
+}
+// An incremental parse must only reuse nodes from the exact source.
+// Mark successful retries as surface adaptations, like lowered contracts.
+fn parse_document(text: &str, old: Option<&Tree>) -> (Tree, Option<Surface>) {
+    let (tree, surface) = match surface::parse(text) {
+        Some((tree, s)) => (tree, Some(s)),
+        None => (parser().parse(text, old).expect("parser initialized"), None),
+    };
+    if let Some(reparsed) = recover::retry(surface.as_ref().map_or(text, |s| &s.text), &tree) {
+        let original = surface.unwrap_or_else(|| Surface {
+            text: text.to_owned(),
+            contracts: Contracts::default(),
+        });
+        return (reparsed, Some(original));
+    }
+    (tree, surface)
 }
 impl Document {
     /// Decode non-UTF-8 documentation only when Perl has stopped parsing
@@ -71,19 +88,13 @@ impl Document {
         self.recoded
     }
     pub fn new(text: String) -> Self {
-        let (tree, surface) = match surface::parse(&text) {
-            Some((tree, s)) => (tree, Some(s)),
-            None => (
-                parser().parse(&text, None).expect("parser initialized"),
-                None,
-            ),
-        };
+        let (tree, surface) = parse_document(&text, None);
         Self {
+            tree,
             lines: lines(&text),
             packages: Default::default(),
             recoded: false,
             text,
-            tree,
             surface,
         }
     }
@@ -132,21 +143,13 @@ impl Document {
         self.packages.take();
         self.lines = lines(&self.text);
         change.new_end_position = self.point(change.new_end_byte);
-        if let Some((tree, surface)) = surface::parse(&self.text) {
-            self.tree = tree;
-            self.surface = Some(surface);
-            return;
-        }
-        if self.surface.take().is_some() {
-            self.tree = parser()
-                .parse(&self.text, None)
-                .expect("parser initialized");
-            return;
-        }
-        self.tree.edit(&change);
-        self.tree = parser()
-            .parse(&self.text, Some(&self.tree))
-            .expect("parser initialized")
+        let old = if self.surface.is_none() {
+            self.tree.edit(&change);
+            Some(&self.tree)
+        } else {
+            None
+        };
+        (self.tree, self.surface) = parse_document(&self.text, old);
     }
     pub(crate) fn root(&self) -> Expr<'_> {
         Expr {

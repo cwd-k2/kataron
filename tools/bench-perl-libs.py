@@ -3,18 +3,15 @@ import argparse
 import csv
 from collections import Counter
 from dataclasses import dataclass
-import hashlib
 import io
 import json
-import os
 import re
 from pathlib import Path
 from statistics import median
 import subprocess
 import tarfile
 import tempfile
-import time
-from urllib.request import urlopen
+from perl_bench import archive_bytes, check, compare_types, errors, require
 
 
 @dataclass(frozen=True)
@@ -265,19 +262,8 @@ SURVEY = [
 ]
 
 
-def require(ok, message):
-    if not ok:
-        raise RuntimeError(message)
-
-
 def extract(case, root, archives):
-    name = Path(case.archive).name
-    if archives:
-        data = (archives / name).read_bytes()
-    else:
-        with urlopen("https://cpan.metacpan.org/authors/id/" + case.archive, timeout=60) as src:
-            data = src.read()
-    require(hashlib.sha256(data).hexdigest() == case.sha256, f"SHA-256 mismatch for {name}")
+    data = archive_bytes("https://cpan.metacpan.org/authors/id/" + case.archive, case.sha256, archives)
     paths = []
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         for entry in tar:
@@ -295,25 +281,6 @@ def extract(case, root, archives):
     return sorted(paths)
 
 
-def check(binary, files):
-    # Per-process peak RSS, including CLI JSON serialization. Decode outside the timer.
-    with tempfile.TemporaryFile() as output:
-        start = time.perf_counter()
-        with subprocess.Popen([binary, "--no-project-rules", "--json", "--types", *files],
-                              stdout=output) as proc:
-            _, status, usage = os.wait4(proc.pid, 0)
-            proc.returncode = os.waitstatus_to_exitcode(status)
-        elapsed = round((time.perf_counter() - start) * 1000, 1)
-        require(proc.returncode in (0, 1), f"checker exited {proc.returncode}")
-        output.seek(0)
-        report = json.load(output)
-    require(report["files"] == len(files), "incomplete corpus")
-    require(proc.returncode == int(report["errors"] > 0), "inconsistent exit status")
-    require(not any(d["message"] == "inference did not converge" for d in report["diagnostics"]),
-            "non-converging inference")
-    return report, elapsed, usage.ru_maxrss
-
-
 def measure(args, files):
     times = []
     peak = 0
@@ -329,11 +296,6 @@ def measure(args, files):
         del report
     return baseline, dict(errors=baseline["errors"], unchecked=baseline["unchecked"],
                           median_ms=median(times), peak_kib=peak)
-
-
-def errors(report):
-    return Counter((d["file"], d["line"], d["column"], d["code"], d["message"])
-                   for d in report["diagnostics"] if d["severity"] == "error")
 
 
 def editor_check(binary, client, good, bad, expected):
@@ -393,20 +355,6 @@ def audit(case, root, report):
             wanted[key + (row["code"], row["diagnostic"])] = 1
     require(errors(report) == wanted, f"unexpected errors in {archive}: {errors(report) - wanted}, missing {wanted - errors(report)}")
     return len(rows)
-
-
-def compare_types(old, new):
-    # Diagnostics do not account for every unknown inside an inferred type.
-    # A less specific type can be correct, e.g. an open positional argument.
-    def partial(report):
-        return {(t["file"], t["line"], t["column"], t["name"]): "Unchecked" in t["type"]
-                for t in report["types"]}
-
-    before, after = partial(old), partial(new)
-    common = before.keys() & after.keys()
-    return dict(errors=old["errors"], unchecked=old["unchecked"], shared=len(common),
-                became_complete=sum(before[k] and not after[k] for k in common),
-                became_partial=sum(not before[k] and after[k] for k in common))
 
 
 # Independent controls on disposable copies only. Never modify the raw,
@@ -578,12 +526,12 @@ def main():
                           typed=stats["typed"]["unchecked"], functions=stats["functions"])
     if args.survey:
         require(audited == 57 + 2 and totals["files"] == 62, "incomplete survey")
-        require(max(totals["unchecked"], totals["typed"]) <= 1960, "survey hint regression")
+        require(max(totals["unchecked"], totals["typed"]) <= 1800, "survey hint regression")
         return
     require(audited == 131 + 73 + 3 + 6 + 2 + 6, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
-    require(max(totals["unchecked"], totals["typed"]) <= 20150, "unchecked budget exceeded")
+    require(max(totals["unchecked"], totals["typed"]) <= 18750, "unchecked budget exceeded")
 
 
 if __name__ == "__main__":

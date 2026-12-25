@@ -15,6 +15,8 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
 | Kataron.xs | Load the Magic block hook and expose the native runtime API |
 | src/syntax/contract.rs and surface.rs | Recognize contracts at Perl syntax nodes and preserve byte offsets in the parser buffer |
+| src/syntax/recover.rs | Retry ambiguous extended regex comments and imported catch syntax at parser errors. Require a complete parse and preserve offsets for contract anchors and editor diagnostics |
+| src/check/call/template.rs | Project literal unpack layouts into scalar and list types. Read minimum lengths from flow analysis and bound tuple expansion |
 | src/rules/source.rs | Compile inline clauses into the same theory as provider manifests |
 | src/syntax.rs | Tree-sitter document, typed access to nodes, syntax recovery, byte ranges, UTF-16 and incremental edits |
 | src/ir/mod.rs | Common executable instructions, operands and binding identities for a document |
@@ -40,7 +42,7 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | src/check/slices.rs | Share selector traversal between slice reads and writes |
 | src/check/flow/backedge.rs | Preview resizing loops and widen changing element types at loop entry |
 | src/check/flow/caught.rs | Give eval blocks and sort comparators independent returns while sharing lexical storage |
-| src/check/flow/length.rs and reference.rs | Refine array bounds and reference kinds on conditional paths |
+| src/check/flow/length.rs and reference.rs | Refine array bounds, string lengths and reference kinds on conditional paths |
 | src/check/call/io.rs | Model stream and file operations with IO effects |
 | src/check/flow/relations.rs and order.rs | Track lexical dependencies and path-specific comparisons |
 | src/runtime/mod.rs | Select eligible functions and export runtime proofs |

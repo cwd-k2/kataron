@@ -53,6 +53,7 @@ struct Body {
     counters: BTreeSet<String>,
     text_cases: BTreeSet<usize>,
     open_arguments: bool,
+    required_package: Option<String>,
     invocant: Option<usize>,
     first_shift: Option<usize>,
     loop_exits: Vec<Vec<Env>>,

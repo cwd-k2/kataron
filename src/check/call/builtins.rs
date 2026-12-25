@@ -163,19 +163,44 @@ impl Check<'_> {
         }
         let first = args.first().copied();
         match name {
+            "scalar" if args.len() == 1 => Some(self.scalar(args[0])),
+            "pack" | "unpack" if !args.is_empty() => Some(self.binary_template(n, name, args)),
             "splice"
                 if !args.is_empty()
                     && matches!(args[0].kind(), "array" | "array_deref_expression") =>
             {
                 Some(self.splice(n, args))
             }
-            "chomp" | "chop" if args.iter().all(|v| v.kind() == "scalar") => {
+            "chomp" | "chop"
+                if args
+                    .iter()
+                    .all(|v| matches!(v.kind(), "scalar" | "assignment_expression" | "array")) =>
+            {
                 if args.is_empty() {
                     self.edit_string(n, Binding::Named("$_".into()));
                 }
                 for arg in args {
                     self.scalar(*arg);
-                    self.edit_string(*arg, self.program.binding(*arg));
+                    let target = arg.field("left").unwrap_or(*arg);
+                    let target = target.field("variable").unwrap_or(target);
+                    let key = self.program.binding(target);
+                    if target.kind() == "array" {
+                        self.forget(&key);
+                        if let Some(slot) = self.env.get_mut(&key) {
+                            self.body.writes.extend(&slot.origins);
+                            if let Array(item) = &mut slot.current {
+                                **item = item.as_ref().clone().join(Str);
+                            }
+                        }
+                    } else if target.kind() == "scalar" {
+                        self.edit_string(target, key);
+                    } else {
+                        self.out.emit(
+                            target.span(),
+                            "Unchecked",
+                            "cannot track string mutation destination",
+                        );
+                    }
                 }
                 Some(if name == "chomp" { Int } else { Str })
             }

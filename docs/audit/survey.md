@@ -2,15 +2,15 @@
 
 Run `python3 tools/bench-perl-libs.py --survey --runs 3 --lsp target/release/kataron-lsp`. The archive, baseline and CLI options match the [acceptance suite](perl-corpus.md). The two populations are kept separate so that additional releases cannot hide a regression against the original sample.
 
-These 62 modules contain 899 indexed functions. The [survey ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-survey.csv) records the exact location, previous number of hints, diagnostic and disposition of 59 reviewed findings. The runner verifies all 31 outstanding diagnostics and rejects additional hints at any reviewed location. The raw and annotated runs each have 1,899 hints against a ceiling of 1,960. These workspaces have no zero-error guard control yet.
+These 62 modules contain 899 indexed functions. The [survey ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-survey.csv) records the exact location, previous number of hints, diagnostic and disposition of 59 reviewed findings. The runner verifies all 31 outstanding diagnostics and rejects additional hints at any reviewed location. The raw and annotated runs each have 1,796 hints against a ceiling of 1,800. These workspaces have no zero-error guard control yet.
 
 | Distribution | Modules | Lines | Prior errors | Errors | Prior Unchecked | Unchecked | Median ms | Peak KiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [JSON-PP-4.16](https://cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/JSON-PP-4.16.tar.gz) | 2 | 3,185 | 2 | 2 | 266 | 237 | 172.7 | 20,736 |
-| [HTML-Tree-5.07](https://cpan.metacpan.org/authors/id/K/KE/KENTNL/HTML-Tree-5.07.tar.gz) | 6 | 7,812 | 5 | 5 | 344 | 338 | 369.9 | 21,504 |
-| [CGI-4.66](https://cpan.metacpan.org/authors/id/L/LE/LEEJO/CGI-4.66.tar.gz) | 9 | 5,913 | 14 | 16 | 507 | 504 | 292.8 | 22,668 |
-| [Template-Toolkit-3.102](https://cpan.metacpan.org/authors/id/T/TO/TODDR/Template-Toolkit-3.102.tar.gz) | 45 | 27,286 | 8 | 8 | 817 | 820 | 1318.3 | 41,904 |
-| Total | 62 | 44,196 | 29 | 31 | 1,934 | 1,899 | | |
+| [JSON-PP-4.16](https://cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/JSON-PP-4.16.tar.gz) | 2 | 3,185 | 2 | 2 | 237 | 228 | 256.1 | 20,544 |
+| [HTML-Tree-5.07](https://cpan.metacpan.org/authors/id/K/KE/KENTNL/HTML-Tree-5.07.tar.gz) | 6 | 7,812 | 5 | 5 | 338 | 326 | 391.6 | 21,440 |
+| [CGI-4.66](https://cpan.metacpan.org/authors/id/L/LE/LEEJO/CGI-4.66.tar.gz) | 9 | 5,913 | 16 | 16 | 504 | 453 | 331.9 | 22,468 |
+| [Template-Toolkit-3.102](https://cpan.metacpan.org/authors/id/T/TO/TODDR/Template-Toolkit-3.102.tar.gz) | 45 | 27,286 | 8 | 8 | 820 | 789 | 1917.1 | 41,972 |
+| Total | 62 | 44,196 | 31 | 31 | 1,899 | 1,796 | | |
 
 ## Results by cause
 
@@ -23,7 +23,7 @@ These are outstanding review cases, not confirmed upstream defects. A decline in
 
 ## Partial types
 
-Of 4,225 matching declarations, 37 became complete and none acquired an unknown component. This is separate from the 35 fewer hints.
+Of 4,262 matching declarations, 3 became complete and none acquired an unknown component. This is separate from the 103 fewer hints.
 
 The eight previously reviewed `$item` and `$ident` parameters in `Template::Stash` and `Template::Stash::Context` remain open. All eight now show the reference or decimal tests on those variables in [CLI and editor output](../reference/tools.md). Neither test describes every possible input. The measured sites in Stash.pm are lines 208, 253, 425 and 593. The corresponding lines in Stash/Context.pm are 222, 274, 403 and 604.
 
@@ -31,9 +31,9 @@ The eight previously reviewed `$item` and `$ident` parameters in `Template::Stas
 
 | Annotated site | Contract | Annotated workspace Unchecked | Module and client Unchecked |
 | --- | --- | ---: | ---: |
-| `JSON::PP::get_max_depth` | `[Pure](+{ max_depth: Int }) -> Int` | 237 | 235 |
-| `HTML::Element::_int2int` | `[Pure](Int) -> Int` | 338 | 123 |
-| `CGI::Util::ascii2ebcdic` | `[Pure](Str) -> Str` | 504 | 6 |
-| `Template::Iterator::count` | `[Pure](+{ COUNT: Int }) -> Int` | 820 | 10 |
+| `JSON::PP::get_max_depth` | `[Pure](+{ max_depth: Int }) -> Int` | 228 | 226 |
+| `HTML::Element::_int2int` | `[Pure](Int) -> Int` | 326 | 121 |
+| `CGI::Util::ascii2ebcdic` | `[Pure](Str) -> Str` | 453 | 6 |
+| `Template::Iterator::count` | `[Pure](+{ COUNT: Int }) -> Int` | 789 | 10 |
 
 The four contracts cover a depth accessor, a scalar identity helper, character conversion and an iterator count. Each must preserve the raw diagnostics. The harness checks a valid call, a bad argument, a false return annotation and the corresponding unsaved edit and repair. Only the checked boundaries are covered.

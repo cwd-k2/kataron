@@ -75,6 +75,15 @@
     "File::Spec::splitdir": "path_parts",
     "JSON::PP::new": "new_codec",
     "JSON::PP::decode": "decode_json",
-    "JSON::PP::encode": "encode_json"
+    "JSON::PP::encode": "encode_json",
+    "IO::File::new": "new_file",
+    "IO::File::tell": "position",
+    "IO::File::seek": "reposition",
+    "IO::File::eof": "end_of_file",
+    "IO::File::close": "close_file",
+    "IO::Handle::eof": "end_of_file",
+    "IO::Handle::close": "close_file",
+    "IO::Seekable::tell": "position",
+    "IO::Seekable::seek": "reposition"
   }
 }

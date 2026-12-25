@@ -30,13 +30,14 @@ fn scripts_pass_strict_and_plain_scripts_run_without_xs() {
             "--json",
             "--no-project-rules",
             "fixtures/daily",
+            "example/daily",
         ])
         .output()
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
     assert!(checked.status.success(), "{json}");
     assert_eq!(json["unchecked"], 0);
-    assert_eq!(json["files"], 10);
+    assert_eq!(json["files"], 19);
     assert!(
         json["types"]
             .as_array()
@@ -286,4 +287,205 @@ if ($line =~ /^(\d+)?x$/){my $optional: Str=$1;}
         "{:?}",
         r.issues
     );
+}
+
+#[test]
+fn the_typed_examples_reject_bad_inputs() {
+    let cases = [
+        (
+            include_str!("../example/daily/count.pl"),
+            "$freq{$word}++;",
+            "$freq{$word}='wrong';",
+        ),
+        (
+            include_str!("../example/daily/squares.pl"),
+            "square($_)",
+            "square('bad')",
+        ),
+        (
+            include_str!("../example/daily/options.pl"),
+            "limit=i",
+            "limit=s",
+        ),
+        (
+            include_str!("../example/daily/config.pl"),
+            "[2,3]",
+            r#"[2,"bad"]"#,
+        ),
+        (
+            include_str!("../example/daily/lines.pl"),
+            "count_lines($path);",
+            "count_lines(1);",
+        ),
+        (
+            include_str!("../example/daily/path.pl"),
+            "log_path('data')",
+            "log_path(42)",
+        ),
+        (
+            include_str!("../example/daily/sum.pl"),
+            "int($value)",
+            "'bad'",
+        ),
+        (
+            include_str!("../example/daily/date.pl"),
+            "return undef",
+            "return 0",
+        ),
+        (
+            include_str!("../example/daily/port.pl"),
+            "int($arg)",
+            "'bad'",
+        ),
+    ];
+    for (src, old, new) in cases {
+        assert_eq!(src.matches(old).count(), 1);
+        let r = analyze(&src.replace(old, new));
+        assert!(
+            r.issues.iter().any(|d| d.code == "TypeMismatch"),
+            "{new}: {:?}",
+            r.issues
+        );
+    }
+}
+
+#[test]
+fn binary_fields_follow_length_checks_and_call_context() {
+    let r = analyze(
+        r#"
+my ($one,$two)=unpack("vv","12");
+my $short=unpack("V","12");
+my ($smaller)=unpack("VC","X");
+my $cmd=shift;
+my $long=unpack("V",$cmd);
+my $single=scalar unpack("CC","12");
+my @all=unpack("C*","abc");
+my @hex=unpack("(H2)*","abc");
+sub guarded($data: Str): Int {die "short" if length $data < 6;return unpack("N",substr($data,2,4));}
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    types(
+        &r,
+        &[
+            ("$one", "Int"),
+            ("$two", "Undef"),
+            ("$short", "Undef"),
+            ("$smaller", "Int"),
+            ("$long", "Int | Undef"),
+            ("$single", "Int"),
+            ("@all", "Array<Int>"),
+            ("@hex", "Array<Str>"),
+        ],
+    );
+    let bad = analyze(
+        r#"my $format = shift; my $input=shift;
+my $dynamic=unpack($format,$input);
+my $invalid=unpack("V","X")+1;
+if (length $input >= 4) { $input = 'x'; my $n: Int = unpack("V",$input); }"#,
+    );
+    assert_eq!(
+        bad.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["Unchecked", "TypeMismatch", "TypeMismatch"],
+        "{:?}",
+        bad.issues
+    );
+}
+
+#[test]
+fn decimal_evidence_only_satisfies_inferred_numeric_demand() {
+    let r = analyze(
+        r#"
+sub inferred { my ($n)=@_; $n+1 }
+sub explicit($n: Num): Num { $n+1 }
+my $arg=shift;
+die unless $arg =~ /^\d+$/;
+my $ok=inferred($arg);
+my $bad=explicit($arg);
+$arg="abc"; my $wrong=inferred($arg);
+"#,
+    );
+    types(&r, &[("$ok", "Num")]);
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch", "TypeMismatch"],
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn counted_array_initialization_excludes_holes_and_larger_bounds() {
+    let r = analyze(
+        r#"
+my @counts; my $i;
+for ($i=0;$i<32;$i++){$counts[$i]=0;}
+$counts[0]=1;
+for ($i=0;$i<32;$i++){my $value=$counts[$i];}
+for ($i=0;$i<33;$i++){my $outside=$counts[$i];}
+my @holes;
+for ($i=0;$i<32;$i++){$holes[$i]=1 if $i%2;}
+my $missing=$holes[8];
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    types(
+        &r,
+        &[
+            ("$value", "Int"),
+            ("$outside", "Int | Undef"),
+            ("$missing", "Int | Undef"),
+        ],
+    );
+}
+
+#[test]
+fn standard_io_and_commands_preserve_effects_and_dispatch() {
+    let r = analyze(
+        r#"
+use IO::File;
+my $f=IO::File->new("data") or die;
+my $n=$f->tell;my $ok=$f->seek(0,0);
+my $code=system("echo","hi");
+my $printed=printf "%d",1;
+package Local;
+sub system($n: Int): Str { 'ok' }
+my $s=system(123);
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    types(
+        &r,
+        &[
+            ("$n", "Int"),
+            ("$ok", "Bool"),
+            ("$code", "Int"),
+            ("$printed", "Bool"),
+            ("$s", "Str"),
+        ],
+    );
+    let bad = analyze("sub child[Pure](): Int {system('command')}");
+    assert!(!bad.issues.is_empty());
+}
+
+#[test]
+fn ambiguous_syntax_retries_keep_real_diagnostics() {
+    let src = r#"use Error qw(:try);
+my $tag='test';
+$tag =~ s/
+    (?: a   # a literal '@{' in a comment
+    | b
+    )//xg;
+try { my $a: Int=1; } catch Local::Error with { my $bad: Int='wrong'; }
+"#;
+    let r = analyze(src);
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch"],
+        "{:?}",
+        r.issues
+    );
+    assert_eq!(r.issues[0].span.start, src.find("'wrong'").unwrap());
+    let malformed = analyze("try { foo(); } catch Local::Error with { bar(); }");
+    assert!(malformed.issues.iter().any(|d| d.code == "Syntax"));
 }

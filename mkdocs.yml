@@ -32,6 +32,7 @@ nav:
       - Verification: development/verification.md
   - Reviews: reviews/editor.md
   - Audit:
+      - Released scripts: audit/scripts.md
       - Acceptance suite: audit/perl-corpus.md
       - Additional distributions: audit/survey.md
   - Roadmap: roadmap/ecosystem.md

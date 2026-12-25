@@ -38,7 +38,7 @@ For static analysis, the language server or opt-in checking, install the command
 
 ```sh
 cargo install --locked --path .
-kataron-check --strict --types --no-project-rules fixtures/daily
+kataron-check --strict --types --no-project-rules fixtures/daily example/daily
 kataron-check --strict --types --root fixtures/standalone
 kataron-check --strict example
 kataron-check --run example/generics.pl
@@ -55,7 +55,7 @@ perl compiled.pl
 
 The flags require `kataron-check`. A [Magic v2 build](docs/reference/magic.md) adds native guards and proof installation. See [direct execution](docs/reference/tools.md#direct-execution) for the behavior of type-directed operations.
 
-The [daily scripts](fixtures/daily) cover line input, summing a TSV column, counting words, collection transforms, dates, arguments, options, literal JSON, file paths and a typed calculation. Try `perl fixtures/daily/lines.pl fixtures/daily/in.tsv` with ordinary Perl. After building the extension, run `perl -Mblib fixtures/daily/cost.pl` for the typed example. See [coverage and limits](docs/current/status.md#daily-scripts).
+The [typed daily examples](example/daily) pair with [ordinary Perl fixtures](fixtures/daily) for line input, TSV sums, word counts, collection transforms, dates, arguments, options, literal JSON and file paths. The fixtures also include a [typed calculation](fixtures/daily/cost.pl). Run `perl fixtures/daily/lines.pl fixtures/daily/in.tsv` with ordinary Perl or `perl -Mblib example/daily/lines.pl fixtures/daily/in.tsv` after building the extension. Both print `2`. See [coverage and limits](docs/current/status.md#daily-scripts).
 
 The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
 
@@ -97,6 +97,7 @@ The optional [object adapter](example/extension/objects.pl) also needs Moo and M
 - [Typing](docs/reference/typing.md), [phases](docs/development/phases.md), [architecture](docs/development/architecture.md) and [native runtime](docs/reference/magic.md)
 - [Current support](docs/current/status.md), [roadmap](docs/roadmap/ecosystem.md) and [history](docs/history/milestones.md)
 - [Analysis decisions](docs/decisions/analysis.md), [verification](docs/development/verification.md) and [editor latency](docs/reviews/editor.md)
+- [21 released Perl scripts](docs/audit/scripts.md)
 - [18-distribution acceptance suite](docs/audit/perl-corpus.md) and [four additional distributions](docs/audit/survey.md)
 
 ## Verification

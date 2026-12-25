@@ -56,6 +56,8 @@ The checker uses the import defaults and qualified call models in [perl.json](ht
 - `JSON::PP` supports the encode and decode functions and the basic codec methods. The analyzer recognizes simple ASCII JSON literals up to 64 KiB, including values tracked through lexical variables. Objects produce records, arrays join their element types and null produces `Undef`. A dynamic document has no inferred schema. Check its shape at the boundary before relying on its fields.
 - `File::Spec` and `File::Spec::Functions` share contracts for path components and context-dependent results. A path string supplies no evidence of filesystem existence.
 
+For `unpack`, a literal layout can give a scalar first field, a list of fixed fields or a repeated element type. Numeric fields may be missing unless the input proves enough bytes, for example through a length guard. The checker tracks bounded `substr` slices. Dynamic layouts, unsupported combinations and expansions above 256 fields remain `Unchecked`.
+
 A capture in a supported literal pattern is a string. A successful match can establish a numeric use of a digit group. Optional captures can still be undefined. Global matches and interpolated patterns can produce an unknown number of results.
 
 ## Object systems

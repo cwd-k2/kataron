@@ -13,6 +13,9 @@ my $magic = defined &Kataron::Magic::native;
 our $checker = $ENV{KATARON_CHECK_BIN} // File::Spec->rel2abs('target/debug/kataron-check');
 
 sub run ($src, @args) {
+    return invoke($src, ["arg"], "stdin\n", @args);
+}
+sub invoke ($src, $argv, $input, @args) {
     open my $fh, '>:raw', $file or die $!;
     print {$fh} $src;
     close $fh or die $!;
@@ -20,8 +23,8 @@ sub run ($src, @args) {
     local $ENV{PATH} = '';
     local $ENV{KATARON_CHECK_BIN} = $checker;
     my $err = gensym;
-    my $pid = open3(my $in, my $out, $err, $^X, @args, $file, 'arg');
-    print {$in} "stdin\n";
+    my $pid = open3(my $in, my $out, $err, $^X, @args, $file, @$argv);
+    print {$in} $input;
     close $in;
     local $/;
     my $stdout = <$out>;
@@ -208,5 +211,26 @@ PL
     open my $sample, '<', 'fixtures/daily/cost.pl' or die $!;
     local $checker = 'must-not-run';
     runs(do {local $/; <$sample>}, "700\n", 'typed daily script runs without a checker');
+}
+{
+    local $checker = 'must-not-run';
+    for my $case (
+        [lines => ['fixtures/daily/in.tsv'], '', "2\n"],
+        [sum => [], "a\t2\nb\tbogus\nbad\nc\t3\n", "5\n"],
+        [count => [], '', "blue 1\nred 2\n"],
+        [squares => [], '', "4,16\n"],
+        [date => ['2025-08-14'], '', "2026-08-14\n"],
+        [port => [], '', "8081\n"],
+        [port => ['1234'], '', "1235\n"],
+        [options => [], '', "11\n"],
+        [options => ['--limit','21'], '', "22\n"],
+        [config => [], '', "5\n"],
+        [path => [], '', File::Spec->catfile('data','log.txt') . "\n"],
+    ) {
+        my ($name, $argv, $input, $output) = @$case;
+        open my $sample, '<', "example/daily/$name.pl" or die $!;
+        my $src = do {local $/; <$sample>};
+        is_deeply invoke($src, $argv, $input), [0,$output,''], "typed $name with @$argv";
+    }
 }
 done_testing;

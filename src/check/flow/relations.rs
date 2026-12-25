@@ -4,6 +4,7 @@ use super::*;
 #[derive(PartialEq, Eq)]
 pub(in crate::check) enum Shape {
     Text(String),
+    KeyList,
     Words(Vec<String>),
     // A homogeneous hash can also have definitely written literal keys.
     Fields(BTreeMap<String, Ty>),
@@ -21,6 +22,7 @@ pub(in crate::check) enum Relation {
     Repeated(usize),
     Last(usize),
     Index(usize),
+    Below(usize),
     PresentAt(usize),
     HashKey,
     KeyOf(usize),
@@ -66,6 +68,14 @@ impl Check<'_> {
             _ => None,
         };
         let shape = match rhs.kind() {
+            _ if var.kind() == "array"
+                && matches!(
+                    self.iterator_relation(rhs),
+                    Relation::KeyOf(_) | Relation::HashKey
+                ) =>
+            {
+                Some(Shape::KeyList)
+            }
             "string_literal" | "interpolated_string_literal" if rhs.text().len() <= 65538 => {
                 crate::extension::literal(rhs).map(|s| Shape::Text(s.into()))
             }
@@ -97,6 +107,21 @@ impl Check<'_> {
     pub(in crate::check) fn iterator_relation(&self, list: Expr<'_>) -> Relation {
         if list.kind() == "parenthesized_expression" && list.list().len() == 1 {
             return self.iterator_relation(list.first().unwrap());
+        }
+        if list.kind() == "array"
+            && self
+                .env
+                .get(&self.program.binding(list))
+                .is_some_and(|s| matches!(s.shape.as_deref(), Some(Shape::KeyList)))
+        {
+            // The original hash might have changed since the snapshot.
+            return Relation::HashKey;
+        }
+        if list.get("function") == "reverse"
+            && self.lookup("reverse").is_none()
+            && let Some(input) = list.field("arguments")
+        {
+            return self.iterator_relation(input);
         }
         if list.kind() == "sort_expression" {
             if let Some(input) = list.field("list") {
@@ -154,7 +179,18 @@ impl Check<'_> {
         }
     }
     pub(in crate::check) fn in_range(&self, array: &Binding, index: Expr<'_>) -> bool {
-        matches!((self.env.get(array).map(|s|s.relation), self.env.get(&self.program.binding(index)).map(|s|s.relation)),(Some(Relation::Repeated(a)),Some(Relation::Index(b))) if a==b)
+        let Some(slot) = self.env.get(array) else {
+            return false;
+        };
+        match self
+            .env
+            .get(&self.program.binding(index))
+            .map(|s| s.relation)
+        {
+            Some(Relation::Below(limit)) => limit <= slot.minimum_length(),
+            Some(Relation::Index(id)) => matches!(slot.relation,Relation::Repeated(a) if a==id),
+            _ => false,
+        }
     }
     pub(in crate::check) fn guarded_write(&mut self, cond: Expr<'_>, yes: Expr<'_>, value: &Ty) {
         if cond.kind() == "scalar"

@@ -105,6 +105,17 @@ impl Check<'_> {
                 if left == Never {
                     return Never;
                 }
+                // require either throws or succeeds with a true result.
+                if a.kind() == "require_expression" && matches!(op, "&&" | "and") {
+                    let pkg = a
+                        .first()
+                        .filter(|v| v.kind() == "bareword")
+                        .map(|v| v.text().to_owned());
+                    let prior = std::mem::replace(&mut self.body.required_package, pkg);
+                    let result = self.scalar(b);
+                    self.body.required_package = prior;
+                    return result;
+                }
                 let short = matches!(op, "&&" | "and" | "||" | "or" | "//");
                 let old = short.then(|| self.env.clone());
                 if short && op != "//" {
@@ -230,6 +241,20 @@ impl Check<'_> {
             }
             "slice_expression" => self.list_value(n),
             "transliteration_expression" => self.transliterate(n, None),
+            "function" if matches!(n.text(), "die" | "exit" | "warn" | "chomp" | "chop") => {
+                self.call(n, Some((n.text(), &[])))
+            }
+            "require_expression"
+                if n.first().is_some_and(|m| {
+                    m.kind() == "bareword" || crate::extension::literal(m).is_some()
+                }) =>
+            {
+                // Loading runs arbitrary module code, even for literal paths.
+                self.observe(n, "require", &Effects::label("IO"));
+                self.observe(n, "require", &Effects::label("Exn"));
+                self.body.uncertain = true;
+                Bool
+            }
             "require_version_expression" => {
                 self.observe(n, "Perl version", &Effects::label("Exn"));
                 Bool
