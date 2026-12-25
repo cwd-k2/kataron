@@ -204,6 +204,7 @@ version = "0.2.0-dev"
 dependencies = [
  "cc",
  "lsp-server",
+ "regex-syntax",
  "serde",
  "serde_json",
  "tree-sitter",

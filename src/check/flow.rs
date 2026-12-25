@@ -1,5 +1,18 @@
 use super::*;
 impl Check<'_> {
+    pub(super) fn initializes_outer(&self, stmt: Expr<'_>) -> bool {
+        match stmt.kind() {
+            "expression_statement"
+            | "block"
+            | "conditional_statement"
+            | "else_clause"
+            | "elsif_clause" => stmt.children().iter().any(|n| self.initializes_outer(*n)),
+            "assignment_expression" => stmt
+                .field("left")
+                .is_some_and(|l| self.env.contains_key(&self.program.binding(l))),
+            _ => false,
+        }
+    }
     pub(super) fn block(&mut self, n: Expr<'_>, tail: bool) -> Ty {
         let saved = self.env.clone();
         let block = self.program.instruction(n);
@@ -121,6 +134,12 @@ impl Check<'_> {
     }
     pub(super) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
         if truth {
+            self.apply_guard(cond);
+            if cond.kind() == "array" {
+                if let Some(slot) = self.env.get_mut(&self.program.binding(cond)) {
+                    slot.relation = Relation::Nonempty;
+                }
+            }
             if let Some((arg, domain, p)) = self.decision(cond) {
                 if let Some(slot) = self.env.get_mut(&self.program.binding(arg)) {
                     if domain.accepts(&slot.current) == Verdict::Ok {
@@ -128,6 +147,55 @@ impl Check<'_> {
                     }
                 }
                 return;
+            }
+        }
+        if cond.kind() == "parenthesized_expression" {
+            if let Some(test) = cond.first() {
+                self.refine(test, truth);
+            }
+            return;
+        }
+        if cond.kind() == "assignment_expression" && truth {
+            if let Some(lhs) = cond.field("left") {
+                if cond
+                    .field("right")
+                    .is_some_and(|r| matches!(self.program.instruction(r).op, Op::Builtin("each")))
+                {
+                    if let Some(slot) = lhs
+                        .first()
+                        .and_then(|k| self.env.get_mut(&self.program.binding(k)))
+                    {
+                        slot.current = slot.current.defined();
+                        slot.relation = Relation::HashKey;
+                    }
+                }
+                let var = lhs.field("variable").unwrap_or(lhs);
+                if let Some(s) = self.env.get_mut(&self.program.binding(var)) {
+                    s.current = s.current.defined();
+                }
+            }
+            return;
+        }
+        if (truth && matches!(cond.get("operator"), "and" | "&&"))
+            || (!truth && matches!(cond.get("operator"), "or" | "||"))
+        {
+            if let (Some(left), Some(right)) = (cond.field("left"), cond.field("right")) {
+                self.refine(left, truth);
+                self.refine(right, truth);
+                return;
+            }
+        }
+        if truth
+            && matches!(
+                self.external(cond.get("function")),
+                Some(external::Behavior::NumericGuard)
+            )
+        {
+            if let Some(arg) = cond.field("arguments").filter(|x| x.kind() == "scalar") {
+                if let Some(slot) = self.env.get_mut(&self.program.binding(arg)) {
+                    slot.numeric = true;
+                    slot.current = slot.current.defined();
+                }
             }
         }
         let ir = self.program.instruction(cond);
@@ -184,6 +252,10 @@ impl Check<'_> {
             for (env, ret) in [(&a, ta), (&b, tb)] {
                 if *ret != Never {
                     if let Some(other) = env.get(k) {
+                        slot.numeric &= other.numeric || matches!(&other.current, Int | Num);
+                        if slot.relation != other.relation {
+                            slot.relation = Relation::None;
+                        }
                         slot.origins.extend(&other.origins)
                     }
                 }
@@ -200,13 +272,32 @@ impl Check<'_> {
                 b
             } else if *tb == Never {
                 a
+            } else if let (Array(x), Array(y)) = (&a, &b) {
+                x.as_ref().clone().join(*y.clone()).array()
             } else if matches!(slot.current, Record(_) | Open(..))
                 && matches!(a, Record(_) | Open(..))
                 && matches!(b, Record(_) | Open(..))
             {
                 // Presence and definedness from one arm expire at the join.
                 // Keep a changed shape when both branches agree on it.
-                if a == b { a } else { slot.current.clone() }
+                if a == b {
+                    a
+                } else if let (Record(mut fields), Record(other)) = (a, b) {
+                    for (k, (value, opt)) in &mut fields {
+                        if let Some((t, optional)) = other.get(k) {
+                            *value = value.clone().join(t.clone());
+                            *opt |= optional;
+                        } else {
+                            *opt = true;
+                        }
+                    }
+                    for (k, (t, _)) in other {
+                        fields.entry(k).or_insert((t, true));
+                    }
+                    Record(fields)
+                } else {
+                    slot.current.clone()
+                }
             } else {
                 a.join(b)
             };
@@ -234,7 +325,17 @@ impl Check<'_> {
         let initial = self.body.facts.clone();
         self.body.facts.add(cond.text(), !inverted);
         self.refine(cond, !inverted);
+        let prior_returns = self.body.returns.len();
         let a = self.arm(yes, tail);
+        if inverted
+            && matches!(cond.text(), "wantarray" | "wantarray()")
+            && yes.kind() == "return_expression"
+            && self.body.expected.is_none()
+            && self.body.returns.len() == prior_returns + 1
+        {
+            let value = self.body.returns.pop().unwrap();
+            self.body.scalar_exit = Some(self.body.scalar_exit.take().unwrap_or(Never).join(value));
+        }
         let left = std::mem::replace(&mut self.env, base.clone());
         let mut left_facts = std::mem::replace(&mut self.body.facts, initial);
         self.body.facts.add(cond.text(), inverted);
@@ -254,6 +355,9 @@ impl Check<'_> {
             self.body.facts = left_facts;
         }
         self.merge(base, left, self.env.clone(), &a, &b);
+        if rest.is_empty() && !inverted {
+            self.guarded_write(cond, yes, &a);
+        }
         a.join(b)
     }
 

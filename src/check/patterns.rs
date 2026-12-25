@@ -73,7 +73,7 @@ impl Check<'_> {
             effects: None,
         });
         if sig.ret == Unknown {
-            sig.ret = body.returns.into_iter().fold(tail, Ty::join)
+            sig.ret = body.result_type(tail)
         }
         if n.header().is_none_or(|h| h.effects.is_none()) && !body.uncertain {
             sig.effects = Some(body.effects);

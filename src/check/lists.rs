@@ -2,6 +2,56 @@
 //! array reference occupies exactly one slot. Do not repeat evaluation.
 use super::*;
 
+fn scalar_projection(t: Ty) -> Ty {
+    match t {
+        Context(s, _) => *s,
+        Union(arms) => arms
+            .into_iter()
+            .map(scalar_projection)
+            .fold(Never, Ty::join),
+        t => t,
+    }
+}
+
+// Join alternatives by slot in list context, preserving missing positions.
+// An array reference is one value even if it contains multiple elements.
+fn list_projection(t: Ty) -> Ty {
+    match t {
+        Context(_, list) => *list,
+        Union(arms) if arms.iter().any(|v| matches!(v, Tuple(_) | Context(..))) => {
+            let rows: Vec<_> = arms
+                .into_iter()
+                .map(|arm| match list_projection(arm) {
+                    Tuple(items) => items,
+                    v => vec![v],
+                })
+                .collect();
+            let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+            Tuple(
+                (0..width)
+                    .map(|i| {
+                        rows.iter()
+                            .map(|row| row.get(i).cloned().unwrap_or(Undef))
+                            .fold(Never, Ty::join)
+                    })
+                    .collect(),
+            )
+        }
+        t => t,
+    }
+}
+
+pub(super) fn spread_node(n: Expr<'_>) -> bool {
+    matches!(
+        n.kind(),
+        "array" | "array_deref_expression" | "map_grep_expression" | "sort_expression"
+    ) || n.kind() == "binary_expression"
+        && (matches!(n.get("operator"), ".." | "..." | "=~")
+            || n.get("operator") == "x"
+                && n.field("left")
+                    .is_some_and(|e| e.kind() == "parenthesized_expression"))
+}
+
 impl Check<'_> {
     pub(super) fn annotation(&mut self, n: Expr<'_>) -> Option<Ty> {
         let s = n.contract()?;
@@ -38,7 +88,11 @@ impl Check<'_> {
         if ty != Never
             && inner.kind() == "assignment_expression"
             && inner.field("left").is_some_and(|l| match l.kind() {
-                "array" | "hash" | "parenthesized_expression" | "list_expression" => true,
+                "array"
+                | "hash"
+                | "parenthesized_expression"
+                | "list_expression"
+                | "stub_expression" => true,
                 "variable_declaration" => l
                     .field("variable")
                     .is_none_or(|v| matches!(v.kind(), "array" | "hash")),
@@ -47,8 +101,11 @@ impl Check<'_> {
         {
             return Int;
         }
-        if let Context(scalar, _) = ty {
-            return *scalar;
+        let ty = scalar_projection(ty);
+        if inner.kind() == "anonymous_slice_expression" {
+            if let Tuple(values) = ty {
+                return values.into_iter().last().unwrap_or(Undef);
+            }
         }
         if matches!(ty, Tuple(_)) {
             self.out.emit(
@@ -69,29 +126,103 @@ impl Check<'_> {
         }
     }
     pub(super) fn list_value(&mut self, n: Expr<'_>) -> Ty {
-        match n.kind() {
+        self.list_item(n).0
+    }
+    fn list_item(&mut self, n: Expr<'_>) -> (Ty, bool) {
+        let t = match n.kind() {
             "array" | "array_deref_expression" => match self.array_type(n) {
                 TupleRef(xs) => Tuple(xs),
                 t => t,
             },
-            "slice_expression" => self.slice(n),
+            "slice_expression" => return (self.slice(n), true),
             "map_grep_expression" => self.map_list(n),
-            "parenthesized_expression" | "list_expression" => self.sequence(n.list()),
-            _ => match self.expr(n) {
-                Context(_, list) => *list,
-                t => t,
-            },
+            "sort_expression" => self.sorted(n),
+            "parenthesized_expression" | "list_expression" => {
+                return (self.sequence(n.list()), true);
+            }
+            "binary_expression"
+                if n.get("operator") == "=~"
+                    && n.field("right").is_some_and(|v| v.kind() == "match_regexp") =>
+            {
+                self.expr(n);
+                // A failed match has no slots. Capture count and optional
+                // groups depend on the regex and cannot be read as a Bool.
+                if let Some(count) = captures::numeric(n) {
+                    return (Tuple(vec![Str.nullable(); count]), true);
+                }
+                return (Unknown.array(), true);
+            }
+            "binary_expression" if matches!(n.get("operator"), ".." | "...") => {
+                let a = n.field("left").map_or(Unknown, |x| self.scalar(x));
+                let b = n.field("right").map_or(Unknown, |x| self.scalar(x));
+                if a == Str && b == Str {
+                    Str.array()
+                } else {
+                    Int.array()
+                }
+            }
+            "binary_expression" if n.get("operator") == "x" && spread_node(n) => {
+                let elem = self.elements(n.field("left"));
+                if let Some(count) = n.field("right") {
+                    self.scalar(count);
+                }
+                elem.array()
+            }
+            _ => self.expr(n),
+        };
+        let expands = spread_node(n) || matches!(t, Context(..));
+        (list_projection(t), expands)
+    }
+    pub(super) fn sorted(&mut self, n: Expr<'_>) -> Ty {
+        let elem = self.elements(n.field("list"));
+        if let Some(cb) = n.field("callback") {
+            self.expr(cb);
+        }
+        elem.array()
+    }
+    pub(super) fn list_slice(&mut self, n: Expr<'_>) -> Ty {
+        let Some(list) = n.field("list") else {
+            return Unknown;
+        };
+        let src = self.sequence(list.list());
+        let Some(keys) = n
+            .children()
+            .into_iter()
+            .last()
+            .filter(|i| i.id() != list.id())
+        else {
+            return Unknown;
+        };
+        Tuple(
+            keys.list()
+                .into_iter()
+                .map(|i| {
+                    self.scalar(i);
+                    match &src {
+                        Tuple(items) => i
+                            .text()
+                            .parse::<usize>()
+                            .map_or(Unknown, |j| items.get(j).cloned().unwrap_or(Undef)),
+                        Array(t) => t.as_ref().clone().nullable(),
+                        _ => Unknown,
+                    }
+                })
+                .collect(),
+        )
+    }
+    pub(super) fn elements(&mut self, n: Option<Expr<'_>>) -> Ty {
+        let Some(n) = n else { return Never };
+        match self.sequence(n.list()) {
+            Tuple(xs) => xs.into_iter().fold(Never, Ty::join),
+            Array(t) => *t,
+            t => t,
         }
     }
     pub(super) fn sequence(&mut self, nodes: Vec<Expr<'_>>) -> Ty {
         let mut slots = vec![];
         let mut spread = Never;
         for n in nodes {
-            let ty = self.list_value(n);
-            let expansion = matches!(
-                n.kind(),
-                "array" | "array_deref_expression" | "map_grep_expression"
-            );
+            let (ty, expansion) = self.list_item(n);
             if ty == Never {
                 return Never;
             }
@@ -132,6 +263,15 @@ impl Check<'_> {
         }
     }
     pub(super) fn result(&mut self, n: Expr<'_>) -> Ty {
+        if n.kind() == "anonymous_slice_expression" {
+            let slots = self.list_slice(n);
+            let scalar = if let Tuple(xs) = &slots {
+                xs.last().cloned().unwrap_or(Undef)
+            } else {
+                Unknown
+            };
+            return builtins::contexts(scalar, slots);
+        }
         if matches!(n.kind(), "list_expression" | "parenthesized_expression") && n.list().len() != 1
         {
             self.sequence(n.list())
@@ -166,7 +306,12 @@ impl Check<'_> {
             // A single unresolved producer can return more than one slot.
             Tuple(xs)
                 if xs == &[Unknown]
-                    && r.is_some_and(|src| src.kind().ends_with("_call_expression")) =>
+                    && r.is_some_and(|src| {
+                        src.list().iter().any(|n| {
+                            n.kind().ends_with("_call_expression")
+                                || n.kind() == "conditional_expression"
+                        })
+                    }) =>
             {
                 Some(Unknown)
             }
@@ -177,7 +322,17 @@ impl Check<'_> {
             Unknown => Some(Unknown),
             _ => None,
         };
-        for var in l.children() {
+        let declaration = l.kind() == "variable_declaration";
+        let vars = if declaration {
+            l.children()
+        } else if l.kind() == "stub_expression" {
+            vec![]
+        } else {
+            l.list()
+        };
+        let digits = r.and_then(captures::numeric).unwrap_or(0);
+        for (i, site) in vars.into_iter().enumerate() {
+            let var = site.field("variable").unwrap_or(site);
             let value = if var.kind() == "hash" {
                 // A hash consumes every remaining key/value pair. An implicit
                 // argument tuple describes only the known positional prefix.
@@ -200,6 +355,26 @@ impl Check<'_> {
             if var.kind() == "undef_expression" {
                 continue;
             }
+            if !declaration && site.kind() != "variable_declaration" {
+                let binding = self.program.binding(var);
+                let bound = self.binding_bound(&binding).cloned();
+                if let Some(t) = &bound {
+                    self.check_arg(var, t, &value, "list assignment");
+                }
+                let was_numeric = self.env.get(&binding).is_some_and(|s| s.numeric);
+                self.forget(&binding);
+                if let Some(slot) = self.env.get_mut(&binding) {
+                    slot.numeric = i < digits
+                        || was_numeric
+                            && (matches!(value, Num | Int)
+                                || r.and_then(|src| src.list().get(i).copied())
+                                    .and_then(crate::extension::literal)
+                                    == Some(""));
+                    slot.current = value;
+                    self.body.facts.invalidate(var.text());
+                }
+                continue;
+            }
             let expected = self.annotation(var);
             if let Some(t) = &expected {
                 self.check_arg(var, t, &value, "list slot")
@@ -210,16 +385,82 @@ impl Check<'_> {
             } else {
                 expected.clone().unwrap_or(value)
             };
-            self.define(var, expected, current)
+            self.define(var, expected, current);
+            if i < digits && var.kind() == "scalar" {
+                self.env
+                    .get_mut(&self.program.binding(var))
+                    .unwrap()
+                    .numeric = true;
+            }
+        }
+        result
+    }
+    pub(super) fn assign_slice(&mut self, l: Expr<'_>, r: Expr<'_>) -> Ty {
+        let result = self.sequence(r.list());
+        let (Some(base), Some(keys)) = (l.field("hash"), l.child("quoted_word_list")) else {
+            self.slice(l);
+            return result;
+        };
+        let id = if let Some(var) = base.first().and_then(Expr::first) {
+            if var.kind() == "block" {
+                self.block(var, false);
+                return result;
+            }
+            self.program.binding(var)
+        } else {
+            Binding::Named(format!("%{}", base.text().trim_start_matches('@')))
+        };
+        for (i, key) in keys.get("content").split_whitespace().enumerate() {
+            let item = match &result {
+                Tuple(xs) => xs.get(i).cloned().unwrap_or(Undef),
+                Array(t) => t.clone().nullable(),
+                _ => Unknown,
+            };
+            match self.binding_bound(&id).cloned() {
+                Some(Hash(t)) => self.check_arg(r, &t, &item, "slice assignment"),
+                Some(Record(fs) | Open(fs, _)) => match fs.get(key) {
+                    Some((t, _)) => self.check_arg(r, t, &item, "slice assignment"),
+                    None => {
+                        self.out
+                            .emit(keys.span(), "UnknownField", format!("unknown field {key}"))
+                    }
+                },
+                _ => {}
+            }
+            self.write_binding(id.clone(), Some(key), &item, true);
         }
         result
     }
     fn slice(&mut self, n: Expr<'_>) -> Ty {
-        let (Some(base), Some(keys)) = (n.field("hashref"), n.child("quoted_word_list")) else {
+        let source = n.field("hashref").or_else(|| n.field("hash"));
+        let t = match source {
+            Some(v) if v.kind() == "slice_container_variable" => {
+                match v.first().and_then(Expr::first) {
+                    Some(block) if block.kind() == "block" => self.block(block, false),
+                    Some(var) => self.expr(var),
+                    None => {
+                        let binding =
+                            Binding::Named(format!("%{}", v.text().trim_start_matches('@')));
+                        self.env
+                            .get(&binding)
+                            .map_or(Unknown, |s| s.current.clone())
+                    }
+                }
+            }
+            Some(v) => self.expr(v),
+            None => Unknown,
+        };
+        let Some(keys) = n.child("quoted_word_list").filter(|_| source.is_some()) else {
+            for arg in n
+                .children()
+                .into_iter()
+                .filter(|x| source.is_none_or(|s| s.id() != x.id()))
+            {
+                self.list_value(arg);
+            }
             self.out.emit(n.span(), "Unchecked", "dynamic slice");
             return Unknown;
         };
-        let t = self.expr(base);
         let mut slots = vec![];
         for key in keys.get("content").split_whitespace() {
             slots.push(match &t {
@@ -238,21 +479,52 @@ impl Check<'_> {
         }
         Tuple(slots)
     }
+    fn map_result(&mut self, n: Expr<'_>) -> Ty {
+        if n.kind() == "conditional_expression" {
+            if let (Some(cond), Some(a), Some(b)) = (
+                n.field("condition"),
+                n.field("consequent"),
+                n.field("alternative"),
+            ) {
+                self.expr(cond);
+                let initial = self.env.clone();
+                let x = self.elements(Some(a));
+                let left = std::mem::replace(&mut self.env, initial.clone());
+                let y = self.elements(Some(b));
+                self.merge(initial, left, self.env.clone(), &Void, &Void);
+                return x.join(y);
+            }
+        }
+        self.elements(Some(n))
+    }
     pub(super) fn map_list(&mut self, n: Expr<'_>) -> Ty {
         let (Some(input), Some(cb)) = (n.field("list"), n.field("callback")) else {
             return Unknown;
         };
         let element = self.elements(Some(input));
+        let relation = self.iterator_relation(input);
         let key = Binding::Named("$_".into());
         let old = self.env.insert(
             key.clone(),
             Slot {
+                relation,
+                numeric: false,
                 origins: Default::default(),
                 def: cb.span(),
                 current: element.clone(),
             },
         );
-        let t = self.expr(cb);
+        let t = if n.text().starts_with("map") && cb.kind() == "block" && cb.children().len() == 1 {
+            // map flattens its final expression. References stay in one slot.
+            let expr = cb
+                .first()
+                .filter(|s| s.kind() == "expression_statement")
+                .and_then(Expr::first)
+                .unwrap_or(cb);
+            self.map_result(expr)
+        } else {
+            self.expr(cb)
+        };
         self.env.remove(&key);
         if let Some(s) = old {
             self.env.insert(key, s);

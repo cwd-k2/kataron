@@ -1,14 +1,21 @@
+mod aggregate;
 mod alias;
+mod builtins;
 mod call;
+mod captures;
 mod effects;
 mod expected;
 mod expr;
+mod external;
 mod flow;
+mod iteration;
 mod lists;
 mod named;
 mod order;
 mod patterns;
 mod refinement;
+mod relations;
+use relations::Relation;
 mod rules;
 pub(crate) mod terms;
 pub(crate) use refinement::decide;
@@ -24,6 +31,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 struct Slot {
+    relation: Relation,
+    numeric: bool,
     origins: BTreeSet<usize>,
     def: crate::Span,
     current: Ty,
@@ -31,16 +40,28 @@ struct Slot {
 type Env = BTreeMap<Binding, Slot>;
 #[derive(Default)]
 struct Body {
+    counters: BTreeSet<String>,
     open_arguments: bool,
+    loop_exits: Vec<Vec<Env>>,
     writes: BTreeSet<usize>,
     expected: Option<Ty>,
     facts: order::Facts,
     inputs: BTreeMap<usize, usize>,
     constraints: BTreeMap<usize, Ty>,
     returns: Vec<Ty>,
+    scalar_exit: Option<Ty>,
     effects: Effects,
     sources: Vec<crate::rules::Step>,
     uncertain: bool,
+}
+impl Body {
+    fn result_type(&self, tail: Ty) -> Ty {
+        let result = self.returns.iter().cloned().fold(tail, Ty::join);
+        match &self.scalar_exit {
+            Some(scalar) => builtins::contexts(scalar.clone(), result),
+            None => result,
+        }
+    }
 }
 struct Check<'a> {
     path: &'a str,
@@ -50,6 +71,7 @@ struct Check<'a> {
     names: &'a Names,
     params: Vec<String>,
     rules: &'a crate::rules::Rules,
+    constants: BTreeMap<String, Ty>,
     imports: BTreeMap<String, String>,
     env: Env,
     body: Body,
@@ -76,6 +98,7 @@ pub(crate) fn file(
         names: &scope.packages["main"],
         params: vec![],
         rules: scope.rules,
+        constants: BTreeMap::new(),
         imports: BTreeMap::new(),
         env: Env::new(),
         body: Body::default(),
@@ -89,8 +112,10 @@ pub(crate) fn file(
             "package_statement" if n.child("block").is_none() => {
                 c.pkg = n.get("name").into();
                 c.names = &scope.packages[&c.pkg];
+                c.constants.clear();
                 c.imports.clear();
             }
+            "use_statement" if n.get("module") == "constant" => c.constants(n),
             "use_statement" => {
                 if let Some(q) = n.child("quoted_word_list") {
                     for f in q.get("content").split_whitespace() {
@@ -170,16 +195,19 @@ pub(crate) fn file(
                             .then_some(i)
                     })
                     .collect();
+                f.mutates.extend(
+                    c.body
+                        .inputs
+                        .iter()
+                        .filter_map(|(site, pos)| c.body.writes.contains(site).then_some(*pos)),
+                );
                 for (&i, ty) in &c.body.constraints {
                     if let Some(arg) = f.sig.args.get_mut(i) {
                         *arg = ty.clone()
                     }
                 }
                 if infer_result {
-                    index::infer::result_bound(
-                        &mut f,
-                        c.body.returns.iter().cloned().fold(tail, Ty::join),
-                    );
+                    index::infer::result_bound(&mut f, c.body.result_type(tail));
                 }
                 let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
                 c.check_effects(name, &id, bound);
@@ -204,6 +232,17 @@ pub(crate) fn file(
                 c.body = old;
                 c.env = env;
             }
+            "phaser_statement" if n.text().starts_with("BEGIN") => {
+                if let Some(block) = n.child("block") {
+                    // The phase provider owns compile-time declarations and
+                    // arbitrary Perl. Follow initializers of visible storage.
+                    for stmt in block.children() {
+                        if c.initializes_outer(stmt) {
+                            c.expr(stmt);
+                        }
+                    }
+                }
+            }
             "phaser_statement" | "use_version_statement" | "pod" | "comment" => {}
             "expression_statement"
                 if n.declaration()
@@ -221,6 +260,8 @@ impl Check<'_> {
         self.env.insert(
             Binding::Named("@_".into()),
             Slot {
+                relation: Relation::None,
+                numeric: false,
                 origins: Default::default(),
                 def: site.span(),
                 current: Tuple(inputs.to_vec()),
@@ -254,6 +295,8 @@ impl Check<'_> {
         self.env.insert(
             self.program.binding(n),
             Slot {
+                relation: Relation::None,
+                numeric: false,
                 origins: BTreeSet::from([def.start]),
                 def,
                 current,

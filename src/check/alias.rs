@@ -55,18 +55,42 @@ impl Check<'_> {
             .values_mut()
             .filter(|s| !s.origins.is_disjoint(&ids))
         {
+            slot.relation = Relation::None;
+            slot.numeric = false;
             match &mut slot.current {
                 Record(fs) | Open(fs, _) => {
                     if let Some(name) = key {
                         let key = name.trim_matches(['\'', '"']);
-                        if fs.contains_key(key) || extend && crate::rules::identifier(key) {
+                        if fs.contains_key(key) || extend && !key.contains(['$', '@', '{', '}']) {
                             fs.insert(key.to_owned(), (value.clone(), false));
+                        } else if extend {
+                            // A computed key can replace a previously known field.
+                            let elem = fs
+                                .values()
+                                .map(|(v, _)| v.clone())
+                                .fold(value.clone(), Ty::join);
+                            slot.current = Hash(Box::new(elem));
                         }
                     } else {
                         slot.current = Unknown
                     }
                 }
                 ScalarRef(t) => **t = value.clone(),
+                Array(t) | Hash(t) if extend => **t = t.as_ref().clone().join(value.clone()),
+                Tuple(items) | TupleRef(items) if extend => {
+                    if let Some(i) = key
+                        .and_then(|i| i.parse::<usize>().ok())
+                        .filter(|i| *i <= items.len())
+                    {
+                        if i == items.len() {
+                            items.push(value.clone())
+                        } else {
+                            items[i] = value.clone()
+                        }
+                    } else {
+                        slot.current = items.iter().cloned().fold(value.clone(), Ty::join).array()
+                    }
+                }
                 Array(t) | Hash(t) if value.uncertain() => **t = Unknown,
                 Array(_) | Hash(_) | TupleRef(_) | Tuple(_) => {}
                 // A write through an unknown reference does not give the
@@ -82,6 +106,10 @@ impl Check<'_> {
     pub(super) fn escaped(&mut self, n: Expr<'_>, checked: bool) {
         let arg = if n.kind() == "refgen_expression" {
             n.first().unwrap_or(n)
+        } else if n.kind() == "assignment_expression" {
+            n.field("left")
+                .and_then(|l| l.field("variable"))
+                .unwrap_or(n)
         } else {
             n
         };
@@ -89,6 +117,7 @@ impl Check<'_> {
             return;
         };
         let ids = v.origins.clone();
+        self.forget(&self.program.binding(arg));
         self.body.writes.extend(&ids);
         self.body.facts = Default::default();
         for slot in self
@@ -96,12 +125,17 @@ impl Check<'_> {
             .values_mut()
             .filter(|s| !s.origins.is_disjoint(&ids))
         {
+            slot.relation = Relation::None;
+            slot.numeric = false;
             slot.current = match self.out.storage.get(&slot.def.start) {
                 Some(t) if checked && !slot.current.uncertain() => t.clone(),
                 Some(t @ (Int | Num | Bool | Str))
                     if !slot.current.uncertain() && n.kind() != "refgen_expression" =>
                 {
                     t.clone()
+                }
+                _ if n.kind() == "assignment_expression" && matches!(slot.current, Array(_)) => {
+                    Unknown.array()
                 }
                 _ => Unknown,
             };

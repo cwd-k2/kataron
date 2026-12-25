@@ -1,0 +1,11 @@
+{
+  "Carp::croak": "throw",
+  "Carp::confess": "throw",
+  "Carp::carp": "warn",
+  "Carp::cluck": "warn",
+  "Scalar::Util::looks_like_number": "numeric_guard",
+  "DBI::looks_like_number": "numeric_guard",
+  "Scalar::Util::blessed": "class_name",
+  "Scalar::Util::refaddr": "address",
+  "Scalar::Util::reftype": "class_name"
+}

@@ -27,18 +27,12 @@ impl Check<'_> {
             n.field("arguments").map_or_else(Vec::new, Expr::list)
         };
         if !method
-            && name == "shift"
-            && (nodes.is_empty() || nodes.len() == 1 && nodes[0].text() == "@_")
+            && matches!(name, "exists" | "defined")
+            && nodes.len() == 1
+            && nodes[0].kind() == "hash_element_expression"
         {
-            if let Some(slot) = self.env.get_mut(&Binding::Named("@_".into())) {
-                if let Tuple(items) = &mut slot.current {
-                    return if items.is_empty() {
-                        Unknown
-                    } else {
-                        items.remove(0)
-                    };
-                }
-            }
+            self.subscript(nodes[0], false, true);
+            return Bool;
         }
         if !method && name == "resolve" {
             if let Some(raw) = n
@@ -102,13 +96,34 @@ impl Check<'_> {
         }
         if !method && matches!(name, "push" | "unshift") && !nodes.is_empty() {
             let target = self.array_type(nodes[0]);
+            let base = if nodes[0].text().starts_with("@$") {
+                nodes[0].first().and_then(Expr::first).unwrap_or(nodes[0])
+            } else {
+                nodes[0]
+            };
+            let flexible =
+                self.bound(base).is_none() && self.env.contains_key(&self.program.binding(base));
             let mut added = vec![];
             for x in &nodes[1..] {
-                let t = self.expr(*x);
+                let t = self.list_value(*x);
+                let items = match t {
+                    Tuple(xs) => xs,
+                    Array(v) if lists::spread_node(*x) => vec![*v],
+                    other => vec![other],
+                };
                 if let Array(elem) = &target {
-                    self.check_arg(*x, elem, &t, name)
+                    if !flexible {
+                        for item in &items {
+                            self.check_arg(*x, elem, item, name)
+                        }
+                    }
                 }
-                added.push(t);
+                added.extend(items);
+            }
+            if flexible && matches!(target, Array(_)) {
+                for item in &added {
+                    self.write_binding(self.program.binding(base), None, item, true);
+                }
             }
             if matches!(target, TupleRef(_)) {
                 self.out
@@ -131,6 +146,16 @@ impl Check<'_> {
                 }
             }
             return Int;
+        }
+        // The Perl grammar can parse CONSTANT - OTHER as a prefix call
+        // with a dash-prefixed option before it knows the constant table.
+        if n.kind() == "ambiguous_function_call_expression"
+            && self.constants.contains_key(name)
+            && nodes.len() == 1
+            && nodes[0].text().starts_with('-')
+        {
+            let rhs = self.expr(nodes[0]);
+            return rules::binary("-", self.constants[name].clone(), rhs, &self.given);
         }
         let mut mutates = BTreeSet::new();
         let mut parameters = vec![];
@@ -231,13 +256,31 @@ impl Check<'_> {
             }
             chosen
         };
+        if resolved.is_none()
+            && !method
+            && direct.is_some()
+            && inferred.is_none()
+            && !unmatched
+            && retry.is_none()
+            && !self.imports.contains_key(name)
+        {
+            if let Some(t) = self.builtin(n, name, &nodes) {
+                return t;
+            }
+        }
+        if resolved.is_none()
+            && direct.is_some()
+            && !unmatched
+            && inferred.is_none()
+            && retry.is_none()
+        {
+            if let Some(result) = self.assumed_call(n, name, &nodes) {
+                return result;
+            }
+        }
         let mut spread = false;
         for &x in &nodes {
-            if matches!(
-                x.kind(),
-                "array" | "hash" | "array_deref_expression" | "map_grep_expression"
-            ) && name != "scalar"
-            {
+            if (lists::spread_node(x) || x.kind() == "hash") && name != "scalar" {
                 if let Tuple(ts) = self.list_value(x) {
                     args.extend(ts.into_iter().map(|t| (x, t)));
                     continue;
@@ -512,6 +555,12 @@ impl Check<'_> {
             return self.unresolved(n, &args, format!("no rule matches the arguments of {name}"));
         }
         if method {
+            if matches!(name, "isa" | "DOES") && args.len() == 2 {
+                // UNIVERSAL returns a truth value. An override outside this
+                // workspace may have effects, so never infer purity here.
+                self.body.uncertain = true;
+                return Bool;
+            }
             return self.unresolved(n, &args[1..], format!("unresolved method {name}"));
         }
         match name {

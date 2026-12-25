@@ -1,0 +1,132 @@
+id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
+1,DBI-1.656,DBI.pm,514,21,TypeMismatch,"numeric operand: expected Num, got Int | Str",Explicit scalar numeric conversion,clear,0
+2,DBI-1.656,DBI.pm,1754,13,TypeMismatch,cannot index Undef,Postfix loop condition precedes body,clear,0
+3,DBI-1.656,DBI.pm,1939,50,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+4,DBI-1.656,lib/DBD/ExampleP.pm,306,24,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+5,DBI-1.656,lib/DBD/ExampleP.pm,316,32,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+6,DBI-1.656,lib/DBD/ExampleP.pm,415,40,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+7,DBI-1.656,lib/DBD/File.pm,52,5,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+8,DBI-1.656,lib/DBD/File.pm,52,31,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+9,DBI-1.656,lib/DBD/File.pm,66,5,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+10,DBI-1.656,lib/DBD/File.pm,282,12,TypeMismatch,cannot index Never,Destructuring assignment and short-circuit,clear,0
+11,DBI-1.656,lib/DBD/File.pm,282,50,TypeMismatch,cannot index Undef,Destructuring assignment and short-circuit,clear,0
+12,DBI-1.656,lib/DBD/Gofer.pm,672,33,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+13,DBI-1.656,lib/DBD/Gofer.pm,802,39,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+14,DBI-1.656,lib/DBD/Gofer/Transport/stream.pm,48,9,TypeMismatch,cannot index +{  } | HashRef<Unchecked>,Alternate hash shapes,clear,0
+15,DBI-1.656,lib/DBD/NullP.pm,153,33,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+16,DBI-1.656,lib/DBD/Proxy.pm,180,24,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric regexp captures in list context,clear,0
+17,DBI-1.656,lib/DBD/Proxy.pm,712,30,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+18,DBI-1.656,lib/DBD/Sponge.pm,172,55,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+19,DBI-1.656,lib/DBD/Sponge.pm,234,20,TypeMismatch,"element assignment: expected Str | Undef, got Int",Repeated list and iterator bound,clear,0
+20,DBI-1.656,lib/DBD/Sponge.pm,234,28,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Repeated list and iterator bound,clear,0
+21,DBI-1.656,lib/DBI/DBD/SqlEngine.pm,62,5,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+22,DBI-1.656,lib/DBI/DBD/SqlEngine.pm,62,31,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+23,DBI-1.656,lib/DBI/DBD/SqlEngine.pm,78,5,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+24,DBI-1.656,lib/DBI/DBD/SqlEngine.pm,1237,25,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+25,DBI-1.656,lib/DBI/DBD/SqlEngine.pm,1468,48,UnknownField,unknown field dropMode,Conditional record fields,clear,0
+26,DBI-1.656,lib/DBI/Gofer/Execute.pm,513,29,TypeMismatch,"push: expected Never, got HashRef<Unchecked>",Mutable empty array and element growth,clear,0
+27,DBI-1.656,lib/DBI/Gofer/Execute.pm,641,46,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Conditional initialization captured by closure,clear,0
+28,DBI-1.656,lib/DBI/Gofer/Execute.pm,643,46,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Conditional initialization captured by closure,clear,0
+29,DBI-1.656,lib/DBI/Profile.pm,873,59,TypeMismatch,"numeric operand: expected Num, got Undef",Time operands and mutations through arguments,clear,0
+30,DBI-1.656,lib/DBI/Profile.pm,874,38,TypeMismatch,"numeric operand: expected Num, got Undef",Time operands and mutations through arguments,clear,0
+31,DBI-1.656,lib/DBI/Profile.pm,877,3,TypeMismatch,"numeric operand: expected Num, got Undef",Local time list positions,clear,0
+32,DBI-1.656,lib/DBI/Profile.pm,877,16,TypeMismatch,"numeric operand: expected Num, got Undef",Local time list positions,clear,0
+33,DBI-1.656,lib/DBI/ProfileData.pm,302,19,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+34,DBI-1.656,lib/DBI/ProfileData.pm,523,13,TypeMismatch,"numeric operand: expected Num, got Undef",Loop exits and non-returning guard,clear,0
+35,DBI-1.656,lib/DBI/ProfileData.pm,523,35,TypeMismatch,"index: expected Int, got Undef",Loop exits and non-returning guard,clear,0
+36,DBI-1.656,lib/DBI/ProfileData.pm,528,17,TypeMismatch,"numeric operand: expected Num, got Undef",Loop exits and non-returning guard,clear,0
+37,DBI-1.656,lib/DBI/ProfileData.pm,528,39,TypeMismatch,"index: expected Int, got Undef",Loop exits and non-returning guard,clear,0
+38,DBI-1.656,lib/DBI/ProfileData.pm,533,17,TypeMismatch,"numeric operand: expected Num, got Undef",Loop exits and non-returning guard,clear,0
+39,DBI-1.656,lib/DBI/ProfileData.pm,533,42,TypeMismatch,"index: expected Int, got Undef",Loop exits and non-returning guard,clear,0
+40,DBI-1.656,lib/DBI/ProfileData.pm,574,13,TypeMismatch,"numeric operand: expected Num, got Undef",Loop exits and non-returning guard,clear,0
+41,DBI-1.656,lib/DBI/ProfileData.pm,574,37,TypeMismatch,"index: expected Int, got Undef",Loop exits and non-returning guard,clear,0
+42,DBI-1.656,lib/DBI/ProfileData.pm,579,17,TypeMismatch,"numeric operand: expected Num, got Undef",Loop exits and non-returning guard,clear,0
+43,DBI-1.656,lib/DBI/ProfileData.pm,579,41,TypeMismatch,"index: expected Int, got Undef",Loop exits and non-returning guard,clear,0
+44,DBI-1.656,lib/DBI/ProfileData.pm,584,17,TypeMismatch,"numeric operand: expected Num, got Undef",Loop exits and non-returning guard,clear,0
+45,DBI-1.656,lib/DBI/ProfileData.pm,584,44,TypeMismatch,"index: expected Int, got Undef",Loop exits and non-returning guard,clear,0
+46,DBI-1.656,lib/DBI/PurePerl.pm,1092,27,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+47,DBI-1.656,lib/DBI/SQL/Nano.pm,157,20,TypeMismatch,"element assignment: expected Undef, got Str",Inferred list element update,clear,0
+48,DBI-1.656,lib/DBI/SQL/Nano.pm,419,16,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric boolean or assignment count,clear,0
+49,DBI-1.656,lib/DBI/SQL/Nano.pm,453,17,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+50,DBI-1.656,lib/DBI/SQL/Nano.pm,459,33,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+51,DBI-1.656,lib/DBI/SQL/Nano.pm,470,24,TypeMismatch,"element assignment: expected Undef, got Int",Inferred list element update,clear,0
+52,DBI-1.656,lib/DBI/SQL/Nano.pm,620,9,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+53,DBI-1.656,lib/DBI/W32ODBC.pm,64,5,DuplicateDefinition,duplicate definition of DBI::connect,Conflicting emulation and native package definitions,retain,0
+54,DBI-1.656,lib/DBI/W32ODBC.pm,165,5,DuplicateDefinition,duplicate definition of DBI::disconnect,Conflicting emulation and native package definitions,retain,0
+55,DBI-1.656,lib/DBI/W32ODBC.pm,173,5,DuplicateDefinition,duplicate definition of DBI::err,Conflicting emulation and native package definitions,retain,0
+56,DBI-1.656,lib/DBI/W32ODBC.pm,176,5,DuplicateDefinition,duplicate definition of DBI::errstr,Conflicting emulation and native package definitions,retain,0
+57,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,71,52,TypeMismatch,cannot index ArrayRef<Never> | Undef,Nullable inferred collection in loop,clear,0
+58,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,72,16,TypeMismatch,cannot index ArrayRef<Never> | Undef,Nullable inferred collection in loop,clear,0
+59,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,137,59,TypeMismatch,"numeric operand: expected Num, got Undef",List alternatives and destructuring,clear,0
+60,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,200,22,TypeMismatch,cannot index Int,Nested map and grep in list context,clear,0
+61,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,203,17,TypeMismatch,cannot index Int,Nested map and grep in list context,clear,0
+62,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,206,18,TypeMismatch,cannot index Int,Nested map and grep in list context,clear,0
+63,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,206,39,TypeMismatch,cannot index Int,Nested map and grep in list context,clear,0
+64,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,206,59,TypeMismatch,cannot index Int,Nested map and grep in list context,clear,0
+65,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,295,38,ResultCount,list result in scalar context; select a slot or capture with [...],Nested map and grep in list context,clear,0
+66,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,308,14,TypeMismatch,"numeric operand: expected Num, got Undef",List alternatives and destructuring,clear,0
+67,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,311,17,TypeMismatch,"numeric operand: expected Num, got Num | Undef",List alternatives and destructuring,clear,0
+68,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,313,31,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric boolean or assignment count,clear,0
+69,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,325,15,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+70,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,433,44,TypeMismatch,"numeric operand: expected Num, got Undef",List alternatives and destructuring,clear,0
+71,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,433,44,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+72,Mojolicious-9.55,lib/Mojo/DOM/CSS.pm,433,59,ResultCount,list result in scalar context; select a slot or capture with [...],Empty list fallback,clear,0
+73,Mojolicious-9.55,lib/Mojo/DOM/HTML.pm,187,67,TypeMismatch,cannot index ArrayRef<Str> | Str | Undef,Indirect mutation through reference,clear,0
+74,Mojolicious-9.55,lib/Mojo/Exception.pm,128,39,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+75,Mojolicious-9.55,lib/Mojo/Exception.pm,130,29,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+76,Mojolicious-9.55,lib/Mojo/Exception.pm,136,44,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+77,Mojolicious-9.55,lib/Mojo/Exception.pm,142,39,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+78,Mojolicious-9.55,lib/Mojo/Exception.pm,144,44,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+79,Mojolicious-9.55,lib/Mojo/Headers.pm,112,29,ResultCount,list result in scalar context; select a slot or capture with [...],Mixed declaration and list assignment,clear,0
+80,Mojolicious-9.55,lib/Mojo/IOLoop/Subprocess.pm,71,48,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric regexp captures in list context,clear,0
+81,Mojolicious-9.55,lib/Mojo/IOLoop/Subprocess.pm,72,42,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric regexp captures in list context,clear,0
+82,Mojolicious-9.55,lib/Mojo/IOLoop/TLS.pm,61,20,UnknownField,unknown field SSL_hostname,Field presence probe,clear,0
+83,Mojolicious-9.55,lib/Mojo/Message/Request.pm,43,100,ResultCount,list result in scalar context; select a slot or capture with [...],Empty list fallback,clear,0
+84,Mojolicious-9.55,lib/Mojo/Promise.pm,142,28,TypeMismatch,"element assignment: expected Never, got ArrayRef<Unchecked>",Mutable empty array and element growth,clear,0
+85,Mojolicious-9.55,lib/Mojo/Promise.pm,155,28,TypeMismatch,"element assignment: expected Never, got ArrayRef<Unchecked>",Mutable empty array and element growth,clear,0
+86,Mojolicious-9.55,lib/Mojo/Promise.pm,166,28,TypeMismatch,"element assignment: expected Never, got +{ status: Str, value: ArrayRef<Unchecked> }",Mutable empty array and element growth,clear,0
+87,Mojolicious-9.55,lib/Mojo/Promise.pm,171,28,TypeMismatch,"element assignment: expected Never, got +{ reason: ArrayRef<Unchecked>, status: Str }",Mutable empty array and element growth,clear,0
+88,Mojolicious-9.55,lib/Mojo/Server/Daemon.pm,185,43,UnknownField,unknown field tls_cert,Nested record lvalue,clear,0
+89,Mojolicious-9.55,lib/Mojo/Server/Daemon.pm,186,43,UnknownField,unknown field tls_key,Nested record lvalue,clear,0
+90,Mojolicious-9.55,lib/Mojo/Server/Daemon.pm,188,3,UnknownField,unknown field tls_options,Nested record lvalue,clear,0
+91,Mojolicious-9.55,lib/Mojo/Server/Daemon.pm,189,3,UnknownField,unknown field tls_options,Nested record lvalue,clear,0
+92,Mojolicious-9.55,lib/Mojo/Server/Daemon.pm,190,3,UnknownField,unknown field tls_options,Nested record lvalue,clear,0
+93,Mojolicious-9.55,lib/Mojo/Server/Hypnotoad.pm,71,57,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Environment counter,clear,0
+94,Mojolicious-9.55,lib/Mojo/Server/Morbo/Backend/Poll.pm,17,13,TypeMismatch,"numeric operand: expected Num, got Undef",Stat list slice,clear,0
+95,Mojolicious-9.55,lib/Mojo/Template.pm,184,48,TypeMismatch,"index: expected Int, got Undef",Pre-increment in loop test,clear,0
+96,Mojolicious-9.55,lib/Mojo/Template.pm,270,25,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric boolean or assignment count,clear,0
+97,Mojolicious-9.55,lib/Mojo/Util.pm,209,3,TypeMismatch,"numeric operand: expected Num, got Str",Dash-prefixed option on a list operator,clear,1
+98,Mojolicious-9.55,lib/Mojo/Util.pm,475,50,ResultCount,list result in scalar context; select a slot or capture with [...],Empty list fallback,clear,0
+99,Mojolicious-9.55,lib/Mojo/Util.pm,536,26,TypeMismatch,"numeric operand: expected Num, got Str",Imported constant arithmetic,clear,0
+100,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,177,7,TypeMismatch,cannot index ArrayRef<Str> | Undef,Loop-carried nested array access,clear,0
+101,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,187,32,TypeMismatch,cannot index Undef,Loop-carried nested array access,clear,0
+102,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,190,12,TypeMismatch,cannot index Undef,Loop-carried nested array access,clear,0
+103,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,190,78,TypeMismatch,cannot index Undef,Loop-carried nested array access,clear,0
+104,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,191,26,TypeMismatch,cannot index Undef,Loop-carried nested array access,clear,0
+105,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,192,25,TypeMismatch,cannot index Undef,Loop-carried nested array access,clear,0
+106,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,192,51,TypeMismatch,cannot index Undef,Loop-carried nested array access,clear,0
+107,Mojolicious-9.55,lib/Mojolicious/Routes/Pattern.pm,192,92,TypeMismatch,cannot index Undef,Loop-carried nested array access,clear,0
+108,Mojolicious-9.55,lib/Mojolicious/Static.pm,137,39,TypeMismatch,"numeric operand: expected Num, got Undef",Numeric regexp captures in list context,clear,0
+109,Mojolicious-9.55,lib/Mojolicious/Static.pm,140,7,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric regexp captures in list context,clear,0
+110,Mojolicious-9.55,lib/Mojolicious/Static.pm,140,7,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Numeric regexp captures in list context,clear,0
+111,Mojolicious-9.55,lib/Mojolicious/Static.pm,146,44,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Numeric regexp captures in list context,clear,0
+112,Mojolicious-9.55,lib/Mojolicious/Static.pm,146,44,TypeMismatch,"numeric operand: expected Num, got Bool",Numeric regexp captures in list context,clear,0
+113,Mojolicious-9.55,lib/Test/Mojo.pm,259,52,TypeMismatch,cannot index +{ config: Unchecked } | Tuple<>,Conditional configuration list,clear,0
+114,Type-Tiny-2.010001,lib/Type/Params/Signature.pm,260,42,TypeMismatch,cannot index Undef,Open positional argument list,clear,0
+115,Type-Tiny-2.010001,lib/Type/Tiny.pm,249,5,TypeMismatch,"numeric operand: expected Num, got (Unchecked) -> Unchecked",Code reference identity,clear,0
+116,Type-Tiny-2.010001,lib/Type/Tiny.pm,582,2,TypeMismatch,"numeric operand: expected Num, got [Pure](...) -> Bool",Code reference identity,clear,2
+117,Type-Tiny-2.010001,lib/Type/Tiny.pm,655,11,TypeMismatch,"cannot index scalar Unchecked / list Tuple<Unchecked, Int>",Scalar and list result projections,clear,0
+118,Type-Tiny-2.010001,lib/Type/Tiny/Bitfield.pm,173,15,TypeMismatch,cannot index Int,Nested map and grep in list context,clear,0
+119,Type-Tiny-2.010001,lib/Type/Utils.pm,128,23,TypeMismatch,cannot index HashRef<Unchecked> | Int,Hash assignment and key/value consumption,clear,0
+120,Type-Tiny-2.010001,lib/Type/Utils.pm,129,2,TypeMismatch,cannot index HashRef<Unchecked> | Int,Hash assignment and key/value consumption,clear,0
+121,Type-Tiny-2.010001,lib/Types/Standard.pm,765,34,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+122,Type-Tiny-2.010001,lib/Types/Standard.pm,771,34,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+123,Type-Tiny-2.010001,lib/Types/Standard/CycleTuple.pm,155,34,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+124,Type-Tiny-2.010001,lib/Types/Standard/CycleTuple.pm,240,23,TypeMismatch,"index: expected Int, got Num",Perl numeric subscript,clear,0
+125,Type-Tiny-2.010001,lib/Types/Standard/Dict.pm,470,14,TypeMismatch,cannot index Int,Hash assignment and key/value consumption,clear,0
+126,Type-Tiny-2.010001,lib/Types/Standard/Dict.pm,505,14,TypeMismatch,cannot index Int,Hash assignment and key/value consumption,clear,0
+127,Type-Tiny-2.010001,lib/Types/Standard/Dict.pm,505,33,TypeMismatch,cannot index Int,Hash assignment and key/value consumption,clear,1
+128,Type-Tiny-2.010001,lib/Types/TypeTiny.pm,450,73,TypeMismatch,"numeric operand: expected Num, got Str",Numeric sprintf format,clear,0
+129,Type-Tiny-2.010001,lib/Types/TypeTiny.pm,450,82,TypeMismatch,"numeric operand: expected Num, got Str",Numeric sprintf format,clear,0
+130,Type-Tiny-2.010001,lib/Types/TypeTiny.pm,573,2,TypeMismatch,cannot index Undef,First reference on unbounded storage,clear,0
+131,Type-Tiny-2.010001,lib/Types/TypeTiny.pm,665,7,TypeMismatch,"numeric operand: expected Num, got Str",Numeric string literal,clear,1

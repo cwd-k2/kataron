@@ -1,5 +1,6 @@
 """Static corpus checks on pinned Perl distributions. Requires Linux and Python 3.10+."""
 import argparse
+import csv
 from collections import Counter
 from dataclasses import dataclass
 import hashlib
@@ -53,6 +54,72 @@ CASES = [
         "sub size {\n    my $c = $cache{ shift->{namespace} };",
         "sub size($self: +{namespace: Str}): Int {\n    my $c = $cache{ $self->{namespace} };",
         "Int", "+{namespace => 'test'}", "+{namespace => 1}", ("DBI.pm",),
+    ),
+    Case(
+        "H/HA/HAARG/Moo-2.005005.tar.gz",
+        "fb5a2952649faed07373f220b78004a9c6aba387739133740c1770e9b1f4b108",
+        "Moo::HandleMoose::_TypeMap",
+        "EXISTS",
+        "sub EXISTS   { exists $_[0]->{$_[1]} }",
+        "sub EXISTS($self: HashRef<Str>, $key: Str): Bool { exists $self->{$key} }",
+        "Bool",
+        "+{k => 'v'}, 'k'",
+        "+{k => 'v'}, 3",
+    ),
+    Case(
+        "O/OA/OALDERS/URI-5.40.tar.gz",
+        "ef5d2ef099a1a24a6e83ffe543de73337805d3d39c00b84fa205d725ad1a1b63",
+        "URI::_idna",
+        "decode",
+        "sub decode {\n    my $domain = shift;",
+        "sub decode($domain: Str): Str {\n",
+        "Str",
+        "'example.com'",
+        "1",
+    ),
+    Case(
+        "D/DR/DROLSKY/DateTime-1.68.tar.gz",
+        "dddaf4a0def18dce6b301079881a17b4a8c91184ae3fa3dc58723a3005eab9d3",
+        "DateTime::Duration",
+        "delta_days",
+        "sub delta_days        { $_[0]->{days} }",
+        "sub delta_days($self: +{days: Int}): Int { $self->{days} }",
+        "Int",
+        "+{days => 7}",
+        "+{days => 'bad'}",
+    ),
+    Case(
+        "M/MI/MIYAGAWA/Plack-1.0057.tar.gz",
+        "01cfe036276703f62cf6c1cec7c7e630420677498dfa7bc333ad88eca9d7a765",
+        "Plack::Util",
+        "class_to_file",
+        "sub class_to_file {\n    my $class = shift;",
+        "sub class_to_file($class: Str): Str {\n",
+        "Str",
+        "'Plack::Request'",
+        "1",
+    ),
+    Case(
+        "R/RI/RIBASUSHI/DBIx-Class-0.082844.tar.gz",
+        "e0784e3861a197ad5aa17396f18901f0aaa8bab04a4330cb50038337ec30ca7f",
+        "DBIx::Class::Storage::DBI::ACCESS",
+        "sqlt_type",
+        "sub sqlt_type { 'ACCESS' }",
+        "sub sqlt_type($class: Str): Str { 'ACCESS' }",
+        "Str",
+        "'DBIx::Class::Storage::DBI::ACCESS'",
+        "1",
+    ),
+    Case(
+        "E/EX/EXODIST/Test-Simple-1.302226.tar.gz",
+        "caddb962eeb0fb3ee474e2b25beed30254638d74407106bbc12bf25e3118ec80",
+        "Test2::Event::Encoding",
+        "summary",
+        "sub summary { 'Encoding set to ' . $_[0]->{+ENCODING} }",
+        "sub summary($self: +{encoding: Str}): Str { 'Encoding set to ' . $self->{encoding} }",
+        "Str",
+        "+{encoding => 'utf8'}",
+        "+{encoding => 0}",
     ),
 ]
 
@@ -163,19 +230,66 @@ def editor_check(binary, client, good, bad, expected):
     require(observed == [(1, []), (2, [expected]), (3, [])], f"LSP diagnostics: {observed}")
 
 
+def audit(case, root, report):
+    """Recheck every historical anchor, including multiple errors on one expression."""
+    archive = Path(case.archive).name
+    with Path(__file__).with_name("perl-audit.csv").open(encoding="utf-8") as src:
+        rows = [r for r in csv.DictReader(src)
+                if archive in (r["distribution"] + ".tar.gz", r["distribution"] + ".tgz")]
+    if not rows:
+        return 0
+    wanted = Counter()
+    hints = Counter((d["file"], d["line"], d["column"]) for d in report["diagnostics"]
+                    if d["code"] == "Unchecked")
+    for row in rows:
+        path = root / row["file"]
+        require(path.is_file(), f"missing audit source {path}")
+        key = (str(path), int(row["line"]), int(row["column"]))
+        require(hints[key] <= int(row["prior_unchecked"]), f"new Unchecked at {key}")
+        if row["outcome"] == "retain":
+            wanted[key + (row["code"], row["diagnostic"])] += 1
+    require(errors(report) == wanted, f"unexpected errors in {archive}")
+    return len(rows)
+
+
+def compare_types(old, new):
+    # Diagnostics do not account for every unknown inside an inferred type.
+    # A less specific type can be correct, e.g. an open positional argument.
+    def partial(report):
+        return {(t["file"], t["line"], t["column"], t["name"]): "Unchecked" in t["type"]
+                for t in report["types"]}
+
+    before, after = partial(old), partial(new)
+    common = before.keys() & after.keys()
+    return dict(errors=old["errors"], unchecked=old["unchecked"], shared=len(common),
+                became_complete=sum(before[k] and not after[k] for k in common),
+                became_partial=sum(not before[k] and after[k] for k in common))
+
+
 def exercise(case, root, args):
     files = extract(case, root, args.archives)
     module = root / "lib" / (case.package.replace("::", "/") + ".pm")
     result = dict(archive=Path(case.archive).name, files=len(files),
                   lines=sum(len(f.read_bytes().splitlines()) for f in files))
     raw, result["raw"] = measure(args, files)
+    if args.baseline:
+        old, _, _ = check(args.baseline, files)
+        result["baseline"] = compare_types(old, raw)
+        del old
+    if case.extra == ("DBI.pm",):
+        # This optional emulation layer installs an alternative package DBI.
+        shim = root / "lib/DBI/W32ODBC.pm"
+        for label, group in (("emulation", [shim]), ("core", [p for p in files if p != shim])):
+            profile, result[label] = measure(args, group)
+            require(profile["errors"] == 0, f"errors in DBI {label}")
+    result["audited"] = audit(case, root, raw)
     initial_errors = errors(raw)
     del raw
     source = module.read_text(encoding="utf-8")
     marker = "package " + case.package + ";"
-    require(source.count(marker) == source.count(case.original) == 1, "source drift")
+    require(source.count(marker) >= 1 and source.count(case.original) == 1, "source drift")
     # Keep all line numbers stable for comparing diagnostics in the full corpus.
-    typed = source.replace(marker, marker + " use Kataron;").replace(case.original, case.annotated)
+    typed = source.replace(marker, marker + " use Kataron;", 1).replace(case.original, case.annotated)
     module.write_text(typed, encoding="utf-8")
     updated, result["typed"] = measure(args, files)
     require(errors(updated) == initial_errors, f"changed workspace errors for {case.package}")
@@ -212,20 +326,24 @@ def exercise(case, root, args):
         for d in report["diagnostics"]), "missed incorrect return contract")
     result["controls"] = "valid caller accepted, bad argument and bad return rejected"
     print(json.dumps(result), flush=True)
+    return result["audited"]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archives", type=Path, help="read the three archives here without network")
+    parser.add_argument("--archives", type=Path, help="read the pinned archives here without network")
     parser.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
+    parser.add_argument("--baseline", type=Path, help="compare raw types with an older checker")
     parser.add_argument("--lsp", type=Path, help="also test unsaved edits with this kataron-lsp")
     parser.add_argument("--runs", type=int, default=3)
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("runs must be positive")
+    audited = 0
     for case in CASES:
         with tempfile.TemporaryDirectory() as tmp:
-            exercise(case, Path(tmp).resolve(), args)
+            audited += exercise(case, Path(tmp).resolve(), args)
+    require(audited == 131, "incomplete historical audit")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ pub(crate) fn value(
     let compiled = Default::default();
     let program = Program::lower(root, "", &compiled);
     let mut c = Check {
+        constants: Default::default(),
         path: "",
         program: &program,
         pkg: "main".into(),

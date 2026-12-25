@@ -685,3 +685,179 @@ fn joined_arrays_are_indexed_in_each_branch() {
     assert_eq!(inferred(&r, "$last"), "Int | Str");
     assert_eq!(inferred(&r, "$maybe"), "Str | Undef");
 }
+
+#[test]
+fn perl_context_and_destructive_lists() {
+    let r = report(
+        r#"
+        my %a=(x=>1,y=>'str');
+        my ($i,$s)=@a{qw(x y)};
+        my $r={x=>1,y=>'str'};
+        my ($x,$y)=@{$r}{qw(x y)};
+        my @v=(1,'str');
+        my $one=shift @v; my $two=pop @v; my $empty=pop @v;
+        my $count=keys %a; my @k=keys %a;
+        my $parts=split /-/, 'a-b'; my @words=split /-/, 'a-b';
+        my ($sec,$min)=gmtime(100); my $date=localtime(100);
+        my %out; @out{qw(left right)}=(1,'two');
+        my $amount=(@v=(1,2));
+    "#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    for name in [
+        "$i", "$x", "$one", "$count", "$parts", "$sec", "$min", "$amount",
+    ] {
+        assert_eq!(inferred(&r, name), "Int", "{name}");
+    }
+    for name in ["$s", "$y", "$two", "$date"] {
+        assert_eq!(inferred(&r, name), "Str");
+    }
+    for name in ["@k", "@words"] {
+        assert_eq!(inferred(&r, name), "Array<Str>");
+    }
+    assert_eq!(inferred(&r, "$empty"), "Undef");
+}
+
+#[test]
+fn inferred_storage_and_explicit_bounds() {
+    let r = report(
+        r#"
+        my $f; $f->{a}{x}=1; $f->{a}{y}='ok';
+        my $seen=$f->{a}{x}; my $other=$f->{a}{y};
+        my @list=(); $list[0]=1; $list[1]='ok'; my $last=$list[-1];
+        my $ref=[]; my $alias=$ref; $alias->[0]=7; my $after=$ref;
+    "#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert_eq!(inferred(&r, "$seen"), "Int");
+    assert_eq!(inferred(&r, "$other"), "Str");
+    assert_eq!(inferred(&r, "$last"), "Str");
+    assert_eq!(inferred(&r, "$after"), "ArrayRef<Int>");
+    for s in [
+        "my $p: TupleRef<Int, Str> = [1,'x']; pop @$p;",
+        "my $p: ArrayRef<Int> = [1]; my $alias=$p; $alias->[0]='x';",
+        "my %a: Hash<Int> = (x=>1); @a{qw(x)}=('bad');",
+        "my $p: +{nested: +{n: Int}} = {nested=>{n=>1}}; $p->{nested}{n}='bad';",
+        "my $p: Undef = undef; $p->{key}=1;",
+        "my @x=(1,2); my $v=$x['bad'];",
+    ] {
+        assert!(codes(s).contains(&"TypeMismatch"), "{s} {:?}", codes(s));
+    }
+}
+
+#[test]
+fn loop_and_guard_facts_expire() {
+    let r = report(
+        r#"
+        my $n=4; my @a=(0,) x $n; my $last=$n-1;
+        for my $i(0..$last) {my $safe=$a[$i]; $i=100; my $unsafe=$a[$i];}
+        my $flag=shift; my $opt; $opt=3 if $flag;
+        if ($flag) {my $val=$opt;}
+        $flag=1;
+        if ($flag) {my $maybe=$opt;}
+        my $found; for my $v(1..4){$found=1; last;}
+        my $after=$found;
+    "#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    for name in ["$safe", "$val"] {
+        assert_eq!(inferred(&r, name), "Int");
+    }
+    for name in ["$unsafe", "$maybe", "$after"] {
+        assert_eq!(inferred(&r, name), "Int | Undef", "{name}");
+    }
+}
+
+#[test]
+fn numeric_guards_are_lexical_and_dont_change_string_contracts() {
+    let r = report(
+        r#"
+        use Scalar::Util qw(looks_like_number);
+        my $input='42';
+        if(looks_like_number($input)){my $sum=$input+1;my $text=$input;}
+        my $b=sprintf('%d',42); my $ok=$b+1;
+        my $raw='bad';my $bad=$raw+1;
+    "#,
+    );
+    assert_eq!(inferred(&r, "$text"), "Str");
+    assert_eq!(inferred(&r, "$b"), "Str");
+    assert_eq!(
+        r.issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch"],
+        "{:?}",
+        r.issues
+    );
+    assert!(
+        codes("my $x='bad'; if(Scalar::Util::looks_like_number($x)){ $x='bad'; my $y=$x+1;}")
+            .contains(&"TypeMismatch")
+    );
+    assert!(codes("my $bad: Int=Scalar::Util::refaddr(undef);").contains(&"TypeMismatch"));
+    assert!(codes("sub looks_like_number($s: Str): Int {1} my $x='abc'; if(looks_like_number($x)){my $n=$x+1;}").contains(&"TypeMismatch"));
+}
+
+#[test]
+fn captures_keep_text_and_match_failure() {
+    let r = report(
+        r#"
+        my ($len) = '15' =~ /^([0-9]+)$/;
+        my ($first,$last)='1-7' =~ /^(\d+)-(\d*)$/;
+        my $total=$len+$last-$first;
+        my $ref={};my $address=Scalar::Util::refaddr($ref);
+    "#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    for name in ["$len", "$first", "$last"] {
+        assert_eq!(inferred(&r, name), "Str | Undef");
+    }
+    assert_eq!(inferred(&r, "$total"), "Num");
+    assert_eq!(inferred(&r, "$address"), "Int");
+    for s in [
+        r#"my ($n)='42'=~/(\d+)/; my $x: Int=$n;"#,
+        r#"my ($n)='42'=~/(\d+)/; $n='oops'; my $x=$n+1;"#,
+        "my $s='no'; my $x=Scalar::Util::refaddr($s)==Scalar::Util::refaddr($s);",
+    ] {
+        assert!(codes(s).contains(&"TypeMismatch"), "{s}");
+    }
+}
+
+#[test]
+fn initializers_and_wantarray_have_separate_contexts() {
+    let r = report(
+        r#"
+        my $v; BEGIN { if($^O eq 'x'){$v=1}else{$v=2} }
+        my $a=$v;
+        sub choose {return 42 unless wantarray; ('left', 'right');}
+        my $n=choose(); my ($left,$right)=choose();
+    "#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    for name in ["$n", "$a"] {
+        assert_eq!(inferred(&r, name), "Int");
+    }
+    for name in ["$left", "$right"] {
+        assert_eq!(inferred(&r, name), "Str");
+    }
+}
+
+#[test]
+fn equality_does_not_force_object_parameters_to_numbers() {
+    let r = report(
+        r#"
+        sub check_identity {
+            my ($self,$other)=@_;
+            my $id=$self->{id};
+            return $self==$other;
+        }
+        my $item={position=>undef,weight=>0};
+        $item->{position}=5; $item->{weight}=1.5;
+        my $position=$item->{position}; my $score=$item->{weight};
+        my $same=$item==$item;
+    "#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    assert_eq!(inferred(&r, "$position"), "Int");
+    assert_eq!(inferred(&r, "$score"), "Num");
+    assert_eq!(inferred(&r, "$same"), "Bool");
+    assert!(codes("my $a: +{n:Int} = {n=>0}; $a->{n}=1.5;").contains(&"TypeMismatch"));
+    assert!(codes("my $r = {}; my $n = $r + 1;").contains(&"TypeMismatch"));
+}

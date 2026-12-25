@@ -1,25 +1,4 @@
 use super::*;
-
-fn array_slot(container: Ty, index: &str, write: bool) -> Ty {
-    match container {
-        Tuple(xs) | TupleRef(xs) => {
-            if let Ok(i) = index.parse::<isize>() {
-                let offset = if i < 0 {
-                    xs.len().checked_sub(i.unsigned_abs())
-                } else {
-                    Some(i as usize)
-                };
-                offset.and_then(|i| xs.get(i).cloned()).unwrap_or(Undef)
-            } else {
-                xs.into_iter().fold(Undef, Ty::join)
-            }
-        }
-        Array(t) if write => *t,
-        Array(t) => t.nullable(),
-        _ => unreachable!("array slot requires an array or tuple"),
-    }
-}
-
 impl Check<'_> {
     pub(super) fn expr(&mut self, n: Expr<'_>) -> Ty {
         if n.declaration() {
@@ -47,6 +26,9 @@ impl Check<'_> {
                     Num
                 }
             }
+            Op::String(name) if n.kind() == "bareword" && self.constants.contains_key(name) => {
+                self.constants[name].clone()
+            }
             Op::String(name) if n.kind() == "bareword" => {
                 match self.names.get(name).map(|d| &d.body) {
                     Some(Static(s)) => match s.as_ref() {
@@ -64,10 +46,17 @@ impl Check<'_> {
                     }
                 }
             }
+            Op::String(_)
+                if n.kind() == "autoquoted_bareword"
+                    && n.text().starts_with('-')
+                    && self.constants.contains_key(n.text()[1..].trim()) =>
+            {
+                self.constants[n.text()[1..].trim()].clone()
+            }
             Op::String(_) => Str,
             Op::Undef => Undef,
             Op::Bool(_) => Bool,
-            Op::Read(name) if name.starts_with("$ENV") => Str.nullable(),
+            Op::Read("$^T" | "$." | "$?") => Int,
             Op::Read(name) if name.starts_with("$$") => {
                 self.dereference(n.first().and_then(Expr::first))
             }
@@ -79,6 +68,13 @@ impl Check<'_> {
             },
             Op::Binary(op) => {
                 let &[a, b] = args else { return Unknown };
+                if op == "-"
+                    && a.kind() == "bareword"
+                    && b.kind() == "autoquoted_bareword"
+                    && self.imports.contains_key(a.text())
+                {
+                    return self.call(n, Some((a.text(), &[b])));
+                }
                 let left = self.scalar(a);
                 if left == Never {
                     return Never;
@@ -88,9 +84,18 @@ impl Check<'_> {
                 if short && op != "//" {
                     self.refine(a, matches!(op, "&&" | "and"))
                 }
-                let right = self.scalar(b);
+                let right = if short && b.text() == "()" {
+                    Undef
+                } else {
+                    self.scalar(b)
+                };
                 if let Some(old) = old {
-                    self.merge(old.clone(), old, self.env.clone(), &left, &right);
+                    let rhs = self.env.clone();
+                    self.env = old.clone();
+                    if op != "//" {
+                        self.refine(a, matches!(op, "||" | "or"));
+                    }
+                    self.merge(old, self.env.clone(), rhs, &left, &right);
                 } else if right == Never {
                     return Never;
                 }
@@ -127,6 +132,7 @@ impl Check<'_> {
             "anonymous_subroutine_expression" => self.closure(n, &[]),
             "scalar_deref_expression" => self.dereference(n.first()),
             "quoted_word_list" => Tuple(n.get("content").split_whitespace().map(|_| Str).collect()),
+            "hash" => self.read(n),
             "array" | "array_deref_expression" => {
                 self.array_type(n);
                 Int
@@ -145,6 +151,21 @@ impl Check<'_> {
                 Int
             }
             "slice_expression" => self.list_value(n),
+            "refgen_expression"
+                if first().is_some_and(|x| {
+                    matches!(
+                        x.kind(),
+                        "hash_element_expression"
+                            | "array_element_expression"
+                            | "anonymous_array_expression"
+                            | "anonymous_hash_expression"
+                            | "string_literal"
+                            | "number"
+                    )
+                }) =>
+            {
+                ScalarRef(Box::new(self.expr(first().unwrap())))
+            }
             "refgen_expression" if first().is_some_and(|x| x.kind() == "scalar") => {
                 ScalarRef(Box::new(self.read(first().unwrap())))
             }
@@ -174,18 +195,28 @@ impl Check<'_> {
                     Unknown
                 }
             }
-            "for_statement" => {
-                let env = self.env.clone();
-                let elem = self.elements(n.field("list"));
-                if let Some(v) = n.field("variable") {
-                    self.define(v, Some(elem.clone()), elem)
-                }
-                if let Some(b) = n.field("block") {
-                    self.block(b, false);
-                }
-                self.env = env;
-                Unknown
+            "for_statement"
+            | "loop_statement"
+            | "cstyle_for_statement"
+            | "postfix_for_expression"
+            | "postfix_loop_expression" => self.iteration(n),
+            "loopex_expression"
+                if matches!(n.text(), "last" | "next" | "redo")
+                    && !self.body.loop_exits.is_empty() =>
+            {
+                self.body
+                    .loop_exits
+                    .last_mut()
+                    .unwrap()
+                    .push(self.env.clone());
+                Never
             }
+            "preinc_expression" | "postinc_expression" => self.increment(n),
+            "do_expression" if n.child("block").is_some() => {
+                self.block(n.child("block").unwrap(), false)
+            }
+            "sort_expression" => self.sorted(n),
+            "anonymous_slice_expression" => self.list_slice(n),
             "comment" | "pod" | "version" | "use_statement" => Void,
             _ => {
                 for x in n.children() {
@@ -206,23 +237,90 @@ impl Check<'_> {
             _ => Unknown,
         }
     }
+    pub(super) fn numeric_text(&self, n: Expr<'_>) -> bool {
+        if n.text() == r#""$]""# {
+            return true;
+        }
+        if n.kind() == "scalar" {
+            return self
+                .env
+                .get(&self.program.binding(n))
+                .is_some_and(|slot| slot.numeric || slot.relation == Relation::HashKey);
+        }
+        if n.get("function") == "sprintf" {
+            return n
+                .field("arguments")
+                .and_then(|a| a.list().first().copied())
+                .is_some_and(|fmt| {
+                    matches!(
+                        crate::extension::literal(fmt),
+                        Some("%d" | "%u" | "%f" | "%i")
+                    )
+                });
+        }
+        crate::extension::literal(n).is_some_and(|s| s.trim().parse::<f64>().is_ok())
+    }
     fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
         if matches!(
             op,
             "+" | "-" | "*" | "/" | "%" | "**" | "<=>" | "==" | "!=" | "<" | ">" | "<=" | ">="
         ) {
             if let (Some(left), Some(right)) = (n.field("left"), n.field("right")) {
-                if a == Unknown {
+                // Numeric equality also compares reference identities. A
+                // pair of unknowns supplies no evidence for a Num parameter.
+                let equality = matches!(op, "==" | "!=");
+                if a == Unknown && (!equality || matches!(b, Int | Num | Bool)) {
                     self.constrain(left, &Num)
                 }
-                if b == Unknown {
+                if b == Unknown && (!equality || matches!(a, Int | Num | Bool)) {
                     self.constrain(right, &Num)
                 }
             }
-            for t in [&a, &b] {
-                if *t != Unknown {
-                    self.expect(n, &Num, t, "numeric operand")
+            let identity = matches!(op, "==" | "!=")
+                && ["left", "right"].iter().all(|field| {
+                    n.field(field).is_some_and(|site| {
+                        matches!(
+                            self.external(site.get("function")),
+                            Some(external::Behavior::Address)
+                        ) && site.field("arguments").is_some_and(|arg| {
+                            matches!(arg.kind(), "scalar" | "method_call_expression")
+                        })
+                    })
+                });
+            for (t, field) in [(&a, "left"), (&b, "right")] {
+                if *t == Unknown
+                    || *t == Bool
+                    || matches!(
+                        t,
+                        Fn(_)
+                            | Array(_)
+                            | TupleRef(_)
+                            | ScalarRef(_)
+                            | Record(_)
+                            | Open(..)
+                            | Hash(_)
+                    ) && matches!(op, "==" | "!=")
+                {
+                    continue;
                 }
+                if let Some(site) = n.field(field) {
+                    if identity && *t != Undef
+                        || self.numeric_text(site)
+                        || site.kind() == "postinc_expression" && *t == Undef
+                        || site.kind() == "hash_element_expression"
+                            && site.first().is_some_and(|base| base.text() == "$ENV")
+                            && self.body.counters.contains(site.text())
+                        || op == "+"
+                            && n.get("left") == "0"
+                            && field == "right"
+                            && crate::extension::literal(site).is_none()
+                            && (*t == Str
+                                || matches!(t, Union(arms) if arms.iter().all(|a| matches!(a, Int | Num | Str))))
+                    {
+                        continue;
+                    }
+                }
+                self.expect(n, &Num, t, "numeric operand");
             }
         }
         rules::binary(op, a, b, &self.given)
@@ -237,25 +335,6 @@ impl Check<'_> {
             return n.first().map_or(Unknown, |x| self.expr(x));
         }
         self.read(n)
-    }
-    pub(super) fn elements(&mut self, n: Option<Expr<'_>>) -> Ty {
-        let mut t = Never;
-        if let Some(n) = n {
-            for item in n.list() {
-                let ty = if item.kind() == "array" {
-                    match self.array_type(item) {
-                        Array(u) => *u,
-                        Tuple(xs) | TupleRef(xs) => xs.into_iter().fold(Never, Ty::join),
-                        _ => Unknown,
-                    }
-                } else {
-                    self.expr(item)
-                };
-                self.array_items.insert(item.span().start, ty.clone());
-                t = t.join(ty)
-            }
-        }
-        t
     }
     // A literal hash and a reference to a lexical hash expose the same
     // known fields. Still visit every expression when a key is dynamic.
@@ -305,119 +384,27 @@ impl Check<'_> {
             Record(fields)
         }
     }
-    // The grammar distinguishes $x{...} from $x->{...}, including
-    // nested subscripts and method calls inside a key.
-    pub(super) fn element_binding(&self, n: Expr<'_>, base: Expr<'_>) -> Binding {
-        if base.kind() == "container_variable" {
-            if let Some(name) = base.text().strip_prefix('$') {
-                let sigil = if n.kind() == "array_element_expression" {
-                    "@"
-                } else {
-                    "%"
-                };
-                return Binding::Named(format!("{sigil}{name}"));
-            }
-        }
-        self.program.binding(base)
-    }
-    fn element(&mut self, n: Expr<'_>, write: bool) -> Ty {
-        let Some(base) = n.first() else {
-            return Unknown;
-        };
-        let binding = self.element_binding(n, base);
-        let direct = binding != self.program.binding(base);
-        let slot = self.env.get(&binding);
-        let bound = self
-            .binding_bound(&binding)
-            .filter(|t| {
-                matches!(
-                    t,
-                    Record(_) | Open(..) | Array(_) | Hash(_) | TupleRef(_) | Tuple(_)
-                )
-            })
-            .cloned();
-        let container = if binding == Binding::Named("%ENV".into()) {
-            Hash(Box::new(Str))
-        } else if direct {
-            slot.map_or(Unknown, |s| s.current.clone())
-        } else {
-            self.expr(base)
-        };
-        let extend = write && bound.is_none() && matches!(container, Record(_));
-        let container = if write {
-            bound.unwrap_or(container)
-        } else {
-            container
-        };
-        if let Some(i) = n.field("index") {
-            let t = self.expr(i);
-            self.expect(i, &Int, &t, "index")
-        }
-        match container {
-            Union(arms)
-                if n.kind() == "array_element_expression"
-                    && arms
-                        .iter()
-                        .all(|arm| matches!(arm, Tuple(_) | TupleRef(_) | Array(_))) =>
-            {
-                let items = arms
-                    .into_iter()
-                    .map(|arm| array_slot(arm, n.get("index"), write));
-                if write {
-                    // A write has to satisfy every possible array shape.
-                    Intersection(items.collect())
-                } else {
-                    items.fold(Never, Ty::join)
-                }
-            }
-            t @ (Tuple(_) | TupleRef(_) | Array(_)) => array_slot(t, n.get("index"), write),
-            Hash(t) => {
-                if write {
-                    *t
-                } else {
-                    t.nullable()
-                }
-            }
-            Open(fs, _) | Record(fs) => {
-                let Some(key) = n.field("key") else {
-                    return Unknown;
-                };
-                let literal = matches!(
-                    key.kind(),
-                    "autoquoted_bareword" | "bareword" | "string_literal"
-                ) || key.kind() == "interpolated_string_literal"
-                    && !key.text().contains(['$', '@', '\\']);
-                if !literal {
-                    self.expr(key);
-                    self.out.emit(key.span(), "Unchecked", "dynamic record key");
-                    return Unknown;
-                }
-                let key = key.text().trim_matches(['\'', '"']);
-                match fs.get(key) {
-                    Some((t, opt)) => {
-                        if *opt && !write {
-                            t.clone().nullable()
-                        } else {
-                            t.clone()
-                        }
-                    }
-                    None if extend => Unknown,
-                    None => {
-                        self.out
-                            .emit(n.span(), "UnknownField", format!("unknown field {key}"));
-                        Unknown
-                    }
-                }
-            }
-            Unknown => Unknown,
-            t => {
-                self.out
-                    .emit(n.span(), "TypeMismatch", format!("cannot index {t}"));
-                Unknown
-            }
-        }
-    }
     fn assign(&mut self, n: Expr<'_>, l: Expr<'_>, r: Expr<'_>, operator: &str) -> Ty {
+        if matches!(
+            l.kind(),
+            "parenthesized_expression" | "list_expression" | "stub_expression"
+        ) {
+            return self.unpack(l, Some(r));
+        }
+        if l.kind() == "slice_expression" {
+            return builtins::contexts(Int, self.assign_slice(l, r));
+        }
+        if l.kind() == "localization_expression" {
+            if let Some(slice) = l.child("slice_expression") {
+                return builtins::contexts(Int, self.assign_slice(slice, r));
+            }
+        }
+        if l.kind() == "localization_expression"
+            && l.first()
+                .is_some_and(|v| matches!(v.kind(), "array" | "hash"))
+        {
+            return self.sequence(r.list());
+        }
         if l.kind() == "variable_declaration" {
             return self.declare(l, Some(r));
         }
@@ -428,8 +415,13 @@ impl Check<'_> {
             .and_then(|slot| self.out.storage.get(&slot.def.start))
             .cloned();
         let mut t = match l.kind() {
+            "array" if l.text().starts_with("@$") => self.array_initializer(r, None),
             "array" => self.array_initializer(r, declared.as_ref()),
             "hash" if r.kind() == "parenthesized_expression" => self.record(r.list()),
+            "hash" if r.text() != "()" => {
+                self.list_value(r);
+                Hash(Box::new(Unknown))
+            }
             "hash" if r.text() == "()" => declared
                 .clone()
                 .unwrap_or_else(|| Record(Default::default())),
@@ -468,19 +460,22 @@ impl Check<'_> {
             self.read(l)
         };
         if operator != "=" {
-            t = self.binary(n, operator.trim_end_matches('='), target.clone(), t)
+            let prior = if target == Undef
+                && matches!(operator, "+=" | "-=" | "*=")
+                && self.bound(l).is_none()
+                && self.env.contains_key(&binding)
+            {
+                Int
+            } else {
+                target.clone()
+            };
+            t = self.binary(n, operator.trim_end_matches('='), prior, t)
         }
         if element {
+            self.body.counters.remove(l.text());
             self.check_arg(r, &target, &t, "element assignment");
             self.out.writes.insert(l.span().start, target);
-            if let Some(base) = l.first() {
-                self.write_binding(
-                    self.element_binding(l, base),
-                    l.field("key").map(|k| k.text()),
-                    &t,
-                    true,
-                )
-            }
+            self.store_element(l, &t);
             return t;
         }
         self.body.facts.invalidate(l.text());
@@ -498,7 +493,12 @@ impl Check<'_> {
             } else {
                 t.clone()
             };
-            self.env.get_mut(&binding).unwrap().current = next;
+            let numeric = self.numeric_text(r) && operator == "=";
+            self.forget(&binding);
+            self.relate(l, r);
+            let slot = self.env.get_mut(&binding).unwrap();
+            slot.numeric = numeric;
+            slot.current = next;
             self.alias(l, r);
         }
         t
@@ -549,8 +549,16 @@ impl Check<'_> {
                 t = want.clone()
             }
         }
+        let numeric = rhs.is_some_and(|r| self.numeric_text(r));
         self.define(var, annotation, t.clone());
+        if numeric {
+            self.env
+                .get_mut(&self.program.binding(var))
+                .unwrap()
+                .numeric = true;
+        }
         if let Some(rhs) = rhs {
+            self.relate(var, rhs);
             self.alias(var, rhs)
         }
         t
