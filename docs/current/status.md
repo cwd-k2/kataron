@@ -19,7 +19,7 @@ Run `kataron-check --strict --no-project-rules --types fixtures/daily example/da
 
 ## Checkout example
 
-The [checkout example](https://github.com/cwd-k2/typist/tree/develop/example/checkout) separates a Perl CGI endpoint from typed pricing functions. Both files pass strict checking. The runtime test exercises the same query interface for seven cases covering paid and free delivery, the last available item, insufficient stock, an unknown SKU, zero quantity and an unexpected price override.
+The [checkout example](https://github.com/cwd-k2/typist/tree/develop/example/checkout) separates a Perl CGI endpoint from typed pricing functions. A receipt script reads nested fields from the item and quote and supplies a default for a missing tracking number. All three files pass strict checking. The runtime test exercises the same query interface for seven cases covering paid and free delivery, the last available item, insufficient stock, an unknown SKU, zero quantity and an unexpected price override.
 
 ## Notation coverage
 

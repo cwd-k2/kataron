@@ -27,3 +27,18 @@ Open this directory as the workspace with `kataron-lsp` configured.
 2. Change `price` to `prcie` in the subtotal expression. Request a quick fix on the unknown field and apply the replacement. The downstream arithmetic diagnostics should clear too.
 3. Replace `shipping($subtotal)` with `shipping($item->{sku})`. Inspect the type error and restore the integer argument. To see the same error in the CLI, save the broken edit and run `kataron-check --strict --verbose .` before repairing it.
 4. Hover over `$quote` in the CGI script. Go to the definition of `Pricing::quote` to inspect the implementation.
+
+## Inspect field types
+
+Run `kataron-check --strict --types .` to see declaration types and `perl -Ilib receipt.pl` to print the receipt. In [receipt.pl](receipt.pl), hover over each key separately. The `item` key in `$order->{item}{price}` selects a product record. The `price` key selects its integer price. Hover over the variable name on the left or enable inlay hints to see the inferred result.
+
+| Expression | Local variable | Inferred type |
+| --- | --- | --- |
+| `$order->{item}{sku}` | `$sku` | `Str` |
+| `$order->{item}{price}` | `$price` | `Int` |
+| `$price * $qty` | `$subtotal` | `Int` |
+| `$order->{quote}{total}` | `$total` | `Int` |
+| `$delivery->{tracking}` | `$tracking` | `Str` or `Undef` |
+| `$tracking // 'pending'` | `$label` | `Str` |
+
+Change only the final key of `$order->{item}{price}` to `sku`. Both keys exist. The inferred type of `$price` becomes `Str`, so the next line fails at multiplication. Restoring `price` clears the diagnostic.

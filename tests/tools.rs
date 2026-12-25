@@ -880,3 +880,84 @@ fn quick_fix_edits_only_the_current_misspelled_key() {
     assert_eq!(result(3), &json!([]));
     assert_eq!(result(4), &json!([]));
 }
+
+#[test]
+fn nested_hover_and_inlay_hints_follow_the_selected_field() {
+    let root = fs::canonicalize("example/checkout").unwrap();
+    let uri = Url::from_file_path(root.join("receipt.pl"))
+        .unwrap()
+        .to_string();
+    let doc = json!({"uri":uri});
+    let src = include_str!("../example/checkout/receipt.pl");
+    let (line, text) = src
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("my $price ="))
+        .unwrap();
+    let col = |s: &str| text.find(s).unwrap();
+    let pos = |n| json!({"line":line,"character":n});
+    let hover = |id, at| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":doc,"position":pos(at)}});
+    let hints =
+        |id| json!({"id":id,"method":"textDocument/inlayHint","params":{"textDocument":doc}});
+    let edit = |version, value| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":value}]}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":Url::from_directory_path(root).unwrap().as_str()}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        hover(2, col("{item}") + 2),
+        hover(3, col("{price}") + 2),
+        hover(4, col("$price") + 1),
+        hints(5),
+        edit(2, src.replace("{item}{price}", "{item}{sku}")),
+        hover(6, col("{price}") + 2),
+        hover(7, col("$price") + 1),
+        hints(8),
+        edit(3, src.into()),
+        hints(9),
+        json!({"id":10,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let result = |id: i32| &replies.iter().find(|r| r["id"] == id).unwrap()["result"];
+    for (id, site, ty) in [
+        (2, "$order->{item}", "+{ price: Int, sku: Str, stock: Int }"),
+        (3, "$order->{item}{price}", "Int"),
+        (4, "$price", "$price: Int"),
+        (6, "$order->{item}{sku}", "Str"),
+        (7, "$price", "$price: Str"),
+    ] {
+        let start = col(site.split('{').next().unwrap());
+        assert_eq!(result(id)["contents"]["value"], ty, "{site}");
+        assert_eq!(
+            result(id)["range"],
+            json!({"start":pos(start),"end":pos(start+site.len())}),
+            "{site}"
+        );
+    }
+    for (id, expected) in [(5, ": Int"), (8, ": Str"), (9, ": Int")] {
+        let hint = result(id)
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|h| h["position"] == pos(col("$price") + 6))
+            .unwrap();
+        assert_eq!(hint["label"], expected);
+    }
+    let published: Vec<_> = replies
+        .iter()
+        .filter(|r| {
+            r["method"] == "textDocument/publishDiagnostics"
+                && r["params"]["uri"] == uri
+                && r["params"]["version"].is_number()
+        })
+        .map(|r| &r["params"]["diagnostics"])
+        .collect();
+    assert_eq!(published.len(), 3);
+    assert_eq!(published[0], &json!([]));
+    assert_eq!(published[1][0]["code"], "TypeMismatch");
+    assert_eq!(published[1][0]["range"]["start"]["line"], line + 1);
+    assert_eq!(published[2], &json!([]));
+}

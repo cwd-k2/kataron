@@ -256,4 +256,12 @@ PL
         is_deeply JSON::PP::decode_json($json), $body, "response $query";
     }
 }
+{
+    local $checker = 'must-not-run';
+    open my $sample, '<', 'example/checkout/receipt.pl' or die $!;
+    my $src = do { local $/; <$sample> };
+    is_deeply invoke($src, [], '', '-Iexample/checkout/lib'),
+        [0,"MUG x 2: 3600 + 600 = 4200 JPY\nTracking: pending\n",''],
+        'receipt uses the quote and falls back when tracking is absent';
+}
 done_testing;

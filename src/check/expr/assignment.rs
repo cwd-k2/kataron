@@ -85,7 +85,9 @@ impl Check<'_> {
         let target = if element {
             self.element(l, true)
         } else {
-            self.read(l)
+            // Compound operators need the input type. The occurrence on
+            // the left denotes the new value once the store completes.
+            self.incoming(&binding)
         };
         if operator != "=" {
             let prior = if element
@@ -150,6 +152,7 @@ impl Check<'_> {
                 slot.relation = Relation::Accumulator;
             }
             slot.current = next;
+            self.read(l);
             self.alias(l, r);
         }
         t

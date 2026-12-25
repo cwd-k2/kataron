@@ -62,7 +62,7 @@ impl Check<'_> {
             && nodes.len() == 1
             && nodes[0].kind() == "hash_element_expression"
         {
-            self.subscript(nodes[0], false, true);
+            self.probe_element(nodes[0]);
             return Bool;
         }
         if !method && name == "resolve" {

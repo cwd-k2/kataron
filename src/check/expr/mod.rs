@@ -3,6 +3,17 @@ mod numeric;
 use super::*;
 impl Check<'_> {
     pub(super) fn expr(&mut self, n: Expr<'_>) -> Ty {
+        self.typed_expr(n, |c| c.eval(n))
+    }
+
+    // A probe permits a missing key (exists, defined, or an intermediate
+    // lookup on a flexible record). Keep its own expression range even
+    // when the parent uses a different lookup policy.
+    pub(super) fn probe_element(&mut self, n: Expr<'_>) -> Ty {
+        self.typed_expr(n, |c| c.subscript(n, false, true))
+    }
+
+    fn typed_expr(&mut self, n: Expr<'_>, evaluate: impl FnOnce(&mut Self) -> Ty) -> Ty {
         if n.declaration() {
             return Undef;
         }
@@ -12,7 +23,7 @@ impl Check<'_> {
             return Unknown;
         }
         self.depth += 1;
-        let ty = self.eval(n);
+        let ty = evaluate(self);
         self.depth -= 1;
         self.out.expressions.push((n.span(), ty.clone()));
         ty
@@ -160,7 +171,7 @@ impl Check<'_> {
             Op::Unary(op) => {
                 let t = args.first().map_or(Unknown, |e| {
                     if matches!(op, "!" | "not") && e.kind() == "hash_element_expression" {
-                        self.subscript(*e, false, true)
+                        self.probe_element(*e)
                     } else {
                         self.expr(*e)
                     }

@@ -158,7 +158,7 @@ impl Check<'_> {
         {
             // The intermediate subscript is itself an lvalue in Perl.
             let parent = if flexible {
-                self.subscript(base, false, true)
+                self.probe_element(base)
             } else {
                 self.element(base, true)
             };
@@ -172,7 +172,7 @@ impl Check<'_> {
                 parent
             }
         } else if flexible && base.kind() == "hash_element_expression" {
-            self.subscript(base, false, true)
+            self.probe_element(base)
         } else {
             self.scalar(base)
         };

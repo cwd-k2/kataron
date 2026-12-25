@@ -600,3 +600,47 @@ my $two=SECOND;
         ],
     );
 }
+
+#[test]
+fn lookup_sites_and_reassignments_keep_their_own_types() {
+    let src = r#"my $p = +{ item => +{ price => 1800, sku => 'MUG' } };
+my $x;
+$x = $p->{item}{price};
+my $before = $x;
+$x = $p->{item}{sku};
+my $after = $x;
+my $present = exists $p->{item}{sku};
+my $blank = !$p->{item}{sku};
+my $known = defined $p->{item}{sku};
+"#;
+    let r = analyze(src);
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    let uses: Vec<_> = src
+        .match_indices("$x")
+        .map(|(pos, _)| r.at(pos).unwrap().notation())
+        .collect();
+    assert_eq!(uses, ["Undef", "Int", "Int", "Str", "Str"]);
+    types(
+        &r,
+        &[
+            ("$before", "Int"),
+            ("$after", "Str"),
+            ("$present", "Bool"),
+            ("$blank", "Bool"),
+            ("$known", "Bool"),
+        ],
+    );
+    for (expr, expected) in [
+        ("$p->{item}", "+{ price: Int, sku: Str }"),
+        ("$p->{item}{sku}", "Str"),
+    ] {
+        for (start, _) in src.match_indices(expr) {
+            let mut seen = r
+                .expressions
+                .iter()
+                .filter(|(span, _)| *span == (start..start + expr.len()));
+            assert_eq!(seen.next().unwrap().1.notation(), expected);
+            assert!(seen.next().is_none(), "duplicate evaluation of {expr}");
+        }
+    }
+}
