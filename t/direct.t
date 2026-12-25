@@ -208,14 +208,14 @@ PL
     }
 }
 {
-    open my $sample, '<', 'fixtures/daily/cost.pl' or die $!;
+    open my $sample, '<', 'tests/fixtures/daily/cost.pl' or die $!;
     local $checker = 'must-not-run';
     runs(do {local $/; <$sample>}, "700\n", 'typed daily script runs without a checker');
 }
 {
     local $checker = 'must-not-run';
     for my $case (
-        [lines => ['fixtures/daily/in.tsv'], '', "2\n"],
+        [lines => ['tests/fixtures/daily/in.tsv'], '', "2\n"],
         [sum => [], "a\t2\nb\tbogus\nbad\nc\t3\n", "5\n"],
         [count => [], '', "blue 1\nred 2\n"],
         [squares => [], '', "4,16\n"],
@@ -263,5 +263,22 @@ PL
     is_deeply invoke($src, [], '', '-Iexample/checkout/lib'),
         [0,"MUG x 2: 3600 + 600 = 4200 JPY\nTracking: pending\n",''],
         'receipt uses the quote and falls back when tracking is absent';
+}
+{
+    open my $pm, '>', "$dir/External.pm" or die $!;
+    print {$pm} "package External; sub price { 73 } 1;\n";
+    close $pm;
+    open my $pt, '>', "$dir/External.pt" or die $!;
+    print {$pt} 'package External; sub price($sku: Int): Int;';
+    close $pt;
+
+    my $script = "use Kataron;\nuse External ();\nsay External::price('tea');\n";
+    runs($script, "73\n", 'plain Perl never loads a .pt or runs its checks');
+    SKIP: {
+        skip 'requires checker', 2 unless -x $checker;
+        $script =~ s/use Kataron;/use Kataron ':check';/;
+        like run($script, '-c')->[2], qr/TypeMismatch/, 'opt-in checking reads a .pt from the include path';
+        runs($script =~ s/'tea'/12/r, "73\n", 'only the .pm supplies executable code');
+    }
 }
 done_testing;

@@ -10,7 +10,7 @@ To check programs or use the language server, install the commands with Rust 1.8
 
 ```sh
 cargo install --locked --path .
-kataron-check --strict --types --root fixtures/standalone
+kataron-check --strict --types --root tests/fixtures/standalone
 ```
 
 The fixture contains two ordinary Perl modules and a test. The checker reads their source without importing them. Changing a field access in the test from `->{stock}` to `->{missing}` produces an unknown-field diagnostic.

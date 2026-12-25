@@ -4,6 +4,9 @@ The Rust library is the only static checker. The Perl distribution links the sha
 
 | Module | Responsibility |
 | --- | --- |
+| src/source.rs and src/workspace/load.rs | Classify source paths for CLI and editor, load project trees and order providers |
+| src/syntax/interface.rs and src/workspace/interfaces.rs | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
+| src/index/interfaces.rs | Pair signatures with implementations by qualified name before the shared solver runs. Changes to either side trigger a fresh snapshot |
 | syntax/scan.c and scan.h | Locate annotation ranges and constructor payloads for both frontends |
 | xs/keywords.h | Handle lexical keywords and runtime declarations in the live Perl parser |
 | xs/code.h | [CODE Magic](../reference/magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |

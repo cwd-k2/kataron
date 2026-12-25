@@ -8,6 +8,7 @@ pub mod rules;
 mod runtime;
 pub mod signature;
 pub use runtime::RuntimeProof;
+pub mod source;
 mod subtype;
 mod syntax;
 pub mod types;

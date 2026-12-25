@@ -46,11 +46,7 @@ impl Snapshot {
             let mut declared = self.declared.clone();
             declared.retain(|_, f| f.def.file != changed);
             declared.extend(next.clone());
-            let exports = ws
-                .docs
-                .values()
-                .flat_map(|d| index::imports::defaults(d.root(), &declared))
-                .collect::<BTreeMap<_, _>>();
+            let exports = index::imports::workspace_defaults(&ws.docs, &declared);
             if exports != *self.defaults {
                 *self = ws.snapshot();
                 return false;
@@ -59,10 +55,15 @@ impl Snapshot {
         let affected =
             self.dependencies
                 .affected(changed, &self.declared, &next, &self.library_files);
-        if self
-            .reports
-            .values()
-            .any(|r| !r.conflicts.is_disjoint(&affected))
+        // An indirect dependency can bring a paired source or its .pt
+        // back into the batch. Relink both sides before checking the body.
+        if affected
+            .iter()
+            .any(|p| is_interface(p) || self.global_files.contains(p))
+            || self
+                .reports
+                .values()
+                .any(|r| !r.conflicts.is_disjoint(&affected))
         {
             *self = ws.snapshot();
             return false;
@@ -94,7 +95,8 @@ impl Snapshot {
         false
     }
     fn global_change(&self, ws: &Workspace, changed: &str) -> bool {
-        self.source_rules
+        is_interface(changed)
+            || self.source_rules
             || !Arc::ptr_eq(&self.rules, &ws.rules)
             || !ws.compiled.is_empty()
             || self.hierarchy.changed(changed, ws.docs.get(changed))

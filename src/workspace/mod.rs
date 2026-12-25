@@ -1,16 +1,14 @@
 mod dependencies;
 mod inference;
+mod interfaces;
+mod load;
 mod update;
 use crate::{
     Document, Reports, check, extension,
     index::{self, Index},
+    source::is_interface,
 };
-use std::{
-    collections::BTreeMap,
-    fs, io,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 #[derive(Default)]
 pub struct Workspace {
@@ -28,38 +26,6 @@ impl Workspace {
     }
     pub fn insert(&mut self, path: &str, text: String) {
         self.docs.insert(path.into(), Document::new(text));
-    }
-    pub fn load(&mut self, path: &Path) -> io::Result<()> {
-        let path = path.canonicalize()?;
-        if path.is_dir() {
-            for entry in fs::read_dir(path)? {
-                let entry = entry?;
-                let p = entry.path();
-                if entry.file_type()?.is_symlink()
-                    || entry.file_name().to_string_lossy().starts_with('.')
-                {
-                    continue;
-                }
-                if p.is_dir() {
-                    if !matches!(
-                        entry.file_name().to_str(),
-                        Some("target" | "node_modules" | "local" | "blib" | "vendor")
-                    ) {
-                        self.load(&p)?
-                    }
-                } else if matches!(
-                    p.extension().and_then(|s| s.to_str()),
-                    Some("pl" | "pm" | "t")
-                ) && p.is_file()
-                {
-                    self.load(&p)?
-                }
-            }
-        } else {
-            let doc = Document::read(&path)?;
-            self.docs.insert(path.to_string_lossy().into_owned(), doc);
-        }
-        Ok(())
     }
     pub fn analyze(&self) -> Reports {
         self.snapshot().reports
@@ -88,31 +54,34 @@ impl Workspace {
         output: Option<&mut Vec<crate::RuntimeProof>>,
     ) -> Snapshot {
         let mut reports = Reports::new();
-        let local = self.rules.with_source(&self.docs, &mut reports);
+        let validated = interfaces::validated(&self.docs, &mut reports);
+        let docs = validated.as_ref();
+        let local = self.rules.with_source(docs, &mut reports);
         let rules = local.as_ref().unwrap_or(&self.rules);
-        let libraries = extension::exports(&self.docs, rules);
+        let libraries = extension::exports(docs, rules);
         let mut idx = Index::new();
+        let mut contracts = Index::new();
         let mut types = BTreeMap::new();
-        for (path, doc) in &self.docs {
+        for (path, doc) in docs {
             let out = reports.entry(path.clone()).or_default();
+            let target = if is_interface(path) {
+                &mut contracts
+            } else {
+                &mut idx
+            };
             types.insert(
                 path,
-                index::collect(path, doc.root(), &mut idx, out, &libraries, rules),
+                index::collect(path, doc.root(), target, out, &libraries, rules),
             );
         }
-        let defaults: BTreeMap<_, _> = self
-            .docs
-            .values()
-            .flat_map(|doc| index::imports::defaults(doc.root(), &idx))
-            .collect();
-        let defaults = Arc::new(defaults);
-        let hierarchy = Arc::new(index::hierarchy::Hierarchy::collect(&self.docs));
+        let paired = index::interfaces::attach(&mut idx, contracts, &mut reports);
+        let defaults = Arc::new(index::imports::workspace_defaults(docs, &idx));
+        let hierarchy = Arc::new(index::hierarchy::Hierarchy::collect(docs));
         for scope in types.values_mut() {
             scope.hierarchy = hierarchy.clone();
             scope.defaults = defaults.clone()
         }
-        let programs: BTreeMap<_, _> = self
-            .docs
+        let programs: BTreeMap<_, _> = docs
             .iter()
             .map(|(path, doc)| {
                 (
@@ -124,29 +93,27 @@ impl Workspace {
         let declared = idx.clone();
         let mut dependencies = dependencies::Graph::default();
         let batch = inference::Batch {
-            docs: &self.docs,
+            docs,
             scopes: types,
             programs,
         };
         batch.solve(&mut idx, &mut dependencies, &mut reports, supplied);
         if let Some(output) = output {
-            *output = crate::runtime::collect(&self.docs, &reports, &idx, &batch.programs);
+            *output = crate::runtime::collect(docs, &reports, &idx, &batch.programs);
         }
         Snapshot {
             dependencies,
             hierarchy,
-            rechecked: self.docs.keys().cloned().collect(),
+            rechecked: docs.keys().cloned().collect(),
             defaults,
             rules: self.rules.clone(),
             source_rules: local.is_some(),
-            global_files: self
-                .docs
+            global_files: docs
                 .iter()
-                .filter(|(_, d)| global_declarations(d))
+                .filter(|(p, d)| paired.contains(*p) || global_declarations(d))
                 .map(|(p, _)| p.clone())
                 .collect(),
-            library_files: self
-                .docs
+            library_files: docs
                 .iter()
                 .filter_map(|(p, d)| {
                     extension::library(d.root()).map(|name| (p.clone(), name.into()))

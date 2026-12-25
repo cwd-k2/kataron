@@ -56,7 +56,7 @@ pub(crate) fn export_list(n: Expr<'_>) -> Option<(bool, Expr<'_>)> {
 
 pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::Rules) -> Libraries {
     let mut libs = Libraries::new();
-    populate(&mut libs, docs.iter(), rules);
+    populate(&mut libs, crate::source::providers(docs), rules);
     libs
 }
 pub(crate) fn populate<'a>(
@@ -101,7 +101,8 @@ pub(crate) fn populate<'a>(
                 symbols.insert(sym.name.clone(), sym);
             }
             let mut lib = Library {
-                static_exports: !names.is_empty()
+                static_exports: crate::source::is_interface(path)
+                    || !names.is_empty()
                     || uses(root, pkg).any(|n| n.get("module") == "Exporter"),
                 names,
                 symbols,

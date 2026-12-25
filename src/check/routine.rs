@@ -103,6 +103,14 @@ impl Check<'_> {
         if !f.annotated {
             self.body.routine = name.text().to_owned();
         }
+        if f.def.file != self.path
+            && n.child("signature").is_none()
+            && crate::source::is_interface(&f.def.file)
+        {
+            // A plain Perl body consumes the declared arguments through @_.
+            self.body.open_arguments = f.variadic;
+            self.bind_arguments(name, &f.sig.args);
+        }
         if n.child("signature").is_none() && !f.annotated {
             self.body.classes = self.input_classes(name.text());
             self.body.open_arguments = true;

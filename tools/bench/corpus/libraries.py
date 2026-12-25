@@ -27,6 +27,7 @@ class Case:
     invalid: str
     extra: tuple[str, ...] = ()
     negative: str = "TypeMismatch"
+    upstream_result: str | None = None
 
 
 CASES = [
@@ -142,6 +143,8 @@ CASES = [
         "Bool",
         "204",
         "'error'",
+        # The original short circuit can return its integer argument (zero).
+        upstream_result="Bool | Int",
     ),
     Case(
         "E/ET/ETHER/JSON-MaybeXS-1.004008.tar.gz",
@@ -354,7 +357,7 @@ def audit(case, root, report):
     for ledger in ("perl-audit.csv", "perl-audit-extended.csv", "perl-audit-io.csv",
                    "perl-audit-flow.csv", "perl-audit-survey.csv", "perl-audit-backend.csv",
                    "perl-audit-dispatch.csv"):
-        with Path(__file__).with_name(ledger).open(encoding="utf-8") as src:
+        with (Path(__file__).parent / "audit" / ledger).open(encoding="utf-8") as src:
             rows.extend(r for r in csv.DictReader(src)
                         if archive in (r["distribution"] + ".tar.gz", r["distribution"] + ".tgz"))
     wanted = Counter()

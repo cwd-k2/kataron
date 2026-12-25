@@ -2,6 +2,7 @@ pub(crate) mod contract;
 mod data;
 mod generated;
 pub(crate) mod hierarchy;
+pub(crate) mod interfaces;
 pub(crate) mod lookup;
 pub(crate) mod objects;
 

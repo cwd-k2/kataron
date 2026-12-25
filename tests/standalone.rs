@@ -274,7 +274,7 @@ fn storage_and_reference_contexts() {
 #[test]
 fn unchanged_shop_and_typed_boundary() {
     let mut w = Workspace::default();
-    let root = std::path::Path::new("fixtures/standalone")
+    let root = std::path::Path::new("tests/fixtures/standalone")
         .canonicalize()
         .unwrap();
     w.load(&root).unwrap();

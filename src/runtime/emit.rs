@@ -75,6 +75,9 @@ impl Workspace {
         native: bool,
         runtime_only: bool,
     ) -> Result<String, String> {
+        if crate::source::is_interface(path) {
+            return Err("a .pt interface cannot be emitted or run".into());
+        }
         if !self.docs.contains_key(path) {
             return Err("missing input".into());
         }

@@ -4,7 +4,7 @@ See [current support](../current/status.md) for implemented features. These mile
 
 ## Make library coverage independently maintainable
 
-Use the existing rule manifest as the starting point for a versioned
+Use [project-local .pt interfaces](../reference/extensions.md#external-interfaces) and the existing rule manifest as the starting point for a versioned
 collection of external definitions. A project may supply local definitions,
 a CPAN distribution may ship its own, and the community may maintain coverage
 for an unchanged upstream release. All three use the same analysis path.

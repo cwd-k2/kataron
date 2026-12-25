@@ -29,7 +29,7 @@ fn scripts_pass_strict_and_plain_scripts_run_without_xs() {
             "--types",
             "--json",
             "--no-project-rules",
-            "fixtures/daily",
+            "tests/fixtures/daily",
             "example/daily",
         ])
         .output()
@@ -47,7 +47,7 @@ fn scripts_pass_strict_and_plain_scripts_run_without_xs() {
         "{json}"
     );
     for (name, args, input, expected) in [
-        ("lines", vec!["fixtures/daily/in.tsv"], "", "2\n"),
+        ("lines", vec!["tests/fixtures/daily/in.tsv"], "", "2\n"),
         ("sum", vec![], "a\t2\nb\tbogus\nbad\nc\t3\n", "5\n"),
         ("count", vec![], "", "blue 1\nred 2\n"),
         ("squares", vec![], "", "4,16\n"),
@@ -60,7 +60,7 @@ fn scripts_pass_strict_and_plain_scripts_run_without_xs() {
         ("path", vec![], "", "data/log.txt\n"),
     ] {
         let mut child = Command::new("perl")
-            .arg(format!("fixtures/daily/{name}.pl"))
+            .arg(format!("tests/fixtures/daily/{name}.pl"))
             .args(args)
             .env("KATARON_CHECK_BIN", "must-not-run")
             .stdin(Stdio::piped())
@@ -263,7 +263,7 @@ my $n=scalar context();
     assert_eq!(r.issues.len(), 1, "{:?}", r.issues);
     assert_eq!(r.issues[0].code, "TypeMismatch");
 
-    let src = include_str!("../fixtures/daily/config.pl");
+    let src = include_str!("fixtures/daily/config.pl");
     let bad = analyze(&src.replace("2,3", r#""a","b""#));
     assert_eq!(bad.issues.len(), 1, "{:?}", bad.issues);
     assert_eq!(bad.issues[0].code, "TypeMismatch");

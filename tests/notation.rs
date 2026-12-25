@@ -3,7 +3,7 @@ use kataron::{Workspace, signature, types::Names};
 #[test]
 fn shared_type_grammar_and_printing() {
     let data: serde_json::Value =
-        serde_json::from_str(include_str!("../t/fixtures/types.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/language/types.json")).unwrap();
     let names = Names::new();
     for (category, entries) in data.as_object().unwrap() {
         let valid = !category.starts_with("bad");

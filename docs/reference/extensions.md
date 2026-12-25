@@ -36,6 +36,36 @@ All four forms allow public qualified names such as `Local::Types::User`. `Inter
 
 These examples use [standalone syntax](syntax.md). A package switch starts a separate short-name scope. Explicit requests for missing or private symbols in a known export list are errors. The [standalone runner](tools.md#running-inline-contracts) follows literal local imports and removes type-only entries from the Perl import request.
 
+## External interfaces
+
+Put declarations for an existing Perl module in a `.pt` file. For example, save the following as `types/Shop/Catalog.pt`.
+
+```perl
+package Shop::Catalog;
+our @EXPORT_OK = qw(product);
+def Item: Type = +{ name: Str, price: Int };
+sub product($id: Int): Item;
+sub stock($class: Any, $id: Int): Int;
+```
+
+The corresponding `app.pl` can use the installed module directly.
+
+```perl
+use Shop::Catalog qw(product);
+my $item = product(42);
+my $price = $item->{price};
+my $available = Shop::Catalog->stock(42);
+```
+
+Run `kataron-check --strict --types types app.pl`. Both `$price` and `$available` have type `Int`. Replacing the first argument to `product` with `'tea'` produces a type error at the call. Method declarations include the receiver as the first parameter.
+
+- Use one package per interface. The checker accepts literal imports, literal `@EXPORT` and `@EXPORT_OK` lists, type aliases and bodyless subs with every parameter and result typed. Generics and effect annotations use the usual syntax. Omit the trailing Perl module value `1;`. Executable statements, defaults and sub bodies cause `InvalidInterface` and the file supplies no bindings.
+- A declaration works without the implementation. Keep it accurate for the installed module version. Ordinary Perl still needs the real module and its actual exports. Keep type-only names out of plain Perl imports.
+- Include the implementation in the same analysis to check it, for example with `kataron-check --types types lib app.pl`. Matching uses the qualified sub name. A plain body receives the declared argument types, including through `shift` and `@_`. Its returns and explicit effect bounds are checked. Explicit source annotations take precedence. Incompatible signatures produce `InterfaceConflict`. Duplicate interface declarations remain errors.
+- Literal export lists in the interface take precedence over implementation lists. The checker never invokes `import`. Dynamic export behavior still needs an appropriate provider.
+
+Directory scans discover `.pt` files anywhere under the selected roots. Passing only `app.pl` does not scan sibling directories. The editor uses the workspace root. For Perl's opt-in `:check` mode, use `perl -Itypes app.pl` with `use Kataron ':check';` before the literal import. This lookup follows the package path in `@INC`. Plain Perl execution and `:runtime` alone do not consult these files. An interface cannot be run, emitted as Perl or materialized.
+
 ## Shared refinements
 
 The module in `example/extension/NetworkTypes.pm` defines a value predicate and exports three public types. Its consumer in `example/extension/server.pl` checks inclusion and uses a fallback port. Run from the checkout root.

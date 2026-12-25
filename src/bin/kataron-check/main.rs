@@ -184,6 +184,9 @@ fn run() -> Result<u8, String> {
             print!("{}", ws.docs[file].formatted());
             return Ok(0);
         }
+        if execute == "--materialize" && kataron::source::is_interface(file) {
+            return Err("a .pt interface cannot be materialized".into());
+        }
         if execute == "--materialize" {
             print!("{}", ws.docs[file].materialize()?);
             return Ok(0);

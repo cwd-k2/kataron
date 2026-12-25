@@ -38,8 +38,8 @@ For static analysis, the language server or opt-in checking, install the command
 
 ```sh
 cargo install --locked --path .
-kataron-check --strict --types --no-project-rules fixtures/daily example/daily
-kataron-check --strict --types --root fixtures/standalone
+kataron-check --strict --types --no-project-rules tests/fixtures/daily example/daily
+kataron-check --strict --types --root tests/fixtures/standalone
 kataron-check --strict example
 kataron-check --run example/generics.pl
 kataron-check --emit-perl example/result.pl > compiled.pl
@@ -59,16 +59,28 @@ For a small backend, try the [checkout example](example/checkout). The CGI scrip
 
 The [order endpoint](example/checkout/orders.pl) validates a bounded POST body, prices orders on the server and commits inventory under a separate lock. GET reads back a receipt. After building the Perl extension, run `python3 tools/check-orders-http.py` to exercise retries and competing buyers through a temporary loopback server. The [checkout notes](docs/current/status.md#checkout-example) describe the fixture and its limits.
 
-The [typed daily examples](example/daily) pair with [ordinary Perl fixtures](fixtures/daily) for line input, TSV sums, word counts, collection transforms, dates, arguments, options, literal JSON and file paths. The fixtures also include a [typed calculation](fixtures/daily/cost.pl). Run `perl fixtures/daily/lines.pl fixtures/daily/in.tsv` with ordinary Perl or `perl -Mblib example/daily/lines.pl fixtures/daily/in.tsv` after building the extension. Both print `2`. See [coverage and limits](docs/current/status.md#daily-scripts).
+The [typed daily examples](example/daily) pair with [ordinary Perl fixtures](tests/fixtures/daily) for line input, TSV sums, word counts, collection transforms, dates, arguments, options, literal JSON and file paths. The fixtures also include a [typed calculation](tests/fixtures/daily/cost.pl). Run `perl tests/fixtures/daily/lines.pl tests/fixtures/daily/in.tsv` with ordinary Perl or `perl -Mblib example/daily/lines.pl tests/fixtures/daily/in.tsv` after building the extension. Both print `2`. See [coverage and limits](docs/current/status.md#daily-scripts).
 
-The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
+The [shop fixture](tests/fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
 
 Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them, and `--explain --json` for proof steps and diagnostic origins. Start `kataron-lsp` over stdio. The [VS Code client](editors/vscode) enables [semantic highlighting](docs/reference/tools.md#semantic-highlighting) for Perl and Kataron. An optional [dark palette](editors/vscode/examples/dark.json) gives fields, parameters and local variables distinct colors.
+
+## Type an external Perl module
+
+Keep declarations in a separate [Math/Trig.pt](example/interfaces/types/Math/Trig.pt). The [caller](example/interfaces/angles.pl) stays ordinary Perl. The checker infers `Num` for both conversions. Perl loads the installed `Math::Trig` and prints `90`.
+
+```sh
+kataron-check --strict --types example/interfaces
+perl example/interfaces/angles.pl
+```
+
+Include the declaration directory in your CLI inputs or open the project root in the editor. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
 
 ## Examples
 
 | Program | Demonstrates | Output |
 | --- | --- | --- |
+| [angles.pl](example/interfaces/angles.pl) | External Math::Trig signatures | 90 |
 | [ports.pl](example/ports.pl) | Defaults and `Undef` | 0 and 8080 |
 | [types.pl](example/types.pl) | Structural types and callbacks | 3 |
 | [generics.pl](example/generics.pl) | Type parameters and results | 42 and 0 |

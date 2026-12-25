@@ -9,7 +9,7 @@ run = "sh tools/build-perl.sh"
 
 [tasks.bench]
 depends = ["build"]
-run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --run tools/bench-magic.pl"
+run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --run tools/bench/runtime/magic.pl"
 
 [tasks.build]
 depends = ["perl"]

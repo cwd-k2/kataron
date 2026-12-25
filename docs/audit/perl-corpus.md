@@ -6,13 +6,19 @@ The acceptance suite covers 18 pinned Perl distributions. A separate [challenge 
 The checker analyzes 859 modules and 259,928 lines including POD and comments.
 No upstream code is installed or run. Each distribution has its own workspace.
 
+## External interface checks
+
+Run `python3 tools/bench/corpus/interfaces.py` after a release build. The same `--archives` option works offline. The probe covers one existing function in each of 21 distributions. The Try::Tiny control adds a synthetic function and has no upstream implementation to pair.
+
+For each function the probe checks a valid call, its inferred result and a bad argument, first with a standalone `.pt`, then alongside the unchanged module. Module diagnostics must match the original baseline. The original `HTTP::Status::is_success` can return its integer input on a false short circuit. Its interface uses `Bool | Int`. The separate rewritten control below always returns a comparison result.
+
 ## Reproduce
 
 Use Linux and Python 3.10 or later. From the repository root run
 
 ```sh
 cargo build --locked --release
-python3 tools/bench-perl-libs.py --runs 3 --lsp target/release/kataron-lsp
+python3 tools/bench/corpus/libraries.py --runs 3 --lsp target/release/kataron-lsp
 ```
 
 Use `--archives /path/to/downloads` for offline runs. The runner verifies
@@ -26,13 +32,13 @@ the prior columns, supply `--baseline /path/to/old/kataron-check` built from
 - Check all 859 modules. Require convergence and identical reports on repeated runs.
   Count at least 6,559 function declarations. Every raw function name must
   remain in the same file with at least the same multiplicity after annotation.
-- Check the [original 131 findings](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit.csv) and the
-  [extended audit](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-extended.csv). The latter records
+- Check the [original 131 findings](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit.csv) and the
+  [extended audit](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-extended.csv). The latter records
   the 46 previous findings, 27 from newly added libraries and three new
   findings from more precise analysis. The first two ledgers include the same four
-  DBI declarations. The [I/O ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-io.csv) adds six findings at three file-size lookups.
-  The [flow ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-flow.csv) records the two event ID uses and six additional input checks.
-  The [backend ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-backend.csv) adds six rows to the previous 221. Together these checks cover 227 audit rows. The runner compares the exact error multiset by path,
+  DBI declarations. The [I/O ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-io.csv) adds six findings at three file-size lookups.
+  The [flow ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-flow.csv) records the two event ID uses and six additional input checks.
+  The [backend ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-backend.csv) adds six rows to the previous 221. Together these checks cover 227 audit rows. The runner compares the exact error multiset by path,
   line, column, code and message. It rejects extra `Unchecked` hints at any
   audited position, including positions that already had a hint.
 - Allow at most 18,750 `Unchecked` diagnostics in each of the raw and
@@ -107,7 +113,7 @@ establish a reachable defect.
 The nine guarded workspaces preserve the hint counts of the corresponding
 inputs, using the isolated core for DBI. None of the controls changes the raw
 source measurement.
-The [runner](https://github.com/cwd-k2/typist/blob/develop/tools/bench-perl-libs.py) contains the edits. No library name
+The [runner](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/libraries.py) contains the edits. No library name
 or source position is used to suppress a checker diagnostic.
 
 ## Inference and negative controls

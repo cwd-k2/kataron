@@ -16,11 +16,11 @@ The largest remaining categories are 11,906 unresolved method calls, 3,044 unres
 
 ## Changed diagnostics
 
-The [six new library findings](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-backend.csv) are reviewed obligations. None constitutes a confirmed upstream bug by itself.
+The [six new library findings](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-backend.csv) are reviewed obligations. None constitutes a confirmed upstream bug by itself.
 
 - DateTime has three uses of month or quarter lengths without a proven range and two uses of potentially undefined comparison results. The repair control checks the table reads and the lower and upper comparisons separately.
 - LWP compares a `sysread` result with zero without ruling out failure. The control checks definedness at the read. A successful zero-byte read remains valid.
-- The [script ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-scripts.csv) records all remaining error positions, messages, causes and hint ceilings. Git SVN now recognizes a true computed hash element. Two time variables in lwp-download are initialized on the same branch as the tested length. Outside the callback, initialization remains uncertain. An unresolved response length can no longer hide the path on which it is undefined. Git CVS server has two additional uses of an unvalidated transfer size.
+- The [script ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-scripts.csv) records all remaining error positions, messages, causes and hint ceilings. Git SVN now recognizes a true computed hash element. Two time variables in lwp-download are initialized on the same branch as the tested length. Outside the callback, initialization remains uncertain. An unresolved response length can no longer hide the path on which it is undefined. Git CVS server has two additional uses of an unvalidated transfer size.
 - The 95 zipdetails findings include many dependent uses of the same partial results. Inserting checks at eleven unpack sites on a temporary copy leaves 67. The copy changes failure behavior. The original source still needs evidence for short reads, size lookups and parser state.
 
 ## Reproduction
@@ -29,9 +29,9 @@ Build the previous revision in a separate directory and set `BASELINE` to the ab
 
 ```sh
 cargo build --release --locked
-python3 tools/bench-perl-libs.py --baseline "$BASELINE" --lsp target/release/kataron-lsp
-python3 tools/bench-perl-libs.py --survey --baseline "$BASELINE" --lsp target/release/kataron-lsp
-python3 tools/bench-perl-scripts.py --baseline "$BASELINE"
+python3 tools/bench/corpus/libraries.py --baseline "$BASELINE" --lsp target/release/kataron-lsp
+python3 tools/bench/corpus/libraries.py --survey --baseline "$BASELINE" --lsp target/release/kataron-lsp
+python3 tools/bench/corpus/scripts.py --baseline "$BASELINE"
 ```
 
 See the [checkout exercise](../current/status.md#checkout-example) for runtime, HTTP and negative type tests. The external corpus runs static analysis only.

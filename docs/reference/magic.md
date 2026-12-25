@@ -70,7 +70,7 @@ Initial binding, different brands, taint mode, tied variables, read-only values,
 ## Measurements
 
 ```sh
-kataron-check --native --run tools/bench-runtime.pl
+kataron-check --native --run tools/bench/runtime/runtime.pl
 mise run bench
 ```
 
@@ -104,6 +104,6 @@ Linux x86-64, threaded Perl 5.45.6 with Value Magic and `-O2`. The baseline is `
 | String length | 191.0 | 187.9 | 143.2 |
 | Multiplication returning Num | 149.0 | 155.8 | 137.3 |
 
-The ID copy ranges separated (107.1–115.3 vs 30.5–45.2 ns/op with runtime alone). The plain copy median rose by 1.8 ns. Function timings varied across runs, including the two runtime-only builds. Compare the two 0.204 columns to isolate the effect of return checks. The benchmark exercises only a small subset of Perl assignments. Use `tools/bench-magic.pl` for the broader call and constructor suite.
+The ID copy ranges separated (107.1–115.3 vs 30.5–45.2 ns/op with runtime alone). The plain copy median rose by 1.8 ns. Function timings varied across runs, including the two runtime-only builds. Compare the two 0.204 columns to isolate the effect of return checks. The benchmark exercises only a small subset of Perl assignments. Use `tools/bench/runtime/magic.pl` for the broader call and constructor suite.
 
 See the [5.45.6 Magic API](https://perldoc.perl.org/5.45.6/perlapi#Magic-v2), [subroutine construction](https://github.com/Perl/perl5/blob/v5.45.6/op.c#L12457) and [value propagation experiments](https://github.com/Perl/perl5/blob/v5.45.6/ext/XS-APItest/t/magicv2-value.t).

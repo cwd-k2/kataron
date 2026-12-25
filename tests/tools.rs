@@ -820,7 +820,7 @@ fn guarded_parameter_evidence_is_shared_by_cli_and_hover() {
 
 #[test]
 fn daily_json_hover_and_edits_use_the_same_shape() {
-    let src = include_str!("../fixtures/daily/config.pl");
+    let src = include_str!("fixtures/daily/config.pl");
     let uri = "file:///tmp/kataron-daily-json.pl";
     let line = src.lines().position(|s| s.contains("my $data")).unwrap();
     let replies = serve(&[
@@ -1175,4 +1175,47 @@ my $value = verb($req);
     assert_eq!(decl("$value")["type"], "Str");
     assert_eq!(decl("verb")["resultPath"], "arg 1 -> method/0");
     assert_eq!(report["unchecked"], 0);
+}
+
+#[test]
+fn interface_definition_and_unsaved_edits_follow_the_project() {
+    let dir = std::env::temp_dir().join(format!("kataron-pt-{}", std::process::id()));
+    fs::create_dir_all(dir.join("types")).unwrap();
+    let root = Url::from_directory_path(&dir).unwrap().to_string();
+    let file = dir.join("types/Catalog.pt");
+    let original = "package Catalog; sub price(): Int;";
+    fs::write(&file, original).unwrap();
+    let api = Url::from_file_path(&file).unwrap().to_string();
+    let app = Url::from_file_path(dir.join("app.pl")).unwrap().to_string();
+    let src = "my $p: Int=Catalog::price();";
+    let mut msgs = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":root}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":app,"version":1,"languageId":"perl","text":src}}}),
+        json!({"id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":app},"position":{"line":0,"character":21}}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":api,"version":1,"languageId":"perl","text":original.replace("Int","Str")}}}),
+        json!({"method":"workspace/didChangeWatchedFiles","params":{"changes":[{"uri":api,"type":2}]}}),
+        json!({"method":"textDocument/didClose","params":{"textDocument":{"uri":api}}}),
+        json!({"id":3,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for msg in &mut msgs {
+        msg["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&msgs);
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(
+        replies.iter().find(|r| r["id"] == 2).unwrap()["result"]["uri"],
+        api
+    );
+    let ds: Vec<_> = replies
+        .iter()
+        .filter(|r| r["params"]["uri"] == app)
+        .map(|r| &r["params"]["diagnostics"])
+        .collect();
+    assert_eq!(ds.len(), 4, "{ds:?}");
+    assert_eq!(ds[0], &json!([]));
+    assert_eq!(ds[1][0]["code"], "TypeMismatch");
+    assert_eq!(ds[2], ds[1]);
+    assert_eq!(ds[3], &json!([]));
 }

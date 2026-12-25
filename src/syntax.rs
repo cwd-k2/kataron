@@ -2,6 +2,7 @@ mod contract;
 mod editor;
 mod fields;
 pub mod highlight;
+pub(crate) mod interface;
 mod lexemes;
 mod recover;
 mod surface;

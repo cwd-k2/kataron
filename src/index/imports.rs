@@ -1,7 +1,21 @@
 //! Resolve static Exporter defaults without loading a Perl module.
 use super::*;
 use crate::Symbol;
-pub(crate) fn defaults(root: Expr<'_>, index: &Index) -> BTreeMap<String, Vec<String>> {
+pub(crate) fn workspace_defaults(
+    docs: &BTreeMap<String, crate::Document>,
+    index: &Index,
+) -> BTreeMap<String, Vec<String>> {
+    let mut exports = BTreeMap::new();
+    for (path, doc) in crate::source::providers(docs) {
+        exports.extend(defaults(
+            doc.root(),
+            index,
+            crate::source::is_interface(path),
+        ));
+    }
+    exports
+}
+fn defaults(root: Expr<'_>, index: &Index, interface: bool) -> BTreeMap<String, Vec<String>> {
     let mut package = "main";
     let mut exports = BTreeMap::new();
     let mut exporter = false;
@@ -12,8 +26,16 @@ pub(crate) fn defaults(root: Expr<'_>, index: &Index) -> BTreeMap<String, Vec<St
                 exporter = false;
             }
             "use_statement" if n.get("module") == "Exporter" => exporter = true,
-            "expression_statement" if exporter => {
-                if let Some((true, words)) = extension::export_list(n) {
+            "expression_statement" if exporter || interface => {
+                if let Some((default, words)) = extension::export_list(n) {
+                    if !default {
+                        // An explicit opt-in list in a .pt without @EXPORT
+                        // also clears defaults inherited from the implementation.
+                        if interface {
+                            exports.entry(package.into()).or_default();
+                        }
+                        continue;
+                    }
                     let names = words
                         .text()
                         .split_whitespace()

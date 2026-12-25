@@ -144,7 +144,7 @@ def main():
     cli.add_argument("--baseline", type=Path)
     cli.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
     args = cli.parse_args()
-    with Path(__file__).with_name("perl-audit-scripts.csv").open(encoding="utf-8") as src:
+    with (Path(__file__).parent / "audit" / "perl-audit-scripts.csv").open(encoding="utf-8") as src:
         rows = list(csv.DictReader(src))
     totals = Counter()
     for release, name, data in scripts(args.archives):

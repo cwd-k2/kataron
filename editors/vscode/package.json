@@ -21,6 +21,9 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "languages": [
+      { "id": "perl", "extensions": [".pt"] }
+    ],
     "configurationDefaults": {
       "[perl]": {
         "editor.semanticHighlighting.enabled": true

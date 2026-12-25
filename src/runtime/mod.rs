@@ -47,6 +47,9 @@ pub(crate) fn collect(
     }
     let mut proofs = Vec::new();
     for (file, doc) in docs {
+        if crate::source::is_interface(file) {
+            continue;
+        }
         let report = &reports[file];
         let facts = witness::Facts::new(report, file, &programs[file]);
         for (pkg, sub) in index::declarations(doc.root()) {

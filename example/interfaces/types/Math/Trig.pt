@@ -1,0 +1,5 @@
+package Math::Trig;
+our @EXPORT_OK = qw(deg2rad rad2deg);
+
+sub deg2rad($degrees: Num): Num;
+sub rad2deg($radians: Num): Num;

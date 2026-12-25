@@ -8,7 +8,7 @@ fn qualified(name: &str) -> bool {
 }
 
 impl Workspace {
-    fn providers(&mut self, file: &str, inc: &[String]) {
+    fn providers(&mut self, file: &str, inc: &[String], check: bool) {
         let mut pending = vec![file.to_owned()];
         let mut seen = BTreeSet::from_iter(fs::canonicalize(file));
         while let Some(key) = pending.pop() {
@@ -19,7 +19,10 @@ impl Workspace {
                 .filter(|n| n.kind() == "use_statement")
                 .map(|n| n.get("module"))
                 .filter(|name| *name != "Kataron" && qualified(name))
-                .map(|name| format!("{}.pm", name.replace("::", "/")))
+                .flat_map(|name| {
+                    let base = name.replace("::", "/");
+                    std::iter::once(format!("{base}.pm")).chain(check.then(|| format!("{base}.pt")))
+                })
                 .collect();
             for rel in imports {
                 let Some(path) = inc
@@ -36,15 +39,17 @@ impl Workspace {
                 let Ok(src) = fs::read_to_string(&path) else {
                     continue;
                 };
-                if !src.contains("Kataron") {
+                let interface = crate::source::is_interface(&path);
+                if !interface && !src.contains("Kataron") {
                     continue;
                 }
                 let doc = Document::new(src);
-                if doc
-                    .root()
-                    .children()
-                    .iter()
-                    .any(|n| n.kind() == "use_statement" && n.get("module") == "Kataron")
+                if interface
+                    || doc
+                        .root()
+                        .children()
+                        .iter()
+                        .any(|n| n.kind() == "use_statement" && n.get("module") == "Kataron")
                 {
                     let path = path.to_string_lossy().into_owned();
                     self.docs.insert(path.clone(), doc);
@@ -59,6 +64,9 @@ impl Workspace {
         let [file, pkg, line, unit, mode, backend, inc @ ..] = args else {
             return Err("invalid filter request".into());
         };
+        if crate::source::is_interface(file) {
+            return Err("a .pt interface cannot be run".into());
+        }
         let line: usize = line.parse().map_err(|_| "invalid line")?;
         let unit = unit.parse().map_err(|_| "invalid unit")?;
         if !qualified(pkg) || line == 0 || line > 10_000_000 {
@@ -76,7 +84,7 @@ impl Workspace {
         // replaying any source already compiled by Perl.
         let prefix = format!("package {pkg};{}", "\n".repeat(line - 1));
         self.insert(file, format!("{prefix}{src}"));
-        self.providers(file, inc);
+        self.providers(file, inc, mode != "runtime");
         let (snap, mut proofs) = if mode == "both" && backend == "native" {
             self.runtime_snapshot()
         } else {

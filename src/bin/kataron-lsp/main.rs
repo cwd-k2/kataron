@@ -213,14 +213,12 @@ fn main() -> Result<()> {
                         xs.iter().any(|v| {
                             v["uri"].as_str().and_then(path).is_some_and(|file| {
                                 let p = std::path::Path::new(&file);
-                                matches!(
-                                    p.extension().and_then(|x| x.to_str()),
-                                    Some("pl" | "pm" | "t")
-                                ) && server
-                                    .manifest
-                                    .as_deref()
-                                    .and_then(std::path::Path::parent)
-                                    .is_some_and(|root| p.starts_with(root))
+                                kataron::source::is_source(p)
+                                    && server
+                                        .manifest
+                                        .as_deref()
+                                        .and_then(std::path::Path::parent)
+                                        .is_some_and(|root| p.starts_with(root))
                             })
                         })
                     });

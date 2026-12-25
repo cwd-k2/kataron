@@ -3,14 +3,13 @@ import argparse
 import json
 import math
 from pathlib import Path
-import runpy
 import signal
 import subprocess
 import tempfile
 import time
 
-corpus = runpy.run_path(str(Path(__file__).with_name("bench-perl-libs.py")))
-require = corpus["require"]
+from libraries import CASES, extract
+from perl_bench import require
 
 
 def send(proc, method, params=None, **extra):
@@ -94,10 +93,10 @@ def main():
     require(args.edits >= 2 and args.edits % 2 == 0, "edits must be positive break/repair pairs")
     signal.signal(signal.SIGALRM, timeout)
     totals = {"client": [], "provider": []}
-    for case in corpus["CASES"]:
+    for case in CASES:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            corpus["extract"](case, root, args.archives)
+            extract(case, root, args.archives)
             with subprocess.Popen([args.lsp], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
                 signal.alarm(120)
                 try:

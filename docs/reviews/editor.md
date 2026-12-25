@@ -2,7 +2,7 @@
 
 ## Warm edits over stdio
 
-Build the release binaries and run `python3 tools/bench-editor.py --archives /path/to/downloads --edits 6 --budget-ms 100`. Use `--lsp /path/to/old/kataron-lsp` without the budget to collect a comparison.
+Build the release binaries and run `python3 tools/bench/corpus/editor.py --archives /path/to/downloads --edits 6 --budget-ms 100`. Use `--lsp /path/to/old/kataron-lsp` without the budget to collect a comparison.
 
 The harness opens each of the [18 pinned workspaces](../audit/perl-corpus.md) separately. It adds a short `Price` module and a typed client. For each file it alternates three broken versions with three repairs, checking the client version, line and diagnostic code. The clock starts before `didChange` and stops at the matching client diagnostics. The provider case changes an inferred return type.
 

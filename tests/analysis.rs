@@ -10,7 +10,7 @@ fn codes(s: &str) -> Vec<&'static str> {
 #[test]
 fn shared_operators() {
     let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../t/fixtures/scalar-operators.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/language/scalar-operators.json")).unwrap();
     for case in fixture["cases"].as_array().unwrap() {
         let mut s = String::new();
         for (k, v) in fixture["variables"].as_object().unwrap() {
