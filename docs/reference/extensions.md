@@ -38,7 +38,7 @@ These examples use [standalone syntax](syntax.md). A package switch starts a sep
 
 ## External interfaces
 
-Put declarations for an existing Perl module in a `.pt` file. For example, save the following as `types/Shop/Catalog.pt`.
+Put declarations for an existing Perl module in a `.pt` file. For example, save the following as `lib/Shop/Catalog.pt`.
 
 ```perl
 package Shop::Catalog;
@@ -57,14 +57,27 @@ my $price = $item->{price};
 my $available = Shop::Catalog->stock(42);
 ```
 
-Run `kataron-check --strict --types types app.pl`. Both `$price` and `$available` have type `Int`. Replacing the first argument to `product` with `'tea'` produces a type error at the call. Method declarations include the receiver as the first parameter.
+Run `kataron-check --strict --types app.pl`. Both `$price` and `$available` have type `Int`. Replacing the first argument to `product` with `'tea'` produces a type error at the call. Method declarations include the receiver as the first parameter.
 
 - Use one package per interface. The checker accepts literal imports, literal `@EXPORT` and `@EXPORT_OK` lists, type aliases and bodyless subs with every parameter and result typed. Generics and effect annotations use the usual syntax. Omit the trailing Perl module value `1;`. Executable statements, defaults and sub bodies cause `InvalidInterface` and the file supplies no bindings.
 - A declaration works without the implementation. Keep it accurate for the installed module version. Ordinary Perl still needs the real module and its actual exports. Keep type-only names out of plain Perl imports.
-- Include the implementation in the same analysis to check it, for example with `kataron-check --types types lib app.pl`. Matching uses the qualified sub name. A plain body receives the declared argument types, including through `shift` and `@_`. Its returns and explicit effect bounds are checked. Explicit source annotations take precedence. Incompatible signatures produce `InterfaceConflict`. Duplicate interface declarations remain errors.
+- Include the implementation in the same analysis to check it, for example with `kataron-check --types lib app.pl`. Matching uses the qualified sub name. A plain body receives the declared argument types, including through `shift` and `@_`. Its returns and explicit effect bounds are checked. Explicit source annotations take precedence. Incompatible signatures produce `InterfaceConflict`. Duplicate interface declarations remain errors.
 - Literal export lists in the interface take precedence over implementation lists. The checker never invokes `import`. Dynamic export behavior still needs an appropriate provider.
 
-Directory scans discover `.pt` files anywhere under the selected roots. Passing only `app.pl` does not scan sibling directories. The editor uses the workspace root. For Perl's opt-in `:check` mode, use `perl -Itypes app.pl` with `use Kataron ':check';` before the literal import. This lookup follows the package path in `@INC`. Plain Perl execution and `:runtime` alone do not consult these files. An interface cannot be run, emitted as Perl or materialized.
+### File placement
+
+| Input | Declaration found automatically |
+| --- | --- |
+| `app.pl` | `app.pt` in the same directory |
+| `lib/Shop/Catalog.pm` | `lib/Shop/Catalog.pt` |
+| `app.pl` containing `use Shop::Catalog` | `Shop/Catalog.pt` or `lib/Shop/Catalog.pt` |
+| `bin/app.pl` containing `use Shop::Catalog` | `lib/Shop/Catalog.pt` at the project root |
+
+A single-file check looks for a sibling with the same stem for `.pl`, `.pm` and `.t`. For literal imports it tries the entry directory, its `lib/` subdirectory and the enclosing `lib/` for nested modules. Entries directly in `bin/`, `script/` or `t/` can also use the sibling `lib/`. The first matching module path wins. The same roots apply to imports in the declarations. A qualified call alone supplies no module path. Use a matching sibling, explicit inputs or a project root in that case.
+
+Directory scans include all `.pt` files under the selected roots. The editor uses the workspace root when available and the single-file rules for loose files. The package declaration determines the namespace. Keep one declaration per function across the analysis set.
+
+Perl's opt-in `:check` mode uses the same local lookup and also checks `@INC` for literal imports. Plain Perl execution and `:runtime` alone ignore these declarations. An interface cannot be run, emitted as Perl or materialized. Perl still needs its own module search path for the executable implementation.
 
 ## Shared refinements
 

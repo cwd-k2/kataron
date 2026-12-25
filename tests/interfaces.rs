@@ -242,3 +242,73 @@ fn opt_in_exports_do_not_leak_implementation_defaults() {
     inferred(&r["default.pl"], "$cost", "Unchecked");
     inferred(&r["named.pl"], "$cost", "Int");
 }
+
+#[test]
+fn single_file_loading_pairs_siblings_and_follows_only_named_interfaces() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("kataron-sidecar-{}", std::process::id()));
+    let lib = root.join("lib/Shop");
+    fs::create_dir_all(&lib).unwrap();
+    fs::create_dir_all(root.join("bin")).unwrap();
+    fs::write(
+        lib.join("Types.pt"),
+        "package Shop::Types; our @EXPORT_OK = qw(Id); def Id: Type = Int;",
+    )
+    .unwrap();
+    fs::write(
+        lib.join("Catalog.pt"),
+        "package Shop::Catalog; use Shop::Types qw(Id); sub price($id: Id): Int;",
+    )
+    .unwrap();
+    let module = lib.join("Catalog.pm");
+    fs::write(
+        &module,
+        "package Shop::Catalog; sub price { my $id=shift; return 'bad'; }",
+    )
+    .unwrap();
+    let app = root.join("bin/app.pl");
+    fs::write(
+        &app,
+        "use Shop::Catalog (); my $price=Shop::Catalog::price(3); my $name=Local::name();",
+    )
+    .unwrap();
+    fs::write(app.with_extension("pt"), "package Local; sub name(): Str;").unwrap();
+    fs::write(root.join("bin/other.pt"), "die 'unrelated';").unwrap();
+    let mut ws = Workspace::default();
+    ws.load(&app).unwrap();
+    assert_eq!(ws.docs.len(), 4);
+    let r = ws.analyze();
+    assert!(
+        r.values().all(|r| r.issues.is_empty()),
+        "{:?}",
+        r.values().flat_map(|r| &r.issues).collect::<Vec<_>>()
+    );
+    let client = &r[app.canonicalize().unwrap().to_str().unwrap()];
+    inferred(client, "$price", "Int");
+    inferred(client, "$name", "Str");
+    let mut ws = Workspace::default();
+    ws.load(&module).unwrap();
+    assert_eq!(ws.docs.len(), 3);
+    let r = ws.analyze();
+    let body = &r[module.canonicalize().unwrap().to_str().unwrap()];
+    inferred(body, "$id", "Int");
+    assert_eq!(body.issues.len(), 1);
+    assert_eq!(body.issues[0].code, "TypeMismatch");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn single_cli_input_finds_lib_without_a_project_or_installed_perl() {
+    let o = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        .args([
+            "--strict",
+            "--no-project-rules",
+            "--types",
+            "example/interfaces/angles.pl",
+        ])
+        .output()
+        .unwrap();
+    assert!(o.status.success());
+    let types = String::from_utf8(o.stdout).unwrap();
+    assert!(types.contains("$degrees: Num") && types.contains("Trig.pt"));
+}

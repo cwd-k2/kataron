@@ -15,14 +15,15 @@ def exercise(case, root, args):
     signature, sep, _ = case.annotated.partition("): " + case.result)
     require(sep, f"missing signature for {case.package}")
     result = case.upstream_result or case.result
+    # Read the original before a neighboring .pt becomes discoverable.
+    baseline = errors(check(args.binary, [module])[0])
     interface = module.with_suffix(".pt")
     interface.write_text(f"package {case.package};\n{signature}): {result};\n")
     client = root / "client.pl"
     call = f"{case.package}::{case.method}"
-    client.write_text(f"my $ok = {call}({case.valid});\nmy $bad = {call}({case.invalid});\n")
-    baseline = errors(check(args.binary, [module])[0])
+    client.write_text(f"use {case.package} (); my $ok = {call}({case.valid});\nmy $bad = {call}({case.invalid});\n")
     for source in ([], [module]):
-        report = check(args.binary, [client, interface, *source])[0]
+        report = check(args.binary, [client, *source], interfaces=[interface])[0]
         issues = errors(report)
         observed = Counter({k: n for k, n in issues.items() if k[0] != str(client)})
         require(observed == (baseline if source else Counter()), f"{call}: {observed - baseline}")

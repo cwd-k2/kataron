@@ -2,7 +2,7 @@
 
 ## Commands
 
-- `kataron-check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include `.pl`, `.pm`, `.t` and [external interfaces](extensions.md#external-interfaces) in `.pt` files. Symlinks within them, hidden directories, build products and local dependencies are skipped.
+- `kataron-check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include `.pl`, `.pm`, `.t` and [external interfaces](extensions.md#external-interfaces) in `.pt` files. Individual files also discover [sibling and imported declarations](extensions.md#file-placement). Symlinks within directories, hidden directories, build products and local dependencies are skipped.
 - `--root DIR` also selects the directory for the project manifest. Use `-` to add standard input. With just `-` the checker reads no other source files.
 - `--types` lists inferred declarations and positions. Combine with `--json` to include the `types` array. Standard input and `--types` are available in static check mode.
 - `--explain` prints proof steps and links call errors to the callee declaration where available. With `--json` it adds an `evidence` array. Diagnostics can also include an `origin`.
@@ -65,7 +65,7 @@ For checks, replace the import at the top of the file. Set up any `use lib` path
 | `use Kataron ':runtime';` | Declaration errors only | Yes | Extension and checker |
 | `use Kataron qw(:check :runtime);` | Yes | Yes | Extension and checker |
 
-Each flagged import invokes `kataron-check` at compile time on the rest of the compilation unit. It must be on `PATH` or specified by `KATARON_CHECK_BIN`. Use one flagged import per file. Literal Kataron providers are read from filesystem entries in `@INC`. With `:check`, `use Foo::Bar;` also looks for `Foo/Bar.pt` there. Perl still loads the modules and each module chooses its own flags. The checker reads `kataron.rules.json` from the working directory when present. Use the CLI with `--root` for a project-wide check, including ordinary Perl dependencies.
+Each flagged import invokes `kataron-check` at compile time on the rest of the compilation unit. It must be on `PATH` or specified by `KATARON_CHECK_BIN`. Use one flagged import per file. Literal Kataron providers are read from filesystem entries in `@INC`. With `:check`, the checker reads sibling declarations and looks for `Foo/Bar.pt` in local module directories and then `@INC` for `use Foo::Bar;`. Perl still loads the modules and each module chooses its own flags. The checker reads `kataron.rules.json` from the working directory when present. Use the CLI with `--root` for a project-wide check, including ordinary Perl dependencies.
 
 `validate<T>($x)` and `resolve<T>()` require runtime descriptors or dictionaries. Calling either without `:runtime` raises a missing-type-information error. Defining a function that contains either operation is allowed. With `:runtime`, validation returns `Ok` or `Err` according to the value. Dictionary lookup uses the same resolution as the CLI. A stock Perl build uses the portable checks. [Magic v2](magic.md) adds native guards. Enabling both flags also permits verified check elimination during CHECK.
 

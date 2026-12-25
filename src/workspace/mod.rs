@@ -2,6 +2,7 @@ mod dependencies;
 mod inference;
 mod interfaces;
 mod load;
+pub(crate) mod providers;
 mod update;
 use crate::{
     Document, Reports, check, extension,

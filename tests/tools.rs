@@ -1179,10 +1179,19 @@ my $value = verb($req);
 
 #[test]
 fn interface_definition_and_unsaved_edits_follow_the_project() {
-    let dir = std::env::temp_dir().join(format!("kataron-pt-{}", std::process::id()));
+    interface_session(true);
+    interface_session(false);
+}
+
+fn interface_session(project: bool) {
+    let dir = std::env::temp_dir().join(format!("kataron-pt-{}-{project}", std::process::id()));
     fs::create_dir_all(dir.join("types")).unwrap();
-    let root = Url::from_directory_path(&dir).unwrap().to_string();
-    let file = dir.join("types/Catalog.pt");
+    let root = project.then(|| Url::from_directory_path(&dir).unwrap().to_string());
+    let file = dir.join(if project {
+        "types/Catalog.pt"
+    } else {
+        "app.pt"
+    });
     let original = "package Catalog; sub price(): Int;";
     fs::write(&file, original).unwrap();
     let api = Url::from_file_path(&file).unwrap().to_string();

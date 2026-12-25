@@ -67,14 +67,14 @@ Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them,
 
 ## Type an external Perl module
 
-Keep declarations in a separate [Math/Trig.pt](example/interfaces/types/Math/Trig.pt). The [caller](example/interfaces/angles.pl) stays ordinary Perl. The checker infers `Num` for both conversions. Perl loads the installed `Math::Trig` and prints `90`.
+Put external declarations in [lib/Math/Trig.pt](example/interfaces/lib/Math/Trig.pt). The [caller](example/interfaces/angles.pl) stays ordinary Perl. The checker infers `Num` for both conversions. Perl loads the installed `Math::Trig` and prints `90`.
 
 ```sh
-kataron-check --strict --types example/interfaces
+kataron-check --strict --types example/interfaces/angles.pl
 perl example/interfaces/angles.pl
 ```
 
-Include the declaration directory in your CLI inputs or open the project root in the editor. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
+A single-file check also picks up a matching sibling such as `app.pt` beside `app.pl` or `Catalog.pt` beside `Catalog.pm`. A literal `use Math::Trig` finds the interface under `lib/` even if the implementation is only installed in Perl. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
 
 ## Examples
 

@@ -10,7 +10,7 @@ No upstream code is installed or run. Each distribution has its own workspace.
 
 Run `python3 tools/bench/corpus/interfaces.py` after a release build. The same `--archives` option works offline. The probe covers one existing function in each of 21 distributions. The Try::Tiny control adds a synthetic function and has no upstream implementation to pair.
 
-For each function the probe checks a valid call, its inferred result and a bad argument, first with a standalone `.pt`, then alongside the unchanged module. Module diagnostics must match the original baseline. The original `HTTP::Status::is_success` can return its integer input on a false short circuit. Its interface uses `Bool | Int`. The separate rewritten control below always returns a comparison result.
+For each function the probe checks a valid call, its inferred result and a bad argument, first with a standalone `.pt`, then alongside the unchanged module. The CLI receives only the caller and optionally the module. The probe checks that the inferred symbols include the expected `.pt` from `lib/`. Module diagnostics must match the original baseline measured before writing the declaration. The original `HTTP::Status::is_success` can return its integer input on a false short circuit. Its interface uses `Bool | Int`. The separate rewritten control below always returns a comparison result.
 
 ## Reproduce
 

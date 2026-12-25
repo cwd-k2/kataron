@@ -87,9 +87,10 @@ impl Server {
         self.publish_open(c, None)
     }
 
-    fn update(&mut self, method: &str, p: &Json) -> Option<String> {
+    fn update(&mut self, method: &str, p: &Json) -> Option<(String, bool)> {
         let td = &p["textDocument"];
         let file = path(td["uri"].as_str()?)?;
+        let mut discover = self.manifest.is_none();
         match method {
             "textDocument/didOpen" => {
                 self.ws.insert(&file, td["text"].as_str()?.into());
@@ -114,6 +115,11 @@ impl Server {
                         *doc = Document::new(text.into())
                     }
                 }
+                // Ordinary body edits do not change the lookup paths.
+                discover = discover
+                    && !self.ws.docs[&file]
+                        .provider_imports()
+                        .eq(draft.provider_imports());
                 self.ws.docs.insert(file.clone(), draft);
             }
             "textDocument/didClose" => {
@@ -123,17 +129,33 @@ impl Server {
                 } else {
                     self.ws.docs.remove(&file);
                 }
-                return Some(file);
+                return Some((file, discover));
             }
-            "textDocument/didSave" => return Some(file),
+            "textDocument/didSave" => return Some((file, discover)),
             _ => return None,
         }
         self.open
             .insert(file.clone(), td["version"].as_i64().unwrap_or(0));
-        Some(file)
+        Some((file, discover))
     }
-    fn publish(&mut self, c: &Connection, changed: &str) -> Result<()> {
-        let local = self.analysis.update(&self.ws, changed);
+    // Without a project root, keep only open buffers and their current
+    // declarations. Resolve from the buffers, never from a watch event URI.
+    fn refresh_interfaces(&mut self) {
+        self.ws.docs.retain(|file, _| self.open.contains_key(file));
+        for file in self.open.keys() {
+            if let Err(e) = self.ws.load_interfaces(file) {
+                eprintln!("kataron-lsp: {e}");
+            }
+        }
+        self.analysis = self.ws.snapshot();
+    }
+    fn publish(&mut self, c: &Connection, changed: &str, discover: bool) -> Result<()> {
+        let local = if discover {
+            self.refresh_interfaces();
+            false
+        } else {
+            self.analysis.update(&self.ws, changed)
+        };
         if !self.open.contains_key(changed) {
             c.sender.send(
                 Notification::new(
@@ -207,6 +229,11 @@ fn main() -> Result<()> {
             }
             Message::Notification(n) => {
                 if n.method == "workspace/didChangeWatchedFiles" {
+                    if server.manifest.is_none() {
+                        server.refresh_interfaces();
+                        server.publish_open(&c, None)?;
+                        continue;
+                    }
                     // Only rescan the configured project. Never load an arbitrary
                     // path supplied in a notification or overwrite open buffers.
                     let sources = n.params["changes"].as_array().is_some_and(|xs| {
@@ -238,8 +265,8 @@ fn main() -> Result<()> {
                         server.analysis = server.ws.snapshot();
                         server.publish_open(&c, None)?;
                     }
-                } else if let Some(file) = server.update(&n.method, &n.params) {
-                    server.publish(&c, &file)?
+                } else if let Some((file, discover)) = server.update(&n.method, &n.params) {
+                    server.publish(&c, &file, discover)?
                 }
             }
             _ => {}

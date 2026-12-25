@@ -26,7 +26,7 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def check(binary, files):
+def check(binary, files, *, interfaces=()):
     # Per-process peak RSS, including CLI JSON serialization. Decode outside the timer.
     with tempfile.TemporaryFile() as output:
         start = time.perf_counter()
@@ -38,7 +38,9 @@ def check(binary, files):
         require(proc.returncode in (0, 1), f"checker exited {proc.returncode}")
         output.seek(0)
         report = json.load(output)
-    require(report["files"] == len(files), "incomplete corpus")
+    require(report["files"] == len(files) + len(interfaces), "incomplete corpus")
+    for path in interfaces:
+        require(any(t["file"] == str(path) for t in report["types"]), f"missing interface {path}")
     require(proc.returncode == int(report["errors"] > 0), "inconsistent exit status")
     require(not any(d["message"] == "inference did not converge" for d in report["diagnostics"]),
             "non-converging inference")

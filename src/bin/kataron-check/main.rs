@@ -161,7 +161,14 @@ fn run() -> Result<u8, String> {
     }
     ws.set_rules(rules);
     for p in paths {
-        ws.load(&p).map_err(|e| format!("{}: {e}", p.display()))?
+        let isolated =
+            runtime_only || matches!(executable.as_deref(), Some("--materialize" | "--format"));
+        if isolated && p.is_file() {
+            p.canonicalize().and_then(|file| ws.read_file(&file))
+        } else {
+            ws.load(&p)
+        }
+        .map_err(|e| format!("{}: {e}", p.display()))?
     }
     if let Some(request) = action {
         return request.sources(&ws, strict);

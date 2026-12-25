@@ -1,64 +1,8 @@
 //! Adapter for the unread portion of a Perl compilation unit. Perl owns
 //! module loading and phase order. The checker reads providers as data only.
-use crate::{Document, Workspace, rules::identifier};
-use std::{collections::BTreeSet, fs, path::Path};
-
-fn qualified(name: &str) -> bool {
-    name.split("::").all(identifier)
-}
+use crate::{Workspace, workspace::providers::qualified};
 
 impl Workspace {
-    fn providers(&mut self, file: &str, inc: &[String], check: bool) {
-        let mut pending = vec![file.to_owned()];
-        let mut seen = BTreeSet::from_iter(fs::canonicalize(file));
-        while let Some(key) = pending.pop() {
-            let imports: Vec<_> = self.docs[&key]
-                .root()
-                .children()
-                .into_iter()
-                .filter(|n| n.kind() == "use_statement")
-                .map(|n| n.get("module"))
-                .filter(|name| *name != "Kataron" && qualified(name))
-                .flat_map(|name| {
-                    let base = name.replace("::", "/");
-                    std::iter::once(format!("{base}.pm")).chain(check.then(|| format!("{base}.pt")))
-                })
-                .collect();
-            for rel in imports {
-                let Some(path) = inc
-                    .iter()
-                    .map(|dir| Path::new(dir).join(&rel))
-                    .find(|p| p.is_file())
-                    .and_then(|p| p.canonicalize().ok())
-                else {
-                    continue;
-                };
-                if !seen.insert(path.clone()) {
-                    continue;
-                }
-                let Ok(src) = fs::read_to_string(&path) else {
-                    continue;
-                };
-                let interface = crate::source::is_interface(&path);
-                if !interface && !src.contains("Kataron") {
-                    continue;
-                }
-                let doc = Document::new(src);
-                if interface
-                    || doc
-                        .root()
-                        .children()
-                        .iter()
-                        .any(|n| n.kind() == "use_statement" && n.get("module") == "Kataron")
-                {
-                    let path = path.to_string_lossy().into_owned();
-                    self.docs.insert(path.clone(), doc);
-                    pending.push(path);
-                }
-            }
-        }
-    }
-
     #[doc(hidden)]
     pub fn emit_filter(&mut self, args: &[String], src: &str) -> Result<String, String> {
         let [file, pkg, line, unit, mode, backend, inc @ ..] = args else {
@@ -84,7 +28,8 @@ impl Workspace {
         // replaying any source already compiled by Perl.
         let prefix = format!("package {pkg};{}", "\n".repeat(line - 1));
         self.insert(file, format!("{prefix}{src}"));
-        self.providers(file, inc, mode != "runtime");
+        self.load_providers(file, inc, mode != "runtime")
+            .map_err(|e| e.to_string())?;
         let (snap, mut proofs) = if mode == "both" && backend == "native" {
             self.runtime_snapshot()
         } else {
