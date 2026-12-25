@@ -1,15 +1,13 @@
 mod command;
 mod execute;
+mod filter;
 mod options;
 mod proof;
 mod report;
 
 use command::Command::{self, *};
-use kataron::{
-    Workspace,
-    rules::{MANIFEST, Rules},
-    workspace::{PerlPath, default_root},
-};
+use kataron::Workspace;
+use kataron_project::rules::MANIFEST;
 use options::Options;
 
 pub(crate) fn run(mut argv: impl Iterator<Item = String>) -> Result<u8, String> {
@@ -22,7 +20,7 @@ pub(crate) fn run(mut argv: impl Iterator<Item = String>) -> Result<u8, String> 
         "--version" | "-V" => println!("kataron {}", env!("CARGO_PKG_VERSION")),
         // Private byte-stream protocol used by flagged imports. Its arguments
         // are Perl metadata, including source names that can start with '-'.
-        "perl-filter" => return filter(argv.collect()),
+        "perl-filter" => return filter::run(argv.collect()),
         name => {
             let spec = command::lookup(name)?;
             let Some(opts) = options::parse(spec, argv)? else {
@@ -30,7 +28,7 @@ pub(crate) fn run(mut argv: impl Iterator<Item = String>) -> Result<u8, String> 
             };
             return match spec.command {
                 #[cfg(feature = "lsp")]
-                Lsp => crate::lsp::serve()
+                Lsp => kataron_lsp::serve()
                     .map(|()| 0)
                     .map_err(|e| format!("lsp: {e}")),
                 Fmt | Materialize => transform(spec.command, &opts),
@@ -41,24 +39,13 @@ pub(crate) fn run(mut argv: impl Iterator<Item = String>) -> Result<u8, String> 
     Ok(0)
 }
 
-fn filter(args: Vec<String>) -> Result<u8, String> {
-    let src = std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?;
-    let mut ws = Workspace::default();
-    let manifest = std::path::Path::new(MANIFEST);
-    if manifest.is_file() {
-        ws.set_rules(Rules::load(manifest)?);
-    }
-    print!("{}", ws.emit_filter(&args, &src)?);
-    Ok(0)
-}
-
 // Syntax-only commands work even if project rules or imported files are broken.
 fn transform(command: Command, opts: &Options) -> Result<u8, String> {
     let doc = if let Some(path) = opts.paths.first() {
         if command == Materialize && kataron::source::is_interface(path) {
             return Err("a .pt interface cannot be materialized".into());
         }
-        kataron::Document::read(path).map_err(|e| format!("{}: {e}", path.display()))?
+        kataron_project::read_document(path).map_err(|e| format!("{}: {e}", path.display()))?
     } else {
         kataron::Document::new(
             std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?,
@@ -70,7 +57,7 @@ fn transform(command: Command, opts: &Options) -> Result<u8, String> {
     if command == Fmt {
         print!("{}", doc.formatted());
     } else {
-        print!("{}", kataron::materialize(&doc)?);
+        print!("{}", kataron_emit::materialize(&doc, execute::generator)?);
     }
     Ok(0)
 }
@@ -113,7 +100,7 @@ fn analyze(command: Command, opts: Options) -> Result<u8, String> {
         paths.insert(0, root.clone());
         root
     } else {
-        default_root()
+        std::path::PathBuf::from(".")
     };
     let manifest = base.join(MANIFEST);
     if !no_project_rules && manifest.try_exists().map_err(|e| e.to_string())? {
@@ -123,17 +110,18 @@ fn analyze(command: Command, opts: Options) -> Result<u8, String> {
     if let Some(request) = action.as_ref().filter(|_| paths.is_empty()) {
         return request.project(&paths_ref);
     }
-    let rules = Rules::from_files(&paths_ref)?;
+    let rules = kataron_project::rules::load(&paths_ref)?;
     if paths.is_empty() && !stdin {
-        paths.push(default_root())
+        paths.push(std::path::PathBuf::from("."))
     }
     ws.set_rules(rules);
 
     for p in paths {
         if runtime_only && p.is_file() {
-            p.canonicalize().and_then(|file| ws.read_file(&file))
+            p.canonicalize()
+                .and_then(|file| kataron_project::read_file(&mut ws, &file))
         } else {
-            ws.load(&p)
+            kataron_project::load(&mut ws, &p)
         }
         .map_err(|e| format!("{}: {e}", p.display()))?
     }
@@ -147,10 +135,14 @@ fn analyze(command: Command, opts: Options) -> Result<u8, String> {
         && ws
             .docs
             .values()
-            .any(|d| kataron::workspace::provider_imports(d).next().is_some())
+            .any(|d| kataron_project::provider_imports(d).next().is_some())
     {
-        ws.load_installed(&PerlPath::discover(&include), &base)
-            .map_err(|e| e.to_string())?;
+        kataron_project::load_installed(
+            &mut ws,
+            &kataron_project::PerlPath::discover(&include),
+            &base,
+        )
+        .map_err(|e| e.to_string())?;
     }
     if let Some(request) = action {
         return request.sources(&ws, strict);
@@ -164,9 +156,9 @@ fn analyze(command: Command, opts: Options) -> Result<u8, String> {
             return Err("Perl output requires a UTF-8 source file, including documentation".into());
         }
         let src = if native {
-            ws.emit_native_perl(file, strict, runtime_only)?
+            kataron_emit::emit_native_perl(&ws, file, strict, runtime_only)?
         } else {
-            ws.emit_checked_perl(file, strict)?
+            kataron_emit::emit_checked_perl(&ws, file, strict)?
         };
         if command == Emit {
             print!("{src}");

@@ -21,7 +21,7 @@ fn export_only_closed_proofs_from_the_final_report() {
     "#
         .into(),
     );
-    let (reports, proofs) = ws.analyze_runtime();
+    let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
     assert!(
         reports["proof.pl"]
             .issues
@@ -75,7 +75,7 @@ sub fixed(): Int { my $x: Int = 42; $x }
 "#;
     let mut ws = Workspace::default();
     ws.insert("locals.pl", text.into());
-    let (reports, proofs) = ws.analyze_runtime();
+    let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
     assert!(reports["locals.pl"].issues.is_empty());
     assert_eq!(proofs.len(), 2);
     assert_eq!(
@@ -109,7 +109,7 @@ sub callback($n: Int): Int { my $x: Int = $n; external($x); $x }
 "#
         .into(),
     );
-    let (reports, proofs) = ws.analyze_runtime();
+    let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
     assert!(
         reports["fallback.pl"]
             .issues
@@ -130,7 +130,7 @@ fn local_operands_belong_to_the_resolved_declaration_in_each_file() {
             format!("package {pkg}; sub f<ty: Type>($a: {ty}): {ty} {{ my $v: {ty} = $a; $v }}"),
         );
     }
-    let (_, proofs) = ws.analyze_runtime();
+    let (_, proofs) = kataron_emit::analyze_runtime(&ws);
     assert_eq!(proofs.len(), 2);
     assert_eq!(proofs[0].pads[0].start, proofs[1].pads[0].start);
     assert_eq!(proofs[0].pads[0].declared.as_deref(), Some("Int"));

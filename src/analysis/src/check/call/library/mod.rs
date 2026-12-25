@@ -4,29 +4,7 @@ mod json;
 mod options;
 use super::*;
 
-#[derive(Clone, Copy, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum Model {
-    Options,
-    DecodeJson,
-    EncodeJson,
-    NewCodec,
-    NewFile,
-    Position,
-    Reposition,
-    EndOfFile,
-    CloseFile,
-    PathJoin,
-    PathDirectory,
-    PathTest,
-    PathSplit,
-    PathParts,
-    PathTriple,
-    PathConstant,
-    PathTemp,
-    PathUnary,
-    PathRelative,
-}
+pub(super) use kataron_models::catalog::Model;
 
 impl Check<'_> {
     pub(super) fn library_call(
@@ -37,19 +15,7 @@ impl Check<'_> {
         spread: bool,
     ) -> Ty {
         use Model::*;
-        let (min, max) = match model {
-            Options => (0, usize::MAX),
-            DecodeJson | EncodeJson | PathUnary => (1, 1),
-            PathJoin | PathDirectory => (0, usize::MAX),
-            PathTest | PathParts => (1, 1),
-            NewCodec => (0, 0),
-            NewFile => (0, 3),
-            Position | EndOfFile | CloseFile => (0, 0),
-            Reposition => (2, 2),
-            PathTriple => (3, 3),
-            PathConstant | PathTemp => (0, 0),
-            PathRelative | PathSplit => (1, 2),
-        };
+        let (min, max) = model.arity();
         if spread {
             return self.unresolved(site, args, "library call depends on list expansion".into());
         }

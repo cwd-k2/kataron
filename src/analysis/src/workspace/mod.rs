@@ -1,22 +1,21 @@
+//! In-memory documents, semantic dependencies and incremental analysis.
+mod checked;
+pub use checked::{Checked, Routine};
 mod dependencies;
 mod inference;
 mod interfaces;
-mod load;
-mod perl_path;
-mod providers;
 mod update;
 use crate::{
     Document, Reports, check, extension,
     index::{self, Index},
     source::is_interface,
 };
-pub use perl_path::{PerlPath, interface_package, provider_imports};
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, sync::Arc};
 
 #[derive(Default)]
 pub struct Workspace {
     pub docs: BTreeMap<String, Document>,
-    pub(crate) rules: Arc<crate::rules::Rules>,
+    rules: Arc<crate::rules::Rules>,
     compiled: crate::ir::Compiled,
 }
 impl Workspace {
@@ -31,31 +30,30 @@ impl Workspace {
         self.docs.insert(path.into(), Document::new(text));
     }
     pub fn analyze(&self) -> Reports {
-        self.snapshot().reports
+        self.analyze_with(|_| ()).0
     }
-    pub fn analyze_runtime(&self) -> (Reports, Vec<crate::RuntimeProof>) {
-        let (snapshot, proofs) = self.runtime_snapshot();
-        (snapshot.reports, proofs)
-    }
-    pub(crate) fn runtime_snapshot(&self) -> (Snapshot, Vec<crate::RuntimeProof>) {
-        let mut proofs = vec![];
-        let snapshot = self.build(None, Some(&mut proofs));
-        (snapshot, proofs)
+    /// Inspect the solved program before its borrowed syntax and scopes expire.
+    /// Keep the output independent of the incremental snapshot.
+    pub fn analyze_with<T>(&self, inspect: impl FnOnce(&Checked<'_>) -> T) -> (Reports, T) {
+        self.solve(None, None, inspect)
     }
     pub fn snapshot(&self) -> Snapshot {
-        self.build(None, None)
+        let mut state = Snapshot::default();
+        state.reports = self.solve(None, Some(&mut state), |_| ()).0;
+        state
     }
     pub fn verify_sources(&self, proofs: &crate::Certificates) -> Result<Reports, String> {
         if !self.docs.keys().eq(proofs.keys()) {
             return Err("proofs cover different source files".into());
         }
-        Ok(self.build(Some(proofs), None).reports)
+        Ok(self.solve(Some(proofs), None, |_| ()).0)
     }
-    fn build(
+    fn solve<T>(
         &self,
         supplied: Option<&crate::Certificates>,
-        output: Option<&mut Vec<crate::RuntimeProof>>,
-    ) -> Snapshot {
+        mut incremental: Option<&mut Snapshot>,
+        inspect: impl FnOnce(&Checked<'_>) -> T,
+    ) -> (Reports, T) {
         let mut reports = Reports::new();
         let validated = interfaces::validated(&self.docs, &mut reports);
         let docs = validated.as_ref();
@@ -73,7 +71,7 @@ impl Workspace {
                 &mut idx
             };
             types.insert(
-                path,
+                path.as_str(),
                 index::collect(path, doc.root(), target, out, &libraries, rules),
             );
         }
@@ -88,12 +86,15 @@ impl Workspace {
             .iter()
             .map(|(path, doc)| {
                 (
-                    path,
+                    path.as_str(),
                     crate::ir::Program::lower(doc.root(), path, &self.compiled),
                 )
             })
             .collect();
-        let declared = idx.clone();
+        // A batch caller will never need to reset an inferred declaration.
+        if let Some(state) = incremental.as_mut() {
+            state.declared = idx.clone();
+        }
         let mut dependencies = dependencies::Graph::default();
         let batch = inference::Batch {
             docs,
@@ -101,32 +102,34 @@ impl Workspace {
             programs,
         };
         batch.solve(&mut idx, &mut dependencies, &mut reports, supplied);
-        if let Some(output) = output {
-            *output = crate::runtime::collect(docs, &reports, &idx, &batch.programs);
-        }
-        Snapshot {
-            dependencies,
-            hierarchy,
-            rechecked: docs.keys().cloned().collect(),
-            defaults,
-            rules: self.rules.clone(),
-            source_rules: local.is_some(),
-            global_files: docs
+        let result = inspect(&Checked {
+            docs,
+            reports: &reports,
+            resolved: &idx,
+            batch: &batch,
+        });
+        if let Some(state) = incremental {
+            state.dependencies = dependencies;
+            state.hierarchy = hierarchy;
+            state.rechecked = docs.keys().cloned().collect();
+            state.defaults = defaults;
+            state.rules = self.rules.clone();
+            state.source_rules = local.is_some();
+            state.global_files = docs
                 .iter()
                 .filter(|(p, d)| paired.contains(*p) || global_declarations(d))
                 .map(|(p, _)| p.clone())
-                .collect(),
-            library_files: docs
+                .collect();
+            state.library_files = docs
                 .iter()
                 .filter_map(|(p, d)| {
                     extension::library(d.root()).map(|name| (p.clone(), name.into()))
                 })
-                .collect(),
-            libraries,
-            declared,
-            resolved: idx,
-            reports,
+                .collect();
+            state.libraries = libraries;
+            state.resolved = idx;
         }
+        (reports, result)
     }
 }
 
@@ -150,15 +153,12 @@ pub struct Snapshot {
     pub rechecked: std::collections::BTreeSet<String>,
     hierarchy: Arc<index::hierarchy::Hierarchy>,
     defaults: Arc<BTreeMap<String, Vec<String>>>,
-    pub(crate) rules: Arc<crate::rules::Rules>,
+    rules: Arc<crate::rules::Rules>,
     source_rules: bool,
     global_files: std::collections::BTreeSet<String>,
     library_files: BTreeMap<String, String>,
-    pub(crate) libraries: extension::Libraries,
+    libraries: extension::Libraries,
     declared: Index,
-    pub(crate) resolved: Index,
+    resolved: Index,
     pub reports: Reports,
-}
-pub fn default_root() -> PathBuf {
-    ".".into()
 }

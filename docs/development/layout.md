@@ -7,9 +7,10 @@ Start with the consumer of a file. A new language feature belongs in its owning 
 | Owner | Contents |
 | --- | --- |
 | Repository root | Workspace manifest and lockfile, project entry README, license, ignore policy and mise task entry point |
-| `src/` | Rust executable, CLI and LSP, plus the analysis, logic, syntax and types packages. Shared C scanner sources live in `src/syntax/native/` |
+| `src/` | The executable and [workspace libraries](architecture.md#build-boundaries). Shared C scanner sources live in `src/syntax/native/` |
 | `perl/` | MakeMaker distribution, Perl modules, XS source and its `t/` suite. It consumes the scanner from the same checkout |
 | `editors/<client>/` | Client source, dependency lockfile, packaging and editor-specific documentation |
+| `ext/models/` | Bundled API and class conventions. The models library validates and embeds this JSON |
 | `ext/lib/` | Optional external Perl declarations. Follow the module path, for example `Mojo/URL.pt`. Implementation files stay with their upstream project |
 | `example/` | Runnable applications with their own input modules, contracts and project rules |
 | `tests/` | Rust end-to-end tests and non-runnable fixtures under `tests/fixtures/`. Smaller package tests live with the relevant Rust package |
@@ -17,7 +18,7 @@ Start with the consumer of a file. A new language feature belongs in its owning 
 | `docs/` | User reference, architecture, development policy, reviews, decisions, roadmap and audit evidence |
 | `.github/workflows/` | CI and deployment entry points |
 
-Keep the root small. For a new top-level owner, document its responsibility here and change `tools/check_layout.py` in the same review. Run `mise run layout` or the [direct checks](verification.md#integration-from-a-checkout) after staging changes. CI checks tracked paths and rejects unowned roots, misplaced external contracts, sample manifests outside examples or fixtures, and selected build products. The checker also flags direct Rust embeds of development files in production source.
+Keep the root small. For a new top-level owner, document its responsibility here and change `tools/check_layout.py` in the same review. Run `mise run layout` or the [direct checks](verification.md#integration-from-a-checkout) after staging changes. CI checks tracked paths and rejects unowned roots, misplaced external contracts, sample manifests outside examples or fixtures, and selected build products. The checker also flags direct embeds of development files, optional .pt declarations and misplaced model data. Update the permitted dependency directions in `tools/check_architecture.py` and the architecture diagram together when adding a package. CI reads Cargo metadata including optional and build dependencies.
 
 ## Contracts and fixtures
 

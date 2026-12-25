@@ -1,8 +1,11 @@
 //! Source discovery is shared by directory scans and editor notifications.
 use crate::Document;
+pub use crate::extension::{ImportArguments, import_arguments, literal};
+pub use crate::index::{params, qualify};
+pub use crate::rules::identifier;
 use std::path::Path;
 
-pub(crate) fn module_name(name: &str) -> bool {
+pub fn module_name(name: &str) -> bool {
     name.split("::").all(crate::rules::identifier)
 }
 

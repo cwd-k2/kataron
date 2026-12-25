@@ -1,4 +1,5 @@
 """Check repository ownership using tracked paths, independent of build state."""
+import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
@@ -19,8 +20,14 @@ def problem(name):
         return "generated output or downloaded archive"
     if path.name.endswith(".rules.json") and not name.startswith(("example/", "tests/fixtures/")):
         return "project rules must stay with an example or fixture"
-    if name.startswith("ext/") and not (name.startswith("ext/lib/") and path.suffix == ".pt") and name != "ext/README.md":
-        return "external declarations belong in ext/lib as .pt files"
+    if name.startswith("ext/") and name != "ext/README.md":
+        if name.startswith("ext/lib/") and path.suffix == ".pt":
+            return None
+        if name.startswith("ext/models/") and path.suffix == ".json":
+            return None
+        return "ext/lib owns optional .pt declarations and ext/models owns bundled JSON"
+    if name.startswith("src/") and path.suffix in {".pt", ".json"}:
+        return "keep data with ext or a test fixture"
     if name.startswith(("src/", "perl/lib/", "perl/xs/")) and path.suffix in {".py", ".sh", ".csv"}:
         return "development tooling belongs in tools"
     if path.suffix == ".rs" and not name.startswith(("src/", "tests/", "tools/")):
@@ -28,23 +35,45 @@ def problem(name):
     return None
 
 
+# Resolve literal includes relative to the source file, including multiline invocations.
+INCLUDE = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*"([^"]+)"')
+
+
+def embedded_inputs(source, text):
+    for filename in INCLUDE.findall(text):
+        path = (ROOT / source).parent.joinpath(filename).resolve()
+        yield path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+
+
 def main():
     listed = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode()
     failures = []
-    for name in filter(None, listed.split("\0")):
+    tracked = set(filter(None, listed.split("\0")))
+    models = {name for name in tracked if name.startswith("ext/models/")}
+    embedded = set()
+    for name in sorted(tracked):
         reason = problem(name)
         if reason:
             failures.append(f"{name}: {reason}")
     # Development fixtures are allowed in tests, but production Rust must
     # never depend on the presence of a developer's sample rule manifest.
-    for path in (ROOT / "src").rglob("*.rs"):
+    for name in sorted(tracked):
+        if not name.startswith("src/") or not name.endswith(".rs"):
+            continue
+        path = PurePosixPath(name)
         if path.name == "tests.rs" or "tests" in path.parts:
             continue
-        for line in path.read_text().splitlines():
-            if ("include_str!(" in line or "include_bytes!(" in line) and any(
-                f"/{tree}" in line for tree in DEVELOPMENT
-            ):
-                failures.append(f"{path.relative_to(ROOT)}: embedded development input")
+        for target in embedded_inputs(name, (ROOT / name).read_text()):
+            if target not in tracked or target.startswith((*DEVELOPMENT, "ext/lib/")):
+                failures.append(f"{name}: invalid production input {target}")
+            if target.startswith("ext/models/"):
+                if not name.startswith("src/models/src/"):
+                    failures.append(f"{name}: only kataron-models may embed API models")
+                embedded.add(target)
+            if target.startswith("perl/") and not name.startswith("src/emit/src/"):
+                failures.append(f"{name}: only kataron-emit may embed Perl runtime code")
+    for name in sorted(models ^ embedded):
+        failures.append(f"{name}: model must be tracked and bundled")
     if failures:
         raise SystemExit("\n".join(failures))
 

@@ -151,9 +151,9 @@ impl Snapshot {
             );
             scope.hierarchy = self.hierarchy.clone();
             scope.defaults = self.defaults.clone();
-            scopes.insert(path, scope);
+            scopes.insert(path.as_str(), scope);
             programs.insert(
-                path,
+                path.as_str(),
                 crate::ir::Program::lower(doc.root(), path, &ws.compiled),
             );
         }

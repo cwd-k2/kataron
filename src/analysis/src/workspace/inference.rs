@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 
 pub(super) struct Batch<'a> {
     pub docs: &'a BTreeMap<String, Document>,
-    pub scopes: BTreeMap<&'a String, index::Scope<'a>>,
-    pub programs: BTreeMap<&'a String, Program<'a>>,
+    pub scopes: BTreeMap<&'a str, index::Scope<'a>>,
+    pub programs: BTreeMap<&'a str, Program<'a>>,
 }
 impl Batch<'_> {
     pub fn solve(
@@ -19,7 +19,7 @@ impl Batch<'_> {
         // Small workspaces also need enough passes for growing recursive lists
         // to reach their element bound and for callers to consume it.
         let limit = idx.len().clamp(index::infer::LIST_PREFIX + 4, 256);
-        let mut dirty: BTreeSet<_> = self.programs.keys().map(|s| (*s).clone()).collect();
+        let mut dirty: BTreeSet<_> = self.programs.keys().map(|s| (*s).to_owned()).collect();
         // Never drop a read made during an earlier inference round. Even
         // provisional types can affect which call targets a body consults.
         for pass in 0..=2 * limit {
@@ -28,8 +28,8 @@ impl Batch<'_> {
                 let (updates, reads) = check::file(
                     path,
                     self.docs[path].root(),
-                    &self.scopes[path],
-                    &self.programs[path],
+                    &self.scopes[path.as_str()],
+                    &self.programs[path.as_str()],
                     idx,
                     &mut Default::default(),
                 );
@@ -45,7 +45,7 @@ impl Batch<'_> {
                         next.extend(
                             graph
                                 .readers(&name)
-                                .filter(|p| self.programs.contains_key(*p))
+                                .filter(|p| self.programs.contains_key(p.as_str()))
                                 .cloned(),
                         );
                         idx.insert(name, value);
@@ -56,10 +56,9 @@ impl Batch<'_> {
                 break;
             }
             if pass == 2 * limit {
-                for f in idx
-                    .values_mut()
-                    .filter(|f| !f.explicit_effects && self.programs.contains_key(&f.def.file))
-                {
+                for f in idx.values_mut().filter(|f| {
+                    !f.explicit_effects && self.programs.contains_key(f.def.file.as_str())
+                }) {
                     f.sig.effects = None;
                 }
                 for r in reports.values_mut() {

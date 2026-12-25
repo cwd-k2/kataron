@@ -277,7 +277,7 @@ fn unchanged_shop_and_typed_boundary() {
     let root = std::path::Path::new("tests/fixtures/standalone")
         .canonicalize()
         .unwrap();
-    w.load(&root).unwrap();
+    kataron_project::load(&mut w, &root).unwrap();
     assert_eq!(w.docs.len(), 3);
     let app = root.join("t/shop.t").to_string_lossy().into_owned();
     let price = root

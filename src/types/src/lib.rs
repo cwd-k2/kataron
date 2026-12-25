@@ -250,3 +250,8 @@ impl Ty {
         }
     }
 }
+
+/// Value selected by scalar or list context.
+pub fn contexts(scalar: Ty, list: Ty) -> Ty {
+    Ty::Context(Box::new(scalar), Box::new(list))
+}

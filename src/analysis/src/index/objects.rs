@@ -7,43 +7,45 @@ use super::*;
 pub(super) fn provider(stmt: Expr<'_>) -> Option<&'static Provider> {
     PROVIDERS.objects.get(stmt.get("module"))
 }
-impl Provider {
-    pub(super) fn parent<'a>(&self, stmt: Expr<'a>) -> Result<Option<&'a str>, ()> {
-        let mut parent = None;
-        let mut payload = false;
-        for arg in stmt.children().into_iter().skip(1).flat_map(Expr::list) {
-            if payload {
-                payload = false;
+
+pub(super) fn parent<'a>(provider: &Provider, stmt: Expr<'a>) -> Result<Option<&'a str>, ()> {
+    let mut parent = None;
+    let mut payload = false;
+    for arg in stmt.children().into_iter().skip(1).flat_map(Expr::list) {
+        if payload {
+            payload = false;
+            continue;
+        }
+        let flags = if arg.kind() == "quoted_word_list" {
+            arg.get("content").split_whitespace().collect()
+        } else {
+            vec![extension::literal(arg).unwrap_or_else(|| {
+                if arg.text().starts_with('-') {
+                    arg.text()
+                } else {
+                    ""
+                }
+            })]
+        };
+        for flag in flags {
+            if provider.payload_options.iter().any(|s| s == flag) {
+                payload = true;
                 continue;
             }
-            let flags = if arg.kind() == "quoted_word_list" {
-                arg.get("content").split_whitespace().collect()
+            if provider.options.iter().any(|s| s == flag) {
+                continue;
+            }
+            let name = if flag == provider.base {
+                stmt.get("module")
             } else {
-                vec![extension::literal(arg).unwrap_or_else(|| {
-                    if arg.text().starts_with('-') {
-                        arg.text()
-                    } else {
-                        ""
-                    }
-                })]
+                flag
             };
-            for flag in flags {
-                if self.options.iter().any(|s| s == flag) {
-                    payload = flag == "-declare";
-                    continue;
-                }
-                let name = if flag == self.base {
-                    stmt.get("module")
-                } else {
-                    flag
-                };
-                if !hierarchy::class_name(name) || parent.replace(name).is_some() {
-                    return Err(());
-                }
+            if !hierarchy::class_name(name) || parent.replace(name).is_some() {
+                return Err(());
             }
         }
-        Ok(parent)
     }
+    Ok(parent)
 }
 fn fields(arg: Expr<'_>) -> Option<Vec<(&str, crate::Span)>> {
     match arg.kind() {
@@ -100,7 +102,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
             }
             "use_statement" => {
                 if let Some(p) = provider(stmt) {
-                    active = p.parent(stmt).ok().flatten().map(|_| p.accessor.as_str());
+                    active = parent(p, stmt).ok().flatten().map(|_| p.accessor.as_str());
                 }
             }
             "expression_statement" => {

@@ -1,0 +1,62 @@
+//! Read-only queries for consumers of the final solve. The mutable index,
+//! rule engine and dependency graph do not cross the analysis boundary.
+use super::{Document, Index, Reports, index, inference};
+use crate::{
+    ir::Program,
+    syntax::Expr,
+    types::{Names, Sig},
+};
+use std::collections::BTreeMap;
+
+pub struct Checked<'a> {
+    pub docs: &'a BTreeMap<String, Document>,
+    pub reports: &'a Reports,
+    pub(super) resolved: &'a Index,
+    pub(super) batch: &'a inference::Batch<'a>,
+}
+
+pub struct Routine<'a> {
+    pub name: String,
+    pub site: Expr<'a>,
+    pub signature: &'a Sig,
+    pub annotated: bool,
+    pub minimum: usize,
+}
+
+impl<'a> Checked<'a> {
+    pub fn program(&self, file: &str) -> &Program<'a> {
+        &self.batch.programs[file]
+    }
+    pub fn names(&self, file: &str, package: &str) -> Option<&Names> {
+        self.batch.scopes.get(file)?.packages.get(package)
+    }
+    pub fn has_function(&self, name: &str) -> bool {
+        self.resolved.contains_key(name)
+    }
+
+    /// Constructors reside in a private namespace in the index.
+    pub fn variants(&self, name: &str) -> impl Iterator<Item = (&str, &Sig)> {
+        let prefix = format!("#{name}::");
+        self.resolved
+            .range(prefix.clone()..)
+            .map_while(move |(k, f)| Some((k.strip_prefix(&prefix)?, &f.sig)))
+    }
+
+    /// Pair each declaration with its actual definition, including its location.
+    pub fn routines(&self, file: &str) -> impl Iterator<Item = Routine<'_>> {
+        index::declarations(self.docs[file].root())
+            .into_iter()
+            .filter_map(move |(pkg, site)| {
+                let ident = site.field("name")?;
+                let name = index::qualify(pkg, ident.text());
+                let f = self.resolved.get(&name)?;
+                (f.def.file == file && f.def.span == ident.span()).then_some(Routine {
+                    name,
+                    site,
+                    signature: &f.sig,
+                    annotated: f.annotated,
+                    minimum: f.minimum,
+                })
+            })
+    }
+}

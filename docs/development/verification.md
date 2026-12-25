@@ -23,10 +23,11 @@ When changing Perl interpreters, clean the previous MakeMaker output with `make 
 
 ## Integration from a checkout
 
-Use the same interpreter for building and loading XS. The [layout checks](layout.md) and archive tests need only Git and Python 3.10+. The full suite also exercises a loopback checkout server.
+Use the same interpreter for building and loading XS. The [layout checks](layout.md) and archive tests need only Git and Python 3.10+. The dependency check uses offline Cargo metadata. Use `cargo tree --locked -p kataron-tools --no-default-features -e normal,build` to inspect the CLI without the server and editor. Cargo defaults to the executable package. Use `cargo test --locked --workspace` for every package. Disabling default features on the binary excludes the server. A workspace-wide test still exercises every member explicitly. The full suite also exercises a loopback checkout server.
 
 ```sh
 python3 -B tools/check_layout.py
+python3 -B tools/check_architecture.py
 python3 -B -m unittest discover -s tools/tests
 sh tools/build-perl.sh
 export PATH="$PWD/local/perl/bin:$PATH"

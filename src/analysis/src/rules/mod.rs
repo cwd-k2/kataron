@@ -12,15 +12,9 @@ pub use logic::{Clause, Row, Step, Term};
 use logic::{Database, Program, Result};
 pub(crate) use project::project;
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-    io::Read,
-    path::Path,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
-pub const MANIFEST: &str = "kataron.rules.json";
-const LIMIT: u64 = 1_048_576;
+pub const LIMIT: u64 = 1_048_576;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,46 +43,18 @@ pub struct Rules {
     offsets: BTreeSet<usize>,
     emits: bool,
 }
-pub(crate) fn identifier(s: &str) -> bool {
+pub fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 impl Rules {
-    pub fn load(path: &Path) -> Result<Self> {
-        Self::from_files(&[path])
-    }
-    pub fn from_files(paths: &[&Path]) -> Result<Self> {
-        Self::from_paths(paths)?.saturate()
-    }
-    pub fn verify_files(paths: &[&Path], proofs: &[Proof]) -> Result<()> {
-        // No invocation of the solver. Only the supplied derivations are replayed.
-        let theory = Self::from_paths(paths)?;
+    /// Verify supplied derivations without running the solver.
+    pub fn replay<'a>(sources: impl IntoIterator<Item = &'a [u8]>, proofs: &[Proof]) -> Result<()> {
+        let theory = Self::compile(sources)?;
         if theory.goals.is_empty() {
             return Err("no proof goals in the supplied theory".into());
         }
         theory.verify(proofs)
-    }
-    fn from_paths(paths: &[&Path]) -> Result<Self> {
-        let mut sources = vec![];
-        let mut total = 0;
-        for path in paths {
-            if !path.is_file() {
-                return Err(format!(
-                    "{}: expected a regular rule manifest",
-                    path.display()
-                ));
-            }
-            let mut bytes = Vec::new();
-            fs::File::open(path)
-                .and_then(|f| f.take(LIMIT + 1).read_to_end(&mut bytes))
-                .map_err(|e| format!("{}: {e}", path.display()))?;
-            total += bytes.len();
-            if total > LIMIT as usize {
-                return Err("rule manifests exceed 1 MiB".into());
-            }
-            sources.push(bytes);
-        }
-        Self::compile(sources.iter().map(Vec::as_slice))
     }
     pub fn parse<'a>(sources: impl IntoIterator<Item = &'a [u8]>) -> Result<Self> {
         Self::compile(sources)?.saturate()

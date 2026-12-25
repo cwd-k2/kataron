@@ -1,6 +1,8 @@
 [workspace]
-members = ["src/analysis", "src/logic", "src/syntax", "src/types"]
-default-members = [".", "src/analysis", "src/logic", "src/syntax", "src/types"]
+members = [
+    "src/analysis", "src/editor", "src/emit", "src/logic",
+    "src/lsp", "src/models", "src/project", "src/syntax", "src/types",
+]
 resolver = "3"
 
 [workspace.package]
@@ -11,6 +13,13 @@ publish = false
 license = "MIT"
 
 [workspace.dependencies]
+kataron-lsp = { path = "src/lsp" }
+lsp-server = "0.7.9"
+url = "2.5"
+kataron-models = { path = "src/models" }
+kataron-project = { path = "src/project" }
+kataron-emit = { path = "src/emit" }
+kataron-editor = { path = "src/editor" }
 kataron = { path = "src/analysis" }
 kataron-logic = { path = "src/logic" }
 kataron-syntax = { path = "src/syntax" }
@@ -35,14 +44,19 @@ workspace = true
 
 [features]
 default = ["lsp"]
-lsp = ["dep:lsp-server", "dep:url"]
+lsp = ["dep:kataron-lsp"]
 
 [dependencies]
+kataron-project.workspace = true
+kataron-emit.workspace = true
+kataron-lsp = { workspace = true, optional = true }
 kataron.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-lsp-server = { version = "0.7.9", optional = true }
-url = { version = "2.5", optional = true }
+
+[dev-dependencies]
+lsp-server.workspace = true
+url.workspace = true
 
 [[bin]]
 name = "kataron"

@@ -52,3 +52,22 @@ pub(super) fn run(
     }
     Err("could not create a temporary script".into())
 }
+
+/// Run the explicit materialize command's trusted compile-time generator.
+pub(super) fn generator(source: &str) -> Result<String, String> {
+    use std::process::Stdio;
+    let mut child = Command::new("perl")
+        .args(["-c", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let sent = child.stdin.take().unwrap().write_all(source.as_bytes());
+    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
+    sent.map_err(|e| e.to_string())?;
+    String::from_utf8(output.stdout).map_err(|e| e.to_string())
+}

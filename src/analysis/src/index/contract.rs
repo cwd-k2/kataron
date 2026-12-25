@@ -2,10 +2,7 @@ use super::*;
 use crate::types::{Static as Term, Ty};
 use crate::{Span, Symbol, signature::contract::*, syntax::Header, types::Effects};
 
-pub(crate) fn head<'a>(
-    raw: &'a str,
-    h: &Header,
-) -> Result<(&'a str, Vec<String>, &'a str), String> {
+pub fn head<'a>(raw: &'a str, h: &Header) -> Result<(&'a str, Vec<String>, &'a str), String> {
     let mut groups = h.binders.clone();
     let end = raw
         .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')

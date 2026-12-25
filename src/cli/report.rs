@@ -17,7 +17,7 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
     let mut unchecked = 0;
     let mut records = vec![];
     let (reports, proofs) = if runtime {
-        ws.analyze_runtime()
+        kataron_emit::analyze_runtime(ws)
     } else {
         (ws.analyze(), vec![])
     };

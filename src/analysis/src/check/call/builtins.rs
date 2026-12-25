@@ -2,9 +2,7 @@
 //! configured signatures take precedence over the built-in fallback.
 use super::*;
 
-pub(in crate::check) fn contexts(scalar: Ty, list: Ty) -> Ty {
-    Context(Box::new(scalar), Box::new(list))
-}
+pub(in crate::check) use crate::types::contexts;
 
 impl Check<'_> {
     // Only genuine scalar lvalues can be tracked across destructive operations.

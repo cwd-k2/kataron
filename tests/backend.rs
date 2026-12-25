@@ -211,41 +211,6 @@ fn hash_membership_and_definedness_follow_both_bindings() {
 }
 
 #[test]
-fn nested_field_rename_preserves_other_owners() {
-    let mut w = Workspace::default();
-    let src = r#"use Kataron;
-def Sale: Type = +{id: Int, item: +{id: Str}};
-sub read_id($sale: Sale): Str { $sale->{item}{id} }
-my $sale: Sale=+{id=>1,item=>+{id=>'sku'}};
-my $id=$sale->{id};
-"#;
-    w.insert("a.pl", src.into());
-    let reports = w.analyze();
-    assert!(
-        reports["a.pl"].issues.is_empty(),
-        "{:?}",
-        reports["a.pl"].issues
-    );
-    for (site, expected) in [
-        ("id: Str", ["id: Str", "id=>'sku'", "id} }"]),
-        ("id: Int", ["id: Int", "id=>1", "id};"]),
-    ] {
-        let g = w
-            .field_group(&reports, "a.pl", src.find(site).unwrap())
-            .unwrap();
-        assert_eq!(g.sites.len(), 3);
-        for text in expected {
-            assert!(
-                g.sites
-                    .iter()
-                    .any(|v| v.location.span.start == src.find(text).unwrap()),
-                "{text}"
-            );
-        }
-    }
-}
-
-#[test]
 fn checkout_persisted_values_and_request_fields_are_checked() {
     for (path, old, bad, code) in [
         (

@@ -1,3 +1,5 @@
+#[path = "common/command.rs"]
+mod command;
 mod common;
 use kataron::Workspace;
 use serde_json::{Value, json};
@@ -37,7 +39,7 @@ fn live_perl_and_tree_sitter_agree_on_sites_flow_calls_and_proofs() {
     let path = file.canonicalize().unwrap().to_string_lossy().into_owned();
     let mut ws = Workspace::default();
     ws.insert(&path, SOURCE.into());
-    let emitted = ws.emit_native_perl(&path, false, false).unwrap();
+    let emitted = kataron_emit::emit_native_perl(&ws, &path, false, false).unwrap();
     fs::write(&file, emitted).unwrap();
     let out = Command::new("perl")
         .args([
@@ -54,9 +56,9 @@ fn live_perl_and_tree_sitter_agree_on_sites_flow_calls_and_proofs() {
         String::from_utf8_lossy(&out.stderr)
     );
 
-    let (before, proofs) = ws.analyze_runtime();
+    let (before, proofs) = kataron_emit::analyze_runtime(&ws);
     ws.load_perl_ops(&out.stdout).unwrap();
-    let (after, linked) = ws.analyze_runtime();
+    let (after, linked) = kataron_emit::analyze_runtime(&ws);
     let report = &after[&path];
     assert_eq!(
         report.compiled,
@@ -126,7 +128,7 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
         let mut stale = ops.clone();
         stale[row][col] = value;
         ws.load_perl_ops(&input(stale)).unwrap();
-        let (reports, proofs) = ws.analyze_runtime();
+        let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
         assert!(reports["main.pl"].compiled.is_empty());
         assert_eq!(reports["main.pl"].issues, expected["main.pl"].issues);
         assert!(proofs.is_empty());
@@ -140,7 +142,7 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
 #[test]
 fn native_uses_the_same_reference_and_shipped_programs() {
     let mut w = Workspace::default();
-    w.load(std::path::Path::new("example")).unwrap();
+    kataron_project::load(&mut w, std::path::Path::new("example")).unwrap();
     w.set_rules(
         kataron::rules::Rules::parse([
             include_bytes!("../example/extension/kataron.rules.json").as_slice()
@@ -149,20 +151,18 @@ fn native_uses_the_same_reference_and_shipped_programs() {
     );
     for &(name, expected) in common::PROGRAMS {
         let path = fs::canonicalize(format!("example/{name}.pl")).unwrap();
-        let perl = w
-            .emit_native_perl(path.to_str().unwrap(), true, false)
-            .unwrap();
+        let perl = kataron_emit::emit_native_perl(&w, path.to_str().unwrap(), true, false).unwrap();
         assert_eq!(run_perl(&perl), expected, "{name}");
     }
     for (i, mut program) in common::reference().into_iter().enumerate() {
         let mut w = Workspace::default();
         if i == 14 {
-            program = kataron::materialize(&kataron::Document::new(program)).unwrap();
+            program = command::ok("materialize", &program);
             program += "\nmy $x: RequestId=42; say $x;";
         }
         w.insert("ref.pl", program);
-        let native = w.emit_native_perl("ref.pl", false, false).unwrap();
-        let portable = w.emit_perl("ref.pl").unwrap();
+        let native = kataron_emit::emit_native_perl(&w, "ref.pl", false, false).unwrap();
+        let portable = kataron_emit::emit_checked_perl(&w, "ref.pl", false).unwrap();
         assert_eq!(
             run_perl(&native),
             run_perl(&portable),

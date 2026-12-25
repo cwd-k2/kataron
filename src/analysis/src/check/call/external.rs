@@ -2,19 +2,7 @@
 //! Resolve qualified names only. Never load code or use these as a proof.
 use super::*;
 
-#[derive(Clone, Copy, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(in crate::check) enum Behavior {
-    Throw,
-    Warn,
-    Stringify,
-    NumericGuard,
-    ClassName,
-    TimeOfDay,
-    Address,
-    Weaken,
-    Predicate,
-}
+pub(in crate::check) use kataron_models::catalog::Behavior;
 impl Check<'_> {
     pub(in crate::check) fn external(&self, name: &str) -> Option<Behavior> {
         let key = self.imports.get(name).map_or(name, String::as_str);

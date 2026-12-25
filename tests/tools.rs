@@ -1100,7 +1100,7 @@ fn field_operations_follow_identity_across_modules_and_unsaved_edits() {
     assert_eq!(changes.len(), 4);
     assert_eq!(changes[&uri].as_array().unwrap().len(), 2);
     let mut w = kataron::Workspace::default();
-    w.load(&root).unwrap();
+    kataron_project::load(&mut w, &root).unwrap();
     for (file, edits) in changes {
         let path = Url::parse(file).unwrap().to_file_path().unwrap();
         let mut text = fs::read_to_string(&path).unwrap();
@@ -1257,12 +1257,12 @@ fn installed_declarations_follow_unsaved_imports_and_path_changes() {
     }
     fs::write(
         site.join("Catalog.pt"),
-        "package Catalog; sub price(): Int;",
+        "package Catalog; def Item: Type = +{amount: Int}; sub item(): Item; sub price(): Int;",
     )
     .unwrap();
     fs::write(
         vendor.join("Catalog.pt"),
-        "package Catalog; sub price(): Str;",
+        "package Catalog; def Item: Type = +{amount: Int}; sub item(): Item; sub price(): Str;",
     )
     .unwrap();
     let app = root.join("app.pl");
@@ -1272,7 +1272,8 @@ fn installed_declarations_follow_unsaved_imports_and_path_changes() {
             .unwrap()
             .to_string()
     };
-    let src = "use Catalog (); my $p: Int=Catalog::price();";
+    let src = "use Catalog (); my $p: Int=Catalog::price(); my $item=Catalog::item(); my $cost=$item->{amount};";
+    let field = json!({"line":0,"character":src.find("amount").unwrap()+1});
     let edit = |version, text: &str| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":url(&app),"version":version},"contentChanges":[{"text":text}]}});
     let definition = |id| json!({"id":id,"method":"textDocument/definition","params":{"textDocument":{"uri":url(&app)},"position":{"line":0,"character":src.find("price").unwrap()+1}}});
     let mut msgs = vec![
@@ -1280,6 +1281,8 @@ fn installed_declarations_follow_unsaved_imports_and_path_changes() {
         json!({"method":"initialized","params":{}}),
         json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":url(&app),"version":1,"languageId":"perl","text":src}}}),
         definition(2),
+        json!({"id":6,"method":"textDocument/definition","params":{"textDocument":{"uri":url(&app)},"position":field}}),
+        json!({"id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":url(&app)},"position":field,"newName":"cost"}}),
         json!({"id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":url(&app)},"position":{"line":0,"character":src.find("price").unwrap()+1},"newName":"cost"}}),
         edit(2, &format!("use lib '../other'; {src}")),
         edit(3, src),
@@ -1301,6 +1304,14 @@ fn installed_declarations_follow_unsaved_imports_and_path_changes() {
         responses.iter().find(|r| r["id"] == 5).unwrap()["error"]["code"],
         -32602
     );
+    let sites = &responses.iter().find(|r| r["id"] == 6).unwrap()["result"];
+    assert_eq!(sites[0]["uri"], url(&site.join("Catalog.pt")));
+    let rejected = responses.iter().find(|r| r["id"] == 7).unwrap();
+    assert_eq!(
+        rejected["error"]["message"],
+        "rename would modify an installed declaration"
+    );
+    assert!(rejected["result"].is_null());
     for id in [2, 3] {
         assert_eq!(
             responses.iter().find(|r| r["id"] == id).unwrap()["result"]["uri"],

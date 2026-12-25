@@ -147,7 +147,7 @@ Use the [editor review](../reviews/editor.md) for interactive timings.
 The checker tracks scalar and list projections, declaration scope,
 conditional initialization, index ranges, alias writes and callback returns.
 External assumptions such as `Time::HiRes::gettimeofday` are recorded in
-[the call catalog](https://github.com/cwd-k2/typist/tree/develop/src/analysis/src/check/call/api). They supply no runtime proof.
+[the call catalog](https://github.com/cwd-k2/typist/tree/develop/ext/models). They supply no runtime proof.
 Across both samples, the 20,496 raw hints include 13,911 unresolved
 methods, 3,384 unresolved calls and 1,061 unresolved barewords. These
 counts group JSON diagnostics with code `Unchecked` by the first two

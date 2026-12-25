@@ -5,7 +5,8 @@ pub(crate) mod hierarchy;
 pub(crate) mod interfaces;
 pub(crate) mod lookup;
 pub(crate) mod objects;
-mod providers;
+mod scopes;
+use kataron_models::providers;
 
 pub(crate) mod dictionary;
 pub(crate) mod imports;
@@ -64,18 +65,18 @@ pub(crate) struct Function {
     pub annotated: bool,
     pub explicit_effects: bool,
 }
-pub(crate) fn dictionary_key(ty: &crate::types::Ty) -> String {
+pub fn dictionary_key(ty: &crate::types::Ty) -> String {
     format!("#impl:{ty:?}")
 }
 pub(crate) type Index = BTreeMap<String, Function>;
-pub(crate) fn qualify(pkg: &str, name: &str) -> String {
+pub fn qualify(pkg: &str, name: &str) -> String {
     if name.contains("::") {
         name.into()
     } else {
         format!("{pkg}::{name}")
     }
 }
-pub(crate) fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
+pub fn params(node: Expr<'_>) -> Vec<Expr<'_>> {
     node.child("signature")
         .map(|n| n.children())
         .unwrap_or_default()

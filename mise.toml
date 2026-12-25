@@ -17,7 +17,7 @@ run = "cargo run --quiet --locked --bin kataron -- lsp"
 
 [tasks.layout]
 description = "Check repository ownership and development tooling"
-run = ["python3 -B tools/check_layout.py", "python3 -B -m unittest discover -s tools/tests"]
+run = ["python3 -B tools/check_layout.py", "python3 -B tools/check_architecture.py", "python3 -B -m unittest discover -s tools/tests"]
 
 [tasks.lint]
 run = [

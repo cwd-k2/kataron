@@ -175,16 +175,16 @@ fn removing_or_repairing_a_contract_does_not_leave_a_stale_binding() {
 #[test]
 fn cli_discovers_contracts_but_never_emits_or_executes_them() {
     let mut w = Workspace::default();
-    w.load(Path::new("example/ext")).unwrap();
+    kataron_project::load(&mut w, Path::new("example/ext")).unwrap();
     assert_eq!(w.docs.len(), 2);
-    let (reports, proofs) = w.analyze_runtime();
+    let (reports, proofs) = kataron_emit::analyze_runtime(&w);
     assert!(proofs.is_empty());
     let app = w.docs.keys().find(|p| p.ends_with(".pl")).unwrap();
     inferred(&reports[app], "$degrees", "Num");
-    let emitted = w.emit_checked_perl(app, true).unwrap();
+    let emitted = kataron_emit::emit_checked_perl(&w, app, true).unwrap();
     assert!(!emitted.contains("sub deg2rad") && emitted.contains("use Math::Trig"));
     let stub = w.docs.keys().find(|p| p.ends_with(".pt")).unwrap();
-    assert!(w.emit_native_perl(stub, false, true).is_err());
+    assert!(kataron_emit::emit_native_perl(&w, stub, false, true).is_err());
     for mode in ["emit", "run", "materialize"] {
         let o = Command::new(env!("CARGO_BIN_EXE_kataron"))
             .args([mode, stub])
@@ -277,7 +277,7 @@ fn single_file_loading_pairs_siblings_and_follows_only_named_interfaces() {
     fs::write(app.with_extension("pt"), "package Local; sub name(): Str;").unwrap();
     fs::write(root.join("bin/other.pt"), "die 'unrelated';").unwrap();
     let mut ws = Workspace::default();
-    ws.load(&app).unwrap();
+    kataron_project::load(&mut ws, &app).unwrap();
     assert_eq!(ws.docs.len(), 4);
     let r = ws.analyze();
     assert!(
@@ -289,7 +289,7 @@ fn single_file_loading_pairs_siblings_and_follows_only_named_interfaces() {
     inferred(client, "$price", "Int");
     inferred(client, "$name", "Str");
     let mut ws = Workspace::default();
-    ws.load(&module).unwrap();
+    kataron_project::load(&mut ws, &module).unwrap();
     assert_eq!(ws.docs.len(), 3);
     let r = ws.analyze();
     let body = &r[module.canonicalize().unwrap().to_str().unwrap()];
@@ -427,7 +427,7 @@ fn interface_self_requires_class_evidence_in_the_implementation() {
 #[test]
 fn shipped_interfaces_check_optional_arguments_methods_and_fields() {
     let mut w = Workspace::default();
-    w.load(Path::new("ext/lib")).unwrap();
+    kataron_project::load(&mut w, Path::new("ext/lib")).unwrap();
     w.insert(
         "app.pl",
         r#"

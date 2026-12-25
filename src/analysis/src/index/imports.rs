@@ -59,7 +59,7 @@ pub(crate) fn links(
     let root = doc.root();
     let mut package = "main";
     let mut defs = out.package_types.clone();
-    crate::editor::register_scopes(doc, path, out);
+    super::scopes::register_scopes(doc, path, out);
     if let Some(contracts) = root.contracts() {
         for s in out.symbols.iter().filter(|s| {
             s.declaration

@@ -1,3 +1,5 @@
+#[path = "common/command.rs"]
+mod command;
 use kataron::{Certificates, Workspace};
 use std::{fs, process::Command};
 
@@ -180,7 +182,7 @@ run(41);
             .iter()
             .any(|i| i.code == "Unchecked")
     );
-    let frozen = kataron::materialize(&w.docs["app.pl"]).unwrap();
+    let frozen = command::ok("materialize", src);
     w.insert("app.pl", frozen.clone());
     let r = &w.analyze()["app.pl"];
     assert!(r.issues.is_empty(), "{:?}", r.issues);

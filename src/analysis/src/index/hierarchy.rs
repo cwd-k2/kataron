@@ -24,12 +24,7 @@ pub(crate) struct Hierarchy {
 }
 type Edges = BTreeMap<String, Option<Vec<String>>>;
 
-pub(crate) fn class_name(name: &str) -> bool {
-    name.split("::").all(|part| {
-        part.starts_with(|c: char| c.is_alphabetic() || c == '_')
-            && part.chars().all(|c| c.is_alphanumeric() || c == '_')
-    })
-}
+pub(crate) use super::providers::class_name;
 
 fn parents(list: Expr<'_>) -> Option<Vec<String>> {
     let mut names = vec![];
@@ -91,7 +86,7 @@ fn read(doc: &Document) -> Source {
             }
             "use_statement" => {
                 if let Some(p) = objects::provider(stmt) {
-                    match p.parent(stmt) {
+                    match objects::parent(p, stmt) {
                         Ok(Some(name)) => add(&mut edges, package, Some(vec![name.into()])),
                         Err(()) => add(&mut edges, package, None),
                         Ok(None) => {}

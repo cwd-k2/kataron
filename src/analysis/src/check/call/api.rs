@@ -4,7 +4,7 @@
 use super::*;
 use index::Instance;
 mod callbacks;
-mod catalog;
+use kataron_models::catalog;
 mod fields;
 pub(super) use catalog::Contract;
 use catalog::{API, Outcome};
@@ -138,26 +138,6 @@ impl Check<'_> {
             return Some(Never);
         }
         Some(spec.value(dispatch, params.len(), params.first().map(|p| p.1.clone())))
-    }
-}
-
-impl Contract {
-    pub(super) fn class(&self, owner: &str) -> Option<String> {
-        match &self.result {
-            Outcome::Invocant => Some(owner.into()),
-            Outcome::Instance(class) => Some(class.clone()),
-            _ => None,
-        }
-    }
-    pub(super) fn value(&self, owner: Option<&str>, count: usize, first: Option<Ty>) -> Ty {
-        match &self.result {
-            Outcome::Value(t) => t.clone(),
-            Outcome::Instance(cls) => Object(cls.clone()),
-            Outcome::Invocant => owner.map_or(Unknown, |s| Object(s.to_owned())),
-            Outcome::Header if count == 0 => Str.nullable(),
-            Outcome::CheckedInstance => first.map_or(Unknown, Ty::nullable),
-            _ => Unknown,
-        }
     }
 }
 

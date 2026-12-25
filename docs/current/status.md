@@ -21,7 +21,7 @@ Run `kataron check --strict --no-project-rules --types tests/fixtures/daily exam
 | JSON and paths | Known object keys, array elements and File::Spec arguments |
 | Typed arithmetic | Inferred effects, explicit argument and result types, direct Perl execution |
 
-`cargo test --locked --test daily` runs eleven input cases for the nine plain scripts. `make test` runs the same eleven cases with the annotated programs and one additional calculation with the checker unavailable. Each paired example also has a negative static test. `cargo test --locked --test tools daily_json` checks hover, a misspelled key inside an array dereference and the repair. See [library coverage](../reference/extensions.md#standard-library-calls).
+`cargo test --locked --test daily` runs eleven input cases for the nine plain scripts. `make -C perl test` runs the same eleven cases with the annotated programs and one additional calculation with the checker unavailable. Each paired example also has a negative static test. `cargo test --locked --test tools daily_json` checks hover, a misspelled key inside an array dereference and the repair. See [library coverage](../reference/extensions.md#standard-library-calls).
 
 ## Checkout example
 
@@ -33,7 +33,7 @@ Run from the repository root after building the CLI and Perl extension.
 target/release/kataron check --strict --types example/checkout
 cargo test --locked --test backend
 cargo test --locked --test tools field_operations
-make test
+make -C perl test
 python3 tools/check-orders-http.py
 ```
 

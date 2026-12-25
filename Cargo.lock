@@ -203,9 +203,26 @@ name = "kataron"
 version = "0.2.0-dev"
 dependencies = [
  "kataron-logic",
+ "kataron-models",
  "kataron-syntax",
  "kataron-types",
  "regex-syntax",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kataron-editor"
+version = "0.2.0-dev"
+dependencies = [
+ "kataron",
+]
+
+[[package]]
+name = "kataron-emit"
+version = "0.2.0-dev"
+dependencies = [
+ "kataron",
  "serde",
  "serde_json",
 ]
@@ -216,6 +233,34 @@ version = "0.2.0-dev"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "kataron-lsp"
+version = "0.2.0-dev"
+dependencies = [
+ "kataron",
+ "kataron-editor",
+ "kataron-project",
+ "lsp-server",
+ "serde_json",
+ "url",
+]
+
+[[package]]
+name = "kataron-models"
+version = "0.2.0-dev"
+dependencies = [
+ "kataron-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "kataron-project"
+version = "0.2.0-dev"
+dependencies = [
+ "kataron",
 ]
 
 [[package]]
@@ -232,6 +277,9 @@ name = "kataron-tools"
 version = "0.2.0-dev"
 dependencies = [
  "kataron",
+ "kataron-emit",
+ "kataron-lsp",
+ "kataron-project",
  "lsp-server",
  "serde",
  "serde_json",

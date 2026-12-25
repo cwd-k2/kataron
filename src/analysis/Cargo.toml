@@ -5,12 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Semantic analysis, workspace and Perl emission"
+description = "In-memory Perl semantics, type inference, proof obligations and incremental analysis"
 
 [lints]
 workspace = true
 
 [dependencies]
+kataron-models.workspace = true
 kataron-logic.workspace = true
 kataron-syntax.workspace = true
 kataron-types.workspace = true

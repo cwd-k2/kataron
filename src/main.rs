@@ -1,6 +1,4 @@
 mod cli;
-#[cfg(feature = "lsp")]
-mod lsp;
 
 use std::process::ExitCode;
 

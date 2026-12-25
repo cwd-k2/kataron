@@ -8,7 +8,7 @@ pub(crate) use perl::Compiled;
 use std::collections::HashMap;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub(crate) enum Op<'a> {
+pub enum Op<'a> {
     Block,
     Read(&'a str),
     Number(&'a str),
@@ -32,15 +32,15 @@ pub(crate) enum Op<'a> {
 }
 
 #[derive(Clone)]
-pub(crate) struct Instruction<'a, T> {
+pub struct Instruction<'a, T> {
     pub op: Op<'a>,
     pub inputs: Vec<T>,
 }
 
-pub(crate) type Inst<'a> = Instruction<'a, Expr<'a>>;
+pub type Inst<'a> = Instruction<'a, Expr<'a>>;
 
 #[derive(Default)]
-pub(crate) struct Program<'a> {
+pub struct Program<'a> {
     code: HashMap<usize, Inst<'a>>,
     pads: HashMap<usize, usize>,
     pub compiled: Vec<String>,
@@ -55,14 +55,14 @@ pub(crate) enum Binding {
 impl<'a> Program<'a> {
     // The checker restores its environment at each sub boundary. PAD
     // offsets are local to that environment, even across recursive calls.
-    pub fn binding(&self, var: Expr<'_>) -> Binding {
+    pub(crate) fn binding(&self, var: Expr<'_>) -> Binding {
         match self.pads.get(&var.id()) {
             Some(&slot) => Binding::Pad(slot),
             None => Binding::Named(var.text().into()),
         }
     }
 
-    pub fn lower(root: Expr<'a>, file: &str, compiled: &'a Compiled) -> Self {
+    pub(crate) fn lower(root: Expr<'a>, file: &str, compiled: &'a Compiled) -> Self {
         let mut program = Self::default();
         for (pkg, sub) in crate::index::declarations(root) {
             let (Some(name), Some(body)) = (sub.field("name"), sub.field("body")) else {
@@ -120,6 +120,6 @@ const BINARY: &[(&str, &str)] = &[
 fn binary_symbol(name: &str) -> Option<&'static str> {
     BINARY.iter().find(|(_, op)| *op == name).map(|(s, _)| *s)
 }
-pub(crate) fn binary_name(symbol: &str) -> Option<&'static str> {
+pub fn binary_name(symbol: &str) -> Option<&'static str> {
     BINARY.iter().find(|(s, _)| *s == symbol).map(|(_, op)| *op)
 }

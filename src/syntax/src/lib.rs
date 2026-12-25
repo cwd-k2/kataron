@@ -53,8 +53,8 @@ fn parse_document(text: &str, old: Option<&Tree>) -> (Tree, Option<Surface>) {
 impl Document {
     /// Decode non-UTF-8 documentation only when Perl has stopped parsing
     /// code. A marker inside a string or heredoc is not a boundary.
-    pub fn read(path: &std::path::Path) -> std::io::Result<Self> {
-        match String::from_utf8(std::fs::read(path)?) {
+    pub fn from_bytes(bytes: Vec<u8>) -> std::io::Result<Self> {
+        match String::from_utf8(bytes) {
             Ok(text) => Ok(Self::new(text)),
             Err(err) => {
                 let first = err.utf8_error().valid_up_to();

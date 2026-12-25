@@ -2,19 +2,17 @@
 mod check;
 mod extension;
 mod index;
-mod ir;
+pub mod ir;
 mod obligation;
 pub mod rules;
-mod runtime;
 pub mod signature;
-pub use runtime::{RuntimeProof, materialize};
-mod editor;
+
 pub mod source;
-use kataron_syntax as syntax;
+pub use kataron_syntax as syntax;
 pub use kataron_types as types;
 use types::subtype;
 pub mod workspace;
-pub use editor::{FieldGroup, FieldSite, highlight};
+
 use std::collections::BTreeMap;
 pub use syntax::{Document, Span};
 use types::Ty;
@@ -85,6 +83,17 @@ pub struct Report {
     pub guarded_uses: BTreeMap<usize, std::collections::BTreeSet<String>>,
 }
 impl Report {
+    pub fn constructor_at(&self, start: usize) -> Option<&Location> {
+        self.constructors.get(&start)
+    }
+    /// Declared storage is distinct from an expression's current flow type.
+    pub fn storage_types(&self) -> &BTreeMap<usize, Ty> {
+        &self.storage
+    }
+    pub fn write_type(&self, start: usize) -> Option<&Ty> {
+        self.writes.get(&start)
+    }
+
     pub fn visible(&self, s: &Symbol, at: usize) -> bool {
         self.scopes
             .get(&s.def.span.start)

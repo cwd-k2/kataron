@@ -205,7 +205,7 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
     local
 }
 
-pub(crate) fn literal(n: Expr<'_>) -> Option<&str> {
+pub fn literal(n: Expr<'_>) -> Option<&str> {
     let s = n.text();
     match n.kind() {
         "autoquoted_bareword" => Some(s),
@@ -232,13 +232,13 @@ pub(crate) fn import_list(n: Expr<'_>) -> Option<Vec<(&str, crate::Span)>> {
     import_arguments(n).map(|args| args.names)
 }
 
-pub(crate) struct ImportArguments<'a> {
+pub struct ImportArguments<'a> {
     pub names: Vec<(&'a str, crate::Span)>,
     // Only wholly literal requests can be rewritten without dropping
     // evaluation of a dynamic import argument.
     pub replaceable: Option<crate::Span>,
 }
-pub(crate) fn import_arguments(n: Expr<'_>) -> Option<ImportArguments<'_>> {
+pub fn import_arguments(n: Expr<'_>) -> Option<ImportArguments<'_>> {
     // Pragmas take options, not names exported into the caller.
     if matches!(
         n.get("module"),

@@ -30,6 +30,8 @@ kataron check --strict --types example/generics.pl
 kataron --help
 ```
 
+For a CLI-only installation, use `cargo install --locked --path . --no-default-features`. This omits the language server and semantic editor packages.
+
 For direct execution with Perl 5.40+, build the [Perl extension](perl/) with matching development headers, Make and a C compiler. Use the same interpreter for installation and execution.
 
 ```sh
@@ -56,4 +58,4 @@ To try the extension without installing it, omit `make install` and run `perl -M
 
 ## Development
 
-Start with the [repository layout](docs/development/layout.md), [architecture](docs/development/architecture.md) and [build and verification guide](docs/development/verification.md).
+Run `cargo test --locked --workspace` to include library tests after building XS. Start with the [repository layout](docs/development/layout.md), [architecture](docs/development/architecture.md) and [build and verification guide](docs/development/verification.md).

@@ -23,10 +23,7 @@ pub(super) fn overlap(names: &Names, target: &Ty, params: &[String]) -> bool {
         binds(head, target, &d.params).is_some() || binds(target, head, params).is_some()
     })
 }
-pub(crate) fn resolve<'a>(
-    names: &'a Names,
-    target: &Ty,
-) -> Result<(&'a str, Vec<Judgment>), String> {
+pub fn resolve<'a>(names: &'a Names, target: &Ty) -> Result<(&'a str, Vec<Judgment>), String> {
     let mut found = None;
     for (key, d, head) in candidates(names) {
         if let Some(b) = binds(head, target, &d.params) {

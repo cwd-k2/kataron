@@ -3,32 +3,9 @@ use std::{
     io::Write,
     process::{Command, Output, Stdio},
 };
-fn cli(mode: &str, src: &str) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_kataron"));
-    command.args(mode.split_ascii_whitespace());
-    if !matches!(mode, "fmt" | "materialize") {
-        command.arg("--no-project-rules");
-    }
-    let mut p = command
-        .arg("-")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    p.stdin.take().unwrap().write_all(src.as_bytes()).unwrap();
-    p.wait_with_output().unwrap()
-}
-fn ok(mode: &str, src: &str) -> String {
-    let out = cli(mode, src);
-    assert!(
-        out.status.success(),
-        "{mode}: {} {}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).unwrap()
-}
+#[path = "common/command.rs"]
+mod command;
+use command::{cli, ok};
 #[test]
 fn expanding_recursive_parameters_fail_without_partial_output() {
     let src = "use Kataron; data Bush<T: Type> = Stop(T) | Next(Bush<TupleRef<T,T>>);";
@@ -99,7 +76,7 @@ fn local_modules_use_their_own_contracts() {
     );
     ws.insert("Lib.pm","package Lib; use Local::Types qw(Id); use Exporter 'import'; our @EXPORT_OK=qw(twice); sub twice[Pure]($x:Id):Id{$x*2} 1;".into());
     ws.insert("app.pl", "use Lib qw(twice); say twice(21);".into());
-    let program = ws.emit_perl("app.pl").unwrap();
+    let program = kataron_emit::emit_checked_perl(&ws, "app.pl", false).unwrap();
     let out = run_emitted(&program);
     assert_eq!(out.stdout, b"42\n");
 }
@@ -254,7 +231,7 @@ fn manual_and_readme() {
     ) {
         w.insert(file, src.split("```").next().unwrap().to_string());
     }
-    w.emit_perl("app.pl").unwrap();
+    kataron_emit::emit_checked_perl(&w, "app.pl", false).unwrap();
 }
 
 #[test]
@@ -266,7 +243,7 @@ fn literal_imports_keep_values_when_type_names_are_erased() {
             "app.pl",
             format!("use Local {names}; my $i: Id=twice(21); say $i;"),
         );
-        let program = ws.emit_perl("app.pl").unwrap();
+        let program = kataron_emit::emit_checked_perl(&ws, "app.pl", false).unwrap();
         assert!(program.contains("use Local ('twice')"), "{names}");
         let output = run_emitted(&program);
         assert_eq!(output.stdout, b"42\n");

@@ -53,7 +53,7 @@ pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
     }
     Ok(vars)
 }
-pub(crate) fn value(s: &str, names: &Names, vars: &[String]) -> Parse<Ty> {
+pub fn value(s: &str, names: &Names, vars: &[String]) -> Parse<Ty> {
     let (ty, req) = constrained(s, names, vars)?;
     if let Some(g) = req.first() {
         return Err(format!("type requires proof of {}", g.notation()));
@@ -204,7 +204,7 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
     result.extend(p.obligations);
     Ok(result)
 }
-pub(crate) fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Sig> {
+pub fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Sig> {
     let mut binders = vec![];
     let mut derived = vec![];
     for group in &h.binders {

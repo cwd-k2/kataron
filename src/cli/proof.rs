@@ -1,9 +1,6 @@
 //! Project replay checks a supplied derivation without saturating the theory.
 //! Source replay first reconstructs the obligations for the current files.
-use kataron::{
-    Workspace,
-    rules::{Proof, Rules},
-};
+use kataron::{Workspace, rules::Proof};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -24,11 +21,11 @@ impl Action {
         match self {
             Self::Verify(path) => {
                 let proofs: Vec<Proof> = read_proof(path)?;
-                Rules::verify_files(paths, &proofs)?;
+                kataron_project::rules::verify(paths, &proofs)?;
                 println!("{}", json!({"verified":proofs.len()}));
             }
             Self::Prove => {
-                let proofs = Rules::from_files(paths)?.proofs()?;
+                let proofs = kataron_project::rules::load(paths)?.proofs()?;
                 if proofs.is_empty() {
                     return Err("no proof goals in the supplied theory".into());
                 }
