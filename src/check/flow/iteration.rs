@@ -87,7 +87,12 @@ impl Check<'_> {
                 .env
                 .get(&self.program.binding(list))
                 .and_then(|s| s.shape.clone());
-            known_nonempty = self.captured_separator(list)
+            known_nonempty = (list.kind() == "array"
+                && self.env.get(&self.program.binding(list)).is_some_and(|s| {
+                    matches!(&s.current, Tuple(items) if !items.is_empty())
+                        || s.minimum_length() > 0
+                }))
+                || self.captured_separator(list)
                 || matches!(shape.as_deref(),Some(relations::Shape::Words(keys)) if !keys.is_empty());
             localized = Some(key.clone());
             if let Some(v) = var {
@@ -96,6 +101,7 @@ impl Check<'_> {
                 self.env.insert(
                     key.clone(),
                     Slot {
+                        witnesses: None,
                         shape: None,
                         relation: Relation::None,
                         numeric: false,

@@ -1,5 +1,6 @@
 """Check released Perl programs independently. Never execute upstream code."""
 import argparse
+import csv
 from collections import Counter
 import io
 import json
@@ -101,18 +102,35 @@ def scripts(archives):
                 yield release, Path(name).name, tar.extractfile(entry).read()
 
 
+def audit(path, report, rows):
+    wanted = Counter()
+    hints = Counter((d["line"], d["column"]) for d in report["diagnostics"]
+                    if d["code"] == "Unchecked")
+    for row in rows:
+        if row["file"] != path.name:
+            continue
+        pos = (int(row["line"]), int(row["column"]))
+        require(hints[pos] <= int(row["unchecked"]), f"new hint at {path.name} {pos}")
+        wanted[(str(path), *pos, row["code"], row["diagnostic"])] += 1
+    observed = errors(report)
+    require(observed == wanted, f"{path.name} added {observed - wanted}, removed {wanted - observed}")
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--archives", type=Path)
     cli.add_argument("--baseline", type=Path)
     cli.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
     args = cli.parse_args()
+    with Path(__file__).with_name("perl-audit-scripts.csv").open(encoding="utf-8") as src:
+        rows = list(csv.DictReader(src))
     totals = Counter()
     for release, name, data in scripts(args.archives):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, name)
             path.write_bytes(data)
             raw = check(args.binary, [path])[0]
+            audit(path, raw, rows)
             require(not any(k[3] == "Syntax" for k in errors(raw)), f"parser error: {name}")
             item = dict(release=release, name=name, lines=len(data.splitlines()),
                         errors=raw["errors"], unchecked=raw["unchecked"], symbols=len(raw["types"]))
@@ -128,6 +146,7 @@ def main():
             if name in ANNOTATIONS:
                 item["typed"] = controls(args.binary, path, raw)
             print(json.dumps(item), flush=True)
+    require(totals["errors"] == len(rows), "unmatched audit entries")
     require(totals["lines"] == 25194 and totals["symbols"] >= 4006, "incomplete script coverage")
     require(totals["unchecked"] <= 1836 and totals["errors"] <= 122, "script regression")
 

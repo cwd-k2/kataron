@@ -37,7 +37,9 @@ pub(super) fn binary(op: &str, a: Ty, b: Ty, given: &[Judgment]) -> Ty {
         "<<" | ">>" | "&" | "|" | "^" if a == Int && b == Int => Int,
         "/" | "**" => Num,
         "+" | "-" | "*" | "%" => {
-            if integral(&a, given) && integral(&b, given) {
+            // Undef still triggers the operand diagnostic. If execution
+            // continues, Perl converts it to integer zero.
+            if integral(&a.defined(), given) && integral(&b.defined(), given) {
                 Int
             } else {
                 Num

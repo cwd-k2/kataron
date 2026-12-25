@@ -9,27 +9,54 @@ impl Check<'_> {
         if let Some(class) = self.body.instances.get(&(span.start, span.end)) {
             return Some(class.clone());
         }
-        match self
-            .env
-            .get(&self.program.binding(site))?
-            .shape
-            .as_deref()?
+
+        if self.body.open_arguments
+            && self.body.loop_exits.is_empty()
+            && (self.body.arguments == Arguments::Shifted(span.start)
+                || self.body.arguments == Arguments::Original && site.text() == "$_[0]")
         {
+            return Some(Instance::Invocant);
+        }
+        if site.get("operator") == "||"
+            && site
+                .field("left")
+                .and_then(Self::referent)
+                .is_some_and(|v| v.text() == site.get("right"))
+            && let Some(rhs) = site.field("right").filter(|v| v.kind() == "scalar")
+        {
+            return self.instance(rhs);
+        }
+        if site.kind() == "parenthesized_expression" && site.list().len() == 1 {
+            return self.instance(site.first()?);
+        }
+        let slot = self.env.get(&self.program.binding(site))?;
+        if site.kind() == "scalar"
+            && self.body.invocant == Some(slot.def.start)
+            && !self.body.writes.contains(&slot.def.start)
+            && matches!(
+                slot.current,
+                Unknown | Var(_) | Record(_) | Open(..) | Hash(_)
+            )
+        {
+            return Some(Instance::Invocant);
+        }
+        match slot.shape.as_deref()? {
             relations::Shape::Instance(class) => Some(class.clone()),
             _ => None,
         }
     }
-    // A method returning its unchanged first parameter forwards the
-    // receiver's class. Plain function calls never instantiate this fact.
-    pub(in crate::check) fn return_instance(&self, site: Expr<'_>) -> Option<Instance> {
-        if let Some(class) = self.instance(site) {
-            return Some(class);
+    pub(in crate::check) fn referent(site: Expr<'_>) -> Option<Expr<'_>> {
+        if site.get("function") != "ref" {
+            return None;
         }
-        let slot = self.env.get(&self.program.binding(site))?;
-        (site.kind() == "scalar" && self.body.invocant == Some(slot.def.start))
-            .then_some(Instance::Invocant)
+        let arg = site.field("arguments").or_else(|| site.first())?;
+        let args = arg.list();
+        match args.as_slice() {
+            [v] if v.kind() == "scalar" => Some(*v),
+            _ => None,
+        }
     }
-    pub(super) fn remember_instance(&mut self, site: Expr<'_>, class: Instance) {
+    pub(in crate::check) fn remember_instance(&mut self, site: Expr<'_>, class: Instance) {
         let span = site.span();
         self.body.instances.insert((span.start, span.end), class);
     }
@@ -37,23 +64,7 @@ impl Check<'_> {
         let class = match args.get(1) {
             None => Some(Instance::Fixed(self.pkg.clone())),
             Some(name) if name.text() == "__PACKAGE__" => Some(Instance::Fixed(self.pkg.clone())),
-            Some(name)
-                if (name.text() == "$_[0]" && self.body.first_shift.is_none()
-                    || matches!(name.text(), "shift" | "shift()")
-                        && self.body.first_shift == Some(name.span().start))
-                    && self.body.open_arguments =>
-            {
-                Some(Instance::Invocant)
-            }
-            Some(name)
-                if self
-                    .env
-                    .get(&self.program.binding(*name))
-                    .is_some_and(|slot| {
-                        self.body.invocant == Some(slot.def.start)
-                            && !self.body.writes.contains(&slot.def.start)
-                    }) =>
-            {
+            Some(name) if self.instance(*name) == Some(Instance::Invocant) => {
                 Some(Instance::Invocant)
             }
             Some(name) => crate::extension::literal(*name).map(|s| Instance::Fixed(s.into())),
@@ -86,9 +97,46 @@ impl Check<'_> {
             Some(Instance::Invocant) => Some(self.pkg.clone()),
             None => match ty {
                 Named(name) => Some(name.clone()),
-                _ if matches!(site.text(), "$self" | "$class") => Some(self.pkg.clone()),
+                Unknown
+                    if matches!(site.text(), "$self" | "$class")
+                        && !self
+                            .env
+                            .get(&self.program.binding(site))
+                            .is_some_and(|s| self.body.stores.contains(&s.def.start)) =>
+                {
+                    Some(self.pkg.clone())
+                }
                 _ => None,
             },
         }
+    }
+}
+
+impl Check<'_> {
+    pub(super) fn accessor(
+        &self,
+        f: &Function,
+        receiver: Expr<'_>,
+        storage: &Ty,
+        name: &str,
+        args: &[Expr<'_>],
+    ) -> Function {
+        let mut f = f.clone();
+        if args.is_empty() {
+            if let Record(fields) | Open(fields, _) = storage
+                && let Some((ty, false)) = fields.get(name)
+            {
+                f.sig.ret = ty.clone();
+            }
+        } else if args.iter().all(|n| !lists::spread_node(*n)) {
+            f.instance = Some(Instance::Invocant);
+            f.sig.ret = storage.clone();
+            f.mutates.insert(0);
+            f.sig.effects = Some(Effects::label("State"));
+            if let Some(class) = self.receiver(receiver, storage) {
+                f.sig.ret = Named(class);
+            }
+        }
+        f
     }
 }

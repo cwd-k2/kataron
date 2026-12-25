@@ -99,6 +99,7 @@ impl Check<'_> {
             self.assume_element(cond, true)
         }
         if truth && cond.kind() == "hash_element_expression" {
+            self.assume_key(cond, true);
             if let (Some(base), Some(key)) = (
                 cond.first(),
                 cond.field("key").and_then(crate::extension::literal),
@@ -261,6 +262,9 @@ impl Check<'_> {
                     .is_some_and(|x| x.kind() == "hash_element_expression") =>
             {
                 let field = ir.inputs[0];
+                if truth {
+                    self.assume_key(field, op == "defined");
+                }
                 if let Some(base) = field.first() {
                     let binding = self.element_binding(field, base);
                     if let Some(slot) = self.env.get_mut(&binding) {
@@ -302,6 +306,16 @@ impl Check<'_> {
             }
             _ => return,
         };
+        if present
+            && let Some(test) = var.filter(|x| x.kind() == "scalar")
+            && let Some(id) = self.id_of(test)
+        {
+            for slot in self.env.values_mut() {
+                if slot.witnesses.as_ref().is_some_and(|ids| ids.contains(&id)) {
+                    slot.current = slot.current.defined();
+                }
+            }
+        }
         if let Some(slot) = var.and_then(|x| self.env.get_mut(&self.program.binding(x))) {
             slot.current = if present {
                 slot.current.defined()

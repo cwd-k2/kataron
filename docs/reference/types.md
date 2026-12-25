@@ -20,6 +20,12 @@
 
 An unresolved expression is displayed as `Unchecked`. It supplies no positive evidence for a narrower type. A variable declared as `Any` also needs evidence before use as an integer.
 
+### Numeric evidence
+
+`Int` describes whole values. It does not prescribe the internal Perl scalar representation. Decimal notation such as `3.00` and `2.5e1` can establish an integer using the exact scale of the literal. The decimal and exponent check is conservative beyond 15 integral digits. Division yields `Num`. A quoted `'123'` has type `Str`. A digit guard can justify arithmetic, while an explicit `Int` contract still requires conversion. Validate the whole input before using `int`, which truncates fractions.
+
+The opt-in Perl runtime checks the current scalar value. It accepts integral numeric strings at an `Int` boundary and rejects fractions, infinities and NaN. Plain `use Kataron;` leaves these checks disabled.
+
 ## Containers and context
 
 ```kataron
@@ -50,3 +56,7 @@ Use `exists` to test key presence and `defined` to test the observed value. A wr
 ## Identity
 
 `def Id: Type = Int;` shares the representation and identity of `Int`. Use `data UserId = UserId(Int);` for a distinct identity, then use [match](syntax.md#constructors-and-matching) to extract its payload. A refinement restricts accepted values without creating a separate constructor.
+
+## Lookup evidence
+
+For `HashRef<Int | Undef>`, `exists $h->{$k}` establishes membership only. `defined $h->{$k}` also removes the undefined alternative for that lookup. Reassigning the key or deleting through an alias invalidates the fact. For `ArrayRef<Int>`, an integer index with both `$i >= 0` and `$i < @$xs` is in range. Each array needs its own upper bound. A resize can invalidate it. The rules do not infer that all indices are nonnegative.

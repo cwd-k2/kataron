@@ -7,6 +7,7 @@ pub(super) fn collect(doc: &Document, bindings: &Bindings<'_>, out: &mut Vec<Hig
         let symbol = bindings.at(&span);
         let mut declaration = symbol.is_some_and(|s| s.declaration);
         let kind = match part {
+            Part::Brace => return,
             Part::Operator => Operator,
             Part::Number => Number,
             Part::Text => String,

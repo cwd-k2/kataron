@@ -37,6 +37,9 @@ impl Check<'_> {
             return self.declare(l, Some(r));
         }
         let binding = self.program.binding(l);
+        if l.text() == "@_" {
+            self.body.change_arguments(Arguments::Modified);
+        }
         let declared = self
             .env
             .get(&binding)
@@ -142,6 +145,13 @@ impl Check<'_> {
             let numeric = self.numeric_text(r) && operator == "=";
             let accumulator =
                 matches!(operator, "+=" | "-=") && target == Undef && self.bound(l).is_none();
+            // Resolve the source before invalidating the destination. They
+            // may refer to the same pad, as in $class = ref($class) || $class.
+            if operator == "="
+                && let Some(identity) = self.instance(r)
+            {
+                self.remember_instance(r, identity);
+            }
             self.forget(&binding);
             if operator == "=" {
                 self.relate(l, r);
@@ -151,6 +161,7 @@ impl Check<'_> {
             if accumulator {
                 slot.relation = Relation::Accumulator;
             }
+            self.body.stores.insert(slot.def.start);
             slot.current = next;
             self.read(l);
             self.alias(l, r);

@@ -14,7 +14,8 @@ impl Check<'_> {
             |arg| self.program.binding(array_base(arg)),
         );
         if front && key == Binding::Named("@_".into()) {
-            self.body.first_shift.get_or_insert(n.span().start);
+            self.body
+                .change_arguments(Arguments::Shifted(n.span().start));
         }
         let ty = if let Some(arg) = array {
             let (ty, flexible) = self.array_target(arg);
@@ -30,6 +31,18 @@ impl Check<'_> {
         };
         let available = self.env.get(&key).map_or(0, Slot::minimum_length);
         let numeric = self.env.get(&key).is_some_and(|s| s.numeric);
+        // Removing through an alias invalidates all previous size proofs.
+        if let Some(slot) = self.env.get(&key) {
+            let ids = slot.origins.clone();
+            self.body.writes.extend(&ids);
+            for other in self
+                .env
+                .values_mut()
+                .filter(|s| !s.origins.is_disjoint(&ids))
+            {
+                other.relation = Relation::None;
+            }
+        }
         self.forget(&key);
         if let Some(s) = self.env.get_mut(&key) {
             s.numeric = numeric;

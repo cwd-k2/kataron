@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 pub(in crate::check) enum Behavior {
     Throw,
     Warn,
+    Stringify,
     NumericGuard,
     ClassName,
     TimeOfDay,
@@ -138,6 +139,7 @@ impl Check<'_> {
                 _ => Int.nullable(),
             },
             Behavior::ClassName => Str.nullable(),
+            Behavior::Stringify => Str,
         })
     }
 }

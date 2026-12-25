@@ -2,6 +2,7 @@ pub(crate) mod contract;
 mod data;
 pub(crate) mod hierarchy;
 pub(crate) mod lookup;
+pub(crate) mod objects;
 
 pub(crate) mod dictionary;
 pub(crate) mod imports;
@@ -259,6 +260,7 @@ pub(crate) fn collect<'a>(
             )
         }
     }
+    objects::collect(path, root, idx);
     Scope {
         hierarchy: Default::default(),
         defaults: Default::default(),

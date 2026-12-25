@@ -1028,3 +1028,82 @@ fn semantic_tokens_follow_utf16_ranges_and_incremental_edits() {
     assert!(seen.contains(&("say".into(), kind("function"), 2)));
     assert!(seen.contains(&("price".into(), kind("property"), 0)));
 }
+
+#[test]
+fn field_operations_follow_identity_across_modules_and_unsaved_edits() {
+    let root = fs::canonicalize("example/checkout").unwrap();
+    let uri = Url::from_file_path(root.join("receipt.pl"))
+        .unwrap()
+        .to_string();
+    let src = include_str!("../example/checkout/receipt.pl");
+    let doc = json!({"uri":uri});
+    let line = src.lines().nth(11).unwrap();
+    let pos = json!({"line":11,"character":line.find("{price}").unwrap()+2});
+    let edit = |version, text: String| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]}});
+    let rename = |id, name: &str| json!({"id":id,"method":"textDocument/rename","params":{"textDocument":doc,"position":pos,"newName":name}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":Url::from_directory_path(&root).unwrap().as_str()}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        json!({"id":2,"method":"textDocument/completion","params":{"textDocument":doc,"position":pos}}),
+        json!({"id":3,"method":"textDocument/references","params":{"textDocument":doc,"position":pos,"context":{"includeDeclaration":false}}}),
+        json!({"id":4,"method":"textDocument/inlayHint","params":{"textDocument":doc}}),
+        rename(5, "stock"),
+        edit(
+            2,
+            format!("{src}\nmy $extra=+{{price=>4}}; my $p=$extra->{{price}};\n"),
+        ),
+        rename(6, "cents"),
+        edit(3, format!("{src}\nmy $key=shift; my $p=$item->{{$key}};\n")),
+        rename(7, "cents"),
+        json!({"id":8,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    let response = |id: i32| replies.iter().find(|r| r["id"] == id).unwrap();
+    let items = response(2)["result"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    assert!(
+        items
+            .iter()
+            .any(|x| x["label"] == "price" && x["detail"] == "Int")
+    );
+    assert_eq!(response(3)["result"].as_array().unwrap().len(), 2);
+    assert!(
+        response(4)["result"]
+            .to_string()
+            .contains("$order->{item}{price}: Int")
+    );
+    for id in [5, 7] {
+        assert_eq!(response(id)["error"]["code"], -32602);
+    }
+    let changes = response(6)["result"]["changes"].as_object().unwrap();
+    assert_eq!(changes.len(), 4);
+    assert_eq!(changes[&uri].as_array().unwrap().len(), 2);
+    let mut w = kataron::Workspace::default();
+    w.load(&root).unwrap();
+    for (file, edits) in changes {
+        let path = Url::parse(file).unwrap().to_file_path().unwrap();
+        let mut text = fs::read_to_string(&path).unwrap();
+        let mut edits = edits.as_array().unwrap().clone();
+        edits.sort_by_key(|e| std::cmp::Reverse(e["range"]["start"]["line"].as_u64().unwrap()));
+        for edit in edits {
+            let p = &edit["range"]["start"];
+            let offset = w.docs[path.to_str().unwrap()]
+                .offset(
+                    p["line"].as_u64().unwrap() as usize,
+                    p["character"].as_u64().unwrap() as usize,
+                )
+                .unwrap();
+            assert_eq!(&text[offset..offset + 5], "price");
+            text.replace_range(offset..offset + 5, "cents");
+        }
+        w.insert(path.to_str().unwrap(), text);
+    }
+    for r in w.analyze().values() {
+        assert!(r.issues.is_empty(), "{:?}", r.issues);
+    }
+}

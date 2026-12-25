@@ -37,6 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 struct Slot {
+    witnesses: Option<std::sync::Arc<BTreeSet<usize>>>,
     shape: Option<std::sync::Arc<relations::Shape>>,
     relation: Relation,
     numeric: bool,
@@ -45,6 +46,13 @@ struct Slot {
     current: Ty,
 }
 type Env = BTreeMap<Binding, Slot>;
+#[derive(Default, Copy, Clone, PartialEq)]
+enum Arguments {
+    #[default]
+    Original,
+    Shifted(usize),
+    Modified,
+}
 #[derive(Default, Clone)]
 struct Body {
     preview: bool,
@@ -57,8 +65,10 @@ struct Body {
     open_arguments: bool,
     required_package: Option<String>,
     invocant: Option<usize>,
-    first_shift: Option<usize>,
+    arguments: Arguments,
     loop_exits: Vec<Vec<Env>>,
+    stores: BTreeSet<usize>,
+    callbacks: BTreeMap<usize, BTreeMap<usize, Ty>>,
     writes: BTreeSet<usize>,
     expected: Option<Ty>,
     facts: order::Facts,
@@ -71,6 +81,11 @@ struct Body {
     uncertain: bool,
 }
 impl Body {
+    fn change_arguments(&mut self, change: Arguments) {
+        if self.arguments == Arguments::Original {
+            self.arguments = change;
+        }
+    }
     fn result_type(&self, tail: Ty) -> Ty {
         let result = self.returns.iter().cloned().fold(tail, Ty::join);
         match &self.scalar_exit {
@@ -288,6 +303,7 @@ impl Check<'_> {
         self.env.insert(
             Binding::Named("@_".into()),
             Slot {
+                witnesses: None,
                 shape: None,
                 relation: Relation::None,
                 numeric: false,
@@ -324,6 +340,7 @@ impl Check<'_> {
         self.env.insert(
             self.program.binding(n),
             Slot {
+                witnesses: None,
                 shape: None,
                 relation: Relation::None,
                 numeric: false,

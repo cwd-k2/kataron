@@ -3,6 +3,9 @@
 use super::*;
 impl Check<'_> {
     pub(super) fn io_call(&mut self, site: Expr<'_>, name: &str, args: &[Expr<'_>]) -> Option<Ty> {
+        if matches!(name, "read" | "sysread") {
+            return Some(self.read_buffer(site, name, args));
+        }
         let result = match name {
             "open" | "sysopen" | "opendir" | "close" | "closedir" | "binmode" | "seek"
             | "truncate" | "mkdir" | "rmdir" | "chdir" | "rename" | "link" | "symlink"
@@ -82,5 +85,41 @@ impl Check<'_> {
         }
         self.observe(site, name, &Effects::label("IO"));
         Some(result)
+    }
+
+    // The byte count can be zero at EOF or undefined on failure. Reading
+    // invalidates prior content facts even if the caller ignores the count.
+    fn read_buffer(&mut self, site: Expr<'_>, name: &str, args: &[Expr<'_>]) -> Ty {
+        if !(3..=4).contains(&args.len()) {
+            self.out.emit(
+                site.span(),
+                "ArityMismatch",
+                format!("{name} expects 3..4 arguments, got {}", args.len()),
+            );
+        }
+        for (i, &arg) in args.iter().enumerate() {
+            if i == 0 && arg.kind() == "bareword" {
+                continue;
+            }
+            let ty = self.scalar(arg);
+            if i == 1 {
+                let var = arg.field("variable").unwrap_or(arg);
+                if var.kind() == "scalar" {
+                    self.edit_string(var, self.program.binding(var));
+                } else if matches!(
+                    var.kind(),
+                    "hash_element_expression" | "array_element_expression"
+                ) {
+                    self.check_arg(var, &ty, &Str, "read destination");
+                    self.store_element(var, &ty.join(Str));
+                } else {
+                    self.escaped(var, false);
+                }
+            } else if i >= 2 && !self.numeric_text(arg) && ty != Unknown {
+                self.expect(arg, &Num, &ty, "read size or offset");
+            }
+        }
+        self.observe(site, name, &Effects::label("IO"));
+        Int.nullable()
     }
 }

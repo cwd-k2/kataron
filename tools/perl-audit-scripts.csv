@@ -1,0 +1,122 @@
+file,line,column,code,diagnostic,cause,unchecked
+enc2xs,530,32,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Unanchored digit match,0
+enc2xs,531,32,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Unanchored digit match,0
+enc2xs,726,9,TypeMismatch,"numeric operand: expected Num, got Undef",Aggregate state across iterations,0
+enc2xs,727,9,TypeMismatch,"numeric operand: expected Num, got Undef",Aggregate state across iterations,0
+enc2xs,728,9,TypeMismatch,"numeric operand: expected Num, got Undef",Aggregate state across iterations,0
+enc2xs,729,9,TypeMismatch,"numeric operand: expected Num, got Undef",Aggregate state across iterations,0
+enc2xs,734,26,TypeMismatch,"element assignment: expected Never, got Int",Aggregate state across iterations,0
+git-archimport.perl,146,44,UnknownField,unknown field id,Previous changeset across loop iterations,0
+git-cvsexportcommit.perl,45,38,TypeMismatch,"path component: expected Num | Str, got Str | Undef",Optional environment path,0
+git-cvsimport.perl,1015,41,TypeMismatch,"numeric operand: expected Num, got Undef",Date initialized in previous parser state,0
+git-cvsimport.perl,1021,18,TypeMismatch,"numeric operand: expected Num, got Undef",Date initialized in previous parser state,0
+git-cvsserver.perl,828,38,TypeMismatch,"numeric operand: expected Num, got Str",Unvalidated transfer size,0
+git-cvsserver.perl,829,27,TypeMismatch,"read size or offset: expected Num, got Int | Str",Unvalidated transfer size,0
+git-cvsserver.perl,831,9,TypeMismatch,"numeric operand: expected Num, got Str",Unvalidated transfer size,0
+git-cvsserver.perl,831,9,TypeMismatch,"numeric operand: expected Num, got Int | Str",Unvalidated transfer size,0
+git-cvsserver.perl,4537,34,TypeMismatch,"numeric operand: expected Num, got Str",Revision from text,0
+git-cvsserver.perl,4541,34,TypeMismatch,"numeric operand: expected Num, got Str",Revision from text,0
+git-send-email.perl,790,57,TypeMismatch,"path component: expected Num | Str, got Str | Undef",Directory entry may be absent,0
+git-send-email.perl,1603,58,TypeMismatch,"argument 1 of file_name_is_absolute: expected Num | Str, got Str | Undef",SMTP server path may be absent,0
+git-send-email.perl,1977,5,TypeMismatch,"numeric operand: expected Num, got Undef",Message count across invocations,0
+git-send-email.perl,2250,49,TypeMismatch,"argument 2 of handle_backup: expected Num, got Undef",Backup state across iterations,0
+git-svn.perl,90,11,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Version components from split,0
+git-svn.perl,1574,11,ArityMismatch,"expected 3 arguments, got 2",Missing third catpath argument,0
+lwp-download,242,15,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Callback may not set start time,0
+lwp-download,263,20,TypeMismatch,"numeric operand: expected Num, got Unchecked | Undef",Response length may be absent,0
+lwp-download,264,55,TypeMismatch,"numeric operand: expected Num, got Unchecked | Undef",Response length may be absent,0
+zipdetails,1061,8,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,1064,8,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,1113,59,UnknownField,unknown field streamed,Header fields depend on parser state,0
+zipdetails,1131,21,UnknownField,unknown field entry,Header fields depend on parser state,1
+zipdetails,1247,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,1248,25,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,1261,27,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,1735,63,TypeMismatch,"numeric operand: expected Num, got () -> Str | (...) -> Str | Int | Str | Undef",Heterogeneous field table includes callbacks,1
+zipdetails,1737,63,TypeMismatch,"numeric operand: expected Num, got () -> Str | (...) -> Str | Int | Str | Undef",Heterogeneous field table includes callbacks,0
+zipdetails,1815,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,1823,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,1828,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,1914,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,1939,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,2027,24,TypeMismatch,"argument 1 of GeneralPurposeBits: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,2162,25,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,2252,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,2255,20,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,2676,24,TypeMismatch,"argument 1 of GeneralPurposeBits: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,2799,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,2801,28,TypeMismatch,"argument 1 of testPossiblePrefix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,2930,24,TypeMismatch,"argument 1 of testPossiblePrefix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3029,24,TypeMismatch,"argument 1 of testPossiblePrefix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3109,24,TypeMismatch,"argument 1 of testPossiblePrefix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3120,25,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,3229,31,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3239,33,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3251,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3263,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3347,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3516,21,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,3564,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,3569,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3582,14,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3596,17,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,3613,69,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3622,20,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3634,20,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3943,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3977,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,3998,42,TypeMismatch,"argument 2 of testExtraLimits: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4000,38,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4343,38,TypeMismatch,"argument 2 of Ntfs2Unix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4346,38,TypeMismatch,"argument 2 of Ntfs2Unix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4349,38,TypeMismatch,"argument 2 of Ntfs2Unix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4364,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4366,18,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4765,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4769,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,4775,16,TypeMismatch,"argument 1 of outHexdump: expected Num, got Num | Undef",Optional binary field or derived offset,0
+zipdetails,4777,5,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Optional binary field or derived offset,0
+zipdetails,5380,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5558,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,5589,30,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,5604,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5604,26,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5609,26,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5615,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5652,21,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5711,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5743,30,TypeMismatch,"argument 1 of checkOffsetValue: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5801,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5835,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5843,24,TypeMismatch,"argument 1 of testPossiblePrefix: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5845,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5872,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5888,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5894,31,TypeMismatch,"argument 2 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5894,44,TypeMismatch,"argument 3 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5894,59,TypeMismatch,"argument 4 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5894,79,TypeMismatch,"argument 5 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5894,95,TypeMismatch,"argument 6 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5894,112,TypeMismatch,"argument 7 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5897,46,TypeMismatch,"argument 1 of checkOffsetValue: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5897,127,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5936,10,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5981,38,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fallible file size or position,0
+zipdetails,5996,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5996,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5999,31,TypeMismatch,"argument 2 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5999,44,TypeMismatch,"argument 3 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5999,59,TypeMismatch,"argument 4 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5999,79,TypeMismatch,"argument 5 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5999,94,TypeMismatch,"argument 6 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,5999,113,TypeMismatch,"argument 7 of emptyArchive: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6001,76,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6011,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6019,50,TypeMismatch,"argument 1 of checkOffsetValue: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6024,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6024,35,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6028,64,TypeMismatch,"argument 2 of chckForAPKSigningBlock: expected Num, got Num | Undef",Optional binary field or derived offset,0
+zipdetails,6028,83,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6055,16,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6060,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0
+zipdetails,6094,16,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Optional binary field or derived offset,0

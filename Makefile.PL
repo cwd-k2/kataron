@@ -18,6 +18,6 @@ WriteMakefile(
     MIN_PERL_VERSION => 'v5.40.0',
     DEFINE => $magic ? '-DKATARON_MAGIC' : '',
     depend => { 'Kataron$(OBJ_EXT)' => join(' ', 'syntax/scan.c', 'syntax/scan.h', sort glob 'xs/*.h') },
-    ($magic ? () : (test => { TESTS => 't/direct.t t/phases.t t/rules.t' })),
+    ($magic ? () : (test => { TESTS => 't/direct.t t/orders.t t/phases.t t/rules.t' })),
     TEST_REQUIRES => { 'Test::More' => 0 },
 );

@@ -303,6 +303,13 @@ impl Check<'_> {
             t @ (Tuple(_) | TupleRef(_) | Array(_)) => array_slot(t, n.get("index"), write),
             Hash(t) => {
                 if !write {
+                    if let Some(Relation::Lookup(id, defined)) =
+                        self.env.get(&binding).map(|s| s.relation)
+                        && n.field("key")
+                            .is_some_and(|k| k.kind() == "scalar" && self.id_of(k) == Some(id))
+                    {
+                        return if defined { t.defined() } else { *t };
+                    }
                     if let Some(relations::Shape::Fields(fields)) =
                         self.env.get(&binding).and_then(|s| s.shape.as_deref())
                     {

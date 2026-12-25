@@ -1,5 +1,6 @@
 mod alias;
 mod backedge;
+mod callback;
 mod caught;
 mod guards;
 mod iteration;
@@ -9,6 +10,25 @@ pub(super) mod order;
 mod reference;
 pub(super) mod relations;
 use super::*;
+// A conditional write updates the elements of a container. Keep the
+// container outside the union so iteration still projects element types.
+// A callback may be skipped even if its potential return is unknown.
+fn merge_values(a: Ty, b: Ty, keep_alternative: bool) -> Ty {
+    match (a, b) {
+        (Hash(x), Hash(y)) => Hash(Box::new(x.join(*y))),
+        (Array(x), Array(y)) => x.join(*y).array(),
+        (Array(x), Tuple(ys)) | (Tuple(ys), Array(x)) if keep_alternative => {
+            ys.into_iter().fold(*x, Ty::join).array()
+        }
+        (Unknown, known) | (known, Unknown)
+            if keep_alternative && !matches!(known, Unknown | Any | Never) =>
+        {
+            Union(vec![Unknown]).join(known)
+        }
+        (x, y) => x.join(y),
+    }
+}
+
 impl Check<'_> {
     pub(super) fn initializes_outer(&self, stmt: Expr<'_>) -> bool {
         match stmt.kind() {
@@ -96,7 +116,7 @@ impl Check<'_> {
         explicit: bool,
     ) {
         if *ty != Never {
-            let class = expr.and_then(|v| self.return_instance(v));
+            let class = expr.and_then(|v| self.instance(v));
             if self.body.returns.iter().all(|t| *t == Never) {
                 self.body.result_class = class;
             } else if self.body.result_class != class {
@@ -163,6 +183,17 @@ impl Check<'_> {
                     .map(|(key, s)| (key.clone(), s.clone())),
             );
         }
+        // When a branch initializes several pads, a defined value from that
+        // arm proves the same arm initialized its companions. Share the
+        // witnesses per direction, with no quadratic scan of large environments.
+        let witnesses = if *ta != Never && *tb != Never {
+            [
+                relations::witnesses(&self.env, &a, &b),
+                relations::witnesses(&self.env, &b, &a),
+            ]
+        } else {
+            [None, None]
+        };
         for (k, slot) in &mut self.env {
             // A returning arm contributes no facts to the continuation.
             let mut first = true;
@@ -170,6 +201,7 @@ impl Check<'_> {
                 if *ret != Never {
                     if let Some(other) = env.get(k) {
                         if first && slot.def == other.def {
+                            slot.witnesses = other.witnesses.clone();
                             slot.shape = other.shape.clone();
                             slot.relation = other.relation;
                             // Start with the first *live* edge, not the fact
@@ -177,6 +209,9 @@ impl Check<'_> {
                             slot.numeric = other.numeric || matches!(other.current, Int | Num);
                         }
                         first = false;
+                        if slot.witnesses != other.witnesses {
+                            slot.witnesses = None;
+                        }
                         if slot.shape != other.shape {
                             slot.shape = None;
                         }
@@ -199,14 +234,20 @@ impl Check<'_> {
                     .clone()
             };
             let (a, b) = (get(&a), get(&b));
+            if slot.current == Undef {
+                for (value, ids) in [(&a, &witnesses[0]), (&b, &witnesses[1])] {
+                    if ids.as_ref().is_some_and(|v| v.contains(&slot.def.start))
+                        && !value.uncertain()
+                        && value.defined() == *value
+                    {
+                        slot.witnesses = ids.clone();
+                    }
+                }
+            }
             slot.current = if *ta == Never {
                 b
             } else if *tb == Never {
                 a
-            } else if let (Hash(x), Hash(y)) = (&a, &b) {
-                Hash(Box::new(x.as_ref().clone().join(*y.clone())))
-            } else if let (Array(x), Array(y)) = (&a, &b) {
-                x.as_ref().clone().join(*y.clone()).array()
             } else if matches!(slot.current, Record(_) | Open(..))
                 && matches!(a, Record(_) | Open(..))
                 && matches!(b, Record(_) | Open(..))
@@ -232,7 +273,11 @@ impl Check<'_> {
                     slot.current.clone()
                 }
             } else {
-                a.join(b)
+                merge_values(
+                    a,
+                    b,
+                    matches!(&slot.current,Union(xs) if xs.contains(&Unknown)),
+                )
             };
             // Numeric storage alone is not a textual validation fact.
             if matches!(slot.current, Int | Num) {
@@ -276,6 +321,18 @@ impl Check<'_> {
         let initial = self.body.facts.clone();
         self.body.facts.add(cond.text(), !inverted);
         self.refine(cond, !inverted);
+        let normalized = if !inverted
+            && rest.is_empty()
+            && yes.get("operator") == "="
+            && yes.get("right") == cond.text()
+            && let Some(var) = Self::referent(cond)
+            && var.text() == yes.get("left")
+        {
+            self.instance(var)
+                .map(|class| (self.program.binding(var), class))
+        } else {
+            None
+        };
         let prior_returns = self.body.returns.len();
         let a = self.arm(yes, tail);
         if inverted
@@ -308,6 +365,11 @@ impl Check<'_> {
         self.merge(base, left, self.env.clone(), &a, &b);
         if rest.is_empty() && !inverted {
             self.guarded_write(cond, yes, &a);
+            if let Some((key, class)) = normalized
+                && let Some(slot) = self.env.get_mut(&key)
+            {
+                slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(class)));
+            }
         }
         a.join(b)
     }

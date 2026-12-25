@@ -1,5 +1,7 @@
 # Released Perl scripts
 
+These measurements describe the earlier baseline. See the [backend and inference audit](backend.md) for the current counts and changed diagnostics.
+
 The sample contains 21 command-line programs from [Perl 5.40.1](https://www.cpan.org/src/5.0/perl-5.40.1.tar.gz), [Git 2.49.0](https://www.kernel.org/pub/software/scm/git/git-2.49.0.tar.xz) and [libwww-perl 6.83](https://cpan.metacpan.org/authors/id/O/OA/OALDERS/libwww-perl-6.83.tar.gz). It exercises archive handling, builds, encoding, version control, mail and HTTP. Each entry is analyzed independently. No upstream code is installed or executed.
 
 ## Reproduce

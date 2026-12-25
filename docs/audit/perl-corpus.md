@@ -1,5 +1,7 @@
 # Checking real Perl libraries
 
+These measurements describe the earlier baseline. See the [backend and inference audit](backend.md) for the current counts and changed diagnostics.
+
 The acceptance suite covers 18 pinned Perl distributions. A separate [challenge set](survey.md) exercises four more.
 The checker analyzes 859 modules and 259,928 lines including POD and comments.
 No upstream code is installed or run. Each distribution has its own workspace.
@@ -30,7 +32,7 @@ the prior columns, supply `--baseline /path/to/old/kataron-check` built from
   findings from more precise analysis. The first two ledgers include the same four
   DBI declarations. The [I/O ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-io.csv) adds six findings at three file-size lookups.
   The [flow ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-flow.csv) records the two event ID uses and six additional input checks.
-  Together these checks cover 221 audit rows. The runner compares the exact error multiset by path,
+  The [backend ledger](https://github.com/cwd-k2/typist/blob/develop/tools/perl-audit-backend.csv) adds six rows to the previous 221. Together these checks cover 227 audit rows. The runner compares the exact error multiset by path,
   line, column, code and message. It rejects extra `Unchecked` hints at any
   audited position, including positions that already had a hint.
 - Allow at most 18,750 `Unchecked` diagnostics in each of the raw and

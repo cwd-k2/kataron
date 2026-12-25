@@ -100,6 +100,10 @@ For an unknown record field the server can suggest a `quickfix` code action. A l
 
 Renames cover resolved symbols. Review the edit before applying it. Literal `qw` import and export lists participate in rename. Dynamic names and interpolation can require separate edits. Completion and signature help are lexical suggestions. The bundled client watches Perl source files and the rule manifest. Clients can send `workspace/didChangeWatchedFiles` for closed dependencies. Open buffers take precedence over disk changes.
 
+### Record fields
+
+Completion after an arrow or a nested projection uses the inferred receiver, including optional fields. Hover over an inferred local’s inlay hint to inspect the initializer expressions and their types. Field definition, references and rename follow literal keys, named record declarations, assignments, projections and resolved call boundaries in the workspace. The same spelling on an unrelated record stays separate. A known dynamic key, a missing declaration or a conflicting sibling prevents rename. Generated code, string interpolation and consumers outside the workspace can still require manual edits.
+
 ### Semantic highlighting
 
 The VS Code client enables semantic highlighting for Perl. Your theme chooses the colors. To use the checkout demo colors, merge the [dark palette](https://github.com/cwd-k2/typist/blob/develop/editors/vscode/examples/dark.json) into your VS Code `settings.json`. The selectors apply only to Perl. To disable the feature, set `editor.semanticHighlighting.enabled` to `false` under `[perl]`.

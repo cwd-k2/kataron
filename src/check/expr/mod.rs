@@ -35,13 +35,7 @@ impl Check<'_> {
         let ir = self.program.instruction(n);
         let args = ir.inputs.as_slice();
         match ir.op {
-            Op::Number(text) => {
-                if text.starts_with("0x") || !text.contains(['.', 'e', 'E']) {
-                    Int
-                } else {
-                    Num
-                }
-            }
+            Op::Number(text) => numeric::literal(text),
             Op::String(name) if n.kind() == "bareword" => {
                 if let Some(t) = self.constant(name) {
                     return t.clone();

@@ -1,4 +1,41 @@
 use super::*;
+
+// Use the decimal scale, never a round trip through f64. A fractional
+// spelling close to an integer must not become a proof by rounding.
+pub(super) fn literal(text: &str) -> Ty {
+    if text.starts_with("0x") || text.starts_with("0X") {
+        return if text.contains(['.', 'p', 'P']) {
+            Num
+        } else {
+            Int
+        };
+    }
+    if !text.contains(['.', 'e', 'E']) {
+        return Int;
+    }
+    let raw = text.replace('_', "");
+    let (mantissa, exp) = match raw.split_once(['e', 'E']) {
+        Some((m, e)) => match e.parse::<i32>() {
+            Ok(x) => (m, x),
+            Err(_) => return Num,
+        },
+        None => (raw.as_str(), 0),
+    };
+    let fraction = mantissa.split_once('.').map_or(0, |(_, f)| f.len());
+    let digits = mantissa.replace('.', "");
+    let significant = digits.trim_start_matches('0');
+    if significant.is_empty() {
+        return Int;
+    }
+    let scale = i64::from(exp) - fraction as i64;
+    let trailing = significant.len() - significant.trim_end_matches('0').len();
+    // Stay inside the exact decimal integer range of a standard Perl NV.
+    if scale + trailing as i64 >= 0 && significant.len() as i64 + scale <= 15 {
+        Int
+    } else {
+        Num
+    }
+}
 impl Check<'_> {
     pub(in crate::check) fn numeric_text(&self, n: Expr<'_>) -> bool {
         if n.text() == r#""$]""# {

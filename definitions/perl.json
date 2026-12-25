@@ -25,6 +25,8 @@
     ]
   },
   "builtins": {
+    "B::perlstring": "stringify",
+    "utf8::is_utf8": "predicate",
     "Time::HiRes::gettimeofday": "time_of_day",
     "Carp::croak": "throw",
     "Carp::confess": "throw",

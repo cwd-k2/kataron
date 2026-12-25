@@ -16,7 +16,7 @@ impl Check<'_> {
         self.body.text_cases = std::mem::take(&mut outer.text_cases);
         self.body.open_arguments = outer.open_arguments;
         self.body.invocant = outer.invocant;
-        self.body.first_shift = outer.first_shift;
+        self.body.arguments = outer.arguments;
         self.body.facts = outer.facts.clone();
         let tail = self.block(block, true);
         let inner = std::mem::replace(&mut self.body, outer);
@@ -46,7 +46,8 @@ impl Check<'_> {
         self.body.writes.extend(inner.writes);
         self.body.constraints = inner.constraints;
         self.body.text_cases = inner.text_cases;
-        self.body.first_shift = inner.first_shift;
+        self.body.stores.extend(inner.stores);
+        self.body.arguments = inner.arguments;
         self.body.invocant = inner.invocant;
         if !catch || may_fail || inner.returns.len() > 1 {
             // On an exception, stores after the throwing operation may

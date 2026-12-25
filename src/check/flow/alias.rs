@@ -54,6 +54,9 @@ impl Check<'_> {
         value: &Ty,
         element: bool,
     ) {
+        if binding == Binding::Named("@_".into()) {
+            self.body.change_arguments(Arguments::Modified);
+        }
         let Some(slot) = self.env.get(&binding) else {
             return;
         };

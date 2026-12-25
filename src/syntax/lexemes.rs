@@ -10,6 +10,7 @@ pub(super) enum Part {
     Text,
     Number,
     Operator,
+    Brace,
 }
 
 impl Document {
@@ -89,6 +90,7 @@ impl Document {
                         i += 1;
                         Part::Operator
                     }
+                    b'{' | b'}' => Part::Brace,
                     b'=' | b'|' | b'&' | b'+' | b'?' | b'<' | b'>' | b':' => Part::Operator,
                     _ => continue,
                 };

@@ -9,6 +9,7 @@ impl Check<'_> {
         args: &mut Vec<(Expr<'s>, Ty)>,
     ) -> Option<bool> {
         let mut spread = false;
+        let mut deferred = vec![];
         for &x in nodes {
             if (lists::spread_node(x) || x.kind() == "hash") && name != "scalar" {
                 if let Tuple(ts) = self.list_value(x) {
@@ -26,22 +27,14 @@ impl Check<'_> {
             {
                 self.capture(x, true)
             } else if x.kind() == "anonymous_subroutine_expression" {
-                // A callback sees the bindings learned from earlier arguments.
-                // Its return can bind a further type variable in the final pass.
-                let mut params = vec![];
-                if let Some((_, sig)) = resolved {
-                    if let Some(Fn(cb)) = sig.args.get(args.len()) {
-                        params = cb.args.clone();
-                        if !sig.vars.is_empty() {
-                            let mut known = Bindings::new();
-                            for ((_, got), want) in args.iter().zip(&sig.args) {
-                                want.bind(got, &mut known);
-                            }
-                            params = params.iter().map(|t| t.subst(&known)).collect();
-                        }
-                    }
+                // Creating a closure does not execute its body. Delay contextual
+                // typing until value arguments on both sides have been evaluated.
+                if let Some(Fn(cb)) = expected {
+                    deferred.push((args.len(), x, cb));
+                    args.push((x, Unknown));
+                    continue;
                 }
-                self.closure(x, &params)
+                self.closure(x, &[])
             } else {
                 self.expr(x)
             };
@@ -83,6 +76,24 @@ impl Check<'_> {
                 args.extend(ts.into_iter().map(|t| (x, t)));
             } else {
                 args.push((x, actual));
+            }
+        }
+        if let Some((_, sig)) = resolved {
+            for (index, site, cb) in deferred {
+                let mut known = Bindings::new();
+                if !spread {
+                    for ((_, got), want) in args.iter().zip(&sig.args) {
+                        if *got != Unknown {
+                            want.bind(got, &mut known);
+                        }
+                    }
+                }
+                let params = if sig.vars.is_empty() {
+                    cb.args.clone()
+                } else {
+                    cb.args.iter().map(|t| t.subst(&known)).collect()
+                };
+                args[index].1 = self.closure(site, &params);
             }
         }
         Some(spread)

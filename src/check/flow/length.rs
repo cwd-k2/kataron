@@ -76,13 +76,35 @@ impl Check<'_> {
             ("==", true) | ("!=", false) => (b, a, false),
             _ => return,
         };
+        // Normalize both orientations of the comparison. A lower bound
+        // and a strict upper bound must refer to the same lexical index.
+        if array.kind() == "scalar"
+            && lower_bound(min).is_some()
+            && let Some(slot) = self.env.get_mut(&self.program.binding(array))
+            && slot.current == Int
+            && slot.relation == Relation::None
+        {
+            slot.relation = Relation::Nonnegative;
+        }
         let array = if array.get("function") == "length" && self.lookup("length").is_none() {
             let Some(v) = array.first().filter(|v| v.kind() == "scalar") else {
                 return;
             };
             v
-        } else if array.kind() == "array" {
-            array
+        } else if matches!(array.kind(), "array" | "array_deref_expression") {
+            let base = array_base(array);
+            if strict
+                && min.kind() == "scalar"
+                && let Some(id) = self
+                    .env
+                    .get(&self.program.binding(min))
+                    .filter(|s| s.current == Int)
+                    .map(|s| s.def.start)
+                && let Some(slot) = self.env.get_mut(&self.program.binding(base))
+            {
+                slot.relation = Relation::LongerThan(id);
+            }
+            base
         } else {
             return;
         };

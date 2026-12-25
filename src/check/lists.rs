@@ -5,6 +5,7 @@ use super::*;
 pub(super) fn scalar_projection(t: Ty) -> Ty {
     match t {
         Context(s, _) => scalar_projection(*s),
+        Union(ref arms) if !arms.iter().any(|t| matches!(t, Tuple(_) | Context(..))) => t,
         // A fallible Perl list producer may also return an empty result.
         // Project each successful list before joining the failure path.
         Union(arms) if arms.iter().any(|t| matches!(t, Undef | Context(..))) => arms
@@ -538,6 +539,7 @@ impl Check<'_> {
         let old = self.env.insert(
             key.clone(),
             Slot {
+                witnesses: None,
                 shape: None,
                 relation,
                 numeric: false,

@@ -32,6 +32,7 @@ nav:
       - Verification: development/verification.md
   - Reviews: reviews/editor.md
   - Audit:
+      - Backend and inference: audit/backend.md
       - Released scripts: audit/scripts.md
       - Acceptance suite: audit/perl-corpus.md
       - Additional distributions: audit/survey.md

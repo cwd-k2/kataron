@@ -1,5 +1,6 @@
 mod contract;
 mod editor;
+mod fields;
 pub mod highlight;
 mod lexemes;
 mod recover;

@@ -4,6 +4,7 @@ use super::*;
 #[derive(PartialEq, Eq)]
 pub(in crate::check) enum Shape {
     Text(String),
+    Callback(BTreeMap<usize, Ty>),
     KeyList,
     Words(Vec<String>),
     // A homogeneous hash can also have definitely written literal keys.
@@ -23,7 +24,10 @@ pub(in crate::check) enum Relation {
     Last(usize),
     Index(usize),
     Below(usize),
+    Nonnegative,
+    LongerThan(usize),
     PresentAt(usize),
+    Lookup(usize, bool),
     HashKey,
     KeyOf(usize),
     MinLength(usize, Option<isize>),
@@ -31,20 +35,27 @@ pub(in crate::check) enum Relation {
     DecimalPart,
 }
 impl Check<'_> {
-    fn id_of(&self, n: Expr<'_>) -> Option<usize> {
+    pub(in crate::check) fn id_of(&self, n: Expr<'_>) -> Option<usize> {
         self.env.get(&self.program.binding(n)).map(|s| s.def.start)
     }
     pub(in crate::check) fn forget(&mut self, key: &Binding) {
+        if *key == Binding::Named("@_".into()) {
+            self.body.change_arguments(Arguments::Modified);
+        }
         if let Some(s) = self.env.get_mut(key) {
             let id = s.def.start;
             if self.body.invocant == Some(id) {
                 self.body.invocant = None;
             }
+            s.witnesses = None;
             s.shape = None;
             s.relation = Relation::None;
             s.numeric = false;
             for v in self.env.values_mut() {
-                if matches!(v.relation,Relation::DefinedWhen(i)|Relation::Repeated(i)|Relation::Last(i)|Relation::PresentAt(i)|Relation::Index(i)|Relation::KeyOf(i) if i == id)
+                if v.witnesses.as_ref().is_some_and(|ids| ids.contains(&id)) {
+                    v.witnesses = None;
+                }
+                if matches!(v.relation,Relation::DefinedWhen(i)|Relation::Repeated(i)|Relation::Last(i)|Relation::PresentAt(i)|Relation::Lookup(i,_)|Relation::LongerThan(i)|Relation::Index(i)|Relation::KeyOf(i) if i == id)
                 {
                     v.relation = Relation::None;
                 }
@@ -67,37 +78,41 @@ impl Check<'_> {
                 .map(Relation::Last),
             _ => None,
         };
-        let shape = match rhs.kind() {
-            _ if var.kind() == "array"
-                && matches!(
-                    self.iterator_relation(rhs),
-                    Relation::KeyOf(_) | Relation::HashKey
-                ) =>
-            {
-                Some(Shape::KeyList)
-            }
-            "string_literal" | "interpolated_string_literal" if rhs.text().len() <= 65538 => {
-                crate::extension::literal(rhs).map(|s| Shape::Text(s.into()))
-            }
-            "quoted_word_list" => Some(Shape::Words(
-                rhs.get("content")
-                    .split_whitespace()
-                    .map(str::to_owned)
-                    .collect(),
-            )),
-            "anonymous_hash_expression" => {
-                let list = rhs.first().map_or_else(Vec::new, Expr::list);
-                let field = |v: &str| {
-                    list.chunks_exact(2)
-                        .find(|p| p[1].text() == v)
-                        .and_then(|p| crate::extension::literal(p[0]))
+        let shape = if let Some(writes) = self.callback_changes(rhs) {
+            Some(Shape::Callback(writes.clone()))
+        } else {
+            match rhs.kind() {
+                _ if var.kind() == "array"
+                    && matches!(
+                        self.iterator_relation(rhs),
+                        Relation::KeyOf(_) | Relation::HashKey
+                    ) =>
+                {
+                    Some(Shape::KeyList)
+                }
+                "string_literal" | "interpolated_string_literal" if rhs.text().len() <= 65538 => {
+                    crate::extension::literal(rhs).map(|s| Shape::Text(s.into()))
+                }
+                "quoted_word_list" => Some(Shape::Words(
+                    rhs.get("content")
+                        .split_whitespace()
                         .map(str::to_owned)
-                };
-                field("0")
-                    .zip(field("undef"))
-                    .map(|(k, v)| Shape::Zero(k, v))
+                        .collect(),
+                )),
+                "anonymous_hash_expression" => {
+                    let list = rhs.first().map_or_else(Vec::new, Expr::list);
+                    let field = |v: &str| {
+                        list.chunks_exact(2)
+                            .find(|p| p[1].text() == v)
+                            .and_then(|p| crate::extension::literal(p[0]))
+                            .map(str::to_owned)
+                    };
+                    field("0")
+                        .zip(field("undef"))
+                        .map(|(k, v)| Shape::Zero(k, v))
+                }
+                _ => self.instance(rhs).map(Shape::Instance),
             }
-            _ => self.instance(rhs).map(Shape::Instance),
         };
         if let Some(s) = self.env.get_mut(&self.program.binding(var)) {
             s.shape = shape.map(std::sync::Arc::new);
@@ -159,6 +174,34 @@ impl Check<'_> {
     pub(in crate::check) fn key_of(&self, key: Expr<'_>, owner: &Binding) -> bool {
         matches!((self.env.get(&self.program.binding(key)).map(|s|s.relation),self.env.get(owner)),(Some(Relation::KeyOf(id)),Some(slot)) if slot.def.start==id)
     }
+    pub(in crate::check) fn assume_key(&mut self, field: Expr<'_>, defined: bool) {
+        let (Some(base), Some(key)) = (field.first(), field.field("key")) else {
+            return;
+        };
+        let owner = self.element_binding(field, base);
+        let id = self.id_of(key);
+        let Some(slot) = self.env.get_mut(&owner) else {
+            return;
+        };
+        let Hash(elem) = &slot.current else { return };
+        if let Some(id) = id.filter(|_| key.kind() == "scalar") {
+            slot.relation =
+                Relation::Lookup(id, defined || slot.relation == Relation::Lookup(id, true));
+        } else if let Some(name) = crate::extension::literal(key) {
+            let mut fields = match slot.shape.as_deref() {
+                Some(Shape::Fields(old)) => old.clone(),
+                None => BTreeMap::new(),
+                _ => return,
+            };
+            let t = fields
+                .entry(name.into())
+                .or_insert_with(|| elem.as_ref().clone());
+            if defined {
+                *t = t.defined()
+            }
+            slot.shape = Some(std::sync::Arc::new(Shape::Fields(fields)));
+        }
+    }
     pub(in crate::check) fn assume_element(&mut self, element: Expr<'_>, defined: bool) {
         let (Some(base), Some(index)) = (element.first(), element.field("index")) else {
             return;
@@ -187,6 +230,11 @@ impl Check<'_> {
             .get(&self.program.binding(index))
             .map(|s| s.relation)
         {
+            Some(Relation::Nonnegative) => {
+                self.env.get(&self.program.binding(index)).is_some_and(|i| {
+                    i.current == Int && slot.relation == Relation::LongerThan(i.def.start)
+                })
+            }
             Some(Relation::Below(limit)) => limit <= slot.minimum_length(),
             Some(Relation::Index(id)) => matches!(slot.relation,Relation::Repeated(a) if a==id),
             _ => false,
@@ -223,10 +271,34 @@ impl Check<'_> {
                 return;
             };
             for slot in self.env.values_mut() {
-                if slot.relation == Relation::DefinedWhen(id) {
+                if slot.relation == Relation::DefinedWhen(id)
+                    || slot.witnesses.as_ref().is_some_and(|ids| ids.contains(&id))
+                {
                     slot.current = slot.current.defined()
                 }
             }
         }
     }
+}
+
+pub(super) fn witnesses(
+    base: &Env,
+    yes: &Env,
+    no: &Env,
+) -> Option<std::sync::Arc<BTreeSet<usize>>> {
+    let ids: BTreeSet<_> = base
+        .iter()
+        .filter_map(|(k, s)| {
+            if s.current != Undef || s.is_implicit() {
+                return None;
+            }
+            let (a, b) = (yes.get(k)?, no.get(k)?);
+            (s.def == a.def
+                && s.def == b.def
+                && b.current == Undef
+                && !matches!(a.current, Undef | Never))
+            .then_some(s.def.start)
+        })
+        .collect();
+    (ids.len() > 1).then(|| std::sync::Arc::new(ids))
 }

@@ -16,6 +16,13 @@ sub context(): Str { wantarray ? "list" : "scalar" }
 
 is port(0),0;
 is port(),80;
+is port(3.0),3,'whole numeric value';
+is port('12'),12,'numeric string at runtime boundary';
+is port(2.5e1),25,'integral scientific value';
+for my $bad (1/2, '0.25', 'Inf', 'NaN') {
+    eval {port($bad)};
+    like $@,qr/argument .*expected/,"reject noninteger $bad";
+}
 eval { port("bad") }; like $@, qr/argument .*expected/;
 is scalar(two()),2;
 eval { my @r=two() }; like $@, qr/one result/;

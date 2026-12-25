@@ -19,7 +19,23 @@ Run `kataron-check --strict --no-project-rules --types fixtures/daily example/da
 
 ## Checkout example
 
-The [checkout example](https://github.com/cwd-k2/typist/tree/develop/example/checkout) separates a Perl CGI endpoint from typed pricing functions. A receipt script reads nested fields from the item and quote and supplies a default for a missing tracking number. All three files pass strict checking. The runtime test exercises the same query interface for seven cases covering paid and free delivery, the last available item, insufficient stock, an unknown SKU, zero quantity and an unexpected price override.
+The [checkout example](https://github.com/cwd-k2/typist/tree/develop/example/checkout) separates a Perl CGI endpoint from typed pricing functions. A receipt script reads nested fields from the item and quote and supplies a default for a missing tracking number. The order endpoint and order module share pricing with the quote endpoint. All five files must pass strict checking.
+
+Run from the repository root after building the CLI and Perl extension.
+
+```sh
+target/release/kataron-check --strict --types example/checkout
+cargo test --locked --test backend
+cargo test --locked --test tools field_operations
+make test
+python3 tools/check-orders-http.py
+```
+
+The HTTP test starts a temporary loopback server, forwards each request to a fresh Perl process and checks status, JSON and ledger contents. Four identical POSTs produce one creation and three successful retries. Two mugs cost 4,200 yen including shipping. Four competing orders for the remaining six mugs produce one sale at 10,800 yen and three conflicts. GET after each sale reads the persisted amount. The CGI suite also checks truncated input, an attempted price override, corrupt history and a failed staging write.
+
+For manual use, set `CHECKOUT_DIR` to a private directory with an empty `orders.tsv`. The CGI interpreter needs `-Iexample/checkout/lib` and a built Kataron installation or `-Mblib`. Send a body such as `id=order001&sku=MUG&qty=2` in this field order with a form content type, matching byte length and no query string. GET takes `id=order001`. Reuse of a key with changed input returns 409. The ledger and temporary file share a filesystem. The lock is independent of the replaced file. This single-SKU fixture assumes cooperative local writers, with no authentication, payment processing or power-loss durability guarantee.
+
+See the [external corpus audit](../audit/backend.md) for coverage outside the examples.
 
 ## Notation coverage
 

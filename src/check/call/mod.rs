@@ -173,18 +173,27 @@ impl Check<'_> {
                 pkg.as_deref()
             };
             dispatch
-                .and_then(|class| self.hierarchy.method(&self.idx, class, name))
-                .map(|f| {
+                .and_then(|class| self.hierarchy.resolve(&self.idx, class, name))
+                .map(|(f, fluent)| {
+                    let specialized;
+                    let f = if fluent {
+                        specialized = self.accessor(f, receiver, &args[0].1, name, &nodes);
+                        &specialized
+                    } else {
+                        f
+                    };
                     if let Some(key) = n.field("method") {
                         self.symbol(key, Fn(Box::new(f.sig.clone())), f.def.clone(), false)
                     }
                     if let Some(result) = &f.instance {
                         let class = match result {
-                            index::Instance::Fixed(c) => Some(c.clone()),
-                            index::Instance::Invocant => pkg.clone(),
+                            index::Instance::Fixed(_) => Some(result.clone()),
+                            index::Instance::Invocant => self
+                                .instance(receiver)
+                                .or_else(|| pkg.clone().map(index::Instance::Fixed)),
                         };
                         if let Some(class) = class {
-                            self.remember_instance(n, index::Instance::Fixed(class))
+                            self.remember_instance(n, class)
                         }
                     }
                     numeric_context = !f.annotated;
@@ -216,9 +225,20 @@ impl Check<'_> {
             let local = if n.get("function").starts_with("CORE::") {
                 None
             } else {
-                self.lookup(name)
+                self.lookup(name).or_else(|| {
+                    if !index::objects::installer(name) {
+                        return None;
+                    }
+                    self.idx
+                        .get(&format!("#install:{}:{}", self.path, n.span().start))
+                        .cloned()
+                })
             };
             if let Some(f) = &local {
+                // Only a fixed result survives ordinary function syntax.
+                if let Some(class @ index::Instance::Fixed(_)) = &f.instance {
+                    self.remember_instance(n, class.clone());
+                }
                 numeric_context = !f.annotated;
                 mutates.clone_from(&f.mutates);
                 parameters = f.parameters.clone()
@@ -282,6 +302,16 @@ impl Check<'_> {
         let Some(spread) = self.arguments(name, &nodes, resolved.as_ref(), &mut args) else {
             return Never;
         };
+        if n.kind() == "coderef_call_expression"
+            && let Some(site) = n.first()
+        {
+            self.invoke_callback(site);
+        }
+        for (arg, ty) in &args {
+            if matches!(ty, Fn(_)) {
+                self.invoke_callback(*arg);
+            }
+        }
         let mut extra = Effects::default();
         if let Some(key) = &effect_key {
             match self

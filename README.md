@@ -57,6 +57,8 @@ The flags require `kataron-check`. A [Magic v2 build](docs/reference/magic.md) a
 
 For a small backend, try the [checkout example](example/checkout). The CGI script validates a query and returns JSON. The pricing module checks stock and computes shipping in whole yen. The [receipt](example/checkout/receipt.pl) shows how inferred types follow nested field reads into local variables.
 
+The [order endpoint](example/checkout/orders.pl) validates a bounded POST body, prices orders on the server and commits inventory under a separate lock. GET reads back a receipt. After building the Perl extension, run `python3 tools/check-orders-http.py` to exercise retries and competing buyers through a temporary loopback server. The [checkout notes](docs/current/status.md#checkout-example) describe the fixture and its limits.
+
 The [typed daily examples](example/daily) pair with [ordinary Perl fixtures](fixtures/daily) for line input, TSV sums, word counts, collection transforms, dates, arguments, options, literal JSON and file paths. The fixtures also include a [typed calculation](fixtures/daily/cost.pl). Run `perl fixtures/daily/lines.pl fixtures/daily/in.tsv` with ordinary Perl or `perl -Mblib example/daily/lines.pl fixtures/daily/in.tsv` after building the extension. Both print `2`. See [coverage and limits](docs/current/status.md#daily-scripts).
 
 The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.

@@ -57,6 +57,11 @@ impl Check<'_> {
             args.push(t)
         }
         let tail = self.block(block, true);
+        let writes = if n.kind() == "anonymous_subroutine_expression" {
+            self.capture_writes(n, &env)
+        } else {
+            BTreeMap::new()
+        };
         self.check_effects(
             n,
             "callback",
@@ -67,6 +72,9 @@ impl Check<'_> {
             self.body.probe = body.probe.take();
         }
         self.env = env;
+        if !writes.is_empty() {
+            self.body.callbacks.insert(n.span().start, writes);
+        }
         if let Some((params, given)) = scope {
             self.params = params;
             self.given = given;

@@ -338,7 +338,7 @@ def audit(case, root, report):
     archive = Path(case.archive).name
     rows = []
     for ledger in ("perl-audit.csv", "perl-audit-extended.csv", "perl-audit-io.csv",
-                   "perl-audit-flow.csv", "perl-audit-survey.csv"):
+                   "perl-audit-flow.csv", "perl-audit-survey.csv", "perl-audit-backend.csv"):
         with Path(__file__).with_name(ledger).open(encoding="utf-8") as src:
             rows.extend(r for r in csv.DictReader(src)
                         if archive in (r["distribution"] + ".tar.gz", r["distribution"] + ".tgz"))
@@ -390,9 +390,15 @@ GUARDS = {
                                ("};\nsub remove_useless_pragma", "} };\nsub remove_useless_pragma")],
     "DateTime/PP.pm": [(": $EndOfLastMonthDayOfYear[$m]\n    );",
                         ": $EndOfLastMonthDayOfYear[$m]\n    ) // die 'invalid month';")],
-    "DateTime.pm": [(": $MonthLengths[ $_[2] - 1 ]\n    );",
+    "DateTime.pm": [(": $QuarterLengths[ $_[0]->quarter - 1 ]\n    );",
+                     ": $QuarterLengths[ $_[0]->quarter - 1 ]\n    ) // die 'invalid quarter';"),
+                    ("return $self->compare($lower) > 0 && $self->compare($upper) < 0;",
+                     "return ($self->compare($lower) // die 'missing lower') > 0 && ($self->compare($upper) // die 'missing upper') < 0;"),
+                    (": $MonthLengths[ $_[2] - 1 ]\n    );",
                      ": $MonthLengths[ $_[2] - 1 ]\n    ) // die 'invalid month';")],
     "URI/_server.pm": [("$port == $self->default_port)", "$port == ($self->default_port // -1))")],
+    "LWP/Protocol/file.pm": [("my $bytes = sysread($fh, $content, $size);",
+                              "my $bytes = sysread($fh, $content, $size) // die 'read failed';")],
     "LWP/Protocol/http.pm": [("my $time_before;", "my $time_before = time;")],
 }
 
@@ -528,7 +534,7 @@ def main():
         require(audited == 57 + 2 and totals["files"] == 62, "incomplete survey")
         require(max(totals["unchecked"], totals["typed"]) <= 1800, "survey hint regression")
         return
-    require(audited == 131 + 73 + 3 + 6 + 2 + 6, "incomplete historical audit")
+    require(audited == 131 + 73 + 3 + 6 + 2 + 6 + 6, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
     require(max(totals["unchecked"], totals["typed"]) <= 18750, "unchecked budget exceeded")

@@ -11,7 +11,7 @@ pub(crate) struct Hierarchy {
 }
 type Edges = BTreeMap<String, Option<String>>;
 
-fn class_name(name: &str) -> bool {
+pub(super) fn class_name(name: &str) -> bool {
     name.split("::").all(|part| {
         part.starts_with(|c: char| c.is_alphabetic() || c == '_')
             && part.chars().all(|c| c.is_alphanumeric() || c == '_')
@@ -53,6 +53,15 @@ fn read(doc: &Document) -> Edges {
                     package,
                     stmt.children().get(1).copied().and_then(parents),
                 );
+            }
+            "use_statement" => {
+                if let Some(p) = objects::provider(stmt) {
+                    match p.parent(stmt) {
+                        Ok(Some(name)) => add(&mut edges, package, Some(name.into())),
+                        Err(()) => add(&mut edges, package, None),
+                        Ok(None) => {}
+                    }
+                }
             }
             "expression_statement" => {
                 let Some(expr) = stmt.first() else { continue };
@@ -101,17 +110,28 @@ impl Hierarchy {
         package: &str,
         name: &str,
     ) -> Option<&'a Function> {
+        self.resolve(idx, package, name).map(|(f, _)| f)
+    }
+    pub(crate) fn resolve<'a>(
+        &self,
+        idx: &lookup::Lookup<'a>,
+        package: &str,
+        name: &str,
+    ) -> Option<(&'a Function, bool)> {
         let (mut class, method) = match name.strip_prefix("SUPER::") {
             Some(method) => (self.parent.get(package)?.as_deref()?, method),
             None => (package, name),
         };
         if method.contains("::") {
-            return idx.get(method);
+            return idx.get(method).map(|f| (f, false));
         }
         let mut visited = BTreeSet::new();
         while visited.insert(class) {
             if let Some(f) = idx.get(&qualify(class, method)) {
-                return Some(f);
+                return Some((f, false));
+            }
+            if let Some(f) = idx.get(&format!("#fluent:{class}::{method}")) {
+                return Some((f, true));
             }
             class = self.parent.get(class)?.as_deref()?;
         }

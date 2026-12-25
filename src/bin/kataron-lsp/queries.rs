@@ -69,12 +69,15 @@ impl Server {
         if m == "textDocument/inlayHint" {
             let start = offset(doc, &p["range"]["start"]).unwrap_or(0);
             let end = offset(doc, &p["range"]["end"]).unwrap_or(doc.text.len());
-            return Ok(Json::Array(decls().filter(|s|s.span.end>=start&&s.span.end<=end&&s.ty!=Ty::Unknown&&!matches!(s.ty,Ty::Fn(_))&&s.name.starts_with(['$','@','%'])&&!doc.text[s.span.end..].trim_start().starts_with(':')).map(|s|json!({"position":position(doc,s.span.end),"label":format!(": {}",display(s)),"kind":1})).collect()));
+            return Ok(fields::hints(doc, r, start..end));
         }
         let Some(at) = offset(doc, &p["position"]) else {
             return Ok(Json::Null);
         };
         if m == "textDocument/completion" {
+            if let Some(items) = fields::complete(doc.text[..at].trim_end(), r) {
+                return Ok(Json::Array(items));
+            }
             let mut items = BTreeMap::new();
             let package = doc.package_at(at);
             for s in r
@@ -141,17 +144,6 @@ impl Server {
                     "Prop",
                 ] {
                     items.push(json!({"label":t,"kind":7}));
-                }
-            }
-            if let Some((object, _)) = prefix
-                .rsplit_once("->{")
-                .filter(|(_, partial)| partial.chars().all(|c| c.is_alphanumeric() || c == '_'))
-            {
-                let end = object.trim_end().len();
-                if let Some(s) = r.symbols.iter().find(|s| s.span.end == end) {
-                    if let Ty::Record(fields) | Ty::Open(fields, _) = &s.ty {
-                        items=fields.iter().map(|(k,(t,opt))|json!({"label":k,"kind":5,"detail":if *opt{t.clone().nullable().notation()}else{t.notation()}})).collect()
-                    }
                 }
             }
             return Ok(Json::Array(items));
@@ -248,7 +240,7 @@ impl Server {
             );
         }
         let Some(s) = r.at(at) else {
-            return Ok(Json::Null);
+            return self.field_query(&file, at, m, p);
         };
         // A rule can supply a signature even when no source definition exists.
         if !s.declaration && s.def.file == file && s.def.span == s.span {
