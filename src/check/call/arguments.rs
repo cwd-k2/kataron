@@ -5,6 +5,7 @@ impl Check<'_> {
         &mut self,
         name: &str,
         nodes: &[Expr<'s>],
+        open: bool,
         resolved: Option<&(usize, crate::types::Sig)>,
         args: &mut Vec<(Expr<'s>, Ty)>,
     ) -> Option<bool> {
@@ -16,7 +17,13 @@ impl Check<'_> {
                     args.extend(ts.into_iter().map(|t| (x, t)));
                     continue;
                 }
-                spread = true;
+                // An expansion after the entire checked prefix of an
+                // open Perl signature has no arity or positional obligation.
+                if !resolved.is_some_and(|(min, sig)| {
+                    open && args.len() >= (*min).max(sig.args.len()) && sig.requires.is_empty()
+                }) {
+                    spread = true;
+                }
                 continue;
             }
             let expected = resolved

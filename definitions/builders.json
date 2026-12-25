@@ -1,0 +1,6 @@
+{
+  "hash_base": ["Object::HashBase", "Test2::Util::HashBase"],
+  "accessors": ["Plack::Util::Accessor"],
+  "providers": ["Class::Accessor::Grouped"],
+  "groups": ["mk_group_accessors", "mk_group_ro_accessors", "mk_group_wo_accessors"]
+}

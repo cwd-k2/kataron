@@ -148,7 +148,16 @@ impl Check<'_> {
                 .first()
                 .map(|v| v.first().and_then(Expr::first).unwrap_or(v));
             return key
-                .and_then(|v| self.id_of(v))
+                .and_then(|v| {
+                    self.id_of(v).or_else(|| {
+                        let [stmt] = v.children()[..] else {
+                            return None;
+                        };
+                        (v.kind() == "block" && stmt.kind() == "expression_statement")
+                            .then(|| self.pure_map(stmt.first()?))
+                            .flatten()
+                    })
+                })
                 .map_or(Relation::HashKey, Relation::KeyOf);
         }
         if list.get("operator") == ".." && list.get("left") == "0" {
@@ -171,8 +180,30 @@ impl Check<'_> {
         }
         Relation::None
     }
-    pub(in crate::check) fn key_of(&self, key: Expr<'_>, owner: &Binding) -> bool {
-        matches!((self.env.get(&self.program.binding(key)).map(|s|s.relation),self.env.get(owner)),(Some(Relation::KeyOf(id)),Some(slot)) if slot.def.start==id)
+    // A repeated nullary lookup with no effects has the same key set.
+    // Restrict offsets to the current file so two definitions cannot collide.
+    fn pure_map(&self, call: Expr<'_>) -> Option<usize> {
+        if call.kind() != "function_call_expression"
+            || call
+                .field("arguments")
+                .is_some_and(|v| !v.list().is_empty())
+        {
+            return None;
+        }
+        let f = self.lookup(call.get("function"))?;
+        (f.def.file == self.path
+            && f.sig.effects.as_ref().is_some_and(Effects::is_empty)
+            && matches!(f.sig.ret, Hash(_)))
+        .then_some(f.def.span.start)
+    }
+    pub(in crate::check) fn key_of(&self, key: Expr<'_>, owner: &Binding, base: Expr<'_>) -> bool {
+        let Some(Relation::KeyOf(id)) =
+            self.env.get(&self.program.binding(key)).map(|s| s.relation)
+        else {
+            return false;
+        };
+        self.env.get(owner).is_some_and(|slot| slot.def.start == id)
+            || self.pure_map(base) == Some(id)
     }
     pub(in crate::check) fn assume_key(&mut self, field: Expr<'_>, defined: bool) {
         let (Some(base), Some(key)) = (field.first(), field.field("key")) else {

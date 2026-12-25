@@ -322,7 +322,10 @@ impl Check<'_> {
                         }
                     }
                 }
-                if write || n.field("key").is_some_and(|k| self.key_of(k, &binding)) {
+                if write
+                    || n.field("key")
+                        .is_some_and(|k| self.key_of(k, &binding, base))
+                {
                     *t
                 } else {
                     t.nullable()

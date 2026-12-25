@@ -86,6 +86,11 @@ fn repeated_list(values: Ty, times: Option<usize>) -> Ty {
 }
 
 pub(super) fn spread_node(n: Expr<'_>) -> bool {
+    if n.kind() == "assignment_expression"
+        && let Some(lhs) = n.field("left")
+    {
+        return lhs.field("variable").unwrap_or(lhs).kind() == "array";
+    }
     matches!(
         n.kind(),
         "array" | "array_deref_expression" | "map_grep_expression" | "sort_expression"
@@ -491,6 +496,41 @@ impl Check<'_> {
                 expected.clone().unwrap_or(value)
             };
             self.define(var, expected, current);
+            if var.kind() == "scalar"
+                && let [cond] = copied.as_slice()
+                && cond.kind() == "conditional_expression"
+            {
+                let at = |arm: &str| {
+                    let list = cond.field(arm)?.list();
+                    if !list
+                        .iter()
+                        .take(i + 1)
+                        .all(|x| matches!(x.kind(), "scalar" | "number" | "string_literal"))
+                    {
+                        return None;
+                    }
+                    self.receiver(*list.get(i)?, &Unknown)
+                };
+                if let Some(class) = at("consequent")
+                    && Some(&class) == at("alternative").as_ref()
+                    && let Some(slot) = self.env.get_mut(&self.program.binding(var))
+                {
+                    slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(
+                        index::Instance::Fixed(class),
+                    )));
+                }
+            }
+            if var.kind() == "hash"
+                && self.body.open_arguments
+                && r.is_some_and(|src| {
+                    matches!(
+                        src.text().split_whitespace().collect::<String>().as_str(),
+                        "@_" | "(shift,@_)"
+                    )
+                })
+            {
+                self.body.named_inputs.insert(var.span().start);
+            }
             // Only paired components produced by a scientific-notation
             // split can use the subsequent sign/decimal normalization.
             if i<2 && var.kind()=="scalar" && self.bound(var).is_none()

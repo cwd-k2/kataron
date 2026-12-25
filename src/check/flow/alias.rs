@@ -181,7 +181,12 @@ impl Check<'_> {
             .values_mut()
             .filter(|s| !s.origins.is_disjoint(&ids))
         {
-            slot.shape = None;
+            if !checked
+                || n.kind() == "refgen_expression"
+                || !matches!(slot.shape.as_deref(), Some(relations::Shape::Instance(_)))
+            {
+                slot.shape = None;
+            }
             slot.relation = Relation::None;
             slot.numeric = false;
             slot.current = match self.out.storage.get(&slot.def.start) {

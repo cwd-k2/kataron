@@ -79,6 +79,20 @@ impl Check<'_> {
         {
             return None;
         }
+        // A unary prototype before a short-circuit operator guards
+        // just its first operand. Let normal flow check the rest, once.
+        if matches!(behavior, Behavior::NumericGuard)
+            && site.kind() == "ambiguous_function_call_expression"
+        {
+            let root = args[0];
+            let test = root.field("condition").unwrap_or(root);
+            if matches!(test.get("operator"), "&&" | "||")
+                && let Some(v) = test.field("left").filter(|v| v.kind() == "scalar")
+            {
+                self.body.numeric_tests.insert(v.span().start);
+                return Some(self.expr(root));
+            }
+        }
         // A unary prototype binds more tightly than == or !=. Without
         // prototype information Perl's source grammar groups the comparison
         // as the function argument. Visit the real operands exactly once.

@@ -294,7 +294,16 @@ def measure(args, files):
         times.append(ms)
         peak = max(peak, kib)
         del report
-    return baseline, dict(errors=baseline["errors"], unchecked=baseline["unchecked"],
+    issues = baseline["diagnostics"]
+    require(all(d["message"] != "inference did not converge" for d in issues),
+            "inference budget exhausted")
+    methods = sum(d["code"] == "Unchecked" and d["message"].startswith("unresolved method ")
+                  for d in issues)
+    conditional = sum(bool(t.get("requiresCalls")) for t in baseline["types"])
+    partial = sum("Unchecked" in t["type"] for t in baseline["types"])
+    return baseline, dict(unresolved_methods=methods, conditional=conditional,
+                          declarations=len(baseline["types"]), partial=partial,
+                          errors=baseline["errors"], unchecked=baseline["unchecked"],
                           median_ms=median(times), peak_kib=peak)
 
 
@@ -338,7 +347,8 @@ def audit(case, root, report):
     archive = Path(case.archive).name
     rows = []
     for ledger in ("perl-audit.csv", "perl-audit-extended.csv", "perl-audit-io.csv",
-                   "perl-audit-flow.csv", "perl-audit-survey.csv", "perl-audit-backend.csv"):
+                   "perl-audit-flow.csv", "perl-audit-survey.csv", "perl-audit-backend.csv",
+                   "perl-audit-dispatch.csv"):
         with Path(__file__).with_name(ledger).open(encoding="utf-8") as src:
             rows.extend(r for r in csv.DictReader(src)
                         if archive in (r["distribution"] + ".tar.gz", r["distribution"] + ".tgz"))
@@ -360,6 +370,15 @@ def audit(case, root, report):
 # Independent controls on disposable copies only. Never modify the raw,
 # annotated or consumer workspaces when testing these preconditions.
 GUARDS = {
+    "Mojo/File.pm": [("canonpath getcwd;", "canonpath(getcwd() // die 'no cwd');")],
+    "Mojo/Server/CGI.pm": [("my $len = $req->headers->content_length;",
+        r"my $raw = $req->headers->content_length // '0'; die unless $raw =~ /^[0-9]+$/; my $len = int($raw);")],
+    "DBIx/Class/Storage/DBI/Sybase.pm": [(r"return $inf =~ /v([0-9\.]+)/ ? $1 : 0;",
+        r"return $inf =~ /v([0-9]+(?:\.[0-9]+)?)(?![.0-9])/ ? 0 + $1 : 0;")],
+    "HTTP/Response.pm": [("my $age_v = $self->header('Age');",
+        r"my $raw = $self->header('Age') // '0'; die unless $raw =~ /^[0-9]+$/; my $age_v = int($raw);")],
+    "LWP/UserAgent.pm": [("my ($content_length) = $response->header('Content-length');",
+        r"my $raw = $response->header('Content-length'); die if defined($raw) && $raw !~ /^[0-9]+$/; my $content_length = defined($raw) ? int($raw) : undef;")],
     "DBD/Proxy.pm": [
         ("$max_proto_ver = $server_ver_num >=",
          r"die 'invalid version' unless defined $server_ver_num && $server_ver_num =~ /^\d+(?:\.\d+)?$/;"
@@ -529,15 +548,24 @@ def main():
             stats = exercise(case, Path(tmp).resolve(), args)
             audited += stats["audited"]
             totals.update(files=stats["files"], unchecked=stats["raw"]["unchecked"],
+                          declarations=stats["raw"]["declarations"],
+                          complete=stats["raw"]["declarations"] - stats["raw"]["partial"],
+                          methods=stats["raw"]["unresolved_methods"],
+                          typed_methods=stats["typed"]["unresolved_methods"],
                           typed=stats["typed"]["unchecked"], functions=stats["functions"])
+    require(totals["declarations"] >= (4262 if args.survey else 28934)
+            and totals["complete"] >= (1600 if args.survey else 6750),
+            "declaration coverage regression")
+    require(max(totals["methods"], totals["typed_methods"]) <= (550 if args.survey else 5350),
+            "unresolved method budget exceeded")
     if args.survey:
         require(audited == 57 + 2 and totals["files"] == 62, "incomplete survey")
-        require(max(totals["unchecked"], totals["typed"]) <= 1800, "survey hint regression")
+        require(max(totals["unchecked"], totals["typed"]) <= 1348, "survey hint regression")
         return
-    require(audited == 131 + 73 + 3 + 6 + 2 + 6 + 6, "incomplete historical audit")
+    require(audited == 131 + 73 + 3 + 6 + 2 + 6 + 6 + 12, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
-    require(max(totals["unchecked"], totals["typed"]) <= 18750, "unchecked budget exceeded")
+    require(max(totals["unchecked"], totals["typed"]) <= 8900, "unchecked budget exceeded")
 
 
 if __name__ == "__main__":

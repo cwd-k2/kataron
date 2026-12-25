@@ -22,7 +22,12 @@ pub(super) fn provider(stmt: Expr<'_>) -> Option<&'static Provider> {
 impl Provider {
     pub(super) fn parent<'a>(&self, stmt: Expr<'a>) -> Result<Option<&'a str>, ()> {
         let mut parent = None;
+        let mut payload = false;
         for arg in stmt.children().into_iter().skip(1).flat_map(Expr::list) {
+            if payload {
+                payload = false;
+                continue;
+            }
             let flags = if arg.kind() == "quoted_word_list" {
                 arg.get("content").split_whitespace().collect()
             } else {
@@ -36,6 +41,7 @@ impl Provider {
             };
             for flag in flags {
                 if self.options.iter().any(|s| s == flag) {
+                    payload = flag == "-declare";
                     continue;
                 }
                 let name = if flag == self.base {
@@ -67,12 +73,14 @@ fn fields(arg: Expr<'_>) -> Option<Vec<(&str, crate::Span)>> {
         _ => extension::literal(arg).map(|name| vec![(name, arg.span())]),
     }
 }
-fn binding(path: &str, span: crate::Span) -> Function {
+pub(super) fn binding(path: &str, span: crate::Span) -> Function {
     Function {
         def: Location {
             file: path.into(),
             span,
         },
+        demands: Default::default(),
+        generated: None,
         instance: None,
         widened: false,
         mutates: Default::default(),
@@ -133,7 +141,9 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                     binding(path, call.span()),
                 );
                 for (name, span) in attributes {
-                    idx.insert(format!("#fluent:{package}::{name}"), binding(path, span));
+                    let mut f = binding(path, span);
+                    f.generated = Some(Accessor::Fluent);
+                    idx.insert(format!("#method:{package}::{name}"), f);
                 }
             }
             _ => {}
@@ -141,5 +151,5 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
     }
 }
 pub(crate) fn installer(name: &str) -> bool {
-    PROVIDERS.values().any(|p| p.accessor == name)
+    !name.is_empty() && PROVIDERS.values().any(|p| p.accessor == name)
 }

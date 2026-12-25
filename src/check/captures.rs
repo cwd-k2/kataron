@@ -6,8 +6,10 @@ use regex_syntax::hir::{Class, Hir, HirKind};
 // Anchored decimal patterns establish numeric use, not an Int storage
 // contract. Reject interpolation, modifiers, partial and empty matches.
 pub(super) fn integer_guard(pattern: Expr<'_>) -> bool {
-    let Some(raw) = pattern
-        .text()
+    let text = pattern.text();
+    let Some(raw) = text
+        .strip_prefix('m')
+        .unwrap_or(text)
         .strip_prefix('/')
         .and_then(|s| s.strip_suffix('/'))
     else {

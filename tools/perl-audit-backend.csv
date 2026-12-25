@@ -1,7 +1,7 @@
 id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
-backend-1011-5,DateTime-1.68,lib/DateTime.pm,1011,5,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Month lookup lacks month range evidence,review,1
-backend-1015-5,DateTime-1.68,lib/DateTime.pm,1015,5,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Quarter lookup lacks quarter range evidence,review,1
-backend-1582-9,DateTime-1.68,lib/DateTime.pm,1582,9,TypeMismatch,"argument 13 of _adjust_for_positive_difference: expected Num, got Int | Undef",Month length passed without range evidence,review,1
-backend-2035-12,DateTime-1.68,lib/DateTime.pm,2035,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Comparison may be undefined for an absent bound,review,0
-backend-2035-42,DateTime-1.68,lib/DateTime.pm,2035,42,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Comparison may be undefined for an absent bound,review,0
-backend-138-26,libwww-perl-6.83,lib/LWP/Protocol/file.pm,138,26,TypeMismatch,"numeric operand: expected Num, got Int | Undef",sysread may fail before numeric comparison,review,0
+backend-1011-5,DateTime-1.68,lib/DateTime.pm,1011,5,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Month lookup lacks month range evidence,resolved,1
+backend-1015-5,DateTime-1.68,lib/DateTime.pm,1015,5,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Quarter lookup lacks quarter range evidence,resolved,1
+backend-1582-9,DateTime-1.68,lib/DateTime.pm,1582,9,TypeMismatch,"argument 13 of _adjust_for_positive_difference: expected Num, got Int | Undef",Month length passed without range evidence,resolved,1
+backend-2035-12,DateTime-1.68,lib/DateTime.pm,2035,12,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Comparison may be undefined for an absent bound,resolved,0
+backend-2035-42,DateTime-1.68,lib/DateTime.pm,2035,42,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Comparison may be undefined for an absent bound,resolved,0
+backend-138-26,libwww-perl-6.83,lib/LWP/Protocol/file.pm,138,26,TypeMismatch,"numeric operand: expected Num, got Int | Undef",sysread may fail before numeric comparison,retain,0

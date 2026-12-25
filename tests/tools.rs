@@ -1107,3 +1107,68 @@ fn field_operations_follow_identity_across_modules_and_unsaved_edits() {
         assert!(r.issues.is_empty(), "{:?}", r.issues);
     }
 }
+
+#[test]
+fn hover_shows_object_identity_and_open_call_requirements() {
+    let uri = "file:///tmp/kataron-dispatch.pl";
+    let src = "use HTTP::Request::Common qw(GET);\nmy $req=GET('https://example.test');\nsub show { my $obj=shift; $obj->name }\n";
+    let hover = |id, line, character| json!({"id":id,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":character}}});
+    let mut messages = [
+        json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        hover(2, 1, 4),
+        hover(3, 2, 5),
+        json!({"id":4,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut messages {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&messages);
+    for (id, want) in [
+        (2, "dispatch class: HTTP::Request"),
+        (3, "requires calls: arg 1: name/0"),
+    ] {
+        let reply = replies.iter().find(|r| r["id"] == id).unwrap();
+        assert!(reply["result"].to_string().contains(want), "{reply}");
+    }
+}
+
+#[test]
+fn cli_reports_conditional_types_separately_from_diagnostics() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        .args(["--types", "--json", "--no-project-rules", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(
+            br#"
+use HTTP::Request::Common qw(GET);
+my $req = GET('https://example.test');
+sub verb { my $r = shift; $r->method }
+my $value = verb($req);
+"#,
+        )
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success());
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+    let decl = |name: &str| {
+        report["types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["name"] == name)
+            .unwrap()
+    };
+    assert_eq!(decl("$req")["dispatchClass"], "HTTP::Request");
+    assert_eq!(decl("verb")["requiresCalls"], json!(["arg 1: method/0"]));
+    assert_eq!(decl("$value")["type"], "Unchecked");
+    assert_eq!(report["unchecked"], 0);
+}

@@ -124,6 +124,15 @@ impl Check<'_> {
         }
         if let Some(cond) = n.field("condition") {
             self.expr(cond);
+            // A pre-test condition executes even for a zero-trip loop.
+            // Its assignments belong to both the entry and the exit.
+            if !post_test {
+                for (key, slot) in &mut before {
+                    if let Some(after) = self.env.get(key).filter(|s| s.def == slot.def) {
+                        slot.clone_from(after);
+                    }
+                }
+            }
             // A do block runs before its test. The normal continuation
             // therefore sees the exit condition, not the loop body guard.
             let until = n
@@ -194,7 +203,17 @@ impl Check<'_> {
         let Some(arg) = n.field("operand") else {
             return Unknown;
         };
-        let old = self.expr(arg);
+        // Increment autovivifies a missing key on an extensible record.
+        // A declared storage contract still checks missing fields.
+        let old = if arg.kind() == "hash_element_expression"
+            && arg.first().is_some_and(|base| {
+                let binding = self.element_binding(arg, base);
+                self.binding_bound(&binding).is_none() && self.env.contains_key(&binding)
+            }) {
+            self.probe_element(arg)
+        } else {
+            self.expr(arg)
+        };
         if arg.kind() == "hash_element_expression" {
             self.body.counters.insert(arg.text().into());
         }

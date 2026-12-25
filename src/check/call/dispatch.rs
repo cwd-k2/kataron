@@ -10,6 +10,31 @@ impl Check<'_> {
             return Some(class.clone());
         }
 
+        if site.kind() == "hash_element_expression" {
+            return self.field_class(site);
+        }
+        if site.get("operator") == "//" || site.get("operator") == "||" {
+            let right = self.instance(site.field("right")?)?;
+            let left = site.field("left")?;
+            if self.instance(left).as_ref() == Some(&right) || left.text() == "undef" {
+                return Some(right);
+            }
+        }
+        if self.body.arguments == Arguments::Original
+            && site.kind() == "array_element_expression"
+            && site.text().starts_with("$_[")
+            && let Ok(i) = site.get("index").parse::<usize>()
+            && let Some(name) = self.body.classes.get(i).filter(|s| !s.is_empty())
+        {
+            return Some(Instance::Fixed(name.clone()));
+        }
+        if self.body.open_arguments
+            && self.body.loop_exits.is_empty()
+            && self.body.arguments == Arguments::Shifted(span.start)
+            && let Some(name) = self.body.classes.first().filter(|s| !s.is_empty())
+        {
+            return Some(Instance::Fixed(name.clone()));
+        }
         if self.body.open_arguments
             && self.body.loop_exits.is_empty()
             && (self.body.arguments == Arguments::Shifted(span.start)
@@ -31,8 +56,15 @@ impl Check<'_> {
         }
         let slot = self.env.get(&self.program.binding(site))?;
         if site.kind() == "scalar"
+            && !self.body.stores.contains(&slot.def.start)
+            && let Some(i) = self.body.inputs.get(&slot.def.start)
+            && let Some(name) = self.body.classes.get(*i).filter(|s| !s.is_empty())
+        {
+            return Some(Instance::Fixed(name.clone()));
+        }
+        if site.kind() == "scalar"
             && self.body.invocant == Some(slot.def.start)
-            && !self.body.writes.contains(&slot.def.start)
+            && !self.body.stores.contains(&slot.def.start)
             && matches!(
                 slot.current,
                 Unknown | Var(_) | Record(_) | Open(..) | Hash(_)
@@ -85,12 +117,31 @@ impl Check<'_> {
             self.remember_instance(site, class)
         }
     }
-    pub(super) fn receiver(&self, site: Expr<'_>, ty: &Ty) -> Option<String> {
+    pub(in crate::check) fn receiver(&self, site: Expr<'_>, ty: &Ty) -> Option<String> {
+        if let Some(value) = Self::referent(site)
+            && self.lookup("ref").is_none()
+        {
+            return self.receiver(value, &Unknown);
+        }
         if site.text() == "__PACKAGE__" {
             return Some(self.pkg.clone());
         }
+        if let Some(name) =
+            crate::extension::literal(site).filter(|s| index::hierarchy::class_name(s))
+        {
+            return Some(name.into());
+        }
         if site.kind() == "bareword" {
             return Some(site.text().into());
+        }
+        if site.kind() == "scalar"
+            && let Some(relations::Shape::Text(s)) = self
+                .env
+                .get(&self.program.binding(site))
+                .and_then(|v| v.shape.as_deref())
+            && index::hierarchy::class_name(s)
+        {
+            return Some(s.clone());
         }
         match self.instance(site) {
             Some(Instance::Fixed(class)) => Some(class),
@@ -122,13 +173,18 @@ impl Check<'_> {
         args: &[Expr<'_>],
     ) -> Function {
         let mut f = f.clone();
-        if args.is_empty() {
+        use index::Accessor::*;
+        if f.generated == Some(ReadOnlySetter) {
+            f.sig.effects = Some(Effects::label("Exn"));
+        } else if f.generated == Some(Constructor) {
+            f.instance = Some(Instance::Invocant);
+        } else if args.is_empty() {
             if let Record(fields) | Open(fields, _) = storage
                 && let Some((ty, false)) = fields.get(name)
             {
                 f.sig.ret = ty.clone();
             }
-        } else if args.iter().all(|n| !lists::spread_node(*n)) {
+        } else if f.generated == Some(Fluent) && args.iter().all(|n| !lists::spread_node(*n)) {
             f.instance = Some(Instance::Invocant);
             f.sig.ret = storage.clone();
             f.mutates.insert(0);
@@ -136,6 +192,8 @@ impl Check<'_> {
             if let Some(class) = self.receiver(receiver, storage) {
                 f.sig.ret = Named(class);
             }
+        } else if f.generated != Some(Read) {
+            f.mutates.insert(0);
         }
         f
     }

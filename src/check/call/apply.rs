@@ -127,7 +127,24 @@ impl Check<'_> {
         }
         for i in mutates {
             if let Some((arg, actual)) = args.get(i) {
-                self.escaped(*arg, !actual.uncertain())
+                // The write summary describes named parameters and local
+                // copies extracted from @_. A write through a reference can
+                // reach the caller, but assigning to a copied number cannot.
+                if matches!(actual.defined(), Int | Num | Str | Bool | Never) {
+                    continue;
+                }
+                let identity = self.instance(*arg);
+                self.escaped(*arg, !actual.uncertain());
+                // A method mutating the referent does not rebind a lexical
+                // passed as its invocant. Preserve only dispatch, not fields.
+                if i == 0
+                    && n.kind() == "method_call_expression"
+                    && arg.kind() == "scalar"
+                    && let Some(class) = identity
+                    && let Some(slot) = self.env.get_mut(&self.program.binding(*arg))
+                {
+                    slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(class)));
+                }
             }
         }
         if let Some(t) = inferred {

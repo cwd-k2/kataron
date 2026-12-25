@@ -123,10 +123,17 @@ impl Check<'_> {
                 // Numeric equality also compares reference identities. A
                 // pair of unknowns supplies no evidence for a Num parameter.
                 let equality = matches!(op, "==" | "!=");
-                if a == Unknown && (!equality || matches!(b, Int | Num | Bool)) {
+                if a == Unknown
+                    && !self.numeric_text(left)
+                    && (!equality || matches!(b, Int | Num | Bool))
+                {
                     self.constrain(left, &Num)
                 }
-                if b == Unknown && (!equality || matches!(a, Int | Num | Bool)) {
+                if b == Unknown
+                    && !(op == "+" && left.text() == "0")
+                    && !self.numeric_text(right)
+                    && (!equality || matches!(a, Int | Num | Bool))
+                {
                     self.constrain(right, &Num)
                 }
             }

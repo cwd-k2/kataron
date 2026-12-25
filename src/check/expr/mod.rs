@@ -45,7 +45,9 @@ impl Check<'_> {
                         crate::types::Static::Value(t) => t.clone(),
                         _ => Str,
                     },
-                    _ if self.lookup(name).is_some() => self.call(n, Some((name, &[]))),
+                    _ if self.lookup(name).is_some() || self.known_function(name) => {
+                        self.call(n, Some((name, &[])))
+                    }
                     _ => {
                         // A bareword may be an imported constant or a call.
                         // Quoted strings and autoquoted hash keys stay Str.
@@ -126,11 +128,20 @@ impl Check<'_> {
                 if short && op != "//" {
                     self.refine(a, matches!(op, "&&" | "and"))
                 }
+                // A numeric use selected by another argument's literal
+                // tag must not impose a numeric type on every other tag.
+                let prior = self.body.conditional_input.clone();
+                if matches!(op, "&&" | "and")
+                    && let Some(tag) = self.input_tag(a)
+                {
+                    self.body.conditional_input = Some(tag);
+                }
                 let right = if short && b.text() == "()" {
                     Undef
                 } else {
                     self.scalar(b)
                 };
+                self.body.conditional_input = prior;
                 if right == Never
                     && matches!(op, "&&" | "and")
                     && a.get("function") == "push"
@@ -427,5 +438,40 @@ impl Check<'_> {
         } else {
             Record(fields)
         }
+    }
+}
+impl Check<'_> {
+    fn input_tag(&self, test: Expr<'_>) -> Option<index::Tag> {
+        let mut terms = vec![test];
+        let mut input = None;
+        let mut values = vec![];
+        while let Some(n) = terms.pop() {
+            if n.kind() == "parenthesized_expression" {
+                terms.push(n.first()?);
+                continue;
+            }
+            match n.get("operator") {
+                "or" | "||" => {
+                    terms.push(n.field("right")?);
+                    terms.push(n.field("left")?);
+                }
+                "eq" => {
+                    let id = self.id_of(n.field("left")?)?;
+                    if self.body.stores.contains(&id) {
+                        return None;
+                    }
+                    let i = *self.body.inputs.get(&id)?;
+                    if input.replace(i).is_some_and(|old| old != i) {
+                        return None;
+                    }
+                    values.push(crate::extension::literal(n.field("right")?)?.to_owned());
+                }
+                _ => return None,
+            }
+        }
+        Some(index::Tag {
+            input: input?,
+            values,
+        })
     }
 }

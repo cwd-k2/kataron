@@ -213,6 +213,36 @@ impl<'a> Expr<'a> {
             )
         })
     }
+    /// File scope and unconditional package blocks. A scoped package
+    /// restores imports and lexicals on exit. Do not descend into arbitrary
+    /// control flow, callbacks, or generated strings.
+    pub(crate) fn package_block(self) -> bool {
+        self.kind() == "block_statement"
+            && self.children().iter().any(|n| {
+                matches!(
+                    n.kind(),
+                    "package_statement" | "subroutine_declaration_statement"
+                )
+            })
+    }
+    pub(crate) fn module_items(self) -> Vec<(&'a str, Self)> {
+        let mut pkg = "main";
+        let mut out = vec![];
+        for item in self.children() {
+            let mut local = pkg;
+            let nested = item.package_block();
+            for stmt in if nested { item.children() } else { vec![item] } {
+                if stmt.kind() == "package_statement" && stmt.child("block").is_none() {
+                    local = stmt.get("name");
+                }
+                out.push((local, stmt));
+            }
+            if !nested {
+                pkg = local;
+            }
+        }
+        out
+    }
     pub fn top_level(self) -> bool {
         self.node.parent().is_some_and(|n| n.parent().is_none())
     }

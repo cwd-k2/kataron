@@ -86,9 +86,31 @@ def short_read_control(binary, path, raw):
     require(edits == 11, "field readers changed")
     path.write_text(guarded)
     result = check(binary, [path])[0]
-    require(not errors(result) - errors(raw) and result["errors"] <= 67
+    require(not errors(result) - errors(raw) and raw["errors"] - result["errors"] >= 40
             and result["unchecked"] <= raw["unchecked"], "short read control failed")
-    return dict(edits=edits, errors=result["errors"], unchecked=result["unchecked"])
+    # The newly indexed constructor supplies two numeric storage bounds.
+    # A failed search returns an empty list, independently of short reads.
+    site = "my ($offset, $size) = findCentralDirectoryOffset($fh);"
+    require(guarded.count(site) == 1, "directory lookup changed")
+    path.write_text(guarded.replace(
+        site, site + " return () unless defined $offset && defined $size;"))
+    checked = check(binary, [path])[0]
+    removed = errors(result) - errors(checked)
+    require(not errors(checked) - errors(result) and checked["errors"] <= 69
+            and checked["unchecked"] <= result["unchecked"]
+            and {k[1] for k in removed} == {5697, 5698}, "directory result control failed")
+    # The ZIP64 locator reads a separate buffer outside the field readers.
+    locator = 'unpack "Q<", substr($buffer,  8, 8)'
+    source = path.read_text()
+    require(source.count(locator) == 1, "locator read changed")
+    path.write_text(source.replace(locator, f'scalar({locator}) // die "short locator"'))
+    final = check(binary, [path])[0]
+    require(not errors(final) - errors(checked) and final["errors"] <= 67
+            and final["unchecked"] <= checked["unchecked"]
+            and {k[1] for k in errors(checked) - errors(final)} == {5843, 5848, 5851},
+            "locator control failed")
+    return dict(edits=edits + 2, after_reads=result["errors"], after_directory=checked["errors"],
+                errors=final["errors"], unchecked=final["unchecked"])
 
 
 def scripts(archives):
@@ -142,13 +164,14 @@ def main():
                 item["removed"] = sum((errors(previous) - errors(raw)).values())
             if name == "zipdetails":
                 item["guarded"] = short_read_control(args.binary, path, raw)
+                totals["removed_by_guards"] = raw["errors"] - item["guarded"]["errors"]
                 path.write_bytes(data)
             if name in ANNOTATIONS:
                 item["typed"] = controls(args.binary, path, raw)
             print(json.dumps(item), flush=True)
     require(totals["errors"] == len(rows), "unmatched audit entries")
     require(totals["lines"] == 25194 and totals["symbols"] >= 4006, "incomplete script coverage")
-    require(totals["unchecked"] <= 1836 and totals["errors"] <= 122, "script regression")
+    require(totals["unchecked"] <= 1450 and totals["errors"] - totals["removed_by_guards"] <= 92, "script regression")
 
 
 if __name__ == "__main__":

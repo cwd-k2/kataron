@@ -334,7 +334,21 @@ impl Check<'_> {
             None
         };
         let prior_returns = self.body.returns.len();
+        let present =
+            if !inverted && matches!(self.program.instruction(cond).op, Op::Builtin("defined")) {
+                self.program
+                    .instruction(cond)
+                    .inputs
+                    .first()
+                    .and_then(|v| self.id_of(*v))
+                    .filter(|id| self.body.optional_inputs.insert(*id))
+            } else {
+                None
+            };
         let a = self.arm(yes, tail);
+        if let Some(id) = present {
+            self.body.optional_inputs.remove(&id);
+        }
         if inverted
             && matches!(cond.text(), "wantarray" | "wantarray()")
             && yes.kind() == "return_expression"

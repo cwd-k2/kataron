@@ -27,6 +27,27 @@ impl Check<'_> {
         {
             slot.current = slot.current.defined();
         }
+        if truth {
+            self.class_guard(cond);
+        }
+        if truth
+            && self.body.numeric_tests.contains(&cond.span().start)
+            && let Some(slot) = self.env.get_mut(&self.program.binding(cond))
+        {
+            slot.numeric = true;
+        }
+        // Round-trip numeric coercion is evidence only on the equal edge.
+        if truth
+            && cond.get("operator") == "eq"
+            && let Some(l) = cond.field("left")
+            && l.get("operator") == "+"
+            && l.get("left") == "0"
+            && l.get("right") == cond.get("right")
+            && let Some(value) = cond.field("right").filter(|n| n.kind() == "scalar")
+            && let Some(slot) = self.env.get_mut(&self.program.binding(value))
+        {
+            slot.numeric = true;
+        }
         self.capture_guard(cond, truth);
         self.length_guard(cond, truth);
         self.reference_guard(cond, truth);
@@ -306,6 +327,21 @@ impl Check<'_> {
             }
             _ => return,
         };
+        let var = var.map(|v| {
+            let inner = if v.kind() == "parenthesized_expression" {
+                v.first().unwrap_or(v)
+            } else {
+                v
+            };
+            if inner.kind() == "assignment_expression" {
+                inner
+                    .field("left")
+                    .map(|l| l.field("variable").unwrap_or(l))
+                    .unwrap_or(inner)
+            } else {
+                inner
+            }
+        });
         if present
             && let Some(test) = var.filter(|x| x.kind() == "scalar")
             && let Some(id) = self.id_of(test)

@@ -44,6 +44,14 @@ impl Check<'_> {
         let id = constant_name(&self.pkg, name);
         self.constants.remove(&id);
         if !values.iter().all(|v| self.closed_constant(*v)) {
+            // The import installs a known symbol even when computing its
+            // value requires arbitrary BEGIN code. Keep that boundary visible.
+            self.constants.insert(id, Unknown);
+            self.out.emit(
+                key.span(),
+                "Unchecked",
+                "constant initializer requires evaluation",
+            );
             return;
         }
         let Tuple(mut items) = self.sequence(values.to_vec()) else {

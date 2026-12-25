@@ -22,6 +22,83 @@
       "no_upwards",
       "file_name_is_absolute",
       "path"
+    ],
+    "Test::More": [
+      "ok",
+      "is",
+      "isnt",
+      "like",
+      "unlike",
+      "pass",
+      "fail",
+      "diag",
+      "note",
+      "done_testing"
+    ],
+    "DBIx::Class::Carp": [
+      "carp",
+      "carp_once",
+      "carp_unique"
+    ],
+    "DateTime::Types": [
+      "t"
+    ],
+    "HTTP::Request::Common": [
+      "GET",
+      "POST",
+      "HEAD",
+      "PUT"
+    ],
+    "Data::Dumper": [
+      "Dumper"
+    ],
+    "File::Basename": [
+      "basename",
+      "dirname"
+    ],
+    "Params::ValidationCompiler": [
+      "validation_for"
+    ],
+    "Try::Tiny": [
+      "try",
+      "catch",
+      "finally"
+    ],
+    "Moose": [
+      "has",
+      "extends",
+      "with",
+      "around",
+      "before",
+      "after"
+    ],
+    "Specio::Declare": [
+      "declare",
+      "enum",
+      "any_can_type"
+    ],
+    "Sub::Quote": [
+      "quote_sub"
+    ],
+    "Moose::Role": [
+      "has",
+      "with",
+      "around",
+      "before",
+      "after",
+      "requires"
+    ],
+    "Moose::Util::TypeConstraints": [
+      "subtype",
+      "as",
+      "where",
+      "message",
+      "coerce",
+      "from",
+      "via"
+    ],
+    "Symbol": [
+      "gensym"
     ]
   },
   "builtins": {

@@ -81,6 +81,9 @@ pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
         return vars;
     };
     for stmt in body.children() {
+        if matches!(stmt.kind(), "comment" | "pod") {
+            continue;
+        }
         let Some(assign) = stmt.first() else { break };
         let Some(l) = assign.field("left") else { break };
         if l.kind() != "variable_declaration" {
@@ -93,7 +96,14 @@ pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
                 break;
             }
             vars.push(v)
-        } else if vars.is_empty() && assign.get("right") == "@_" {
+        } else if matches!(
+            assign
+                .get("right")
+                .split_whitespace()
+                .collect::<String>()
+                .as_str(),
+            "@_" | "(shift,@_)" | "(shift(),@_)"
+        ) {
             vars.extend(
                 l.children()
                     .into_iter()
@@ -107,7 +117,41 @@ pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
     vars
 }
 
-pub(crate) fn result_bound(f: &mut Function, body: Ty) {
+pub(crate) const LIST_PREFIX: usize = 8;
+
+// A recursive list producer can add a slot on every pass. Once a
+// growing prefix is established, retain a bound on its elements without
+// promising a finite arity. The scalar projection is independent.
+fn recursive_list(previous: &Ty, result: &Ty) -> Option<Ty> {
+    fn list(t: &Ty) -> Option<&Ty> {
+        if let Union(arms) = t
+            && arms.len() == 2
+            && arms.contains(&Undef)
+        {
+            return arms.iter().find(|t| **t != Undef);
+        }
+        Some(t)
+    }
+    // Optional branches may have already widened the tail slots. Growth
+    // can then appear between a stable prefix and a stable suffix.
+    fn extends(a: &[Ty], b: &[Ty]) -> bool {
+        let shared = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+        b.ends_with(&a[shared..])
+    }
+    let elem = match (list(previous)?, list(result)?) {
+        (Tuple(a), Tuple(b)) if a.len() >= LIST_PREFIX && b.len() > a.len() && extends(a, b) => {
+            b.iter().cloned().fold(Never, Ty::join)
+        }
+        (Context(_, old), Array(elem)) if matches!(old.as_ref(), Array(_)) => *elem.clone(),
+        _ => return None,
+    };
+    Some(Context(Box::new(Unknown), Box::new(elem.array())))
+}
+
+pub(crate) fn result_bound(f: &mut Function, mut body: Ty, recursive: bool) {
+    if recursive && let Some(list) = recursive_list(&f.sig.ret, &body) {
+        body = list;
+    }
     // Avoid retaining an exponentially growing result for recursive
     // structural calls. Callers will see an unchecked result.
     // Once widened, never restart the same growth from Unknown in this snapshot.

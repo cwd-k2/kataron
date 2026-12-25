@@ -224,6 +224,25 @@ impl Check<'_> {
         }
         let numeric = rhs.is_some_and(|r| self.numeric_text(r));
         self.define(var, annotation, t.clone());
+        if self.body.open_arguments
+            && var.kind() == "scalar"
+            && self.body.loop_exits.is_empty()
+            && let Some(src) = rhs
+        {
+            let index = if self.body.arguments == Arguments::Shifted(src.span().start) {
+                Some(0)
+            } else if self.body.arguments == Arguments::Original
+                && src.kind() == "array_element_expression"
+                && src.text().starts_with("$_[")
+            {
+                src.get("index").parse::<usize>().ok()
+            } else {
+                None
+            };
+            if let Some(i) = index {
+                self.body.inputs.entry(var.span().start).or_insert(i);
+            }
+        }
         if numeric {
             self.env
                 .get_mut(&self.program.binding(var))
@@ -232,6 +251,15 @@ impl Check<'_> {
         }
         if let Some(rhs) = rhs {
             self.relate(var, rhs);
+            if let Some(i) = self.body.inputs.get(&var.span().start)
+                && let Some(name) = self.body.classes.get(*i).filter(|s| !s.is_empty())
+                && let Some(slot) = self.env.get_mut(&self.program.binding(var))
+            {
+                slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(
+                    index::Instance::Fixed(name.clone()),
+                )));
+            }
+            self.describe_instance(var);
             self.alias(var, rhs)
         }
         t

@@ -110,7 +110,7 @@ my $arg=$ARGV[0];
             ("$head", "Str | Undef"),
             ("$next", "Str"),
             ("$arg", "Str | Undef"),
-            ("$value", "Unchecked"),
+            ("$value", "T1"),
         ],
     );
     let r = analyze("sub read_row[Pure](): Str { <STDIN> // '' }");

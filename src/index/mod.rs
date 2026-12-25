@@ -1,5 +1,6 @@
 pub(crate) mod contract;
 mod data;
+mod generated;
 pub(crate) mod hierarchy;
 pub(crate) mod lookup;
 pub(crate) mod objects;
@@ -20,7 +21,49 @@ pub(crate) enum Instance {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Accessor {
+    Fluent,
+    Property,
+    Read,
+    Write,
+    ReadOnlySetter,
+    Constructor,
+    Group,
+}
+/// Finite evidence that can be forwarded without leaking lexical
+/// variables or recursively embedding function types in the index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ArgumentKind {
+    Int,
+    Number,
+    Text,
+    Bool,
+    Absent,
+    Dynamic,
+}
+
+/// A row constraint on one positional argument of an unannotated sub.
+/// None denotes invoking the value itself, rather than a named member.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Demand {
+    pub input: usize,
+    pub method: Option<String>,
+    pub arguments: Vec<ArgumentKind>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Tag {
+    pub input: usize,
+    pub values: Vec<String>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Demands {
+    pub calls: std::collections::BTreeSet<Demand>,
+    pub numeric: std::collections::BTreeSet<(Tag, usize)>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Function {
+    pub demands: Demands,
+    pub generated: Option<Accessor>,
     pub instance: Option<Instance>,
     pub widened: bool,
     pub mutates: std::collections::BTreeSet<usize>,
@@ -52,7 +95,11 @@ pub(crate) mod infer;
 pub(crate) use infer::implicit_parameters;
 pub(crate) fn declarations(root: Expr<'_>) -> Vec<(&str, Expr<'_>)> {
     let mut pkg = "main";
-    let mut out = vec![];
+    let mut out = root
+        .module_items()
+        .into_iter()
+        .filter(|(_, n)| !n.top_level() && n.kind() == "subroutine_declaration_statement")
+        .collect::<Vec<_>>();
     for n in root.declaration_candidates() {
         match n.kind() {
             "package_statement" if n.top_level() && n.child("block").is_none() => {
@@ -88,7 +135,11 @@ pub(crate) fn collect<'a>(
     root.report_errors(out);
     let items = declarations(root);
     let mut packages = BTreeMap::new();
-    let statements = root.children();
+    let statements = root
+        .module_items()
+        .into_iter()
+        .map(|(_, s)| s)
+        .collect::<Vec<_>>();
     let mut primary = "main";
     for pkg in std::iter::once("main").chain(
         statements
@@ -234,6 +285,8 @@ pub(crate) fn collect<'a>(
             .insert(
                 id.clone(),
                 Function {
+                    demands: Default::default(),
+                    generated: None,
                     instance: None,
                     widened: false,
                     mutates: Default::default(),
@@ -261,6 +314,7 @@ pub(crate) fn collect<'a>(
         }
     }
     objects::collect(path, root, idx);
+    generated::collect(path, root, idx);
     Scope {
         hierarchy: Default::default(),
         defaults: Default::default(),

@@ -16,7 +16,9 @@ impl Batch<'_> {
         reports: &mut Reports,
         supplied: Option<&crate::Certificates>,
     ) {
-        let limit = idx.len().clamp(2, 256);
+        // Small workspaces also need enough passes for growing recursive lists
+        // to reach their element bound and for callers to consume it.
+        let limit = idx.len().clamp(index::infer::LIST_PREFIX + 4, 256);
         let mut dirty: BTreeSet<_> = self.programs.keys().map(|s| (*s).clone()).collect();
         // Never drop a read made during an earlier inference round. Even
         // provisional types can affect which call targets a body consults.

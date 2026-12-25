@@ -1,5 +1,7 @@
 # Backend and inference audit
 
+This page records the baseline for the [dispatch audit](dispatch.md), which revisits the six findings and the coverage target.
+
 Compared with [the preceding develop revision](https://github.com/cwd-k2/typist/commit/1df587aa732a3c7ece449019d9e3efe0eda12333). Each release is checked independently with project rules disabled. The runner verifies the source digests. The older audit pages retain their original point-in-time comparisons.
 
 | Input | Previous errors | Errors | Previous Unchecked | Unchecked |
@@ -8,7 +10,7 @@ Compared with [the preceding develop revision](https://github.com/cwd-k2/typist/
 | 4 additional distributions | 31 | 31 | 1,796 | 1,784 |
 | 21 scripts | 122 | 121 | 1,836 | 1,824 |
 
-The 22 libraries have 18,467 hints, down 2,029 from 20,496. The goal of at most 10,248 remains open. Of 33,196 matching declarations, 105 lost their last unknown component and one gained an unknown component. In Plack’s file watcher the loop variable was previously inferred as `Never`. The watcher callback supplies the array but its event type remains unknown.
+The 22 libraries have 18,467 hints, down 2,029 from 20,496. The goal of at most 10,248 was still open at this revision. Of 33,196 matching declarations, 105 lost their last unknown component and one gained an unknown component. In Plack’s file watcher the loop variable was previously inferred as `Never`. The watcher callback supplies the array but its event type remains unknown.
 
 The largest remaining categories are 11,906 unresolved method calls, 3,044 unresolved function calls and 1,061 unresolved barewords. A resolved method may still return an unknown type. For example, a literal accessor declaration establishes a method and its setter convention, but its default alone does not establish the type of an arbitrary getter result. A reduction in hints is therefore separate from the count of fully inferred declarations.
 

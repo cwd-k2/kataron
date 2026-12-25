@@ -1,7 +1,19 @@
 {
   "Mojo::Base": {
     "base": "-base",
-    "options": ["-strict", "-async_await", "-signatures"],
+    "options": [
+      "-strict",
+      "-async_await",
+      "-signatures"
+    ],
     "accessor": "has"
+  },
+  "Type::Library": {
+    "base": "-base",
+    "options": [
+      "-utils",
+      "-declare"
+    ],
+    "accessor": ""
   }
 }

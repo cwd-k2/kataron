@@ -66,6 +66,8 @@ fn observations(
 
 fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
     Function {
+        demands: Default::default(),
+        generated: None,
         instance: None,
         widened: false,
         mutates: Default::default(),

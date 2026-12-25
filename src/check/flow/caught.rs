@@ -16,6 +16,9 @@ impl Check<'_> {
         self.body.text_cases = std::mem::take(&mut outer.text_cases);
         self.body.open_arguments = outer.open_arguments;
         self.body.invocant = outer.invocant;
+        self.body.routine.clone_from(&outer.routine);
+        self.body.classes = outer.classes;
+        self.body.stores.clone_from(&outer.stores);
         self.body.arguments = outer.arguments;
         self.body.facts = outer.facts.clone();
         let tail = self.block(block, true);
@@ -43,6 +46,8 @@ impl Check<'_> {
             &effects,
         );
         self.body.uncertain |= inner.uncertain;
+        self.body.demands.calls.extend(inner.demands.calls);
+        self.body.demands.numeric.extend(inner.demands.numeric);
         self.body.writes.extend(inner.writes);
         self.body.constraints = inner.constraints;
         self.body.text_cases = inner.text_cases;

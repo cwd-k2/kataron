@@ -50,7 +50,7 @@ impl Probe {
     }
 }
 
-pub(super) fn enter(env: &mut Env, input: &Input) {
+pub(in crate::check) fn enter(env: &mut Env, input: &Input) {
     for slot in env.values_mut() {
         if let Some(ty) = input.get(&slot.def.start) {
             slot.current = ty.clone();
@@ -59,7 +59,7 @@ pub(super) fn enter(env: &mut Env, input: &Input) {
 }
 
 impl Check<'_> {
-    pub(super) fn sibling_entries(&mut self, stmts: &[Expr<'_>]) -> Entries {
+    pub(in crate::check) fn sibling_entries(&mut self, stmts: &[Expr<'_>]) -> Entries {
         let mut entries = Entries::new();
         if self.body.preview {
             return entries;

@@ -63,7 +63,16 @@ impl Check<'_> {
                 }
                 let item = items.remove(if front { 0 } else { items.len() - 1 });
                 if let Some(slot) = self.env.get_mut(&key) {
-                    slot.current = Tuple(items)
+                    // The inferred @_ tuple describes only the consumed
+                    // prefix. The remainder may still feed a loop or map.
+                    slot.current = if self.body.open_arguments
+                        && items.is_empty()
+                        && matches!(&key, Binding::Named(name) if name == "@_")
+                    {
+                        Unknown.array()
+                    } else {
+                        Tuple(items)
+                    }
                 }
                 item
             }

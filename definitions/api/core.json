@@ -1,0 +1,326 @@
+{
+  "functions": {
+    "UNIVERSAL": {
+      "isa DOES": "Bool/2",
+      "can": "Code?/2"
+    },
+    "POSIX": {
+      "floor ceil": "Num/1",
+      "strftime": "Str/2",
+      "fmod": "Num/2",
+      "setlocale": "Str?",
+      "WIFEXITED WIFSIGNALED WIFSTOPPED": "Bool/1",
+      "WEXITSTATUS WTERMSIG WSTOPSIG": "Int/1"
+    },
+    "Time::Local": {
+      "timegm timelocal timegm_modern timelocal_modern": "Int/6"
+    },
+    "Time::HiRes": {
+      "time clock_gettime": "Num",
+      "sleep usleep alarm": "Num",
+      "tv_interval": "Num/1",
+      "gettimeofday": "TimeOfDay"
+    },
+    "overload": {
+      "StrVal": "Str/1",
+      "Overloaded": "Bool/1",
+      "Method": "Code?/2"
+    },
+    "Params::Util": {
+      "_SCALAR0 _ARRAY0 _STRING _HASH0 _CODE _ARRAY _HASH _SCALAR _OBJECT": "CheckedInstance/1",
+      "_INSTANCE": "CheckedInstance/2"
+    },
+    "Sub::Quote": {
+      "quote_sub": "Code/1",
+      "quotify sanitize_identifier": "Str/1",
+      "quoted_from_sub": "Scalar/1"
+    },
+    "Scalar::Util": {
+      "dualvar": "Scalar/2",
+      "isdual": "Bool/1",
+      "tainted": "Bool/1",
+      "isweak readonly": "Bool/1",
+      "openhandle": "CheckedInstance/1"
+    },
+    "Carp": {
+      "longmess shortmess": "Str"
+    },
+    "Digest::MD5": {
+      "md5 md5_hex md5_base64": "Str"
+    },
+    "MIME::Base64": {
+      "encode_base64 decode_base64": "Str/1"
+    },
+    "Data::Dumper": {
+      "Dumper": "Str"
+    },
+    "Storable": {
+      "freeze nfreeze": "Str/1",
+      "dclone": "Scalar/1"
+    },
+    "HTTP::Status": {
+      "RC_OK RC_NOT_FOUND RC_BAD_REQUEST RC_INTERNAL_SERVER_ERROR RC_NOT_IMPLEMENTED RC_FORBIDDEN RC_UNAUTHORIZED RC_FOUND RC_MOVED_PERMANENTLY RC_REQUEST_TIMEOUT RC_NOT_MODIFIED RC_SERVICE_UNAVAILABLE RC_BAD_GATEWAY RC_REQUEST_ENTITY_TOO_LARGE RC_METHOD_NOT_ALLOWED RC_NO_CONTENT": "Int",
+      "status_message": "Str?/1",
+      "is_error is_success is_redirect is_client_error is_server_error": "Bool/1"
+    },
+    "HTTP::Date": {
+      "time2str": "Str",
+      "str2time": "Int?/1"
+    },
+    "File::Basename": {
+      "basename dirname": "Str/1",
+      "fileparse": "Scalar/1"
+    },
+    "Cwd": {
+      "abs_path getcwd cwd": "Str?"
+    },
+    "utf8": {
+      "encode upgrade": "Scalar/1",
+      "decode downgrade": "Bool/1"
+    },
+    "B": {
+      "svref_2object": "@B::OBJECT/1"
+    },
+    "List::Util": {
+      "any all none notall": "Bool/1"
+    },
+    "List::MoreUtils": {
+      "firstidx": "Int/1"
+    },
+    "Sub::Util": {
+      "set_subname set_prototype": "Code/2",
+      "subname": "Str/1"
+    },
+    "XSLoader": {
+      "load": "Install"
+    },
+    "Try::Tiny": {
+      "try catch finally": "Scalar"
+    },
+    "Fcntl": {
+      "SEEK_SET SEEK_CUR SEEK_END O_CREAT O_RDWR O_RDONLY O_WRONLY O_EXCL O_TRUNC O_APPEND LOCK_EX LOCK_SH LOCK_UN": "Int"
+    },
+    "re": {
+      "is_regexp": "Bool/1"
+    },
+    "threads::shared": {
+      "share": "Scalar/1"
+    },
+    "URI::Escape": {
+      "uri_unescape uri_escape uri_escape_utf8": "Str/1"
+    },
+    "Term::ANSIColor": {
+      "red green yellow blue cyan magenta white bold": "Str",
+      "colorstrip": "Str",
+      "RED GREEN YELLOW BLUE MAGENTA CYAN WHITE RESET BOLD": "Str"
+    },
+    "Symbol": {
+      "gensym": "Scalar"
+    },
+    "Module::Load": {
+      "load": "Install/1"
+    },
+    "Encode": {
+      "encode decode encode_utf8 decode_utf8": "Str/1"
+    },
+    "Crypt::Misc": {
+      "decode_b64 encode_b64": "Str/1"
+    },
+    "Socket": {
+      "IPPROTO_TCP SOL_SOCKET SO_REUSEADDR SO_ERROR TCP_NODELAY SOCK_STREAM AF_INET AF_INET6 SOCK_DGRAM": "Int"
+    },
+    "IO::Poll": {
+      "POLLIN POLLPRI POLLOUT POLLERR POLLHUP POLLNVAL": "Int"
+    },
+    "Clone": {
+      "clone": "Scalar/1"
+    },
+    "Context::Preserve": {
+      "preserve_context": "Scalar"
+    },
+    "builtin": {
+      "is_bool is_weak created_as_number created_as_string": "Bool/1",
+      "true false": "Bool",
+      "stringify": "Str/1"
+    },
+    "mro": {
+      "get_linear_isa": "Scalar/1",
+      "get_mro": "Str/1"
+    },
+    "Sub::Name": {
+      "subname": "Code/2"
+    }
+  },
+  "methods": {
+    "PPI::Element": {
+      "parent sprevious_sibling snext_sibling next_sibling previous_sibling": "@PPI::Element",
+      "document": "@PPI::Document"
+    },
+    "PPI::Node": {
+      "child schild first_element last_element": "@PPI::Element"
+    },
+    "PPI::Token": {
+      "set_class": "@PPI::Token"
+    },
+    "PPI::Tokenizer": {
+      "get_token": "@PPI::Token",
+      "_finalize_token": "@PPI::Token"
+    },
+    "Template::Context": {
+      "stash": "@Template::Stash",
+      "template": "@Template::Document"
+    },
+    "Template::Parser": {
+      "factory": "@Template::Directive"
+    },
+    "Data::Dumper": {
+      "new Indent Sortkeys Terse Purity Deepcopy Useqq": "Self",
+      "Dump": "Str"
+    },
+    "IO::Handle": {
+      "new": "Self",
+      "autoflush close flush": "Bool",
+      "fileno syswrite sysread": "Int?",
+      "getline": "Str?"
+    },
+    "IO::File": {
+      "new new_tmpfile": "Self"
+    },
+    "B::OBJECT": {
+      "FLAGS REFCNT": "Int"
+    },
+    "B::GV": {
+      "NAME FILE": "Str",
+      "LINE": "Int"
+    },
+    "Net::FTP": {
+      "new": "Self",
+      "code": "Int",
+      "message": "Str",
+      "login cwd binary ascii supported restart quit": "Bool",
+      "get put retr list size mdtm": "Scalar"
+    },
+    "IO::Socket": {
+      "new": "Self",
+      "connected blocking": "Bool",
+      "peerhost sockhost": "Str?",
+      "peerport sockport": "Int?"
+    },
+    "IO::Poll": {
+      "new": "Self",
+      "mask poll events": "Int",
+      "remove": "Scalar"
+    },
+    "File::Temp": {
+      "new newdir": "Self",
+      "filename dirname": "Str"
+    },
+    "DateTime::Format::Strptime": {
+      "new": "Self",
+      "parse_datetime": "@DateTime/1",
+      "format_datetime": "Str/1"
+    },
+    "SQL::Translator": {
+      "new": "Self",
+      "schema": "@SQL::Translator::Schema",
+      "translate": "Scalar"
+    },
+    "IO::Select": {
+      "new": "Self",
+      "add remove can_read can_write": "Scalar"
+    },
+    "IO::Dir": {
+      "new": "Self",
+      "read": "DirectoryEntries",
+      "close": "Bool"
+    },
+    "POSIX::SigSet": {
+      "new": "Self"
+    },
+    "Scope::Guard": {
+      "new": "Self",
+      "dismiss": "Scalar"
+    },
+    "Email::MessageID": {
+      "new": "Self",
+      "as_string": "Str"
+    },
+    "Cpanel::JSON::XS": {
+      "new canonical ascii utf8 allow_nonref": "Self",
+      "encode": "Str/1",
+      "decode": "Scalar/1"
+    },
+    "HTTP::Headers::Fast": {
+      "new clone": "Self",
+      "header content_type": "Str?",
+      "push_header remove_header": "Scalar/1"
+    },
+    "Class::Method::Modifiers": {
+      "install_modifier": "Install"
+    }
+  },
+  "parameters": {
+    "PPI::Token": {
+      "__TOKENIZER__on_char __TOKENIZER__on_line_start __TOKENIZER__on_line_end __TOKENIZER__commit __TOKENIZER__scan_for_end __TOKENIZER__is_an_attribute": [
+        "",
+        "PPI::Tokenizer"
+      ]
+    },
+    "PPI::Structure": {
+      "__LEXER__closes": [
+        "",
+        "PPI::Token"
+      ]
+    },
+    "Template::Document": {
+      "process": [
+        "",
+        "Template::Context"
+      ]
+    }
+  },
+  "fields": {
+    "PPI::Tokenizer": {
+      "class": "PPI::Token",
+      "token": "PPI::Token"
+    }
+  },
+  "builtins": {
+    "__FILE__ __PACKAGE__": "Str",
+    "__LINE__": "Int",
+    "__SUB__": "Code?",
+    "tie tied": "Scalar/1",
+    "untie": "Scalar/1",
+    "kill": "Int/1",
+    "fork": "Int?",
+    "sleep alarm": "Int",
+    "chop": "Str",
+    "select": "Scalar",
+    "readdir": "DirectoryEntries/1",
+    "rewinddir seekdir": "Void/1",
+    "umask": "Int",
+    "wait waitpid system": "Int",
+    "localtime gmtime": "Str",
+    "quotemeta ucfirst lcfirst": "Str",
+    "tell telldir": "Int",
+    "chmod unlink": "Int",
+    "binmode flock mkdir rmdir rename chdir pipe": "Bool",
+    "prototype": "Str?",
+    "exec": "Bool"
+  },
+  "tags": {
+    "Term::ANSIColor": {
+      ":constants": [
+        "RED",
+        "GREEN",
+        "YELLOW",
+        "BLUE",
+        "MAGENTA",
+        "CYAN",
+        "WHITE",
+        "RESET",
+        "BOLD"
+      ]
+    }
+  }
+}

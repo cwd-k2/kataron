@@ -230,6 +230,12 @@ fn run() -> Result<u8, String> {
                     if let Some(uses) = report.guarded_uses.get(&s.span.start) {
                         entry["guardedUses"] = json!(uses);
                     }
+                    if let Some(req) = report.requirements.get(&s.span.start) {
+                        entry["requiresCalls"] = json!(req);
+                    }
+                    if let Some(class) = report.dispatch.get(&s.span.start) {
+                        entry["dispatchClass"] = json!(class);
+                    }
                     symbols.push(entry)
                 } else {
                     println!(
@@ -240,6 +246,15 @@ fn run() -> Result<u8, String> {
                         s.notation()
                     );
                     if explain {
+                        if let Some(class) = report.dispatch.get(&s.span.start) {
+                            println!("    dispatch class: {class}");
+                        }
+                        if let Some(req) = report.requirements.get(&s.span.start) {
+                            println!(
+                                "    requires calls: {}",
+                                req.iter().cloned().collect::<Vec<_>>().join(", ")
+                            );
+                        }
                         if let Some(uses) = report.guarded_uses.get(&s.span.start) {
                             println!(
                                 "    guarded uses: {}",

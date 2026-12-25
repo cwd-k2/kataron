@@ -185,7 +185,16 @@ impl Server {
             let mut lines = vec![];
             if let Some(s) = symbol {
                 lines.push(format!("{}: {}", s.name, display(s)));
+                if let Some(class) = r.dispatch.get(&s.span.start) {
+                    lines.push(format!("dispatch class: {class}"));
+                }
                 if s.declaration {
+                    if let Some(req) = r.requirements.get(&s.span.start) {
+                        lines.push(format!(
+                            "requires calls: {}",
+                            req.iter().cloned().collect::<Vec<_>>().join(", ")
+                        ));
+                    }
                     if let Some(uses) = r.guarded_uses.get(&s.span.start) {
                         lines.push(format!(
                             "guarded uses: {}",

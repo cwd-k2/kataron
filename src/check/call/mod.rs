@@ -1,7 +1,9 @@
+pub(super) mod api;
 mod append;
 mod apply;
 mod arguments;
 pub(super) mod builtins;
+mod demands;
 mod dispatch;
 pub(super) mod external;
 mod io;
@@ -147,6 +149,9 @@ impl Check<'_> {
         let mut inferred = None;
         let mut retry = None;
         let mut effect_key = None;
+        let mut interface = None;
+        let mut owner = None;
+        let mut demands = None;
         let mut args = vec![];
         let resolved = if method {
             let Some(receiver) = n.field("invocant") else {
@@ -159,12 +164,26 @@ impl Check<'_> {
                     return t;
                 }
             }
-            let recv = if receiver.kind() == "bareword" {
+            let factory = receiver.kind() == "bareword"
+                && receiver.text().contains("::")
+                && api::function(receiver.text())
+                    .is_some_and(|s| s.starts_with('@') && !s.contains('/'))
+                && !self.idx.get(receiver.text()).is_some_and(|f| f.annotated);
+            let recv = if factory {
+                self.call(receiver, Some((receiver.text(), &[])))
+            } else if receiver.kind() == "bareword" {
                 Str
             } else {
                 self.expr(receiver)
             };
-            let pkg = self.receiver(receiver, &recv);
+            let pkg =
+                if factory && let Some(index::Instance::Fixed(class)) = self.instance(receiver) {
+                    Some(class)
+                } else {
+                    self.receiver(receiver, &recv)
+                };
+            interface = pkg.as_deref().and_then(|cls| self.api_method(cls, name));
+            owner = pkg.clone();
             effect_key = pkg.as_ref().map(|pkg| qualify(pkg, name));
             args.push((receiver, recv));
             let dispatch = if name.starts_with("SUPER::") {
@@ -172,18 +191,53 @@ impl Check<'_> {
             } else {
                 pkg.as_deref()
             };
+            let next;
+            let member = if name == "next::method"
+                && !self.body.routine.is_empty()
+                && dispatch == Some(&self.pkg)
+            {
+                next = format!("SUPER::{}", self.body.routine);
+                next.as_str()
+            } else {
+                name
+            };
             dispatch
-                .and_then(|class| self.hierarchy.resolve(&self.idx, class, name))
-                .map(|(f, fluent)| {
+                .and_then(|class| self.hierarchy.resolve(&self.idx, class, member))
+                .map(|f| {
+                    if f.annotated {
+                        interface = None;
+                    }
                     let specialized;
-                    let f = if fluent {
+                    let f = if f.generated.is_some() {
+                        if f.generated == Some(index::Accessor::ReadOnlySetter) {
+                            self.out.emit(
+                                n.span(),
+                                "TypeMismatch",
+                                format!("{name} is a read-only setter"),
+                            );
+                        }
                         specialized = self.accessor(f, receiver, &args[0].1, name, &nodes);
                         &specialized
                     } else {
                         f
                     };
+                    let mut sig = f.sig.clone();
+                    // A virtual call may reach an override of a throwing
+                    // base implementation. Only a contract or a direct
+                    // dispatch can establish that control never returns.
+                    if sig.ret == Never
+                        && !f.annotated
+                        && !name.starts_with("SUPER::")
+                        && !interface.is_some_and(|s| s.split('/').next() == Some("Never"))
+                        && (factory
+                            || receiver.kind() != "bareword"
+                                && crate::extension::literal(receiver).is_none())
+                    {
+                        sig.ret = Unknown;
+                        sig.effects = None;
+                    }
                     if let Some(key) = n.field("method") {
-                        self.symbol(key, Fn(Box::new(f.sig.clone())), f.def.clone(), false)
+                        self.symbol(key, Fn(Box::new(sig.clone())), f.def.clone(), false)
                     }
                     if let Some(result) = &f.instance {
                         let class = match result {
@@ -197,10 +251,13 @@ impl Check<'_> {
                         }
                     }
                     numeric_context = !f.annotated;
+                    self.body.recursive |=
+                        self.body.definition == Some(f.def.span.start) && self.path == f.def.file;
+                    demands = Some(f.demands.clone());
                     parameters = f.parameters.clone();
                     mutates.clone_from(&f.mutates);
                     variadic = f.variadic;
-                    (f.minimum, f.sig.clone())
+                    (f.minimum, sig)
                 })
         } else if n.kind() == "coderef_call_expression" {
             if let Some(var) = n.first() {
@@ -241,6 +298,9 @@ impl Check<'_> {
                 }
                 numeric_context = !f.annotated;
                 mutates.clone_from(&f.mutates);
+                self.body.recursive |=
+                    self.body.definition == Some(f.def.span.start) && self.path == f.def.file;
+                demands = Some(f.demands.clone());
                 parameters = f.parameters.clone()
             }
             let qualified = self
@@ -251,6 +311,9 @@ impl Check<'_> {
             if let Some(t) = self.named_arguments(n, &qualified, &nodes) {
                 return t;
             }
+            if !local.as_ref().is_some_and(|f| f.annotated) {
+                interface = api::function(&qualified);
+            }
             effect_key = Some(qualified.clone());
             // Explicit source contracts take precedence over external models.
             variadic = local.as_ref().is_some_and(|f| f.variadic);
@@ -259,6 +322,7 @@ impl Check<'_> {
                 match self.rules.call(&qualified, &nodes, None, self.names) {
                     Ok(model) => {
                         if model.modeled {
+                            interface = None;
                             numeric_context = false;
                             variadic = false;
                             chosen = model.signature.map(|sig| (sig.args.len(), sig));
@@ -288,6 +352,9 @@ impl Check<'_> {
             if let Some(t) = self.builtin(n, name, &nodes) {
                 return t;
             }
+            if interface.is_none() {
+                interface = api::builtin(name);
+            }
         }
         if resolved.is_none()
             && direct.is_some()
@@ -299,7 +366,8 @@ impl Check<'_> {
                 return result;
             }
         }
-        let Some(spread) = self.arguments(name, &nodes, resolved.as_ref(), &mut args) else {
+        let Some(spread) = self.arguments(name, &nodes, variadic, resolved.as_ref(), &mut args)
+        else {
             return Never;
         };
         if n.kind() == "coderef_call_expression"
@@ -338,6 +406,7 @@ impl Check<'_> {
         if let Some(key) = retry {
             match self.rules.call(&key, &nodes, Some(&args), self.names) {
                 Ok(model) if model.modeled => {
+                    interface = None;
                     variadic = false;
                     inferred = model.result;
                     resolved = model.signature.map(|s| (s.args.len(), s));
@@ -387,7 +456,42 @@ impl Check<'_> {
                 self.symbol(key, Fn(Box::new(sig)), def, false)
             }
         }
-        if let Some(target) = resolved {
+        if resolved.is_none()
+            && !unmatched
+            && inferred.is_none()
+            && let Some(model) = effect_key
+                .as_deref()
+                .and_then(|key| external::model(key, method))
+        {
+            let open = self.body.open_arguments && nodes.iter().any(|v| v.text() == "@_");
+            return self.library_call(n, model, &args[usize::from(method)..], spread || open);
+        }
+        if let Some(spec) = interface
+            && !unmatched
+            && inferred.is_none()
+            && let Some(value) = self.interface_result(
+                n,
+                spec,
+                &args[usize::from(method)..],
+                owner.as_deref(),
+                resolved.as_ref().map(|(_, sig)| &sig.ret),
+                spread || self.body.open_arguments && nodes.iter().any(|v| v.text() == "@_"),
+            )
+            && resolved.is_none()
+        {
+            return value;
+        }
+        if let Some(mut target) = resolved {
+            if method
+                && numeric_context
+                && !spread
+                && let Some(class) = owner.as_deref()
+            {
+                self.apply_postconditions(n, class, name, &args, &mut target.1.ret);
+            }
+            if !spread && let Some(req) = demands {
+                self.check_demands(n, &req, &args);
+            }
             return self.apply_call(
                 n,
                 name,
@@ -409,15 +513,6 @@ impl Check<'_> {
         }
         if unmatched {
             return self.unresolved(n, &args, format!("no rule matches the arguments of {name}"));
-        }
-        // Use the resolved qualified name after source and project rules.
-        // Pass already evaluated arguments, excluding a method invocant.
-        if let Some(model) = effect_key
-            .as_deref()
-            .and_then(|key| external::model(key, method))
-        {
-            let open = self.body.open_arguments && nodes.iter().any(|v| v.text() == "@_");
-            return self.library_call(n, model, &args[usize::from(method)..], spread || open);
         }
         if method {
             if name == "can" && args.len() == 2 && !spread {
@@ -455,7 +550,20 @@ impl Check<'_> {
                 self.body.uncertain = true;
                 return Bool;
             }
+            if !spread
+                && crate::rules::identifier(name)
+                && self.demand(args[0].0, &args[0].1, Some(name), &args[1..])
+            {
+                return Unknown;
+            }
             return self.unresolved(n, &args[1..], format!("unresolved method {name}"));
+        }
+        if !spread
+            && n.kind() == "coderef_call_expression"
+            && let Some(site) = n.first()
+            && self.demand(site, &Unknown, None, &args)
+        {
+            return Unknown;
         }
         match name {
             "defined" | "exists" | "delete" => {

@@ -67,3 +67,20 @@ A capture in a supported literal pattern is a string. A successful match can est
 `example/extension/Local/Objects.pm` is a Perl provider for a small subset of Moo and Mouse declarations. It recognizes literal attribute names and option patterns. One rule produces a method signature, another a named constructor parameter. A read-only attribute gets a getter. A writable attribute also accepts an updated value. An optional attribute can return undef.
 
 The provider owns these framework conventions. The shared analyzer supplies source observations, checks named arguments, resolves methods and records definition sites. The included manifest suffices for static analysis. Actually running the framework example requires its optional modules. Dynamic option lists and arbitrary validators need their own rules. See the [provider interface](../rules/providers.md#source-interface).
+
+## Inferred call requirements
+
+An unannotated Perl routine can require a particular operation without naming a class.
+
+```perl
+use HTTP::Request::Common qw(GET);
+my $req = GET('https://example.test');
+sub verb { my $r = shift; $r->method }
+my $value = verb($req);
+```
+
+Run `kataron-check --types --json example.pl` on this fragment, use `--types --explain` for plain text, or hover over the declarations in the editor. The entry for `$req` carries `dispatchClass` with value `HTTP::Request`. This allows method lookup even when the object's private storage is unknown. The entry for `verb` carries `requiresCalls` with `arg 1: method/0`. The index counts parameters from one and the arity excludes the receiver.
+
+A caller must supply a receiver supporting the operation. A wrapper can pass the requirement to its own caller. The checker tests available signatures, including primitive argument types for explicitly annotated members. It keeps the open routine's return type and effects uncertain when the operation alone cannot establish them. Code outside the workspace may still violate the requirement. A computed member name, a reassigned input or an unknown argument expansion can leave the original call unchecked.
+
+Bundled interfaces describe selected parts of external APIs. They can establish a class independently of storage, describe a possibly absent scalar, and require evidence for a more precise result. An explicit source contract takes precedence. Use [provider rules](../rules/providers.md) for application-specific signatures.
