@@ -1,31 +1,12 @@
-//! Resolve dependencies of an individual source. Directory scans already
-//! include every declaration under their root and need no extra discovery.
-use super::{Document, Workspace};
-use crate::{
-    rules::identifier,
-    source::{is_interface, is_source},
-};
+//! Resolve local dependencies for a single source. The Perl filter can
+//! additionally read Kataron-enabled .pm files from its own interpreter.
+use super::{Document, PerlPath, Workspace};
+use crate::source::{is_interface, is_source};
 use std::{
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
 };
-
-pub(crate) fn qualified(name: &str) -> bool {
-    name.split("::").all(identifier)
-}
-
-impl Document {
-    /// Literal module names used to resolve external declarations.
-    pub fn provider_imports(&self) -> impl Iterator<Item = &str> {
-        self.root()
-            .children()
-            .into_iter()
-            .filter(|n| n.kind() == "use_statement")
-            .map(|n| n.get("module"))
-            .filter(|name| *name != "Kataron" && qualified(name))
-    }
-}
 
 // Keep the entry's module roots for imports made by its dependencies.
 // Do not walk up to a different project or consult the process cwd.
@@ -60,13 +41,6 @@ fn local(root: &Path, rel: &Path) -> Option<PathBuf> {
     (path == file).then_some(path)
 }
 
-fn installed(inc: &[String], rel: &Path) -> Option<PathBuf> {
-    inc.iter()
-        .map(|dir| Path::new(dir).join(rel))
-        .find(|p| p.is_file())
-        .and_then(|p| p.canonicalize().ok())
-}
-
 fn perl_provider(path: &Path) -> Option<Document> {
     let src = fs::read_to_string(path).ok()?;
     if !src.contains("Kataron") {
@@ -90,31 +64,26 @@ fn adjacent(path: &Path) -> Option<PathBuf> {
 
 struct Search<'a> {
     dirs: Vec<PathBuf>,
-    inc: &'a [String],
+    inc: Option<&'a PerlPath>,
     check: bool,
 }
 
 impl Search<'_> {
-    fn dependencies(&self, path: &Path, doc: &Document) -> Vec<PathBuf> {
+    fn dependencies(&self, path: &Path, doc: &Document, entry: bool) -> Vec<PathBuf> {
         let mut found = Vec::new();
-        if self.check {
+        if self.check && entry {
             found.extend(adjacent(path));
         }
-        for name in doc.provider_imports() {
+        doc.modules(Path::new("."), &[], |name, extra| {
             let module = PathBuf::from(name.replace("::", "/"));
             if self.check {
                 let rel = module.with_extension("pt");
-                found.extend(
-                    self.dirs
-                        .iter()
-                        .find_map(|dir| local(dir, &rel))
-                        .or_else(|| installed(self.inc, &rel)),
-                );
+                found.extend(self.dirs.iter().find_map(|dir| local(dir, &rel)));
             }
-            if !self.inc.is_empty() {
-                found.extend(installed(self.inc, &module.with_extension("pm")));
+            if let Some(inc) = self.inc {
+                found.extend(inc.find(&module.with_extension("pm"), extra));
             }
-        }
+        });
         found
     }
 }
@@ -122,15 +91,14 @@ impl Search<'_> {
 impl Workspace {
     /// Load declarations for an existing file or an unsaved editor buffer.
     pub fn load_interfaces(&mut self, file: &str) -> io::Result<()> {
-        self.load_providers(file, &[], true)
+        self.load_providers(file, None, true)
     }
 
-    /// Only Perl's import filter supplies @INC. Ordinary static analysis never
-    /// follows installed implementations or executes the module loader.
+    /// Only the import filter follows installed Perl implementations.
     pub(crate) fn load_providers(
         &mut self,
         file: &str,
-        inc: &[String],
+        inc: Option<&PerlPath>,
         check: bool,
     ) -> io::Result<()> {
         let entry = Path::new(file);
@@ -153,7 +121,7 @@ impl Workspace {
             } else {
                 Path::new(&key)
             };
-            for path in search.dependencies(path, doc) {
+            for path in search.dependencies(path, doc, key == file) {
                 if !seen.insert(path.clone()) {
                     continue;
                 }

@@ -4,16 +4,22 @@ mod tokens;
 use kataron::{
     Document, Span, Workspace,
     rules::{MANIFEST, Rules},
-    workspace::Snapshot,
+    workspace::{PerlPath, Snapshot},
 };
 use lsp_server::{Connection, Message, Notification, Response};
 use serde_json::{Value as Json, json};
-use std::{collections::BTreeMap, error::Error};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    path::Path,
+};
 use url::Url;
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 #[derive(Default)]
 struct Server {
     ws: Workspace,
+    inc: PerlPath,
+    installed: BTreeSet<String>,
     manifest: Option<std::path::PathBuf>,
     analysis: Snapshot,
     open: BTreeMap<String, i64>,
@@ -54,6 +60,8 @@ impl Server {
             }
         }
         self.ws.docs = fresh.docs;
+        self.installed.retain(|path| self.open.contains_key(path));
+        self.resolve_installed();
     }
     fn reload(&mut self, c: &Connection) -> Result<()> {
         let Some(file) = &self.manifest else {
@@ -93,7 +101,13 @@ impl Server {
         let mut discover = self.manifest.is_none();
         match method {
             "textDocument/didOpen" => {
-                self.ws.insert(&file, td["text"].as_str()?.into());
+                let doc = Document::new(td["text"].as_str()?.into());
+                discover |= kataron::source::is_interface(&file)
+                    || self.ws.docs.get(&file).map_or_else(
+                        || doc.provider_imports().next().is_some(),
+                        |old| !old.provider_imports().eq(doc.provider_imports()),
+                    );
+                self.ws.docs.insert(file.clone(), doc);
             }
             "textDocument/didChange" => {
                 let v = td["version"].as_i64()?;
@@ -116,15 +130,22 @@ impl Server {
                     }
                 }
                 // Ordinary body edits do not change the lookup paths.
-                discover = discover
-                    && !self.ws.docs[&file]
-                        .provider_imports()
-                        .eq(draft.provider_imports());
+                let old = &self.ws.docs[&file];
+                discover = !old.provider_imports().eq(draft.provider_imports())
+                    || kataron::source::is_interface(&file)
+                        && old.interface_package() != draft.interface_package();
                 self.ws.docs.insert(file.clone(), draft);
             }
             "textDocument/didClose" => {
                 self.open.remove(&file);
+                discover |= kataron::source::is_interface(&file)
+                    || self
+                        .ws
+                        .docs
+                        .get(&file)
+                        .is_some_and(|d| d.provider_imports().next().is_some());
                 if let Ok(doc) = Document::read(std::path::Path::new(&file)) {
+                    discover |= doc.provider_imports().next().is_some();
                     self.ws.docs.insert(file.clone(), doc);
                 } else {
                     self.ws.docs.remove(&file);
@@ -138,15 +159,38 @@ impl Server {
             .insert(file.clone(), td["version"].as_i64().unwrap_or(0));
         Some((file, discover))
     }
-    // Without a project root, keep only open buffers and their current
-    // declarations. Resolve from the buffers, never from a watch event URI.
+    // Keep unsaved files authoritative. Only paths selected by imports
+    // may enter the workspace from outside the project.
+    fn resolve_installed(&mut self) {
+        self.installed.retain(|file| {
+            if self.open.contains_key(file) {
+                true
+            } else {
+                self.ws.docs.remove(file);
+                false
+            }
+        });
+        let base = self
+            .manifest
+            .as_deref()
+            .and_then(Path::parent)
+            .unwrap_or(Path::new("."));
+        match self.ws.load_installed(&self.inc, base) {
+            Ok(files) => self.installed.extend(files),
+            Err(e) => eprintln!("kataron-lsp: {e}"),
+        }
+    }
+
     fn refresh_interfaces(&mut self) {
-        self.ws.docs.retain(|file, _| self.open.contains_key(file));
-        for file in self.open.keys() {
-            if let Err(e) = self.ws.load_interfaces(file) {
-                eprintln!("kataron-lsp: {e}");
+        if self.manifest.is_none() {
+            self.ws.docs.retain(|file, _| self.open.contains_key(file));
+            for file in self.open.keys() {
+                if let Err(e) = self.ws.load_interfaces(file) {
+                    eprintln!("kataron-lsp: {e}");
+                }
             }
         }
+        self.resolve_installed();
         self.analysis = self.ws.snapshot();
     }
     fn publish(&mut self, c: &Connection, changed: &str, discover: bool) -> Result<()> {
@@ -205,7 +249,10 @@ fn main() -> Result<()> {
         "hoverProvider":true,"definitionProvider":true,"referencesProvider":true,
         "documentSymbolProvider":true,"completionProvider":{"triggerCharacters":[":","{","<","|"]},"renameProvider":true,"inlayHintProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]}
     }))?;
-    let mut server = Server::default();
+    let mut server = Server {
+        inc: PerlPath::discover(&[]),
+        ..Server::default()
+    };
     if let Some(root) = init["rootUri"]
         .as_str()
         .or_else(|| init["workspaceFolders"][0]["uri"].as_str())
@@ -240,12 +287,13 @@ fn main() -> Result<()> {
                         xs.iter().any(|v| {
                             v["uri"].as_str().and_then(path).is_some_and(|file| {
                                 let p = std::path::Path::new(&file);
-                                kataron::source::is_source(p)
-                                    && server
-                                        .manifest
-                                        .as_deref()
-                                        .and_then(std::path::Path::parent)
-                                        .is_some_and(|root| p.starts_with(root))
+                                server.installed.contains(&file)
+                                    || kataron::source::is_source(p)
+                                        && server
+                                            .manifest
+                                            .as_deref()
+                                            .and_then(std::path::Path::parent)
+                                            .is_some_and(|root| p.starts_with(root))
                             })
                         })
                     });

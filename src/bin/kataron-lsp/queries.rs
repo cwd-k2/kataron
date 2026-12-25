@@ -274,6 +274,9 @@ impl Server {
                 if !new.starts_with(|c:char|c.is_ascii_alphabetic()||c=='_')||!new.chars().all(|c|c.is_ascii_alphanumeric()||c=='_'){return Err((-32602,"expected an identifier"))}
                 let mut changes:BTreeMap<String,Vec<Json>>=BTreeMap::new();
                 for (file,u) in uses(){
+                    if self.installed.contains(file) {
+                        return Err((-32602,"rename would modify an installed declaration"))
+                    }
                     let prefix=if let Some(i)=u.name.rfind("::"){&u.name[..i+2]}else if u.name.starts_with(['$','@','%','&']){&u.name[..1]}else{""};
                     let replacement=format!("{prefix}{new}");
                     let report=&self.analysis.reports[file];

@@ -4,7 +4,7 @@ The CLI and editor check ordinary Perl without building the project. The [langua
 
 ## External libraries
 
-The CLI and LSP accept project-local [external declarations](../reference/extensions.md#external-interfaces). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. Definition packages and version selection remain on the [roadmap](../roadmap/ecosystem.md).
+The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. Definition packages and version selection remain on the [roadmap](../roadmap/ecosystem.md).
 
 ## Daily scripts
 

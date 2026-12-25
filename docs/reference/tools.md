@@ -3,7 +3,8 @@
 ## Commands
 
 - `kataron-check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include `.pl`, `.pm`, `.t` and [external interfaces](extensions.md#external-interfaces) in `.pt` files. Individual files also discover [sibling and imported declarations](extensions.md#file-placement). Symlinks within directories, hidden directories, build products and local dependencies are skipped.
-- `--root DIR` also selects the directory for the project manifest. Use `-` to add standard input. With just `-` the checker reads no other source files.
+- `-I DIR` or `-IDIR` adds a directory to [Perl's search path](extensions.md#installed-declarations) for imported `.pt` files. Repeat it to search several directories in order. With `--run` the same options reach Perl.
+- `--root DIR` also selects the directory for the project manifest. Use `-` to add standard input. With just `-` the checker can still resolve installed interfaces for literal imports.
 - `--types` lists inferred declarations and positions. Combine with `--json` to include the `types` array. Standard input and `--types` are available in static check mode.
 - `--explain` prints proof steps and links call errors to the callee declaration where available. With `--json` it adds an `evidence` array. Diagnostics can also include an `origin`.
 - `--format FILE` prints source with spacing normalized after colons and commas in simple annotation ranges. Complex expressions, quoted text, comments and multiline ranges are left alone.
@@ -98,7 +99,7 @@ Configure a Perl language client to run `kataron-lsp` over stdio. The VS Code ex
 
 For an unknown record field the server can suggest a `quickfix` code action. A literal identifier of at least three ASCII characters must have exactly one candidate a single insertion, deletion, substitution or adjacent transposition away. The edit preserves surrounding quotes. It cannot make a failing program type-check until applied. Dependent operations may also report errors while the key is misspelled.
 
-Renames cover resolved symbols. Review the edit before applying it. Literal `qw` import and export lists participate in rename. Dynamic names and interpolation can require separate edits. Completion and signature help are lexical suggestions. The bundled client watches Perl sources, `.pt` declarations and the rule manifest. Clients can send `workspace/didChangeWatchedFiles` for closed dependencies. Open buffers take precedence over disk changes.
+Renames cover resolved symbols. The server rejects renames that would modify an installed interface. Review the edit before applying it. Literal `qw` import and export lists participate in rename. Dynamic names and interpolation can require separate edits. Completion and signature help are lexical suggestions. The bundled client watches Perl sources, `.pt` declarations and the rule manifest. Clients can send `workspace/didChangeWatchedFiles` for closed dependencies. Open buffers take precedence over disk changes.
 
 ### Record fields
 

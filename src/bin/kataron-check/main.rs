@@ -3,7 +3,7 @@ mod proof;
 use kataron::{
     Workspace,
     rules::{MANIFEST, Rules},
-    workspace::default_root,
+    workspace::{PerlPath, default_root},
 };
 use proof::Action;
 use serde_json::json;
@@ -31,6 +31,7 @@ fn run() -> Result<u8, String> {
     }
     let (mut strict, mut json, mut verbose) = (false, false, false);
     let mut paths = vec![];
+    let mut include = vec![];
     let mut types = false;
     let mut explain = false;
     let mut stdin = false;
@@ -54,7 +55,7 @@ fn run() -> Result<u8, String> {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "kataron-check [--json | --runtime-proofs | --emit-perl | --run | --materialize | --format] [--native] [--runtime-only] [--explain] [--strict] [--verbose] [--types] [--root DIR] [--rules FILE] [--perl-ops FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR|- ...] [-- PROGRAM_ARGS...]"
+                    "kataron-check [--json | --runtime-proofs | --emit-perl | --run | --materialize | --format] [--native] [--runtime-only] [--explain] [--strict] [--verbose] [--types] [-I DIR] [--root DIR] [--rules FILE] [--perl-ops FILE] [--no-project-rules] [--prove | --verify PROOF.json] [FILE|DIR|- ...] [-- PROGRAM_ARGS...]"
                 );
                 return Ok(0);
             }
@@ -88,6 +89,12 @@ fn run() -> Result<u8, String> {
             "-" if !stdin => stdin = true,
             "--strict" => strict = true,
             "--rules" => rule_paths.push(argv.next().ok_or("--rules needs a manifest")?.into()),
+            "-I" => include.push(
+                argv.next()
+                    .filter(|s| !s.is_empty())
+                    .ok_or("-I needs a directory")?,
+            ),
+            _ if arg.starts_with("-I") => include.push(arg[2..].to_owned()),
             "--no-project-rules" => project_rules = false,
             "--json" => json = true,
             "--native" => native = true,
@@ -147,7 +154,8 @@ fn run() -> Result<u8, String> {
         .and_then(|p| p.canonicalize().ok())
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| "<stdin>".into());
-    let manifest = root.unwrap_or_default().join(MANIFEST);
+    let base = root.unwrap_or_else(default_root);
+    let manifest = base.join(MANIFEST);
     if project_rules && manifest.try_exists().map_err(|e| e.to_string())? {
         rule_paths.push(manifest)
     }
@@ -160,9 +168,9 @@ fn run() -> Result<u8, String> {
         paths.push(default_root())
     }
     ws.set_rules(rules);
+    let isolated =
+        runtime_only || matches!(executable.as_deref(), Some("--materialize" | "--format"));
     for p in paths {
-        let isolated =
-            runtime_only || matches!(executable.as_deref(), Some("--materialize" | "--format"));
         if isolated && p.is_file() {
             p.canonicalize().and_then(|file| ws.read_file(&file))
         } else {
@@ -170,14 +178,23 @@ fn run() -> Result<u8, String> {
         }
         .map_err(|e| format!("{}: {e}", p.display()))?
     }
-    if let Some(request) = action {
-        return request.sources(&ws, strict);
-    }
     if stdin {
         ws.insert(
             "<stdin>",
             std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?,
         )
+    }
+    if !isolated
+        && ws
+            .docs
+            .values()
+            .any(|d| d.provider_imports().next().is_some())
+    {
+        ws.load_installed(&PerlPath::discover(&include), &base)
+            .map_err(|e| e.to_string())?;
+    }
+    if let Some(request) = action {
+        return request.sources(&ws, strict);
     }
     if let Some(execute) = executable {
         let file = &entry;
@@ -207,7 +224,7 @@ fn run() -> Result<u8, String> {
             print!("{src}");
             return Ok(0);
         }
-        return execute::run(file, &src, &program_args);
+        return execute::run(file, &src, &include, &program_args);
     }
     let mut traces = vec![];
     let mut symbols = vec![];

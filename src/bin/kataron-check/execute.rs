@@ -13,7 +13,12 @@ impl Drop for Script {
         let _ = fs::remove_file(&self.0);
     }
 }
-pub(super) fn run(file: &str, source: &str, args: &[String]) -> Result<u8, String> {
+pub(super) fn run(
+    file: &str,
+    source: &str,
+    include: &[String],
+    args: &[String],
+) -> Result<u8, String> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -35,6 +40,7 @@ pub(super) fn run(file: &str, source: &str, args: &[String]) -> Result<u8, Strin
         drop(stream);
         written.map_err(|e| e.to_string())?;
         let status = Command::new("perl")
+            .args(include.iter().map(|dir| format!("-I{dir}")))
             .arg(&script.0)
             .args(args)
             .status()

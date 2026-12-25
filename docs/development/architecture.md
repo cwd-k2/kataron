@@ -5,7 +5,8 @@ The Rust library is the only static checker. The Perl distribution links the sha
 | Module | Responsibility |
 | --- | --- |
 | src/source.rs and src/workspace/load.rs | Classify source paths for CLI and editor, load project trees and order providers |
-| src/workspace/providers.rs | Resolve sibling declarations and literal imports for individual CLI files, loose editor buffers and the Perl filter. Only the filter supplies `@INC` |
+| src/workspace/providers.rs | Resolve sibling declarations and literal imports for individual CLI files, loose editor buffers and the Perl filter. Only the filter reads installed Kataron-enabled Perl implementations |
+| src/workspace/perl_path.rs | Obtain Perl's directory search path, follow literal imports transitively and resolve installed interfaces after local declarations and open buffers |
 | src/syntax/interface.rs and src/workspace/interfaces.rs | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
 | src/index/interfaces.rs | Pair signatures with implementations by qualified name before the shared solver runs. Changes to either side trigger a fresh snapshot |
 | syntax/scan.c and scan.h | Locate annotation ranges and constructor payloads for both frontends |

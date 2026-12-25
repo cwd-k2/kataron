@@ -74,7 +74,9 @@ kataron-check --strict --types example/interfaces/angles.pl
 perl example/interfaces/angles.pl
 ```
 
-A single-file check also picks up a matching sibling such as `app.pt` beside `app.pl` or `Catalog.pt` beside `Catalog.pm`. A literal `use Math::Trig` finds the interface under `lib/` even if the implementation is only installed in Perl. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
+A single-file check also picks up a matching sibling such as `app.pt` beside `app.pl` or `Catalog.pt` beside `Catalog.pm`. A literal `use Math::Trig` finds the interface under `lib/` even if the implementation is only installed in Perl.
+
+Library authors can install `Shop/Catalog.pt` alongside `Shop/Catalog.pm`. When a caller writes `use Shop::Catalog`, both the CLI and the editor look up its declarations on [Perl's search path](docs/reference/extensions.md#installed-declarations). A local declaration takes precedence. Use `kataron-check -I/path/to/lib app.pl` for an additional directory. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
 
 ## Examples
 

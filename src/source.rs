@@ -2,6 +2,10 @@
 use crate::Document;
 use std::path::Path;
 
+pub(crate) fn module_name(name: &str) -> bool {
+    name.split("::").all(crate::rules::identifier)
+}
+
 pub fn is_interface(path: impl AsRef<Path>) -> bool {
     path.as_ref().extension().is_some_and(|x| x == "pt")
 }

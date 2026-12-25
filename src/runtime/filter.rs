@@ -1,6 +1,6 @@
 //! Adapter for the unread portion of a Perl compilation unit. Perl owns
 //! module loading and phase order. The checker reads providers as data only.
-use crate::{Workspace, workspace::providers::qualified};
+use crate::{Workspace, source::module_name, workspace::PerlPath};
 
 impl Workspace {
     #[doc(hidden)]
@@ -13,7 +13,7 @@ impl Workspace {
         }
         let line: usize = line.parse().map_err(|_| "invalid line")?;
         let unit = unit.parse().map_err(|_| "invalid unit")?;
-        if !qualified(pkg) || line == 0 || line > 10_000_000 {
+        if !module_name(pkg) || line == 0 || line > 10_000_000 {
             return Err("invalid Perl source location".into());
         }
         if !matches!(mode.as_str(), "check" | "runtime" | "both") {
@@ -28,8 +28,13 @@ impl Workspace {
         // replaying any source already compiled by Perl.
         let prefix = format!("package {pkg};{}", "\n".repeat(line - 1));
         self.insert(file, format!("{prefix}{src}"));
-        self.load_providers(file, inc, mode != "runtime")
+        let inc = PerlPath::from_dirs(inc.iter().map(String::as_str));
+        self.load_providers(file, Some(&inc), mode != "runtime")
             .map_err(|e| e.to_string())?;
+        if mode != "runtime" {
+            self.load_installed(&inc, std::path::Path::new("."))
+                .map_err(|e| e.to_string())?;
+        }
         let (snap, mut proofs) = if mode == "both" && backend == "native" {
             self.runtime_snapshot()
         } else {

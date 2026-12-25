@@ -26,11 +26,12 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def check(binary, files, *, interfaces=()):
+def check(binary, files, *, interfaces=(), include=()):
     # Per-process peak RSS, including CLI JSON serialization. Decode outside the timer.
     with tempfile.TemporaryFile() as output:
         start = time.perf_counter()
-        with subprocess.Popen([binary, "--no-project-rules", "--json", "--types", *files],
+        flags = [f"-I{directory}" for directory in include]
+        with subprocess.Popen([binary, "--no-project-rules", "--json", "--types", *flags, *files],
                               stdout=output) as proc:
             _, status, usage = os.wait4(proc.pid, 0)
             proc.returncode = os.waitstatus_to_exitcode(status)

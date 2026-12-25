@@ -312,3 +312,80 @@ fn single_cli_input_finds_lib_without_a_project_or_installed_perl() {
     let types = String::from_utf8(o.stdout).unwrap();
     assert!(types.contains("$degrees: Num") && types.contains("Trig.pt"));
 }
+
+#[test]
+fn perl_search_path_is_ordered_transitive_and_declaration_only() {
+    use std::{env, fs};
+    let dir = env::temp_dir().join(format!("kataron-perl-inc-{}", std::process::id()));
+    let app = dir.join("project");
+    let first = dir.join("site perl");
+    let second = dir.join("vendor");
+    for root in [&first, &second, &app] {
+        fs::create_dir_all(root.join("Store")).unwrap();
+    }
+    fs::write(
+        first.join("Store/Types.pt"),
+        "package Store::Types; our @EXPORT_OK=qw(Item); def Item: Type = +{ price: Int };",
+    )
+    .unwrap();
+    fs::write(
+        first.join("Store/API.pt"),
+        "package Store::API; use Store::Types qw(Item); sub find($id: Int): Item;",
+    )
+    .unwrap();
+    fs::write(
+        first.join("Store/API.pm"),
+        "package Store::API; BEGIN { die 'never execute' } sub find { 'bad' } 1;",
+    )
+    .unwrap();
+    fs::write(first.join("Store/Unused.pt"), "die 'unrelated';").unwrap();
+    fs::write(first.join("Hook.pm"), "open my $out, '>', 'executed'; 1;").unwrap();
+    fs::write(
+        second.join("Store/API.pt"),
+        "package Store::API; sub find($id: Int): +{ price: Str };",
+    )
+    .unwrap();
+    let caller = app.join("app.pl");
+    let src = "use Store::API (); my $cost=Store::API::find(2)->{price};";
+    fs::write(&caller, src).unwrap();
+    let check = |path: &Path, opts: &[&str], offline: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kataron-check"));
+        cmd.current_dir(&app)
+            .env("PERL5LIB", env::join_paths([&first, &second]).unwrap())
+            .env("PERL5OPT", "-MHook");
+        if offline {
+            cmd.env("PATH", "");
+        }
+        let output = cmd
+            .args(["--no-project-rules", "--strict", "--types"])
+            .args(opts)
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output);
+        String::from_utf8(output.stdout).unwrap()
+    };
+    for path in [&app, &caller] {
+        let types = check(path, &[], false);
+        assert!(
+            types.contains("$cost: Int") && types.contains("Types.pt"),
+            "{types}"
+        );
+        assert!(!types.contains("API.pm"));
+    }
+    assert!(!app.join("executed").exists());
+    assert!(check(&caller, &[], true).contains("$cost: Int"));
+    assert!(check(&caller, &["-I", second.to_str().unwrap()], false).contains("$cost: Str"));
+    assert!(check(&caller, &[&format!("-I{}", second.display())], true).contains("$cost: Str"));
+    fs::write(&caller, format!("use lib qw(../vendor); {src}")).unwrap();
+    assert!(check(&caller, &[], false).contains("$cost: Str"));
+    fs::write(
+        app.join("app.pt"),
+        "package Store::API; sub find($id: Int): +{ price: Num };",
+    )
+    .unwrap();
+    for path in [&app, &caller] {
+        assert!(check(path, &[], false).contains("$cost: Num"));
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

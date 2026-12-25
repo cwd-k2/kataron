@@ -22,8 +22,13 @@ def exercise(case, root, args):
     client = root / "client.pl"
     call = f"{case.package}::{case.method}"
     client.write_text(f"use {case.package} (); my $ok = {call}({case.valid});\nmy $bad = {call}({case.invalid});\n")
-    for source in ([], [module]):
-        report = check(args.binary, [client, *source], interfaces=[interface])[0]
+    # A separate consumer has no adjacent lib/. Its only route to the
+    # interface is the Perl include path, without the .pm as an input.
+    remote = root / "consumer" / "client.pl"
+    remote.parent.mkdir()
+    remote.write_bytes(client.read_bytes())
+    for client, source, include in ((client, [], []), (client, [module], []), (remote, [], [root / "lib"])):
+        report = check(args.binary, [client, *source], interfaces=[interface], include=include)[0]
         issues = errors(report)
         observed = Counter({k: n for k, n in issues.items() if k[0] != str(client)})
         require(observed == (baseline if source else Counter()), f"{call}: {observed - baseline}")
@@ -43,7 +48,7 @@ def main():
     for case in cases:
         with tempfile.TemporaryDirectory() as directory:
             exercise(case, Path(directory), args)
-    print(f"{len(cases)} interfaces checked with and without upstream sources")
+    print(f"{len(cases)} interfaces checked locally, alongside upstream sources and via -I")
 
 
 if __name__ == "__main__":

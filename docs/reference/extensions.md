@@ -79,6 +79,24 @@ Directory scans include all `.pt` files under the selected roots. The editor use
 
 Perl's opt-in `:check` mode uses the same local lookup and also checks `@INC` for literal imports. Plain Perl execution and `:runtime` alone ignore these declarations. An interface cannot be run, emitted as Perl or materialized. Perl still needs its own module search path for the executable implementation.
 
+### Installed declarations
+
+A library can install `Shop/Catalog.pt` next to `Shop/Catalog.pm` on Perl's search path. A consumer only needs the usual `use Shop::Catalog`. An independent directory containing only declarations also works.
+
+1. Kataron checks for a local interface declaring that package, including a matching sibling or an explicitly supplied file.
+2. It follows literal top-level `use lib 'directory'` and `use lib qw(dir1 dir2)` directives in source order. Relative paths use the CLI working directory, an explicit `--root`, or the editor workspace root.
+3. It searches the filesystem entries of `@INC` in order for the first matching `Shop/Catalog.pt`. This includes CLI `-I` directories, `PERL5LIB` and interpreter defaults. It follows literal imports inside selected declarations. Unreferenced files in those directories stay outside the analysis.
+
+```sh
+kataron-check -I/path/to/lib --types app.pl
+PERL5LIB=/path/to/lib kataron-check --strict app.pl
+PERL5LIB=/path/to/lib kataron-lsp
+```
+
+The CLI and LSP query the `perl` on `PATH` using a fixed command with site customization and `PERL5OPT` disabled. The server reads this path once at startup. Restart it after changing the interpreter or environment. If Perl is unavailable, explicit include directories and `PERL5LIB` (or `PERLLIB` when unset) still work. Perl's `:check` mode receives the running interpreter's directory entries directly.
+
+The standalone tools read declarations as data. They do not execute imports, `BEGIN` blocks or hooks in `@INC`. Dynamically computed paths and version selection for the installed distribution are outside this lookup. To check a module implementation too, include its source explicitly.
+
 ## Shared refinements
 
 The module in `example/extension/NetworkTypes.pm` defines a value predicate and exports three public types. Its consumer in `example/extension/server.pl` checks inclusion and uses a fallback port. Run from the checkout root.

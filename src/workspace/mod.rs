@@ -2,13 +2,15 @@ mod dependencies;
 mod inference;
 mod interfaces;
 mod load;
-pub(crate) mod providers;
+mod perl_path;
+mod providers;
 mod update;
 use crate::{
     Document, Reports, check, extension,
     index::{self, Index},
     source::is_interface,
 };
+pub use perl_path::PerlPath;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 #[derive(Default)]

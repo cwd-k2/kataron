@@ -8,7 +8,14 @@ use std::{
 use url::Url;
 
 fn serve(messages: &[Value]) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-lsp"))
+    serve_with(
+        messages,
+        &mut Command::new(env!("CARGO_BIN_EXE_kataron-lsp")),
+    )
+}
+
+fn serve_with(messages: &[Value], command: &mut Command) -> Vec<Value> {
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -1227,4 +1234,76 @@ fn interface_session(project: bool) {
     assert_eq!(ds[1][0]["code"], "TypeMismatch");
     assert_eq!(ds[2], ds[1]);
     assert_eq!(ds[3], &json!([]));
+}
+
+#[test]
+fn installed_declarations_follow_unsaved_imports_and_path_changes() {
+    let dir = std::env::temp_dir().join(format!("kataron-perl-lsp-{}", std::process::id()));
+    let root = dir.join("app");
+    let site = dir.join("site");
+    let vendor = dir.join("other");
+    for path in [&root, &site, &vendor] {
+        fs::create_dir_all(path).unwrap();
+    }
+    fs::write(
+        site.join("Catalog.pt"),
+        "package Catalog; sub price(): Int;",
+    )
+    .unwrap();
+    fs::write(
+        vendor.join("Catalog.pt"),
+        "package Catalog; sub price(): Str;",
+    )
+    .unwrap();
+    let app = root.join("app.pl");
+    fs::write(&app, "1;").unwrap();
+    let url = |p: &std::path::Path| {
+        Url::from_file_path(p.canonicalize().unwrap())
+            .unwrap()
+            .to_string()
+    };
+    let src = "use Catalog (); my $p: Int=Catalog::price();";
+    let edit = |version, text: &str| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":url(&app),"version":version},"contentChanges":[{"text":text}]}});
+    let definition = |id| json!({"id":id,"method":"textDocument/definition","params":{"textDocument":{"uri":url(&app)},"position":{"line":0,"character":src.find("price").unwrap()+1}}});
+    let mut msgs = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":url(&root)}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":url(&app),"version":1,"languageId":"perl","text":src}}}),
+        definition(2),
+        json!({"id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":url(&app)},"position":{"line":0,"character":src.find("price").unwrap()+1},"newName":"cost"}}),
+        edit(2, &format!("use lib '../other'; {src}")),
+        edit(3, src),
+        definition(3),
+        edit(4, "my $p: Int=Catalog::price();"),
+        json!({"id":4,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for message in &mut msgs {
+        message["jsonrpc"] = json!("2.0");
+    }
+    let responses = serve_with(
+        &msgs,
+        Command::new(env!("CARGO_BIN_EXE_kataron-lsp")).env("PERL5LIB", &site),
+    );
+    assert_eq!(
+        responses.iter().find(|r| r["id"] == 5).unwrap()["error"]["code"],
+        -32602
+    );
+    for id in [2, 3] {
+        assert_eq!(
+            responses.iter().find(|r| r["id"] == id).unwrap()["result"]["uri"],
+            url(&site.join("Catalog.pt"))
+        );
+    }
+    let diags: Vec<_> = responses
+        .iter()
+        .filter(|r| r["params"]["uri"] == url(&app))
+        .map(|r| &r["params"]["diagnostics"])
+        .collect();
+    assert_eq!(diags.len(), 4);
+    assert_eq!(diags[0], &json!([]));
+    assert_eq!(diags[1][0]["code"], "TypeMismatch", "{diags:?}");
+    assert_eq!(diags[2], &json!([]));
+    assert_eq!(diags[3][0]["code"], "Unchecked", "{diags:?}");
+    fs::remove_dir_all(dir).unwrap();
 }
