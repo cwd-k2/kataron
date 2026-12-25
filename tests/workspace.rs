@@ -1,0 +1,97 @@
+use kataron::{Workspace, workspace::Snapshot};
+
+fn compare(w: &Workspace, s: &Snapshot, expected: &[&str]) {
+    assert_eq!(
+        s.rechecked,
+        expected.iter().map(|p| p.to_string()).collect()
+    );
+    let all = w.analyze();
+    assert!(s.reports.keys().eq(all.keys()));
+    for (path, r) in all {
+        let incremental = &s.reports[&path];
+        assert_eq!(incremental.issues, r.issues, "{path}");
+        assert_eq!(incremental.symbols, r.symbols, "{path}");
+        assert_eq!(incremental.expressions, r.expressions, "{path}");
+        assert_eq!(incremental.imported_types, r.imported_types, "{path}");
+        assert_eq!(incremental.evidence, r.evidence, "{path}");
+    }
+}
+#[test]
+fn transitive_misses_and_obsolete_reads() {
+    let mut w = Workspace::default();
+    w.insert("leaf", "package A; sub other {1}".into());
+    w.insert("middle", "package B; sub get { A::price() }".into());
+    w.insert("client", "my $x: Int = B::get();".into());
+    w.insert(
+        "unrelated",
+        "package C; sub price { 'A::price' } # B::get()".into(),
+    );
+    let mut s = w.snapshot();
+    assert!(
+        s.reports["middle"]
+            .issues
+            .iter()
+            .any(|i| i.code == "Unchecked")
+    );
+    for body in ["'bad'", "1"] {
+        w.insert("leaf", format!("package A; sub price {{ {body} }}"));
+        s.update(&w, "leaf");
+        compare(&w, &s, &["leaf", "middle", "client"]);
+        assert_eq!(s.reports["client"].issues.len(), usize::from(body != "1"));
+    }
+    w.insert("middle", "package B; sub get { 1 }".into());
+    s.update(&w, "middle");
+    w.docs.remove("leaf");
+    s.update(&w, "leaf");
+    compare(&w, &s, &["leaf"]);
+}
+#[test]
+fn reexported_types_have_edges_without_calls() {
+    let mut w = Workspace::default();
+    w.insert(
+        "a",
+        "package A; our @EXPORT_OK=qw(Id); def Id: Type = Int;".into(),
+    );
+    w.insert(
+        "b",
+        "package B; use A 'Id'; our @EXPORT_OK=qw(Key); def Key: Type = Id;".into(),
+    );
+    w.insert("c", "use B qw(Key); my $n: Key = 4;".into());
+    w.insert("d", "my $n = 'Id Key';".into());
+    let mut s = w.snapshot();
+    assert!(
+        s.reports.values().all(|r| r.issues.is_empty()),
+        "{:?}",
+        s.reports
+    );
+    w.insert(
+        "a",
+        "package A; our @EXPORT_OK=qw(Id); def Id: Type = Str;".into(),
+    );
+    s.update(&w, "a");
+    compare(&w, &s, &["a", "b", "c"]);
+    assert_eq!(s.reports["c"].issues[0].code, "TypeMismatch");
+}
+#[test]
+fn inherited_lookup_depends_on_the_missing_override() {
+    let mut w = Workspace::default();
+    w.insert(
+        "base",
+        "package Base; sub label($self: Any): Int { 1 }".into(),
+    );
+    w.insert("sub", "package Child; use parent 'Base';".into());
+    w.insert("other", "package Other; sub label { 1 }".into());
+    w.insert("client", "my $i: Int = Child->label();".into());
+    let mut s = w.snapshot();
+    assert!(s.reports["client"].issues.is_empty());
+    for (method, errors) in [("sub label($self: Any): Str { 's' }", 1), ("", 0)] {
+        w.insert("sub", format!("package Child; use parent 'Base'; {method}"));
+        s.update(&w, "sub");
+        compare(&w, &s, &["sub", "client"]);
+        assert_eq!(s.reports["client"].issues.len(), errors);
+    }
+    w.insert("sub", "package Child; use parent qw(Base Other);".into());
+    s.update(&w, "sub");
+    compare(&w, &s, &["sub", "client", "other", "base"]);
+    assert_eq!(s.reports["client"].issues[0].code, "Unchecked");
+}

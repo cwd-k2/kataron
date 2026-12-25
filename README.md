@@ -16,7 +16,7 @@ my $output = swap($input);
 say $output->{second};
 ```
 
-Kataron infers `[Pure]` for `swap` from its body. Adding `[Pure]` explicitly makes it a requirement, so adding `say` to that function would fail checking. See [effect inference](docs/effects.md).
+Kataron infers `[Pure]` for `swap` from its body. Adding `[Pure]` explicitly makes it a requirement, so adding `say` to that function would fail checking. See [effect inference](docs/reference/effects.md).
 
 The result has type `Pair<Str, Int>`. The program prints `42`. The [complete example](example/generics.pl) also constructs and matches a generic result.
 
@@ -52,9 +52,9 @@ perl compiled.pl
 | `use Kataron ':runtime';` | Install runtime contracts and enable `validate` and `resolve` |
 | `use Kataron qw(:check :runtime);` | Both checks, with verified check elimination where supported |
 
-The flags require `kataron-check`. A [Magic v2 build](docs/magic.md) adds native guards and proof installation. See [direct execution](docs/tools.md#direct-execution) for the behavior of type-directed operations.
+The flags require `kataron-check`. A [Magic v2 build](docs/reference/magic.md) adds native guards and proof installation. See [direct execution](docs/reference/tools.md#direct-execution) for the behavior of type-directed operations.
 
-The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
+The [shop fixture](fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
 
 Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them, and `--explain --json` for proof steps and diagnostic origins. Start `kataron-lsp` over stdio.
 
@@ -82,18 +82,19 @@ perl -Iexample/extension example/extension/server.pl
 kataron-check --strict --rules kataron.rules.json --root example/extension --run example/extension/server.pl
 ```
 
-The [proof examples](docs/constraints.md#worked-proofs) include a four-bit adder built from NAND gates and a river-crossing puzzle. Both ship as self-contained rule manifests.
+The [proof examples](docs/reference/constraints.md#worked-proofs) include a four-bit adder built from NAND gates and a river-crossing puzzle. Both ship as self-contained rule manifests.
 
 The optional [object adapter](example/extension/objects.pl) also needs Moo and Mouse.
 
 ## Reference
 
-- [Getting started](docs/index.md), [keywords](docs/keywords.md) and [types](docs/types.md)
-- [Generics](docs/generics.md), [effects](docs/effects.md) and [proofs](docs/constraints.md)
-- [Sharing types](docs/extensions.md), [gradual adoption](docs/tools.md#gradual-adoption) and [providers](docs/rules.md)
-- [Typing](docs/typing.md), [phases](docs/phases.md), [architecture](docs/architecture.md) and [native runtime](docs/magic.md)
-- [Workspace benchmark and ecosystem](docs/ecosystem.md)
-- [Checking 18 Perl distributions and auditing diagnostics](docs/perl-corpus.md)
+- [Getting started](docs/index.md), [keywords](docs/reference/keywords.md) and [types](docs/reference/types.md)
+- [Generics](docs/reference/generics.md), [effects](docs/reference/effects.md) and [proofs](docs/reference/constraints.md)
+- [Sharing types](docs/reference/extensions.md), [gradual adoption](docs/reference/tools.md#gradual-adoption) and [providers](docs/rules/providers.md)
+- [Typing](docs/reference/typing.md), [phases](docs/development/phases.md), [architecture](docs/development/architecture.md) and [native runtime](docs/reference/magic.md)
+- [Current support](docs/current/status.md), [roadmap](docs/roadmap/ecosystem.md) and [history](docs/history/milestones.md)
+- [Analysis decisions](docs/decisions/analysis.md), [verification](docs/development/verification.md) and [editor latency](docs/reviews/editor.md)
+- [18-distribution acceptance suite](docs/audit/perl-corpus.md) and [four additional distributions](docs/audit/survey.md)
 
 ## Verification
 
@@ -118,4 +119,4 @@ make test
 PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl
 ```
 
-The development branch targets the current [Kataron syntax](docs/syntax.md).
+The development branch targets the current [Kataron syntax](docs/reference/syntax.md).

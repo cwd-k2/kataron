@@ -22,12 +22,14 @@ pub(crate) fn value(
         .ok_or("missing expression")?;
     let compiled = Default::default();
     let program = Program::lower(root, "", &compiled);
+    let definitions = Index::new();
     let mut c = Check {
         constants: Default::default(),
         path: "",
         program: &program,
         pkg: "main".into(),
-        idx: &Index::new(),
+        hierarchy: &Default::default(),
+        idx: index::lookup::Lookup::new(&definitions),
         names,
         params: vars.to_vec(),
         rules: &Default::default(),

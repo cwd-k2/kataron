@@ -15,7 +15,7 @@ fn inferred(r: &Report, key: &str) -> String {
         .notation()
 }
 fn example(i: usize) -> &'static str {
-    include_str!("../docs/syntax.md")
+    include_str!("../docs/reference/syntax.md")
         .split("```kataron\n")
         .nth(i + 1)
         .unwrap()

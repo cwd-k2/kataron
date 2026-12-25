@@ -45,6 +45,7 @@ pub struct Rules {
     types: BTreeMap<String, Names>,
     goals: BTreeSet<Row>,
     needs: BTreeSet<String>,
+    typed_targets: calls::TypedTargets,
     offsets: BTreeSet<usize>,
     emits: bool,
 }
@@ -154,6 +155,7 @@ impl Rules {
             if expected.is_some_and(|n| n + 1 != c.head.len()) {
                 return Err(format!("invalid conclusion arity in {}", c.name));
             }
+            self.typed_targets.register(&c);
             for input in &c.body {
                 if input[0].text()? == "pairs" {
                     let offset = input
@@ -305,17 +307,10 @@ impl Rules {
             let Some(types) = self.types.get(n.get("module")) else {
                 continue;
             };
-            let Some(list) = n.child("quoted_word_list") else {
-                continue;
-            };
-            for key in list.get("content").split_whitespace() {
+            for (key, span) in crate::extension::import_list(n).into_iter().flatten() {
                 if let Some(t) = types.get(key) {
                     if names.insert(key.into(), t.clone()).is_some() {
-                        out.emit(
-                            list.span(),
-                            "DuplicateDefinition",
-                            format!("duplicate type {key}"),
-                        );
+                        out.emit(span, "DuplicateDefinition", format!("duplicate type {key}"));
                     }
                 }
             }

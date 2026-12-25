@@ -83,11 +83,31 @@ pub(crate) struct Model {
     pub result: Option<Ty>,
     pub modeled: bool,
 }
+// Only a clause consuming typed observations can require a second
+// resolution pass. A literal call premise restricts that pass to one key.
+// Unguarded and variable call premises must remain applicable everywhere.
+#[derive(Default, Clone)]
+pub(super) struct TypedTargets {
+    all: bool,
+    names: std::collections::BTreeSet<String>,
+}
+impl TypedTargets {
+    pub(super) fn register(&mut self, clause: &super::Clause) {
+        if !clause.body.iter().any(|r|matches!(r.first(),Some(Atom(s)) if matches!(s.as_str(),"type"|"callback_effect"|"callback_row"))) { return; }
+        for row in &clause.body {
+            if let [Atom(predicate), Atom(key)] = row.as_slice() {
+                if predicate == "call" && !key.starts_with('?') {
+                    self.names.insert(key.clone());
+                    return;
+                }
+            }
+        }
+        self.all = true;
+    }
+}
 impl Rules {
-    pub(crate) fn typed_calls(&self) -> bool {
-        self.needs.contains("type")
-            || self.needs.contains("callback_effect")
-            || self.needs.contains("callback_row")
+    pub(crate) fn typed_calls(&self, key: &str) -> bool {
+        self.typed_targets.all || self.typed_targets.names.contains(key)
     }
     pub(crate) fn call(
         &self,

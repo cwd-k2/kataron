@@ -5,6 +5,15 @@ use super::*;
 pub(super) fn scalar_projection(t: Ty) -> Ty {
     match t {
         Context(s, _) => scalar_projection(*s),
+        // A fallible Perl list producer may also return an empty result.
+        // Project each successful list before joining the failure path.
+        Union(arms) if arms.iter().any(|t| matches!(t, Undef | Context(..))) => arms
+            .into_iter()
+            .map(|t| match t {
+                Tuple(mut xs) => xs.pop().unwrap_or(Undef),
+                other => scalar_projection(other),
+            })
+            .fold(Never, Ty::join),
         Union(arms) => arms
             .into_iter()
             .map(scalar_projection)
@@ -56,6 +65,22 @@ fn list_projection(t: Ty) -> Ty {
             )
         }
         t => t,
+    }
+}
+
+// Preserve heterogeneous positions, bounded independently of the literal
+// count. A dynamic or large repetition still has a known element type.
+fn repeated_list(values: Ty, times: Option<usize>) -> Ty {
+    match (values, times) {
+        (Never, _) => Never,
+        (_, Some(0)) => Tuple(vec![]),
+        (Tuple(items), Some(n)) if items.len().saturating_mul(n) <= 256 => {
+            let size = items.len() * n;
+            Tuple(items.into_iter().cycle().take(size).collect())
+        }
+        (Tuple(items), _) => items.into_iter().fold(Never, Ty::join).array(),
+        (array @ Array(_), _) => array,
+        (other, _) => other.array(),
     }
 }
 
@@ -195,11 +220,18 @@ impl Check<'_> {
                 }
             }
             "binary_expression" if n.get("operator") == "x" && spread_node(n) => {
-                let elem = self.elements(n.field("left"));
-                if let Some(count) = n.field("right") {
+                let values = n
+                    .field("left")
+                    .map_or(Never, |left| self.sequence(left.list()));
+                let times = n.field("right").and_then(|count| {
                     self.scalar(count);
-                }
-                elem.array()
+                    // Leading zeroes can denote octal literals.
+                    let raw = count.text();
+                    (raw == "0" || !raw.starts_with('0'))
+                        .then(|| raw.parse::<usize>().ok())
+                        .flatten()
+                });
+                repeated_list(values, times)
             }
             _ => self.expr(n),
         };

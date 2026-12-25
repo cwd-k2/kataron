@@ -37,7 +37,7 @@ perl demo.pl
 kataron-check --strict --explain demo.pl
 ```
 
-The first command prints 0 and 8080. The second checks the source without executing it. See [direct execution](tools.md#direct-execution) for opt-in checks. You can also inspect the generated program with `kataron-check --emit-perl demo.pl`.
+The first command prints 0 and 8080. The second checks the source without executing it. See [direct execution](reference/tools.md#direct-execution) for opt-in checks. You can also inspect the generated program with `kataron-check --emit-perl demo.pl`.
 
 ## Choose the entry point
 
@@ -52,4 +52,16 @@ The first command prints 0 and 8080. The second checks the source without execut
 | `kataron-check --run` | Yes | Execute a trusted program |
 | `kataron-check --materialize` | Yes | Evaluate trusted declaration generators |
 
-See the [syntax reference](syntax.md), [CLI and editor](tools.md), [module imports](extensions.md) and [runtime checks](magic.md).
+See the [syntax reference](reference/syntax.md), [CLI and editor](reference/tools.md), [module imports](reference/extensions.md) and [runtime checks](reference/magic.md).
+
+
+## Documentation map
+
+| Question | Page |
+| --- | --- |
+| What works today? | [Current support](current/status.md) |
+| What can I write? | [Syntax](reference/syntax.md), [types](reference/types.md), [tools](reference/tools.md) |
+| How do I extend checking? | [Rule providers](rules/providers.md) |
+| How is the implementation organized? | [Architecture](development/architecture.md), [decisions](decisions/analysis.md), [development checks](development/verification.md) |
+| How was it evaluated? | [Editor review](reviews/editor.md), [diagnostic audit](audit/perl-corpus.md) |
+| What has changed and what is planned? | [History](history/milestones.md), [roadmap](roadmap/ecosystem.md) |

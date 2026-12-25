@@ -1,5 +1,7 @@
 pub(crate) mod contract;
 mod data;
+pub(crate) mod hierarchy;
+pub(crate) mod lookup;
 
 pub(crate) mod dictionary;
 pub(crate) mod imports;
@@ -11,7 +13,14 @@ use crate::{
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Instance {
+    Fixed(String),
+    Invocant,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Function {
+    pub instance: Option<Instance>,
     pub widened: bool,
     pub mutates: std::collections::BTreeSet<usize>,
     pub def: Location,
@@ -62,6 +71,7 @@ pub(crate) fn declarations(root: Expr<'_>) -> Vec<(&str, Expr<'_>)> {
 pub(crate) struct Scope<'a> {
     pub packages: BTreeMap<String, Names>,
     pub blocked: std::collections::BTreeSet<(usize, String)>,
+    pub hierarchy: std::sync::Arc<hierarchy::Hierarchy>,
     pub defaults: std::sync::Arc<BTreeMap<String, Vec<String>>>,
     pub projected: std::collections::BTreeSet<usize>,
     pub rules: &'a crate::rules::Rules,
@@ -219,10 +229,11 @@ pub(crate) fn collect<'a>(
         if let Some(key) = &replace {
             replacements.remove(key);
         }
-        if idx
+        if let Some(previous) = idx
             .insert(
                 id.clone(),
                 Function {
+                    instance: None,
                     widened: false,
                     mutates: Default::default(),
                     def,
@@ -237,9 +248,10 @@ pub(crate) fn collect<'a>(
                     annotated: typed,
                 },
             )
-            .is_some()
-            && replace.is_none()
+            .filter(|_| replace.is_none())
         {
+            out.conflicts.insert(previous.def.file);
+            out.conflicts.insert(path.into());
             out.emit(
                 name.span(),
                 "DuplicateDefinition",
@@ -248,6 +260,7 @@ pub(crate) fn collect<'a>(
         }
     }
     Scope {
+        hierarchy: Default::default(),
         defaults: Default::default(),
         packages,
         blocked: out.blocked_imports.clone(),

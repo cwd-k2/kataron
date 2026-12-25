@@ -1,0 +1,58 @@
+id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
+survey-1,JSON-PP-4.16,lib/JSON/PP.pm,1268,17,TypeMismatch,"numeric operand: expected Num, got Undef",Compile-time integer limit,review,0
+survey-2,JSON-PP-4.16,lib/JSON/PP.pm,1279,26,TypeMismatch,"numeric operand: expected Num, got Str",Numeric text assembled across parser branches,review,0
+survey-3,HTML-Tree-5.07,lib/HTML/Element.pm,645,22,TypeMismatch,"numeric operand: expected Num, got Undef",Run stack shape,review,0
+survey-4,HTML-Tree-5.07,lib/HTML/Element.pm,675,21,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,review,0
+survey-5,HTML-Tree-5.07,lib/HTML/Element.pm,678,19,TypeMismatch,"index: expected Num, got Int | Undef",Run stack shape,review,0
+survey-6,HTML-Tree-5.07,lib/HTML/Element.pm,679,43,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,review,0
+survey-7,HTML-Tree-5.07,lib/HTML/Element.pm,679,56,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Run stack shape,review,0
+survey-8,HTML-Tree-5.07,lib/HTML/Element.pm,1505,45,TypeMismatch,"index: expected Num, got Undef",Parallel traversal stacks,review,0
+survey-9,HTML-Tree-5.07,lib/HTML/Element.pm,1581,28,TypeMismatch,"index: expected Num, got Undef",Parallel traversal stacks,review,0
+survey-10,HTML-Tree-5.07,lib/HTML/Element.pm,1788,33,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Dotted numeric address components,review,0
+survey-11,HTML-Tree-5.07,lib/HTML/Element.pm,1795,25,TypeMismatch,"numeric operand: expected Num, got Str",Dotted numeric address components,review,0
+survey-12,HTML-Tree-5.07,lib/HTML/Element.pm,1798,42,TypeMismatch,"index: expected Num, got Str",Dotted numeric address components,review,0
+survey-13,CGI-4.66,lib/CGI.pm,173,44,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Web server environment variable,review,0
+survey-14,CGI-4.66,lib/CGI.pm,560,36,TypeMismatch,"argument 3 of read_multipart: expected Num, got Int | Str | Undef",Request length crosses an untyped boundary,review,0
+survey-15,CGI-4.66,lib/CGI.pm,598,83,TypeMismatch,"argument 4 of read_multipart_related: expected Num, got Int | Str | Undef",Request length crosses an untyped boundary,review,0
+survey-16,CGI-4.66,lib/CGI.pm,2272,17,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Interdependent optional row and column counts,review,0
+survey-17,CGI-4.66,lib/CGI.pm,2275,17,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Interdependent optional row and column counts,review,0
+survey-18,CGI-4.66,lib/CGI.pm,2276,36,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Interdependent optional row and column counts,review,0
+survey-19,CGI-4.66,lib/CGI.pm,2277,24,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Interdependent optional row and column counts,review,0
+survey-20,CGI-4.66,lib/CGI.pm,2414,22,TypeMismatch,"argument 1 of _tableize: expected Num, got Undef",Interdependent optional row and column counts,review,0
+survey-21,CGI-4.66,lib/CGI.pm,2414,28,TypeMismatch,"argument 2 of _tableize: expected Num, got Undef",Interdependent optional row and column counts,review,0
+survey-22,CGI-4.66,lib/CGI.pm,2736,65,TypeMismatch,"numeric operand: expected Num, got Int | Str",Port number from external input,review,0
+survey-23,CGI-4.66,lib/CGI.pm,2737,65,TypeMismatch,"numeric operand: expected Num, got Int | Str",Port number from external input,review,0
+survey-24,CGI-4.66,lib/CGI.pm,3180,23,TypeMismatch,"numeric operand: expected Num, got Int | Str",Port number from external input,review,0
+survey-25,CGI-4.66,lib/CGI.pm,3744,44,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Post-test loop assigns delimiter offset,resolved,0
+survey-26,CGI-4.66,lib/CGI/Carp.pm,556,39,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Web server environment variable,review,0
+survey-27,CGI-4.66,lib/CGI/Cookie.pm,19,44,TypeMismatch,"numeric operand: expected Num, got Str | Undef",Web server environment variable,review,0
+survey-28,CGI-4.66,lib/CGI/Cookie.pm,245,28,TypeMismatch,"numeric operand: expected Num, got Str",Unary plus is part of a builtin argument,resolved,0
+survey-29,CGI-4.66,lib/CGI/Cookie.pm,253,28,TypeMismatch,"numeric operand: expected Num, got Str",Unary plus is part of a builtin argument,resolved,0
+survey-30,Template-Toolkit-3.102,lib/Template/App/ttree.pm,306,46,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fixed list repetition initializes all counters,resolved,0
+survey-31,Template-Toolkit-3.102,lib/Template/App/ttree.pm,307,46,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fixed list repetition initializes all counters,resolved,0
+survey-32,Template-Toolkit-3.102,lib/Template/App/ttree.pm,308,46,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fixed list repetition initializes all counters,resolved,0
+survey-33,Template-Toolkit-3.102,lib/Template/App/ttree.pm,309,46,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fixed list repetition initializes all counters,resolved,0
+survey-34,Template-Toolkit-3.102,lib/Template/App/ttree.pm,310,47,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fixed list repetition initializes all counters,resolved,0
+survey-35,Template-Toolkit-3.102,lib/Template/App/ttree.pm,311,47,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fixed list repetition initializes all counters,resolved,0
+survey-36,Template-Toolkit-3.102,lib/Template/App/ttree.pm,554,38,TypeMismatch,"numeric operand: expected Num, got Int | Undef",File timestamp may be absent,review,0
+survey-37,Template-Toolkit-3.102,lib/Template/App/ttree.pm,560,13,TypeMismatch,"numeric operand: expected Num, got Int | Undef",File timestamp may be absent,review,0
+survey-38,Template-Toolkit-3.102,lib/Template/App/ttree.pm,716,16,TypeMismatch,"numeric operand: expected Num, got Int | Undef",File timestamp may be absent,review,0
+survey-39,Template-Toolkit-3.102,lib/Template/Context.pm,874,38,TypeMismatch,"index: expected Num, got Str",Numeric tokens from a non-digit delimiter,review,0
+survey-40,Template-Toolkit-3.102,lib/Template/Filters.pm,405,12,UnknownField,unknown field HTML_ENTITY,Conditional registration of a feature,review,0
+survey-41,Template-Toolkit-3.102,lib/Template/Parser.pm,423,21,TypeMismatch,"numeric operand: expected Num, got Bool | Int",Boolean and numeric alternatives,resolved,0
+survey-42,Template-Toolkit-3.102,lib/Template/Parser.pm,424,21,TypeMismatch,"numeric operand: expected Num, got Bool | Int",Boolean and numeric alternatives,resolved,0
+survey-43,Template-Toolkit-3.102,lib/Template/Parser.pm,470,9,TypeMismatch,"numeric operand: expected Num, got Bool | Num",Boolean and numeric alternatives,resolved,0
+survey-44,Template-Toolkit-3.102,lib/Template/Parser.pm,495,51,TypeMismatch,"numeric operand: expected Num, got Bool | Num",Boolean and numeric alternatives,resolved,0
+survey-45,Template-Toolkit-3.102,lib/Template/Parser.pm,503,18,TypeMismatch,"numeric operand: expected Num, got Bool | Num",Boolean and numeric alternatives,resolved,0
+survey-46,Template-Toolkit-3.102,lib/Template/Parser.pm,858,30,TypeMismatch,"index: expected Num, got Int | Undef",Parser state stack bounds,review,0
+survey-47,Template-Toolkit-3.102,lib/Template/Stash.pm,228,40,TypeMismatch,"argument 3 of _dotop: expected Num | Str, got ArrayRef<Int | Str> | Num | Str",Polymorphic argument conventions for tree traversal,resolved,0
+survey-48,Template-Toolkit-3.102,lib/Template/Stash.pm,284,45,TypeMismatch,"argument 3 of _assign: expected Num, got ArrayRef<Int | Str> | Num",Polymorphic argument conventions for tree traversal,resolved,0
+survey-49,Template-Toolkit-3.102,lib/Template/Stash.pm,474,30,TypeMismatch,"index: expected Num, got Num | Str",Signed decimal check before indexing,resolved,0
+survey-50,Template-Toolkit-3.102,lib/Template/Stash.pm,527,38,TypeMismatch,"index: expected Num, got Num | Str",Signed decimal check before indexing,resolved,0
+survey-51,Template-Toolkit-3.102,lib/Template/Stash/Context.pm,236,38,TypeMismatch,cannot index ArrayRef<Int | Str> | Num,Short-circuit normalization of identifier shape,resolved,0
+survey-52,Template-Toolkit-3.102,lib/Template/Stash/Context.pm,237,40,TypeMismatch,cannot index ArrayRef<Int | Str> | Num,Short-circuit normalization of identifier shape,resolved,0
+survey-53,Template-Toolkit-3.102,lib/Template/Stash/Context.pm,239,41,TypeMismatch,cannot index ArrayRef<Int | Str> | Num,Short-circuit normalization of identifier shape,resolved,0
+survey-54,Template-Toolkit-3.102,lib/Template/Stash/Context.pm,249,40,TypeMismatch,"argument 3 of _dotop: expected Num, got ArrayRef<Int | Str> | Num",Polymorphic argument conventions for tree traversal,resolved,0
+survey-55,Template-Toolkit-3.102,lib/Template/Stash/Context.pm,305,45,TypeMismatch,"argument 3 of _assign: expected Num, got ArrayRef<Int | Str> | Num",Polymorphic argument conventions for tree traversal,resolved,0
+survey-56,Template-Toolkit-3.102,lib/Template/VMethods.pm,602,25,TypeMismatch,"numeric operand: expected Num, got Str",Numeric ordering of text values,review,0
+survey-57,Template-Toolkit-3.102,lib/Template/VMethods.pm,608,20,TypeMismatch,"numeric operand: expected Num, got Str",Numeric ordering of text values,review,0

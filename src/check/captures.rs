@@ -3,6 +3,30 @@
 use super::Expr;
 use regex_syntax::hir::{Class, Hir, HirKind};
 
+// Anchored decimal patterns establish numeric use, not an Int storage
+// contract. Reject interpolation, modifiers, partial and empty matches.
+pub(super) fn integer_guard(pattern: Expr<'_>) -> bool {
+    let Some(raw) = pattern
+        .text()
+        .strip_prefix('/')
+        .and_then(|s| s.strip_suffix('/'))
+    else {
+        return false;
+    };
+    let Some(body) = raw
+        .strip_prefix('^')
+        .or_else(|| raw.strip_prefix(r"\A"))
+        .and_then(|s| s.strip_suffix('$').or_else(|| s.strip_suffix(r"\z")))
+    else {
+        return false;
+    };
+    let unsigned = ["-?", "[+-]?", "[-+]?", r"\-?"]
+        .into_iter()
+        .find_map(|sign| body.strip_prefix(sign))
+        .unwrap_or(body);
+    matches!(unsigned, r"\d+" | "[0-9]+")
+}
+
 pub(super) fn numeric(expr: Expr<'_>) -> Option<usize> {
     if expr.get("operator") != "=~" {
         return None;

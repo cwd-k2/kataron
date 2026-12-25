@@ -28,7 +28,12 @@ pub(crate) fn defaults(root: Expr<'_>, index: &Index) -> BTreeMap<String, Vec<St
     }
     exports
 }
-pub(crate) fn links(path: &str, doc: &crate::Document, idx: &Index, out: &mut Report) {
+pub(crate) fn links(
+    path: &str,
+    doc: &crate::Document,
+    idx: &super::lookup::Lookup<'_>,
+    out: &mut Report,
+) {
     let root = doc.root();
     let mut package = "main";
     let mut defs = out.package_types.clone();
@@ -55,18 +60,14 @@ pub(crate) fn links(path: &str, doc: &crate::Document, idx: &Index, out: &mut Re
                 package = n.get("name");
                 continue;
             }
-            "use_statement" => (
-                n.get("module"),
-                n.child("quoted_word_list").and_then(|q| q.field("content")),
+            "use_statement" => (n.get("module"), extension::import_list(n)),
+            _ => (
+                package,
+                extension::export_list(n).map(|(_, words)| extension::words(words)),
             ),
-            _ => (package, extension::export_list(n).map(|(_, words)| words)),
         };
-        let Some(content) = content else { continue };
-        let mut start = content.span().start;
-        for word in content.text().split_whitespace() {
-            if let Some(i) = doc.text[start..].find(word) {
-                start += i
-            }
+        for (word, span) in content.into_iter().flatten() {
+            let start = span.start;
             let key = if n.kind() == "use_statement" {
                 qualify(module, word)
             } else {
@@ -76,7 +77,6 @@ pub(crate) fn links(path: &str, doc: &crate::Document, idx: &Index, out: &mut Re
                 .blocked_imports
                 .contains(&(n.span().start, word.to_string()))
             {
-                start += word.len();
                 continue;
             }
             if let Some(s) = defs.get(package).and_then(|d| d.get(&key)) {
@@ -95,7 +95,6 @@ pub(crate) fn links(path: &str, doc: &crate::Document, idx: &Index, out: &mut Re
                     declaration: false,
                 })
             }
-            start += word.len();
         }
     }
     for (span, _) in doc.contract_tokens() {

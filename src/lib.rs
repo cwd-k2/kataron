@@ -49,6 +49,7 @@ pub struct Diagnostic {
 pub struct Report {
     /// Function bodies successfully linked to Perl OP/PAD instructions.
     pub compiled: Vec<String>,
+    pub(crate) conflicts: std::collections::BTreeSet<String>,
     pending: Vec<obligation::Obligation>,
     pub evidence: Vec<Evidence>,
     pub issues: Vec<Diagnostic>,

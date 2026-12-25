@@ -59,6 +59,7 @@ pub(super) fn register(
             }
         }
         let constructor = Function {
+            instance: None,
             widened: false,
             mutates: Default::default(),
             def: Location {

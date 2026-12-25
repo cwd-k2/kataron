@@ -131,7 +131,8 @@ pub(crate) fn check_cycles(
         return;
     }
     let mut edges = BTreeMap::new();
-    for (path, doc) in docs {
+    for (path, report) in reports.iter() {
+        let doc = &docs[path];
         for (_, n) in declarations(doc.root()) {
             let (Some(name), Some(block)) = (n.field("name"), n.field("body")) else {
                 continue;
@@ -140,7 +141,7 @@ pub(crate) fn check_cycles(
                 continue;
             };
             let span = block.span();
-            let calls = reports[path]
+            let calls = report
                 .symbols
                 .iter()
                 .filter(|s| !s.declaration && matches!(s.ty, Fn(_)) && span.contains(&s.span.start))

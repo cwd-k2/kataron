@@ -253,26 +253,22 @@ impl Workspace {
             }
             if node.kind() == "use_statement" {
                 let module = node.get("module");
-                if let Some(q) = node.child("quoted_word_list") {
-                    let keys = q.get("content").split_whitespace().collect::<Vec<_>>();
-                    let values = keys
+                if let Some(crate::extension::ImportArguments {
+                    names,
+                    replaceable: Some(span),
+                }) = crate::extension::import_arguments(node)
+                {
+                    let values = names
                         .iter()
-                        .filter(|k| {
-                            let qualified = index::qualify(module, k);
-                            !scope.packages[pkg].contains_key(&qualified)
-                                || snap.resolved.contains_key(&qualified)
+                        .filter_map(|(name, _)| {
+                            let qualified = index::qualify(module, name);
+                            (!scope.packages[pkg].contains_key(&qualified)
+                                || snap.resolved.contains_key(&qualified))
+                            .then(|| quote(name))
                         })
-                        .copied()
                         .collect::<Vec<_>>();
-                    if keys.len() != values.len() {
-                        edits.replace(
-                            q.span(),
-                            if values.is_empty() {
-                                "()".into()
-                            } else {
-                                format!("qw({})", values.join(" "))
-                            },
-                        );
+                    if names.len() != values.len() {
+                        edits.replace(span, format!("({})", values.join(", ")));
                     }
                 }
             }

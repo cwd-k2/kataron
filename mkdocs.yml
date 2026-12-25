@@ -12,21 +12,27 @@ markdown_extensions:
   - pymdownx.superfences
 nav:
   - Getting started: index.md
-  - Language:
-      - Standalone syntax: syntax.md
-      - Keywords and API: keywords.md
-      - Types: types.md
-      - Generics: generics.md
-      - Effect polymorphism: effects.md
-      - Constraints and proofs: constraints.md
-  - Usage:
-      - CLI and editor: tools.md
-      - Libraries and objects: extensions.md
-      - Rule providers: rules.md
-  - Implementation:
-      - Standalone tools and ecosystem: ecosystem.md
-      - Checking real Perl libraries: perl-corpus.md
-      - Typing and grammar: typing.md
-      - Compilation phases: phases.md
-      - Architecture and tests: architecture.md
-      - Magic v2: magic.md
+  - Current support: current/status.md
+  - Reference:
+      - Standalone syntax: reference/syntax.md
+      - Keywords and API: reference/keywords.md
+      - Types: reference/types.md
+      - Generics: reference/generics.md
+      - Effect polymorphism: reference/effects.md
+      - Constraints and proofs: reference/constraints.md
+      - CLI and editor: reference/tools.md
+      - Libraries and objects: reference/extensions.md
+      - Typing and grammar: reference/typing.md
+      - Magic v2: reference/magic.md
+  - Rule providers: rules/providers.md
+  - Decisions: decisions/analysis.md
+  - Development:
+      - Architecture: development/architecture.md
+      - Compilation phases: development/phases.md
+      - Verification: development/verification.md
+  - Reviews: reviews/editor.md
+  - Audit:
+      - Acceptance suite: audit/perl-corpus.md
+      - Additional distributions: audit/survey.md
+  - Roadmap: roadmap/ecosystem.md
+  - History: history/milestones.md

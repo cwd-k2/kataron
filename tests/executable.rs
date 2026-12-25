@@ -95,6 +95,11 @@ fn local_modules_use_their_own_contracts() {
     ws.insert("Lib.pm","package Lib; use Local::Types qw(Id); use Exporter 'import'; our @EXPORT_OK=qw(twice); sub twice[Pure]($x:Id):Id{$x*2} 1;".into());
     ws.insert("app.pl", "use Lib qw(twice); say twice(21);".into());
     let program = ws.emit_perl("app.pl").unwrap();
+    let out = run_emitted(&program);
+    assert_eq!(out.stdout, b"42\n");
+}
+
+fn run_emitted(program: &str) -> Output {
     let mut process = Command::new("perl")
         .arg("-")
         .stdin(Stdio::piped())
@@ -109,12 +114,12 @@ fn local_modules_use_their_own_contracts() {
         .write_all(program.as_bytes())
         .unwrap();
     let out = process.wait_with_output().unwrap();
-    assert_eq!(
-        out.stdout,
-        b"42\n",
+    assert!(
+        out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    out
 }
 #[test]
 fn unchecked_boundaries_are_guarded() {
@@ -220,11 +225,11 @@ fn manual_and_readme() {
     );
     for page in [
         "index",
-        "magic",
-        "types",
-        "generics",
-        "constraints",
-        "effects",
+        "reference/magic",
+        "reference/types",
+        "reference/generics",
+        "reference/constraints",
+        "reference/effects",
     ] {
         let source = std::fs::read_to_string(format!("docs/{page}.md")).unwrap();
         for code in source
@@ -238,11 +243,27 @@ fn manual_and_readme() {
     }
     let mut w = kataron::Workspace::default();
     for (file, src) in ["Types.pm", "app.pl"].into_iter().zip(
-        include_str!("../docs/extensions.md")
+        include_str!("../docs/reference/extensions.md")
             .split("```kataron\n")
             .skip(1),
     ) {
         w.insert(file, src.split("```").next().unwrap().to_string());
     }
     w.emit_perl("app.pl").unwrap();
+}
+
+#[test]
+fn literal_imports_keep_values_when_type_names_are_erased() {
+    for names in ["'Id', 'twice'", "qw(Id twice)", "('Id', 'twice')"] {
+        let mut ws = kataron::Workspace::default();
+        ws.insert("Local.pm", "package Local; use Exporter 'import'; our @EXPORT_OK=qw(Id twice); def Id: Type=Int; sub twice($x:Id):Id { $x*2 } 1;".into());
+        ws.insert(
+            "app.pl",
+            format!("use Local {names}; my $i: Id=twice(21); say $i;"),
+        );
+        let program = ws.emit_perl("app.pl").unwrap();
+        assert!(program.contains("use Local ('twice')"), "{names}");
+        let output = run_emitted(&program);
+        assert_eq!(output.stdout, b"42\n");
+    }
 }

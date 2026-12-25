@@ -228,6 +228,43 @@ CASES = [
 ]
 
 
+# Independent challenge set. Keep the original acceptance population fixed.
+SURVEY = [
+    Case(
+        "I/IS/ISHIGAKI/JSON-PP-4.16.tar.gz",
+        "8bc2f162bafc42645c489905ad72540f0d3c284b360c96299095183c30cc9789",
+        "JSON::PP", "get_max_depth",
+        "sub get_max_depth { $_[0]->{max_depth}; }",
+        "sub get_max_depth($self: +{max_depth: Int}): Int { $self->{max_depth}; }",
+        "Int", "+{max_depth => 512}", "+{max_depth => 'deep'}",
+    ),
+    Case(
+        "K/KE/KENTNL/HTML-Tree-5.07.tar.gz",
+        "f0374db84731c204b86c1d5b90975fef0d30a86bd9def919343e554e31a9dbbf",
+        "HTML::Element", "_int2int",
+        "sub _int2int { $_[0] }",
+        "sub _int2int($value: Int): Int { $value }",
+        "Int", "42", "'text'",
+    ),
+    Case(
+        "L/LE/LEEJO/CGI-4.66.tar.gz",
+        "4697437688a193e3f02556e1d223015590c1f2800b40becf83dc12d5cc5ed8e1",
+        "CGI::Util", "ascii2ebcdic",
+        "sub ascii2ebcdic {\n  my $data = shift;",
+        "sub ascii2ebcdic($data: Str): Str {\n",
+        "Str", "'text'", "42",
+    ),
+    Case(
+        "T/TO/TODDR/Template-Toolkit-3.102.tar.gz",
+        "d161c89dee9b213a7c55709ea782e2dd5923dbd1215b9576612889e6e74a2e06",
+        "Template::Iterator", "count",
+        "sub count {\n    return $_[0]->{COUNT};",
+        "sub count($self: +{COUNT: Int}): Int {\n    return $self->{COUNT};",
+        "Int", "+{COUNT => 3}", "+{COUNT => 'many'}",
+    ),
+]
+
+
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
@@ -338,7 +375,8 @@ def audit(case, root, report):
     """Recheck every historical anchor, including multiple errors on one expression."""
     archive = Path(case.archive).name
     rows = []
-    for ledger in ("perl-audit.csv", "perl-audit-extended.csv"):
+    for ledger in ("perl-audit.csv", "perl-audit-extended.csv", "perl-audit-io.csv",
+                   "perl-audit-survey.csv"):
         with Path(__file__).with_name(ledger).open(encoding="utf-8") as src:
             rows.extend(r for r in csv.DictReader(src)
                         if archive in (r["distribution"] + ".tar.gz", r["distribution"] + ".tgz"))
@@ -350,7 +388,7 @@ def audit(case, root, report):
         require(path.is_file(), f"missing audit source {path}")
         key = (str(path), int(row["line"]), int(row["column"]))
         require(hints[key] <= int(row["prior_unchecked"]), f"new Unchecked at {key}")
-        if row["outcome"] == "retain":
+        if row["outcome"] in ("retain", "review"):
             # The second ledger rechecks the same four competing DBI declarations.
             wanted[key + (row["code"], row["diagnostic"])] = 1
     require(errors(report) == wanted, f"unexpected errors in {archive}: {errors(report) - wanted}, missing {wanted - errors(report)}")
@@ -374,6 +412,9 @@ def compare_types(old, new):
 # Independent controls on disposable copies only. Never modify the raw,
 # annotated or consumer workspaces when testing these preconditions.
 GUARDS = {
+    "Mojo/UserAgent/Transactor.pm": [("$current_size = -s $file;", "$current_size = -s $file // die $!;")],
+    "Plack/Util.pm": [("(-s $body) - tell($body)", "(-s $body // die $!) - tell($body)")],
+    "DBI/ProfileDumper.pm": [("if (-s $fh == 0)", "if ((-s $fh // die $!) == 0)")],
     "Mojo/DOM.pm": [("_nodes($first, 1)->[0]", "(_nodes($first, 1) // [])->[0]")],
     "PPI/Element.pm": [("return $self->location()->[3];",
                         "my $loc = $self->location() or return undef; return $loc->[3];")],
@@ -431,12 +472,16 @@ def exercise(case, root, args):
         shim = root / "lib/DBI/W32ODBC.pm"
         for label, group in (("emulation", [shim]), ("core", [p for p in files if p != shim])):
             profile, result[label] = measure(args, group)
-            require(profile["errors"] == 0, f"errors in DBI {label}")
+            expected = Counter({k: count for k, count in errors(raw).items()
+                                if k[3] != "DuplicateDefinition" and Path(k[0]) in group})
+            require(errors(profile) == expected, f"unexpected errors in DBI {label}")
+            if expected:
+                result["guarded"] = guarded_check(root, group, args, functions(profile))
     result["audited"] = audit(case, root, raw)
     initial_errors = errors(raw)
     coverage = functions(raw)
     result["functions"] = coverage.total()
-    if initial_errors and "core" not in result:
+    if initial_errors and "core" not in result and case not in SURVEY:
         result["guarded"] = guarded_check(root, files, args, coverage)
     del raw
     source = module.read_text(encoding="utf-8")
@@ -461,11 +506,13 @@ def exercise(case, root, args):
     def caller(arg):
         return f"use Kataron; my $value: {case.result} = {case.package}::{case.method}({arg});\n"
 
+    module_errors = Counter({k: n for k, n in initial_errors.items() if k[0] == str(module)})
     for arg, wrong in ((case.valid, False), (case.invalid, True)):
         client.write_text(caller(arg))
         report, _, _ = check(args.binary, [module, client])
         calls = [(d["code"], d["line"]) for d in report["diagnostics"] if d["file"] == str(client)]
-        require(report["errors"] == int(wrong) and calls == ([(case.negative, 1)] if wrong else []),
+        observed = Counter({k: n for k, n in errors(report).items() if k[0] != str(client)})
+        require(observed == module_errors and calls == ([(case.negative, 1)] if wrong else []),
                 f"unexpected consumer diagnostics for {case.package}: {calls}")
         if not wrong:
             result["module_unchecked"] = report["unchecked"]
@@ -479,10 +526,11 @@ def exercise(case, root, args):
     broken = case.annotated.replace("): " + case.result, "): " + other)
     module.write_text(typed.replace(case.annotated, broken), encoding="utf-8")
     report, _, _ = check(args.binary, [module])
-    failures = [d for d in report["diagnostics"] if d["severity"] == "error"]
-    require(failures and all(
-        d["code"] == "TypeMismatch" and d["message"].startswith("return:")
-        for d in failures), "missed incorrect return contract")
+    remaining = errors(report)
+    failures = remaining - module_errors
+    require(not (module_errors - remaining) and failures and all(
+        code == "TypeMismatch" and message.startswith("return:")
+        for _, _, _, code, message in failures), "missed incorrect return contract")
     result["controls"] = "valid caller accepted, bad argument and bad return rejected"
     print(json.dumps(result), flush=True)
     return result
@@ -494,22 +542,28 @@ def main():
     parser.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
     parser.add_argument("--baseline", type=Path, help="compare raw types with an older checker")
     parser.add_argument("--lsp", type=Path, help="also test unsaved edits with this kataron-lsp")
+    parser.add_argument("--survey", action="store_true", help="run the separate four-release challenge set")
     parser.add_argument("--runs", type=int, default=3)
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("runs must be positive")
     audited = 0
     totals = Counter()
-    for case in CASES:
+    cases = SURVEY if args.survey else CASES
+    for case in cases:
         with tempfile.TemporaryDirectory() as tmp:
             stats = exercise(case, Path(tmp).resolve(), args)
             audited += stats["audited"]
             totals.update(files=stats["files"], unchecked=stats["raw"]["unchecked"],
                           typed=stats["typed"]["unchecked"], functions=stats["functions"])
-    require(audited == 131 + 73 + 3, "incomplete historical audit")
+    if args.survey:
+        require(audited == 57 and totals["files"] == 62, "incomplete survey")
+        require(max(totals["unchecked"], totals["typed"]) <= 2050, "survey hint regression")
+        return
+    require(audited == 131 + 73 + 3 + 6, "incomplete historical audit")
     require(len(CASES) == 18 and totals["files"] == 859, "incomplete corpus")
     require(totals["functions"] >= 6559, "function coverage regression")
-    require(max(totals["unchecked"], totals["typed"]) <= 21800, "unchecked budget exceeded")
+    require(max(totals["unchecked"], totals["typed"]) <= 20600, "unchecked budget exceeded")
 
 
 if __name__ == "__main__":

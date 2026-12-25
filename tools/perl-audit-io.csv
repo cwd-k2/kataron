@@ -1,0 +1,7 @@
+id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
+io-257,DBI-1.656,lib/DBI/ProfileDumper.pm,257,9,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fresh file size lookup may fail,retain,1
+io-40,Mojolicious-9.55,lib/Mojo/UserAgent/Transactor.pm,40,92,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fresh file size lookup may fail,retain,0
+io-41,Mojolicious-9.55,lib/Mojo/UserAgent/Transactor.pm,41,92,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fresh file size lookup may fail,retain,0
+io-50,Mojolicious-9.55,lib/Mojo/UserAgent/Transactor.pm,50,7,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fresh file size lookup may fail,retain,0
+io-57,Mojolicious-9.55,lib/Mojo/UserAgent/Transactor.pm,57,58,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fresh file size lookup may fail,retain,0
+io-83,Plack-1.0057,lib/Plack/Util.pm,83,16,TypeMismatch,"numeric operand: expected Num, got Int | Undef",Fresh file size lookup may fail,retain,0

@@ -1,0 +1,152 @@
+use super::*;
+impl Check<'_> {
+    pub(in crate::check) fn numeric_text(&self, n: Expr<'_>) -> bool {
+        if n.text() == r#""$]""# {
+            return true;
+        }
+        if n.kind() == "scalar" {
+            return self.env.get(&self.program.binding(n)).is_some_and(|slot| {
+                slot.numeric || matches!(slot.relation, Relation::HashKey | Relation::KeyOf(_))
+            });
+        }
+        if n.kind() == "conditional_expression"
+            && ["consequent", "alternative"].iter().all(|field| {
+                n.field(field).is_some_and(|v| {
+                    self.numeric_text(v)
+                        || (v.get("operator") == "-"
+                            && v.get("left") == "0"
+                            && v.field("right").is_some_and(|x| self.numeric_text(x)))
+                })
+            })
+        {
+            return true;
+        }
+        if n.kind() == "array_element_expression" {
+            return n
+                .first()
+                .and_then(|base| self.env.get(&self.element_binding(n, base)))
+                .is_some_and(|s| s.numeric);
+        }
+        if n.kind() == "conditional_expression"
+            && n.field("consequent")
+                .is_some_and(|e| e.first().is_some_and(|base| base.text() == "$ENV"))
+            && n.field("alternative").is_some_and(|e| e.kind() == "number")
+        {
+            return true;
+        }
+        if matches!(self.program.instruction(n).op, Op::Builtin("shift" | "pop")) {
+            return n
+                .first()
+                .and_then(|v| self.env.get(&self.program.binding(v)))
+                .is_some_and(|s| s.numeric);
+        }
+        if n.get("function") == "split" {
+            let args = n.field("arguments").map_or_else(Vec::new, Expr::list);
+            if let [delim, input, ..] = args.as_slice() {
+                let separator = delim.get("content");
+                return separator.contains('.')
+                    && (self.numeric_text(*input)
+                        || self.body.facts.version_sources.contains(input.text()));
+            }
+        }
+        if n.get("function") == "sprintf" {
+            return n
+                .field("arguments")
+                .and_then(|a| a.list().first().copied())
+                .is_some_and(|fmt| {
+                    matches!(
+                        crate::extension::literal(fmt),
+                        Some("%d" | "%u" | "%f" | "%i")
+                    )
+                });
+        }
+        crate::extension::literal(n).is_some_and(|s| s.trim().parse::<f64>().is_ok())
+    }
+    pub(super) fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
+        if matches!(op, "eq" | "ne") {
+            if let Some(left) = n.field("left").filter(|_| {
+                n.field("right")
+                    .and_then(crate::extension::literal)
+                    .is_some()
+            }) {
+                if let Some(pos) = self
+                    .env
+                    .get(&self.program.binding(left))
+                    .and_then(|s| self.body.inputs.get(&s.def.start))
+                {
+                    self.body.text_cases.insert(*pos);
+                }
+            }
+        }
+        if matches!(
+            op,
+            "+" | "-" | "*" | "/" | "%" | "**" | "<=>" | "==" | "!=" | "<" | ">" | "<=" | ">="
+        ) {
+            if let (Some(left), Some(right)) = (n.field("left"), n.field("right")) {
+                // Numeric equality also compares reference identities. A
+                // pair of unknowns supplies no evidence for a Num parameter.
+                let equality = matches!(op, "==" | "!=");
+                if a == Unknown && (!equality || matches!(b, Int | Num | Bool)) {
+                    self.constrain(left, &Num)
+                }
+                if b == Unknown && (!equality || matches!(a, Int | Num | Bool)) {
+                    self.constrain(right, &Num)
+                }
+            }
+            let code_identity = matches!(op, "==" | "!=")
+                && (["left", "right"]
+                    .iter()
+                    .any(|f| n.get(f).starts_with(r"\&"))
+                    || matches!((a.defined(), b.defined()), (Fn(_), Fn(_))));
+            let identity = matches!(op, "==" | "!=")
+                && ["left", "right"].iter().all(|field| {
+                    n.field(field).is_some_and(|site| {
+                        matches!(
+                            self.external(site.get("function")),
+                            Some(external::Behavior::Address)
+                        ) && site.field("arguments").is_some_and(|a| a.list().len() == 1)
+                    })
+                });
+            for (t, field) in [(&a, "left"), (&b, "right")] {
+                if *t == Unknown
+                    || *t == Bool
+                    || matches!(t,Union(arms) if arms.iter().all(|arm| matches!(arm, Int | Num | Bool)))
+                    || matches!(op, "==" | "!=")
+                        && matches!(t,Union(ts) if ts.iter().all(|v|matches!(v,Fn(_)|Int|Num|Bool|Array(_)|TupleRef(_)|ScalarRef(_)|Record(_)|Open(..)|Hash(_))))
+                    || matches!(
+                        t,
+                        Fn(_)
+                            | Array(_)
+                            | TupleRef(_)
+                            | ScalarRef(_)
+                            | Record(_)
+                            | Open(..)
+                            | Hash(_)
+                    ) && matches!(op, "==" | "!=")
+                {
+                    continue;
+                }
+                if let Some(site) = n.field(field) {
+                    if code_identity && matches!(t.defined(), Fn(_))
+                        || identity && *t != Undef
+                        || self.numeric_text(site)
+                        || site.kind() == "postinc_expression" && *t == Undef
+                        || site.kind() == "hash_element_expression"
+                            && site.first().is_some_and(|base| base.text() == "$ENV")
+                            && self.body.counters.contains(site.text())
+                        || op == "+"
+                            && n.get("left") == "0"
+                            && field == "right"
+                            && crate::extension::literal(site).is_none()
+                            && (*t == Str
+                                || matches!(t, Union(arms) if arms.iter().all(|a| matches!(a, Int | Num | Str | Undef))))
+                    {
+                        continue;
+                    }
+                }
+                self.expect(n, &Num, t, "numeric operand");
+            }
+        }
+        rules::binary(op, a, b, &self.given)
+    }
+}

@@ -66,6 +66,20 @@ pub(super) fn lower(n: Expr<'_>) -> Inst<'_> {
         | "assignment_expression" => {
             inputs.extend(n.field("left"));
             inputs.extend(n.field("right"));
+            // An argumentless named unary operator takes the following
+            // unary plus expression as its operand. Explicit () ends it.
+            if let [left, right] = inputs.as_slice() {
+                if n.get("operator") == "+"
+                    && left.kind() == "func1op_call_expression"
+                    && left.text() == left.get("function")
+                    && left.first().is_none()
+                {
+                    return Inst {
+                        op: Op::Builtin(left.get("function")),
+                        inputs: vec![*right],
+                    };
+                }
+            }
             if n.kind() == "assignment_expression" {
                 Op::Assign(n.get("operator"))
             } else {

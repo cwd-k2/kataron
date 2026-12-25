@@ -1,0 +1,143 @@
+//! Check a resolved call, including substitutions, requirements and writes.
+use super::*;
+pub(super) struct Application<'s> {
+    pub args: Vec<(Expr<'s>, Ty)>,
+    pub parameters: Vec<String>,
+    pub mutates: BTreeSet<usize>,
+    pub inferred: Option<Ty>,
+    pub variadic: bool,
+    pub spread: bool,
+}
+impl Check<'_> {
+    pub(super) fn apply_call(
+        &mut self,
+        n: Expr<'_>,
+        name: &str,
+        (min, sig): (usize, crate::types::Sig),
+        call: Application<'_>,
+    ) -> Ty {
+        let Application {
+            args,
+            parameters,
+            mutates,
+            inferred,
+            variadic,
+            spread,
+        } = call;
+        let name = if name.is_empty() { "callback" } else { name };
+        if spread {
+            self.body.uncertain = true;
+            if !sig.requires.is_empty() {
+                self.out.emit(
+                    n.span(),
+                    "Unproven",
+                    "list expansion prevents proving call requirements",
+                );
+            }
+            self.out.emit(
+                n.span(),
+                "Unchecked",
+                "argument count depends on list expansion",
+            );
+            return sig.ret.subst(&Bindings::new());
+        }
+        if args.len() < min || (!variadic && args.len() > sig.args.len()) {
+            self.out.emit(
+                n.span(),
+                "ArityMismatch",
+                format!(
+                    "{name} expects {min}..{} arguments, got {}",
+                    sig.args.len(),
+                    args.len()
+                ),
+            )
+        }
+        // Only the outer signature binds variables. In a callback its
+        // free variables are rigid parameters of the enclosing function.
+        let applied = if sig.vars.is_empty() {
+            sig
+        } else {
+            let mut bindings = Bindings::new();
+            for ((_, got), want) in args.iter().zip(&sig.args) {
+                want.bind(got, &mut bindings)
+            }
+            for key in &sig.vars {
+                if (key.starts_with("..") || key.starts_with('!'))
+                    && matches!(bindings.get(key), None | Some(Unknown))
+                {
+                    self.out.emit(
+                        n.span(),
+                        if key.starts_with("..") {
+                            "RowMismatch"
+                        } else {
+                            "Unproven"
+                        },
+                        format!("cannot infer {key}"),
+                    );
+                }
+            }
+            let applied = sig.subst(&bindings);
+            self.effect_application(n, name, &sig, &bindings, &applied);
+            applied
+        };
+        if let Some(effects) = &applied.effects {
+            self.observe(n, name, effects);
+        } else {
+            self.body.uncertain = true;
+        }
+        for goal in &applied.requires {
+            if let crate::types::Judgment::Condition(s) = goal {
+                let value = order::apply(s, &parameters, &args);
+                if !self.body.facts.proves(&value) {
+                    self.out.emit(
+                        n.span(),
+                        "Unproven",
+                        format!("{name} requires {s}, cannot establish {value}"),
+                    )
+                }
+            } else {
+                self.out.require(n.span(), goal, &self.given);
+            }
+        }
+        for (i, ((node, actual), expected)) in args.iter().zip(&applied.args).enumerate() {
+            let specialized;
+            let expected = if let Constraint(base, p) = expected {
+                specialized = Constraint(base.clone(), order::apply(p, &parameters, &args));
+                &specialized
+            } else {
+                expected
+            };
+            self.check_arg(
+                *node,
+                expected,
+                actual,
+                &format!("argument {} of {name}", i + 1),
+            )
+        }
+        for i in mutates {
+            if let Some((arg, actual)) = args.get(i) {
+                self.escaped(*arg, !actual.uncertain())
+            }
+        }
+        if let Some(t) = inferred {
+            self.expect(n, &applied.ret, &t, "derived result");
+            return t;
+        }
+        if let Constraint(base, p) = applied.ret {
+            // Facts about aliases can go stale. Export only relations to constants.
+            let post = order::apply(&p, &parameters, &args);
+            let stable = post
+                .split("&&")
+                .filter(|c| !c.contains('?') && !c.replace("$_", "").contains('$'))
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(" && ");
+            return if stable.is_empty() {
+                *base
+            } else {
+                Constraint(base, stable)
+            };
+        }
+        applied.ret
+    }
+}

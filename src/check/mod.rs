@@ -1,20 +1,20 @@
 mod aggregate;
-mod alias;
-mod builtins;
+
+use call::builtins;
 mod call;
 mod captures;
 mod effects;
 mod expected;
 mod expr;
-mod external;
+use call::external;
 mod flow;
-mod iteration;
+
 mod lists;
-mod named;
-mod order;
+
+use flow::order;
 mod patterns;
 mod refinement;
-mod relations;
+use flow::relations;
 use relations::Relation;
 mod rules;
 pub(crate) mod terms;
@@ -41,9 +41,13 @@ struct Slot {
 type Env = BTreeMap<Binding, Slot>;
 #[derive(Default)]
 struct Body {
+    instances: BTreeMap<(usize, usize), index::Instance>,
+    result_class: Option<index::Instance>,
     counters: BTreeSet<String>,
     text_cases: BTreeSet<usize>,
     open_arguments: bool,
+    invocant: Option<usize>,
+    first_shift: Option<usize>,
     loop_exits: Vec<Vec<Env>>,
     writes: BTreeSet<usize>,
     expected: Option<Ty>,
@@ -69,7 +73,8 @@ struct Check<'a> {
     path: &'a str,
     program: &'a Program<'a>,
     pkg: String,
-    idx: &'a Index,
+    hierarchy: &'a index::hierarchy::Hierarchy,
+    idx: index::lookup::Lookup<'a>,
     names: &'a Names,
     params: Vec<String>,
     rules: &'a crate::rules::Rules,
@@ -90,13 +95,14 @@ pub(crate) fn file(
     program: &Program<'_>,
     idx: &Index,
     out: &mut Report,
-) -> Index {
+) -> (Index, BTreeSet<String>) {
     let mut updates = Index::new();
     let mut c = Check {
         path,
         program,
         pkg: "main".into(),
-        idx,
+        hierarchy: &scope.hierarchy,
+        idx: index::lookup::Lookup::new(idx),
         names: &scope.packages["main"],
         params: vec![],
         rules: scope.rules,
@@ -119,20 +125,18 @@ pub(crate) fn file(
             }
             "use_statement" if n.get("module") == "constant" => c.constants(n),
             "use_statement" => {
-                if let Some(q) = n.child("quoted_word_list") {
-                    for f in q.get("content").split_whitespace() {
-                        if scope.blocked.contains(&(n.span().start, f.into())) {
-                            continue;
-                        }
-                        c.imports.insert(f.into(), qualify(n.get("module"), f));
-                    }
-                } else if let Some(defaults) = scope.defaults.get(n.get("module")) {
-                    let args = n.text().trim_end_matches(';').trim_end();
-                    if args.ends_with(n.get("module")) {
-                        for name in defaults {
-                            c.imports
-                                .insert(name.clone(), qualify(n.get("module"), name));
-                        }
+                let module = n.get("module");
+                let names = match crate::extension::import_list(n) {
+                    Some(items) => items.into_iter().map(|(name, _)| name).collect::<Vec<_>>(),
+                    None => scope
+                        .defaults
+                        .get(module)
+                        .map(|names| names.iter().map(String::as_str).collect())
+                        .unwrap_or_else(|| external::defaults(module)),
+                };
+                for name in names {
+                    if !scope.blocked.contains(&(n.span().start, name.into())) {
+                        c.imports.insert(name.into(), qualify(module, name));
                     }
                 }
             }
@@ -162,6 +166,7 @@ pub(crate) fn file(
                 if n.child("signature").is_none() && !f.annotated {
                     c.body.open_arguments = true;
                     let vars = index::implicit_parameters(n);
+                    c.body.invocant = vars.first().map(|v| v.span().start);
                     for (i, v) in vars.iter().enumerate() {
                         c.body.inputs.insert(v.span().start, i);
                     }
@@ -172,6 +177,9 @@ pub(crate) fn file(
                 for (i, param) in index::params(n).iter().enumerate() {
                     if let Some(var) = param.child("scalar") {
                         let ty = f.sig.args.get(i).cloned().unwrap_or(Unknown);
+                        if i == 0 {
+                            c.body.invocant = Some(var.span().start);
+                        }
                         if ty == Unknown {
                             c.body.inputs.insert(var.span().start, i);
                         }
@@ -215,6 +223,7 @@ pub(crate) fn file(
                         }
                     }
                 }
+                f.instance = c.body.result_class.clone();
                 if infer_result {
                     index::infer::result_bound(&mut f, c.body.result_type(tail));
                 }
@@ -262,7 +271,7 @@ pub(crate) fn file(
             }
         }
     }
-    updates
+    (updates, c.idx.finish())
 }
 impl Check<'_> {
     fn bind_arguments(&mut self, site: Expr<'_>, inputs: &[Ty]) {

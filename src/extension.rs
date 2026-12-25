@@ -55,8 +55,16 @@ pub(crate) fn export_list(n: Expr<'_>) -> Option<(bool, Expr<'_>)> {
 }
 
 pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::Rules) -> Libraries {
-    let mut pending = BTreeMap::new();
     let mut libs = Libraries::new();
+    populate(&mut libs, docs.iter(), rules);
+    libs
+}
+pub(crate) fn populate<'a>(
+    libs: &mut Libraries,
+    docs: impl Iterator<Item = (&'a String, &'a Document)>,
+    rules: &crate::rules::Rules,
+) {
+    let mut pending = BTreeMap::new();
     for (path, doc) in docs {
         if let Some(pkg) = library(doc.root()) {
             pending.insert(pkg, (path, doc.root()));
@@ -80,7 +88,7 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
         for pkg in ready {
             let (path, root) = pending.remove(pkg).unwrap();
             let mut report = Report::default();
-            let names = index::collect(path, root, &mut Index::new(), &mut report, &libs, rules)
+            let names = index::collect(path, root, &mut Index::new(), &mut report, libs, rules)
                 .packages
                 .remove(pkg)
                 .unwrap_or_default();
@@ -118,7 +126,6 @@ pub(crate) fn exports(docs: &BTreeMap<String, Document>, rules: &crate::rules::R
             libs.insert(pkg.into(), lib);
         }
     }
-    libs
 }
 pub(crate) fn uses<'a>(root: Expr<'a>, package: &'a str) -> impl Iterator<Item = Expr<'a>> {
     let mut pkg = "main";
@@ -137,12 +144,9 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
             continue;
         };
         let qw = n.child("quoted_word_list");
-        let keys = if let Some(q) = qw {
-            q.get("content").split_whitespace().collect::<Vec<_>>()
-        } else if n.text().trim_end_matches(';').trim_end().ends_with(module) {
-            lib.defaults.iter().map(String::as_str).collect()
-        } else {
-            vec![]
+        let keys = match import_list(n) {
+            Some(items) => items.into_iter().map(|(name, _)| name).collect::<Vec<_>>(),
+            None => lib.defaults.iter().map(String::as_str).collect(),
         };
         let mut bind = |key: &str, name: String| {
             if local.contains_key(&name) {
@@ -219,4 +223,62 @@ pub(crate) fn valid_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_uppercase())
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && signature::value(name, &Names::new()).is_err()
+}
+
+/// None selects the default exports. An empty or computed argument list
+/// never imports defaults. Retain token ranges for navigation and rename.
+pub(crate) fn import_list(n: Expr<'_>) -> Option<Vec<(&str, crate::Span)>> {
+    import_arguments(n).map(|args| args.names)
+}
+
+pub(crate) struct ImportArguments<'a> {
+    pub names: Vec<(&'a str, crate::Span)>,
+    // Only wholly literal requests can be rewritten without dropping
+    // evaluation of a dynamic import argument.
+    pub replaceable: Option<crate::Span>,
+}
+pub(crate) fn import_arguments(n: Expr<'_>) -> Option<ImportArguments<'_>> {
+    // Pragmas take options, not names exported into the caller.
+    if matches!(
+        n.get("module"),
+        "parent" | "base" | "feature" | "warnings" | "strict" | "lib" | "mro"
+    ) {
+        return Some(ImportArguments {
+            names: vec![],
+            replaceable: None,
+        });
+    }
+    let args = n.children();
+    let values = args.get(1..).unwrap_or_default();
+    let mut replaceable = Some(values.first()?.span().start..values.last()?.span().end);
+    let mut names = vec![];
+    for arg in values.iter().flat_map(|v| v.list()) {
+        if arg.kind() == "quoted_word_list" {
+            if let Some(content) = arg.field("content") {
+                names.extend(words(content));
+            }
+        } else if matches!(arg.kind(), "string_literal" | "interpolated_string_literal") {
+            if let Some(name) = literal(arg).filter(|s| crate::rules::identifier(s)) {
+                names.push((name, arg.span().start + 1..arg.span().end - 1))
+            } else {
+                replaceable = None;
+            }
+        } else {
+            replaceable = None;
+        }
+    }
+    Some(ImportArguments { names, replaceable })
+}
+pub(crate) fn words(content: Expr<'_>) -> Vec<(&str, crate::Span)> {
+    let mut offset = 0;
+    content
+        .text()
+        .split_whitespace()
+        .map(|word| {
+            offset += content.text()[offset..].find(word).unwrap();
+            let start = content.span().start + offset;
+            offset += word.len();
+            (word, start..start + word.len())
+        })
+        .collect()
 }

@@ -1,7 +1,7 @@
 package Kataron::Runtime;
 use v5.40;
 use Kataron ();
-die "Kataron: native output requires a Magic v2 build (see docs/magic.md)\n"
+die "Kataron: native output requires a Magic v2 build (see docs/reference/magic.md)\n"
     unless defined &Kataron::Magic::native;
 use Kataron::Optree ();
 use Kataron::Boundary ();

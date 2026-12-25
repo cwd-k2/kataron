@@ -13,7 +13,7 @@ pub const PROGRAMS: &[(&str, &str)] = &[
     ("extension/settings", "localhost:8080\n8080\n"),
 ];
 pub fn reference() -> Vec<String> {
-    let examples = include_str!("../../docs/syntax.md")
+    let examples = include_str!("../../docs/reference/syntax.md")
         .split("```kataron\n")
         .skip(1)
         .map(|s| s.split("```").next().unwrap())

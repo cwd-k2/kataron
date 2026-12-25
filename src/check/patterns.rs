@@ -120,7 +120,7 @@ impl Check<'_> {
                 );
                 continue;
             }
-            let constructor = &self.idx[&format!("{prefix}{tag}")];
+            let constructor = self.idx.get(&format!("{prefix}{tag}")).unwrap();
             if pair[1].kind() != "anonymous_subroutine_expression" {
                 self.out
                     .emit(pair[1].span(), "InvalidArm", "expected a subroutine");
