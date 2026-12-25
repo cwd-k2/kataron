@@ -1,15 +1,23 @@
 use v5.40;
 use Config;
 use ExtUtils::MakeMaker;
+use File::Find qw(find);
 
 my $magic = $] >= 5.045006 && $Config{usevaluemagic} && $Config{taint_support};
-my %modules = map {
-    my $target = $_ =~ s{^lib/}{\$(INST_LIB)/}r;
-    $_ => $target;
-} glob 'lib/*.pm lib/Kataron/*.pm';
+my $scanner = 'crates/syntax/native';
+my @headers = sort glob "$scanner/*.h";
+
+# Limit the installation to modules, including nested runtime packages.
+my %modules;
+find({ no_chdir => 1, wanted => sub {
+    return unless /\.pm\z/ && -f;
+    $modules{$_} = s{^lib/}{\$(INST_LIB)/}r;
+}}, 'lib');
 
 WriteMakefile(
     PM => \%modules,
+    INC => "-I$scanner",
+    OBJECT => '$(BASEEXT)$(OBJ_EXT) scan$(OBJ_EXT)',
     NAME => 'Kataron',
     VERSION_FROM => 'lib/Kataron.pm',
     ABSTRACT => 'Type contracts for Perl subroutines and values',
@@ -17,7 +25,17 @@ WriteMakefile(
     LICENSE => 'mit',
     MIN_PERL_VERSION => 'v5.40.0',
     DEFINE => $magic ? '-DKATARON_MAGIC' : '',
-    depend => { 'Kataron$(OBJ_EXT)' => join(' ', 'syntax/scan.c', 'syntax/scan.h', sort glob 'xs/*.h') },
+    depend => {
+        'Kataron$(OBJ_EXT)' => join(' ', @headers, sort glob('xs/*.h xs/magic/*.h')),
+        'scan$(OBJ_EXT)' => join(' ', @headers),
+    },
     ($magic ? () : (test => { TESTS => 't/direct.t t/orders.t t/phases.t t/rules.t' })),
     TEST_REQUIRES => { 'Test::More' => 0 },
 );
+
+sub MY::postamble {
+    return <<"MAKE";
+scan\$(OBJ_EXT): $scanner/scan.c
+	\$(CCCMD) \$(CCCDLFLAGS) $scanner/scan.c
+MAKE
+}

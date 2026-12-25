@@ -2,6 +2,25 @@
 
 Keep a single current grammar. When syntax or APIs change, migrate implementations, examples, documentation and tests together. Test the behavior of current programs and the invariants of the current grammar. Remove superseded paths and fixtures, including tests whose sole purpose is to reject a previous spelling.
 
+## Build and test independently
+
+Run commands from the repository root unless a directory is specified. Rust 1.88 or later supports the let chains used by the checker. The root manifest sets the edition, resolver, package versions, local dependencies and lint policy. Keep the workspace lockfile in version control.
+
+| Scope | Task | Direct command or requirements |
+| --- | --- | --- |
+| CLI only | `mise run cli` | `cargo build --locked -p kataron-tools --no-default-features --bin kataron-check` |
+| CLI and LSP | `mise run build` | `cargo build --locked --workspace` with a C compiler |
+| Library in isolation | | `cargo test --locked -p kataron-types` or select a package from [architecture](architecture.md#build-boundaries) |
+| Rust checks | `mise run lint` | `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` |
+| Standalone analysis | `mise run standalone` | See the root README. Executable cases use Perl 5.40+ |
+| Stock Perl | | `perl Makefile.PL && make && make test` with matching interpreter headers |
+| Magic v2 | `mise run xs` | `sh tools/build-perl.sh && local/perl/bin/perl Makefile.PL && make` |
+| Integration | `mise run test` | Rust tests, Perl tests, examples and `python3 tools/check-orders-http.py` using the local Magic interpreter |
+| Editor | `mise run editor` | In `editors/vscode`, run `npm ci --ignore-scripts` then `npm run build` for strict TypeScript checking and bundling. Use `npm run package` for a VSIX |
+| Documentation | `mise run docs` | Install MkDocs, Material and `./tools/pygments-kataron`, then run `mkdocs build --strict` |
+
+When changing Perl interpreters, clean the previous MakeMaker output with `make realclean` before configuring the new build. Keep its `blib` and interpreter together. Run `perl Makefile.PL` again after adding modules or headers. The scanner has a single source tree with separate compiler outputs for Cargo and MakeMaker.
+
 ## Repository layout
 
 | Path | Contents |

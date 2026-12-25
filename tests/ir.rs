@@ -150,7 +150,7 @@ fn native_uses_the_same_reference_and_shipped_programs() {
     for (i, mut program) in common::reference().into_iter().enumerate() {
         let mut w = Workspace::default();
         if i == 14 {
-            program = kataron::Document::new(program).materialize().unwrap();
+            program = kataron::materialize(&kataron::Document::new(program)).unwrap();
             program += "\nmy $x: RequestId=42; say $x;";
         }
         w.insert("ref.pl", program);

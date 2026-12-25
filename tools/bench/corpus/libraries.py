@@ -1,17 +1,25 @@
 """Static corpus checks on pinned Perl distributions. Requires Linux and Python 3.10+."""
 import argparse
 import csv
-from collections import Counter
-from dataclasses import dataclass
 import io
 import json
 import re
-from pathlib import Path
-from statistics import median
-import subprocess
 import tarfile
 import tempfile
-from perl_bench import archive_bytes, audit_requirements, check, compare_types, errors, require
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from statistics import median
+
+from lsp_wire import batch
+from perl_bench import (
+    archive_bytes,
+    audit_requirements,
+    check,
+    compare_types,
+    errors,
+    require,
+)
 
 
 @dataclass(frozen=True)
@@ -308,38 +316,28 @@ def measure(args, files):
                            and d["message"].startswith("cannot verify argument ")
                            and " supports " in d["message"] for d in issues)
     partial = sum("Unchecked" in t["type"] for t in baseline["types"])
-    return baseline, dict(unresolved_methods=methods, conditional=conditional,
-                          result_paths=paths, unverified_calls=unverified_calls,
-                          declarations=len(baseline["types"]), partial=partial,
-                          errors=baseline["errors"], unchecked=baseline["unchecked"],
-                          median_ms=median(times), peak_kib=peak)
+    return baseline, {"unresolved_methods": methods, "conditional": conditional,
+                          "result_paths": paths, "unverified_calls": unverified_calls,
+                          "declarations": len(baseline["types"]), "partial": partial,
+                          "errors": baseline["errors"], "unchecked": baseline["unchecked"],
+                          "median_ms": median(times), "peak_kib": peak}
 
 
 def editor_check(binary, client, good, bad, expected):
     """Open a client inside the full workspace, break the call and repair it."""
     uri = client.as_uri()
     messages = [
-        dict(id=1, method="initialize", params=dict(rootUri=client.parent.as_uri(), capabilities={})),
-        dict(method="initialized", params={}),
-        dict(method="textDocument/didOpen", params=dict(
-            textDocument=dict(uri=uri, version=1, text=good, languageId="perl"))),
+        {"id": 1, "method": "initialize", "params": {"rootUri": client.parent.as_uri(), "capabilities": {}}},
+        {"method": "initialized", "params": {}},
+        {"method": "textDocument/didOpen", "params": {
+            "textDocument": {"uri": uri, "version": 1, "text": good, "languageId": "perl"}}},
     ]
     for version, text in [(2, bad), (3, good)]:
-        messages.append(dict(method="textDocument/didChange", params=dict(
-            textDocument=dict(uri=uri, version=version), contentChanges=[dict(text=text)])))
-    messages.extend([dict(id=2, method="shutdown", params=None), dict(method="exit", params=None)])
-    stream = bytearray()
-    for msg in messages:
-        body = json.dumps(dict(jsonrpc="2.0", **msg)).encode()
-        stream.extend(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
-    reply = subprocess.run([binary], input=stream, stdout=subprocess.PIPE, check=True, timeout=60)
-    data = reply.stdout
+        messages.append({"method": "textDocument/didChange", "params": {
+            "textDocument": {"uri": uri, "version": version}, "contentChanges": [{"text": text}]}})
+    messages.extend([{"id": 2, "method": "shutdown", "params": None}, {"method": "exit", "params": None}])
     observed = []
-    while data:
-        header, data = data.split(b"\r\n\r\n", 1)
-        length = int(header.split(b":", 1)[1])
-        msg = json.loads(data[:length])
-        data = data[length:]
+    for msg in batch(binary, messages):
         if msg.get("method") != "textDocument/publishDiagnostics":
             continue
         params = msg["params"]
@@ -389,8 +387,8 @@ GUARDS = {
         r"my $raw = $response->header('Content-length'); die if defined($raw) && $raw !~ /^[0-9]+$/; my $content_length = defined($raw) ? int($raw) : undef;")],
     "DBD/Proxy.pm": [
         ("$max_proto_ver = $server_ver_num >=",
-         r"die 'invalid version' unless defined $server_ver_num && $server_ver_num =~ /^\d+(?:\.\d+)?$/;"
-         " $server_ver_num = 0 + $server_ver_num; $max_proto_ver = $server_ver_num >=")
+         (r"die 'invalid version' unless defined $server_ver_num && $server_ver_num =~ /^\d+(?:\.\d+)?$/;"
+         " $server_ver_num = 0 + $server_ver_num; $max_proto_ver = $server_ver_num >="))
     ],
     "DBD/ExampleP.pm": [
         ("($f) = ($f =~ m/^(.*)$/);", "($f) = ($f =~ m/^(.*)$/); die 'invalid filename' unless defined $f;")
@@ -400,12 +398,12 @@ GUARDS = {
          r"my @verparts = map { die 'invalid part' unless /^\d+$/; int($_) } split (/\./, $numeric_version);")
     ],
     "Test2/IPC/Driver/Files.pm": [
-        ("my ($pid, $tid) = <$fh>;", "my ($pid, $tid) = <$fh>;"
+        ("my ($pid, $tid) = <$fh>;", ("my ($pid, $tid) = <$fh>;"
          r" die 'invalid ids' unless defined $pid && defined $tid && $pid =~ /^\d+$/ && $tid =~ /^\d+$/;"
-         " ($pid,$tid)=(int($pid),int($tid));"),
+         " ($pid,$tid)=(int($pid),int($tid));")),
         ("my ($pid, $tid, $eid) = splice(@parts, 0, 3);",
-         "my ($pid, $tid, $eid) = splice(@parts, 0, 3);"
-         r" die 'invalid event id' unless defined $eid && $eid =~ /^[0-9]+$/; $eid = int($eid);")
+         ("my ($pid, $tid, $eid) = splice(@parts, 0, 3);"
+         r" die 'invalid event id' unless defined $eid && $eid =~ /^[0-9]+$/; $eid = int($eid);"))
     ],
     "Mojo/UserAgent/Transactor.pm": [("$current_size = -s $file;", "$current_size = -s $file // die $!;")],
     "Plack/Util.pm": [("(-s $body) - tell($body)", "(-s $body // die $!) - tell($body)")],
@@ -461,8 +459,8 @@ def functions(report):
 def exercise(case, root, args):
     files = extract(case, root, args.archives)
     module = root / "lib" / (case.package.replace("::", "/") + ".pm")
-    result = dict(archive=Path(case.archive).name, files=len(files),
-                  lines=sum(len(f.read_bytes().splitlines()) for f in files))
+    result = {"archive": Path(case.archive).name, "files": len(files),
+                  "lines": sum(len(f.read_bytes().splitlines()) for f in files)}
     raw, result["raw"] = measure(args, files)
     if args.baseline:
         old, _, _ = check(args.baseline, files)

@@ -1,6 +1,6 @@
 /* The core lexer calls us only for words in Perl code. Leave strings,
  * regexes, POD, data sections and ordinary Perl syntax to that lexer. */
-#include "../syntax/scan.c"
+#include "cursor.h"
 static Perl_keyword_plugin_t kt_next;
 
 static void kt_blank(char *s, size_t from, size_t to)

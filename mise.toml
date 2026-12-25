@@ -1,45 +1,66 @@
 [tools]
 rust = "stable"
 
-[env]
-_.path = ["{{config_root}}/local/perl/bin"]
-
-[tasks.perl]
-run = "sh tools/build-perl.sh"
-
-[tasks.bench]
-depends = ["build"]
-run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --run tools/bench/runtime/magic.pl"
-
 [tasks.build]
-depends = ["perl"]
-run = ["perl Makefile.PL", "make", "cargo build --locked"]
+description = "Build the checker and language server"
+run = "cargo build --workspace --locked"
 
-[tasks.test]
-depends = ["build"]
-run = [
-  "cargo fmt --check",
-  "cargo test --locked",
-  "make test",
-  "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl",
-  "cargo run --locked --bin kataron-check -- --strict example",
-  "target/debug/kataron-check --strict --run example/ports.pl",
-  "target/debug/kataron-check --strict --run example/result.pl",
-  "target/debug/kataron-check --strict --run example/generics.pl",
-  "target/debug/kataron-check --strict --run example/magic.pl",
-  "target/debug/kataron-check --strict --run example/types.pl",
-]
-
-[tasks.rules]
-depends = ["build"]
-run = "perl -Mblib kataron.rules.pl"
+[tasks.cli]
+description = "Build only the CLI and its dependency graph"
+run = "cargo build --locked -p kataron-tools --no-default-features --bin kataron-check"
 
 [tasks.check]
-run = "cargo run --locked --bin kataron-check --"
+run = "cargo run --locked -p kataron-tools --no-default-features --bin kataron-check --"
 
 [tasks.lsp]
 run = "cargo run --quiet --locked --bin kataron-lsp"
 
+[tasks.lint]
+run = [
+  "cargo fmt --all --check",
+  "cargo clippy --workspace --all-targets --locked -- -D warnings",
+]
+
+[tasks.standalone]
+description = "Check the core libraries and standalone tools without XS"
+run = [
+  "cargo test --locked --workspace --lib --tests --exclude kataron-tools",
+  "cargo test --locked -p kataron-tools --test standalone --test invariants --test executable",
+  "cargo test --locked -p kataron-tools --test tools standalone_",
+]
+
+[tasks.perl]
+description = "Prepare the isolated Magic v2 interpreter"
+run = "sh tools/build-perl.sh"
+
+[tasks.xs]
+depends = ["perl"]
+run = ["local/perl/bin/perl Makefile.PL", "make"]
+
+[tasks.test]
+depends = ["build", "xs", "lint"]
+env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}", KATARON_CHECK_BIN = "{{config_root}}/target/debug/kataron-check" }
+run = [
+  "cargo test --workspace --locked",
+  "make test",
+  "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl",
+  "target/debug/kataron-check --strict example",
+  "for name in ports result generics magic types; do target/debug/kataron-check --strict --run example/$name.pl || exit 1; done",
+  "python3 tools/check-orders-http.py",
+]
+
+[tasks.bench]
+depends = ["build", "xs"]
+env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}" }
+run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --run tools/bench/runtime/magic.pl"
+
+[tasks.rules]
+depends = ["xs"]
+run = "local/perl/bin/perl -Mblib kataron.rules.pl"
+
 [tasks.editor]
 dir = "editors/vscode"
 run = ["npm ci --ignore-scripts", "npm run build"]
+
+[tasks.docs]
+run = "mkdocs build --strict"

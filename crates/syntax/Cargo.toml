@@ -1,0 +1,18 @@
+[package]
+name = "kataron-syntax"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Source-preserving Perl and Kataron parsing"
+
+[lints]
+workspace = true
+
+[dependencies]
+tree-sitter = "0.25.10"
+ts-parser-perl = "=2.1.4"
+
+[build-dependencies]
+cc = "1"

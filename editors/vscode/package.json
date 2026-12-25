@@ -4,14 +4,14 @@
   "description": "Kataron — a static type system for Perl 5",
   "version": "0.0.1",
   "publisher": "cwd-k2",
-  "license": "MIT",
+  "license": "SEE LICENSE IN out/LICENSE.txt",
   "repository": {
     "type": "git",
     "url": "https://github.com/cwd-k2/typist.git",
     "directory": "editors/vscode"
   },
   "engines": {
-    "vscode": "^1.75.0"
+    "vscode": "^1.82.0"
   },
   "categories": [
     "Programming Languages"
@@ -53,15 +53,19 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node",
-    "watch": "npm run build -- --watch",
-    "package": "npm run build && vsce package"
+    "check": "tsc --noEmit",
+    "build": "npm run check && npm run bundle",
+    "bundle": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node",
+    "watch": "npm run bundle -- --watch",
+    "vscode:prepublish": "npm run build && node -e \"require('node:fs').copyFileSync('../../LICENSE','out/LICENSE.txt')\"",
+    "package": "vsce package --no-dependencies"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
-    "@types/vscode": "^1.75.0",
+    "typescript": "5.9.3",
+    "@types/vscode": "^1.82.0",
     "esbuild": "^0.25.0",
     "@vscode/vsce": "^3.0.0"
   },

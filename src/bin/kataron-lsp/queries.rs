@@ -166,17 +166,17 @@ impl Server {
                 .iter()
                 .find(|s| s.name == name && s.span.end == current)
                 .or_else(|| decls().find(|s| s.name == name));
-            if let Some(s) = symbol {
-                if let Ty::Fn(sig) = &s.ty {
-                    let args: Vec<_> = sig
-                        .args
-                        .iter()
-                        .map(|a| json!({"label":a.notation()}))
-                        .collect();
-                    return Ok(
-                        json!({"signatures":[{"label":format!("{name}: {}",sig.notation()),"parameters":args}],"activeSignature":0,"activeParameter":active}),
-                    );
-                }
+            if let Some(s) = symbol
+                && let Ty::Fn(sig) = &s.ty
+            {
+                let args: Vec<_> = sig
+                    .args
+                    .iter()
+                    .map(|a| json!({"label":a.notation()}))
+                    .collect();
+                return Ok(
+                    json!({"signatures":[{"label":format!("{name}: {}",sig.notation()),"parameters":args}],"activeSignature":0,"activeParameter":active}),
+                );
             }
             return Ok(Json::Null);
         }

@@ -1,0 +1,22 @@
+//! Suppress malformed interfaces before rule collection, imports and inference.
+use super::{Document, Reports, is_interface};
+use std::{borrow::Cow, collections::BTreeMap};
+
+mod validate;
+
+type Documents = BTreeMap<String, Document>;
+
+// Preserve the original buffer and offsets for the editor. Only an invalid
+// interface requires a filtered view. No partial exports or rules may leak.
+pub(super) fn validated<'a>(docs: &'a Documents, reports: &mut Reports) -> Cow<'a, Documents> {
+    let mut view = Cow::Borrowed(docs);
+    for (path, doc) in docs.iter().filter(|(p, _)| is_interface(p)) {
+        let out = reports.entry(path.clone()).or_default();
+        validate::validate(doc, out);
+        if !out.issues.is_empty() {
+            view.to_mut()
+                .insert(path.clone(), Document::new(String::new()));
+        }
+    }
+    view
+}

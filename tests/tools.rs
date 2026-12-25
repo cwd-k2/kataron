@@ -1016,10 +1016,9 @@ fn semantic_tokens_follow_utf16_ranges_and_incremental_edits() {
     let mut end = (0, 0);
     let data: Vec<usize> = serde_json::from_value(result(2)["data"].clone()).unwrap();
     let mut seen = vec![];
-    for chunk in data.chunks_exact(5) {
-        let [dy, dx, n, k, flags] = chunk else {
-            unreachable!()
-        };
+    let (tokens, rest) = data.as_chunks::<5>();
+    assert!(rest.is_empty());
+    for [dy, dx, n, k, flags] in tokens {
         pos = (pos.0 + dy, if *dy > 0 { *dx } else { pos.1 + dx });
         assert!(pos >= end && *n > 0);
         end = (pos.0, pos.1 + n);

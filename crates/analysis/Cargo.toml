@@ -1,0 +1,19 @@
+[package]
+name = "kataron"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Semantic analysis, workspace and Perl emission"
+
+[lints]
+workspace = true
+
+[dependencies]
+kataron-logic.workspace = true
+kataron-syntax.workspace = true
+kataron-types.workspace = true
+regex-syntax = "0.8"
+serde.workspace = true
+serde_json.workspace = true

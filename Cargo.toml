@@ -1,27 +1,62 @@
-[package]
-name = "kataron"
+[workspace]
+members = ["crates/*"]
+default-members = [".", "crates/*"]
+resolver = "3"
+
+[workspace.package]
 version = "0.2.0-dev"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 publish = false
 license = "MIT"
-description = "Static type analysis and language server for Perl"
 
-[build-dependencies]
-cc = "1"
+[workspace.dependencies]
+kataron = { path = "crates/analysis" }
+kataron-logic = { path = "crates/logic" }
+kataron-syntax = { path = "crates/syntax" }
+kataron-types = { path = "crates/types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[package]
+name = "kataron-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Kataron command-line checker and language server for Perl"
+
+[lints]
+workspace = true
+
+[features]
+default = ["lsp"]
+lsp = ["dep:lsp-server", "dep:url"]
 
 [dependencies]
-tree-sitter = "0.25.10"
-ts-parser-perl = "=2.1.4"
-serde_json = "1"
-regex-syntax = "0.8"
-serde = { version = "1", features = ["derive"] }
-lsp-server = "0.7.9"
-url = "2.5"
+kataron.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+lsp-server = { version = "0.7.9", optional = true }
+url = { version = "2.5", optional = true }
 
-[profile.release]
-strip = true
+[[bin]]
+name = "kataron-lsp"
+path = "src/bin/kataron-lsp/main.rs"
+required-features = ["lsp"]
+
+[[test]]
+name = "tools"
+path = "tests/tools.rs"
+required-features = ["lsp"]
 
 [[example]]
 name = "bench_workspace"
 path = "tools/bench/workspace.rs"
+
+[profile.release]
+strip = true

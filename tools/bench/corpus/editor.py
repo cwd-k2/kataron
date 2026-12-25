@@ -2,28 +2,15 @@
 import argparse
 import json
 import math
-from pathlib import Path
 import signal
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
 from libraries import CASES, extract
+from lsp_wire import receive, send
 from perl_bench import require
-
-
-def send(proc, method, params=None, **extra):
-    data = json.dumps(dict(jsonrpc="2.0", method=method, params=params, **extra)).encode()
-    proc.stdin.write(f"Content-Length: {len(data)}\r\n\r\n".encode() + data)
-    proc.stdin.flush()
-
-
-def receive(proc):
-    header = proc.stdout.readline()
-    require(header.startswith(b"Content-Length:"), f"invalid LSP framing: {header}")
-    length = int(header.split(b":", 1)[1])
-    require(proc.stdout.readline() == b"\r\n", "missing LSP separator")
-    return json.loads(proc.stdout.read(length))
 
 
 def published(proc, uri, version, expected):
@@ -50,12 +37,12 @@ def session(proc, root, edits):
     bad = good.replace("Int", "Str")
     provider.write_text(source)
     client.write_text(good)
-    send(proc, "initialize", dict(rootUri=root.as_uri(), capabilities={}), id=1)
+    send(proc, "initialize", {"rootUri": root.as_uri(), "capabilities": {}}, id=1)
     require(receive(proc).get("id") == 1, "initialize failed")
     send(proc, "initialized", {})
     for path, text in [(provider, source), (client, good)]:
-        send(proc, "textDocument/didOpen", dict(textDocument=dict(
-            uri=path.as_uri(), version=1, text=text, languageId="perl")))
+        send(proc, "textDocument/didOpen", {"textDocument": {
+            "uri": path.as_uri(), "version": 1, "text": text, "languageId": "perl"}})
         published(proc, path.as_uri(), 1, [])
     samples = {"client": [], "provider": []}
     for path, kind, pair in [(client, "client", (bad, good)),
@@ -63,9 +50,9 @@ def session(proc, root, edits):
         for i in range(edits):
             version = i + 2
             start = time.perf_counter()
-            send(proc, "textDocument/didChange", dict(
-                textDocument=dict(uri=path.as_uri(), version=version),
-                contentChanges=[dict(text=pair[i % 2])]))
+            send(proc, "textDocument/didChange", {
+                "textDocument": {"uri": path.as_uri(), "version": version},
+                "contentChanges": [{"text": pair[i % 2]}]})
             published(proc, client.as_uri(), version if path == client else edits + 1,
                       [("TypeMismatch", 1)] if i % 2 == 0 else [])
             samples[kind].append(round((time.perf_counter() - start) * 1000, 2))
@@ -105,11 +92,11 @@ def main():
                     signal.alarm(0)
                     if proc.poll() is None:
                         proc.kill()
-            for kind in totals:
-                totals[kind].extend(samples[kind])
+            for kind, values in totals.items():
+                values.extend(samples[kind])
             print(json.dumps(dict(archive=Path(case.archive).name, **samples)), flush=True)
     result = {k: sorted(ts)[math.ceil(.95 * len(ts)) - 1] for k, ts in totals.items()}
-    print(json.dumps(dict(p95_ms=result)))
+    print(json.dumps({"p95_ms": result}))
     if args.budget_ms is not None:
         require(max(result.values()) <= args.budget_ms, "editor latency budget exceeded")
 

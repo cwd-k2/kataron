@@ -3,10 +3,10 @@
 #include "XSUB.h"
 #include "xs/keywords.h"
 #ifdef KATARON_MAGIC
-#include "xs/value.h"
-#include "xs/contracts.h"
-#include "xs/code.h"
-#include "xs/optree.h"
+#include "xs/magic/value.h"
+#include "xs/magic/contracts.h"
+#include "xs/magic/code.h"
+#include "xs/magic/optree.h"
 #endif
 
 MODULE = Kataron PACKAGE = Kataron

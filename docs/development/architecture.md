@@ -2,108 +2,165 @@
 
 The Rust library is the only static checker. The Perl distribution links the shared C scanner into a small XS extension. The Rust library builds that scanner independently through Cargo. The extension has no Rust dependency. Static analysis never imports the program it reads.
 
+## Build boundaries
+
+Cargo owns a single workspace, lockfile and target directory. The root package keeps both executables and their end-to-end tests together. The four library packages own their unit and contract tests. Changes to the editor protocol can be built without recompiling the type algebra.
+
+| Package | Location | Direct workspace dependencies | Responsibility |
+| --- | --- | --- | --- |
+| `kataron-logic` | `crates/logic` | None | Terms, clause evaluation and certificate replay |
+| `kataron-types` | `crates/types` | `kataron-logic` | Type algebra, structural inclusion and effect evidence |
+| `kataron-syntax` | `crates/syntax` | None | Document edits, byte ranges, syntax recovery and lexical captures |
+| `kataron` | `crates/analysis` | All three libraries above | Typing, proof obligations, project state, semantic editor features and Perl emission |
+| `kataron-tools` | Repository root | `kataron` | CLI and LSP adapters. The default `lsp` feature enables the server and its protocol tests |
+
+The syntax library keeps Tree-sitter nodes and the unsafe scanner interface private. Its captures describe source spans. The analysis library associates those spans with declarations and checked results. A library model belongs in `definitions/` or in an explicit `.pt` interface. Add a rule to the type algebra only when its meaning is independent of Perl syntax and project discovery.
+
+MakeMaker and Cargo each compile `crates/syntax/native/scan.c` for their own target. They share the scanner source and cursor helpers. Neither build loads the other target. Only a Magic-capable Perl enables `xs/magic/`. The VS Code extension communicates with the server over stdio. See [verification](verification.md) for independent build and test commands.
+
+## Module ownership
+
+Paths in each table are relative to the indicated directory.
+
+### Syntax and scanning in `crates/syntax`
+
 | Module | Responsibility |
 | --- | --- |
-| src/source.rs and src/workspace/load.rs | Classify source paths for CLI and editor, load project trees and order providers |
-| src/workspace/providers.rs | Resolve sibling declarations and literal imports for individual CLI files, loose editor buffers and the Perl filter. Only the filter reads installed Kataron-enabled Perl implementations |
-| src/workspace/perl_path.rs | Obtain Perl's directory search path, follow literal imports transitively and resolve installed interfaces after local declarations and open buffers |
-| src/syntax/interface.rs and src/workspace/interfaces.rs | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
-| src/index/interfaces.rs | Pair signatures with implementations by qualified name before the shared solver runs. Changes to either side trigger a fresh snapshot |
-| syntax/scan.c and scan.h | Locate annotation ranges and constructor payloads for both frontends |
-| xs/keywords.h | Handle lexical keywords and runtime declarations in the live Perl parser |
-| xs/code.h | [CODE Magic](../reference/magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
-| xs/proof.h | Local identity checks and shared CV inspection helpers |
-| xs/optree.h and lib/Kataron/Optree.pm | Export structural OP children, fixed signature slots and PAD names at CHECK |
-| xs/witness.h | Compare Rust evidence with the finalized instructions without changing the CV |
-| xs/pads.h | Bind lexical ordinals to PADNAME entries and bypass verified variable attributes |
-| xs/contracts.h | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
-| xs/value.h | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
-| Kataron.xs | Load the Magic block hook and expose the native runtime API |
-| src/syntax/contract.rs and surface.rs | Recognize contracts at Perl syntax nodes and preserve byte offsets in the parser buffer |
-| src/syntax/lexemes.rs | Share contract lexemes between name resolution and highlighting within the confirmed annotation ranges |
-| src/syntax/highlight/ | Combine the Perl grammar’s highlight captures with declaration identities, lexical scopes and contract lexemes. Produce disjoint source byte ranges |
-| src/bin/kataron-lsp/tokens.rs | Advertise token kinds, clip ranges, split lines and encode UTF-16 deltas for the editor |
-| src/syntax/recover.rs | Retry ambiguous extended regex comments and imported catch syntax at parser errors. Require a complete parse and preserve offsets for contract anchors and editor diagnostics |
-| src/check/constants.rs | Resolve package constants in declaration order. Check closed expressions through ordinary operator inference |
-| src/check/field.rs | Suggest unambiguous literal field edits without changing the type judgment. The LSP translates the byte span into a UTF-16 edit |
-| src/check/call/template.rs | Project literal unpack layouts into scalar and list types. Read minimum lengths from flow analysis and bound tuple expansion |
-| src/rules/source.rs | Compile inline clauses into the same theory as provider manifests |
-| src/syntax.rs | Tree-sitter document, typed access to nodes, syntax recovery, byte ranges, UTF-16 and incremental edits |
-| src/ir/mod.rs | Common executable instructions, operands and binding identities for a document |
-| src/ir/source.rs | Lower Tree-sitter expressions and retain source sites |
-| src/ir/perl.rs | Lower Perl postorder records and link complete bodies to source sites |
-| src/signature/ | Parse types, binders, propositions and effect expressions |
-| src/types/ | Value types, definitions, unions and three-way verdicts. instantiate.rs handles substitution and display.rs handles rendering |
-| src/index/ | Package and function indexing. contract.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
-| src/extension.rs | Library exports, explicit imports and literal names |
-| src/types/effects.rs | Symbolic rows, substitution, union and inclusion under assumptions |
-| src/check/effects.rs | Body traces, effect propagation and call instantiation evidence |
-| src/runtime/emit.rs and schema.rs | Lower contracts and local modules using resolved declarations and storage bounds |
-| src/runtime/generate.rs | Materialize scalar splices from trusted compile-time generators |
-| lib/Kataron/Boundary.pm | Match descriptors and enforce runtime contracts on stock Perl |
-| src/index/lookup.rs | Record exact reads of qualified names, including failed lookups |
-| src/index/hierarchy.rs | Collect literal parents and MRO preferences, select an order and record reads of inherited and missing methods |
-| src/index/hierarchy/order.rs | Compute depth-first and C3 linearizations independently and reject cycles or inconsistent precedence |
-| src/index/generated.rs | Index static builder declarations from definitions/builders.json separately from ordinary package functions |
-| src/check/call/api/catalog.rs | Decode the bundled manifests in definitions/api once. Validate result kinds, class names and minimum arities |
-| src/check/call/api/callbacks.rs | Bind a known prefix of callback inputs at a registration site. The closure checker owns evaluation and effects |
-| src/check/call/api/fields.rs | Identify field owners and apply branch evidence to reads and call projections |
-| src/check/call/api.rs | Apply external interface facts, track receiver classes and check conditions for narrowing results |
-| src/check/call/mod.rs | Schedule receiver lookup, argument evaluation, rule selection and application |
-| src/check/call/special.rs | Handle calls with their own evaluation contexts, including validation and pattern matching |
-| src/check/call/resolve.rs | Resolve methods, functions and callbacks and retain the selected declaration's call requirements |
-| src/check/call/provider.rs | Apply project rules before and after argument typing, merge emitted effects and publish the selected function signature |
-| src/check/call/fallback.rs | Handle remaining Perl operations and report unresolved calls |
-| src/index/results.rs | Represent finite argument evidence, call requirements and result paths without retaining syntax nodes or caller types |
-| src/check/call/demands.rs | Collect member and callback requirements, remap argument positions through wrappers and report validation failures |
-| src/check/call/projection.rs | Track the origin of a result, resolve steps against already evaluated arguments and specialize the selected signature |
-| src/workspace/dependencies.rs | Maintain reverse edges for symbol and module readers |
-| src/workspace/inference.rs | Schedule the fixed point and finalize reports |
-| src/workspace/update.rs | Select affected files, refresh providers and decide when to rebuild |
-| src/check/call/dispatch.rs | Track object class separately from structural storage |
-| src/check/call/arguments.rs and apply.rs | Prepare argument projections and enforce signatures |
-| src/check/call/splice.rs | Project removed values by context and update the residual array and aliases |
-| src/check/slices.rs | Share selector traversal between slice reads and writes |
-| src/check/flow/backedge.rs | Preview resizing loops and widen changing element types at loop entry |
-| src/check/flow/caught.rs | Give eval blocks and sort comparators independent returns while sharing lexical storage |
-| src/check/flow/length.rs and reference.rs | Refine array bounds, string lengths and reference kinds on conditional paths |
-| src/check/call/io.rs | Model stream and file operations with IO effects |
-| src/check/flow/relations.rs and order.rs | Track lexical dependencies and path-specific comparisons |
-| src/runtime/mod.rs | Select eligible functions and export runtime proofs |
-| src/runtime/witness.rs | Link resolved declarations to parameters and locals and check stores against their bounds |
-| src/runtime/ops.rs | Encode supported expressions as instruction sequences |
-| src/subtype.rs | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
-| src/obligation.rs | Source propositions, obligation collection and discharge after inference stabilizes |
-| lib/Kataron/Rules.pm | Compile-time provider registration and JSON export |
-| src/rules/mod.rs | Manifest validation, project closure, aliases and proof obligations |
-| src/rules/logic.rs | First-order terms, positive clauses, bounded search and derivation replay |
-| src/rules/project.rs | Source observations and projection of generated bindings |
-| src/rules/calls.rs | Argument observations, type terms, signatures and results |
-| src/check/call/named.rs | Named arguments in function and class calls |
-| src/check/mod.rs | Checker state, lexical bindings and type expectations |
-| src/check/file.rs | Traverse statements in source order, restore package scopes and publish indexed definitions |
-| src/check/routine.rs | Prepare captured bindings, bind parameters and summarize the body, including writes, call requirements, results and effects |
-| src/check/expr/ and src/check/rules.rs | Expression traversal, stores, container access and operator results |
-| src/check/expected.rs | Contextual checking of fresh literals and invariant checks for existing references |
-| src/check/flow/ | Scope, branch refinements, joins, return count and reachability |
-| src/check/patterns.rs | Check patterns and exhaustiveness |
-| src/workspace/mod.rs | File collection, cross-file resolution, analysis snapshots and invalidation |
-| src/bin/kataron-check | Terminal diagnostics, project and source proof modes |
-| src/bin/kataron-lsp | Document updates and editor queries including proof hover |
-| lib/Kataron.pm | Enable lexical syntax and choose opt-in checks |
-| lib/Kataron/Checked.pm and src/runtime/filter.rs | Pass the remaining compilation unit to the existing checker for explicit flags |
-| src/runtime/emit/native.rs | Select eligible signatures and emit private CV and lexical metadata |
-| lib/Kataron/Runtime.pm | Install native plans, scalar guards and tagged scalar constructors |
-| lib/Kataron/RuntimeProof.pm | Validate complete proof batches and source identity before dispatch to XS |
-| example/extension/Local/Validators.pm | Delegate object validation to a checked Perl boundary |
+| `native/scan.c` and `native/scan.h` | Locate annotation ranges and constructor payloads for both frontends |
+| `src/captures.rs` | Extract lexical captures without exposing parser nodes to callers |
+| `src/contract.rs` and `src/surface.rs` | Recognize contracts at Perl syntax nodes and preserve byte offsets in the parser buffer |
+| `src/lexemes.rs` | Share contract lexemes between name resolution and highlighting within the confirmed annotation ranges |
+| `src/lib.rs` | Tree-sitter document, typed access to nodes, syntax recovery, byte ranges, UTF-16 and incremental edits |
+| `src/recover.rs` | Retry ambiguous extended regex comments and imported catch syntax at parser errors. Require a complete parse and preserve offsets for contract anchors and editor diagnostics |
+| `src/scanner.rs` | Translate the C ABI to safe Rust operations and manage scanner buffers |
+
+### Logic and types in `.`
+
+| Module | Responsibility |
+| --- | --- |
+| `crates/logic/src/lib.rs` | First-order terms, positive clauses, bounded search and derivation replay |
+| `crates/types/src/` | Value types, definitions, unions and three-way verdicts. instantiate.rs handles substitution and display.rs handles rendering |
+| `crates/types/src/effects.rs` | Symbolic rows, substitution, union and inclusion under assumptions |
+| `crates/types/src/subtype.rs` | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
+
+### Project and declarations in `crates/analysis/src`
+
+| Module | Responsibility |
+| --- | --- |
+| `definitions.rs` | Embed the bundled model data for schema-specific consumers |
+| `extension.rs` | Library exports, explicit imports and literal names |
+| `index/` | Package and function indexing. contract.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
+| `index/generated.rs` | Index static builder declarations from definitions/builders.json separately from ordinary package functions |
+| `index/hierarchy.rs` | Collect literal parents and MRO preferences, select an order and record reads of inherited and missing methods |
+| `index/hierarchy/order.rs` | Compute depth-first and C3 linearizations independently and reject cycles or inconsistent precedence |
+| `index/interfaces.rs` | Pair signatures with implementations by qualified name before the shared solver runs. Changes to either side trigger a fresh snapshot |
+| `index/lookup.rs` | Record exact reads of qualified names, including failed lookups |
+| `index/results.rs` | Represent finite argument evidence, call requirements and result paths without retaining syntax nodes or caller types |
+| `ir/mod.rs` | Common executable instructions, operands and binding identities for a document |
+| `ir/perl.rs` | Lower Perl postorder records and link complete bodies to source sites |
+| `ir/source.rs` | Lower Tree-sitter expressions and retain source sites |
+| `signature/` | Parse types, binders, propositions and effect expressions |
+| `source.rs` and `workspace/load.rs` | Classify source paths for CLI and editor, load project trees and order providers |
+| `workspace/dependencies.rs` | Maintain reverse edges for symbol and module readers |
+| `workspace/inference.rs` | Schedule the fixed point and finalize reports |
+| `workspace/interfaces/validate.rs` and `workspace/interfaces.rs` | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
+| `workspace/mod.rs` | File collection, cross-file resolution, analysis snapshots and invalidation |
+| `workspace/perl_path.rs` | Obtain Perl's directory search path, follow literal imports transitively and resolve installed interfaces after local declarations and open buffers |
+| `workspace/providers.rs` | Resolve sibling declarations and literal imports for individual CLI files, loose editor buffers and the Perl filter. Only the filter reads installed Kataron-enabled Perl implementations |
+| `workspace/update.rs` | Select affected files, refresh providers and decide when to rebuild |
+
+### Checking and evidence in `crates/analysis/src`
+
+| Module | Responsibility |
+| --- | --- |
+| `check/call/api.rs` | Apply external interface facts, track receiver classes and check conditions for narrowing results |
+| `check/call/api/callbacks.rs` | Bind a known prefix of callback inputs at a registration site. The closure checker owns evaluation and effects |
+| `check/call/api/catalog.rs` | Decode the bundled manifests in definitions/api once. Validate result kinds, class names and minimum arities |
+| `check/call/api/fields.rs` | Identify field owners and apply branch evidence to reads and call projections |
+| `check/call/arguments.rs` and `check/call/apply.rs` | Prepare argument projections and enforce signatures |
+| `check/call/demands.rs` | Collect member and callback requirements, remap argument positions through wrappers and report validation failures |
+| `check/call/dispatch.rs` | Track object class separately from structural storage |
+| `check/call/fallback.rs` | Handle remaining Perl operations and report unresolved calls |
+| `check/call/io.rs` | Model stream and file operations with IO effects |
+| `check/call/mod.rs` | Schedule receiver lookup, argument evaluation, rule selection and application |
+| `check/call/named.rs` | Named arguments in function and class calls |
+| `check/call/projection.rs` | Track the origin of a result, resolve steps against already evaluated arguments and specialize the selected signature |
+| `check/call/provider.rs` | Apply project rules before and after argument typing, merge emitted effects and publish the selected function signature |
+| `check/call/resolve.rs` | Resolve methods, functions and callbacks and retain the selected declaration's call requirements |
+| `check/call/special.rs` | Handle calls with their own evaluation contexts, including validation and pattern matching |
+| `check/call/splice.rs` | Project removed values by context and update the residual array and aliases |
+| `check/call/template.rs` | Project literal unpack layouts into scalar and list types. Read minimum lengths from flow analysis and bound tuple expansion |
+| `check/constants.rs` | Resolve package constants in declaration order. Check closed expressions through ordinary operator inference |
+| `check/effects.rs` | Body traces, effect propagation and call instantiation evidence |
+| `check/expected.rs` | Contextual checking of fresh literals and invariant checks for existing references |
+| `check/expr/` and `check/rules.rs` | Expression traversal, stores, container access and operator results |
+| `check/field.rs` | Suggest unambiguous literal field edits without changing the type judgment. The LSP translates the byte span into a UTF-16 edit |
+| `check/file.rs` | Traverse statements in source order, restore package scopes and publish indexed definitions |
+| `check/flow/` | Scope, branch refinements, joins, return count and reachability |
+| `check/flow/backedge.rs` | Preview resizing loops and widen changing element types at loop entry |
+| `check/flow/caught.rs` | Give eval blocks and sort comparators independent returns while sharing lexical storage |
+| `check/flow/length.rs` and `check/flow/reference.rs` | Refine array bounds, string lengths and reference kinds on conditional paths |
+| `check/flow/relations.rs` and `check/flow/order.rs` | Track lexical dependencies and path-specific comparisons |
+| `check/mod.rs` | Checker state, lexical bindings and type expectations |
+| `check/patterns.rs` | Check patterns and exhaustiveness |
+| `check/routine.rs` | Prepare captured bindings, bind parameters and summarize the body, including writes, call requirements, results and effects |
+| `check/slices.rs` | Share selector traversal between slice reads and writes |
+| `obligation.rs` | Source propositions, obligation collection and discharge after inference stabilizes |
+| `rules/calls.rs` | Argument observations, type terms, signatures and results |
+| `rules/mod.rs` | Manifest validation, project closure, aliases and proof obligations |
+| `rules/project.rs` | Source observations and projection of generated bindings |
+| `rules/source.rs` | Compile inline clauses into the same theory as provider manifests |
+
+### Editor and emission in `crates/analysis/src`
+
+| Module | Responsibility |
+| --- | --- |
+| `editor/fields.rs` | Resolve owner and field identities across declarations and uses |
+| `editor/highlight/` | Combine the Perl grammar’s highlight captures with declaration identities, lexical scopes and contract lexemes. Produce disjoint source byte ranges |
+| `runtime/emit.rs` and `runtime/schema.rs` | Lower contracts and local modules using resolved declarations and storage bounds |
+| `runtime/emit/native.rs` | Select eligible signatures and emit private CV and lexical metadata |
+| `runtime/filter.rs` | Select the requested checks and generate the rest of the compilation unit |
+| `runtime/generate.rs` | Materialize scalar splices from trusted compile-time generators |
+| `runtime/mod.rs` | Select eligible functions and export runtime proofs |
+| `runtime/ops.rs` | Encode supported expressions as instruction sequences |
+| `runtime/witness.rs` | Link resolved declarations to parameters and locals and check stores against their bounds |
+
+### Tools and runtime in `.`
+
+| Module | Responsibility |
+| --- | --- |
+| `Kataron.xs` | Load the Magic block hook and expose the native runtime API |
+| `example/extension/Local/Validators.pm` | Delegate object validation to a checked Perl boundary |
+| `lib/Kataron.pm` | Enable lexical syntax and choose opt-in checks |
+| `lib/Kataron/Boundary.pm` | Match descriptors and enforce runtime contracts on stock Perl |
+| `lib/Kataron/Checked.pm` | Validate import flags and exchange source with the checker subprocess |
+| `lib/Kataron/Rules.pm` | Compile-time provider registration and JSON export |
+| `lib/Kataron/Runtime.pm` | Install native plans and scalar attribute hooks |
+| `lib/Kataron/Runtime/Descriptor.pm` | Compile fixed descriptors and manage branded scalar constructors |
+| `lib/Kataron/Runtime/Scalar.pm` | Check writes to tied scalar slots through the shared boundary matcher |
+| `lib/Kataron/RuntimeProof.pm` | Validate complete proof batches and source identity before dispatch to XS |
+| `src/bin/kataron-check/options.rs` and `src/bin/kataron-check/report.rs` | Validate CLI modes, render reports and apply exit status policy |
+| `src/bin/kataron-check` | Terminal diagnostics, project and source proof modes |
+| `src/bin/kataron-lsp/protocol.rs` and `src/bin/kataron-lsp/session.rs` | Convert protocol locations and manage project updates, overlays and publication |
+| `src/bin/kataron-lsp/tokens.rs` | Advertise token kinds, clip ranges, split lines and encode UTF-16 deltas for the editor |
+| `src/bin/kataron-lsp` | Document updates and editor queries including proof hover |
+| `tools/bench/corpus/lsp_wire.py` | Frame batch and interactive JSON-RPC exchanges for the corpus probes |
+| `xs/keywords.h` | Handle lexical keywords and runtime declarations in the live Perl parser |
+| `xs/magic/code.h` | [CODE Magic](../reference/magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
+| `xs/magic/contracts.h` | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
+| `xs/magic/optree.h` and `lib/Kataron/Optree.pm` | Export structural OP children, fixed signature slots and PAD names at CHECK |
+| `xs/magic/pads.h` | Bind lexical ordinals to PADNAME entries and bypass verified variable attributes |
+| `xs/magic/proof.h` | Local identity checks and shared CV inspection helpers |
+| `xs/magic/value.h` | ScalarValue propagation, mutation invalidation, scalar constructors and validators |
+| `xs/magic/witness.h` | Compare Rust evidence with the finalized instructions without changing the CV |
 
 ## Data flow in scripts
 
-- `check/ambient.rs` supplies implicit storage and the scalar and list results of a stream read. A lexical binding wins over an ambient input. The syntax frontend reports the enclosing subroutine for implicit argument selection.
-- `check/captures.rs` projects supported literal regexes into positional slots. List assignment and flow guards consume the same description. A new match invalidates earlier numbered captures in its scope.
-- `check/arrays.rs` locates the operand of array dereferences for reads and mutations. The alias layer updates the underlying container. A hash's inferred element type summarizes writes across the body. Presence of a particular key is a separate flow fact.
-- `check/flow/nested.rs` reuses body analysis to propagate captured, initially undefined scalar types along visible sibling calls. The preview has its own report and a bounded work queue. A declaration cannot execute its body in the enclosing flow. Unresolved dispatch and external entry points still limit the analysis.
-- `check/call/library` handles value-dependent external calls after ordinary name resolution. Option writes and literal data shapes are independent of package lookup and editor presentation.
+- `crates/analysis/src/check/ambient.rs` supplies implicit storage and the scalar and list results of a stream read. A lexical binding wins over an ambient input. The syntax frontend reports the enclosing subroutine for implicit argument selection.
+- `crates/analysis/src/check/captures.rs` projects supported literal regexes into positional slots. List assignment and flow guards consume the same description. A new match invalidates earlier numbered captures in its scope.
+- `crates/analysis/src/check/arrays.rs` locates the operand of array dereferences for reads and mutations. The alias layer updates the underlying container. A hash's inferred element type summarizes writes across the body. Presence of a particular key is a separate flow fact.
+- `crates/analysis/src/check/flow/nested.rs` reuses body analysis to propagate captured, initially undefined scalar types along visible sibling calls. The preview has its own report and a bounded work queue. A declaration cannot execute its body in the enclosing flow. Unresolved dispatch and external entry points still limit the analysis.
+- `crates/analysis/src/check/call/library` handles value-dependent external calls after ordinary name resolution. Option writes and literal data shapes are independent of package lookup and editor presentation.
 
 ## Following one signature
 
@@ -162,8 +219,8 @@ The source declaration owns parameter names and structural requirements througho
 
 ## Call identity and control flow
 
-- `src/index/objects.rs` projects literal imports and generated accessor locations from `definitions/objects.json`. The bundled provider models a single Mojo::Base parent and literal `has` declarations. Computed names stay unresolved. `src/index/hierarchy.rs` searches each class in order, preferring a source method over a generated binding at the same level. A default value alone cannot justify a getter type.
-- `src/check/call/dispatch.rs` tracks fixed classes and the symbolic invocant independently of record storage. It instantiates a self return at the method caller. Ordinary calls propagate fixed results. This models the first argument convention within a Perl package. It cannot prove that every unannotated subroutine is used as a method.
-- `src/check/call/arguments.rs` collects value evidence before contextual typing of callback bodies. `src/check/flow/callback.rs` records captured writes at closure creation and joins them at invocation or handoff. A callback may never execute. A concrete incompatible path survives an unknown return on another path. The model does not schedule asynchronous callbacks.
-- `src/check/flow/relations.rs` keys facts by declaration identity. The branch merge shares the set of bindings initialized on one edge. Definedness of one of these bindings can establish initialization of a companion only if that companion is definitely defined on the same edge. A later store invalidates dependent facts.
-- `src/syntax/fields.rs` links field owners and corresponding nested projections from checked source locations. The LSP adapter converts results into UTF-16 positions, completions, hints and workspace edits. It never re-infers expression types.
+- `crates/analysis/src/index/objects.rs` projects literal imports and generated accessor locations from `definitions/objects.json`. The bundled provider models a single Mojo::Base parent and literal `has` declarations. Computed names stay unresolved. `crates/analysis/src/index/hierarchy.rs` searches each class in order, preferring a source method over a generated binding at the same level. A default value alone cannot justify a getter type.
+- `crates/analysis/src/check/call/dispatch.rs` tracks fixed classes and the symbolic invocant independently of record storage. It instantiates a self return at the method caller. Ordinary calls propagate fixed results. This models the first argument convention within a Perl package. It cannot prove that every unannotated subroutine is used as a method.
+- `crates/analysis/src/check/call/arguments.rs` collects value evidence before contextual typing of callback bodies. `crates/analysis/src/check/flow/callback.rs` records captured writes at closure creation and joins them at invocation or handoff. A callback may never execute. A concrete incompatible path survives an unknown return on another path. The model does not schedule asynchronous callbacks.
+- `crates/analysis/src/check/flow/relations.rs` keys facts by declaration identity. The branch merge shares the set of bindings initialized on one edge. Definedness of one of these bindings can establish initialization of a companion only if that companion is definitely defined on the same edge. A later store invalidates dependent facts.
+- `crates/analysis/src/editor/fields.rs` links field owners and corresponding nested projections from checked source locations. The LSP adapter converts results into UTF-16 positions, completions, hints and workspace edits. It never re-infers expression types.

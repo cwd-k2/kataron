@@ -180,7 +180,7 @@ run(41);
             .iter()
             .any(|i| i.code == "Unchecked")
     );
-    let frozen = w.docs["app.pl"].materialize().unwrap();
+    let frozen = kataron::materialize(&w.docs["app.pl"]).unwrap();
     w.insert("app.pl", frozen.clone());
     let r = &w.analyze()["app.pl"];
     assert!(r.issues.is_empty(), "{:?}", r.issues);

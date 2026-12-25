@@ -11,7 +11,7 @@ pub(super) fn encode(doc: &Document, report: &Report, visible: Span) -> Json {
     let mut data = vec![];
     let mut last = 0;
     let mut previous_len = 0;
-    for token in doc.highlights(report) {
+    for token in kataron::highlight::collect(doc, report) {
         let mut start = token.span.start.max(visible.start);
         let end = token.span.end.min(visible.end);
         if start >= end {

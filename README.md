@@ -34,7 +34,7 @@ perl example/generics.pl
 
 You can also run `perl -Mblib example/generics.pl` immediately after `make`. The default `use Kataron;` enables signatures, `say` and the Kataron syntax in the current lexical scope. Perl runs the original file without a transpilation step, Rust linkage, an external command or implicit type checks. For example, `my $n: Int = 'wrong';` runs as an ordinary assignment.
 
-For static analysis, the language server or opt-in checking, install the commands with Rust 1.85+, Cargo and a C compiler.
+For static analysis, the language server or opt-in checking, install the commands with Rust 1.88+, Cargo and a C compiler.
 
 ```sh
 cargo install --locked --path .
@@ -45,6 +45,8 @@ kataron-check --run example/generics.pl
 kataron-check --emit-perl example/result.pl > compiled.pl
 perl compiled.pl
 ```
+
+The [Cargo workspace](docs/development/architecture.md#build-boundaries) builds independently of XS. For a checker-only installation, use `cargo install --locked --path . --no-default-features --bin kataron-check`. This omits the language server and its dependencies.
 
 | Import in a Perl file | Behavior of `perl script.pl` |
 | --- | --- |
@@ -128,10 +130,13 @@ The optional [object adapter](example/extension/objects.pl) also needs Moo and M
 
 ## Verification
 
+With mise, run `mise run build` for both Rust commands or `mise run cli` for the checker. Use `mise run standalone` for the standalone tests and `mise run test` for the integration suite including Magic v2 and HTTP checkout. The [development guide](docs/development/verification.md) lists the separate editor and documentation builds.
+
 The standalone suite needs no XS build. Run the executable examples with Perl 5.40+.
 
 ```sh
-cargo fmt --check
+cargo fmt --all --check
+cargo test --locked --workspace --exclude kataron-tools
 cargo test --locked --test standalone --test invariants --test executable
 cargo test --locked --test tools standalone_
 cargo run --locked --release --example bench_workspace -- 500
@@ -143,8 +148,8 @@ For the full integration suite, use the same interpreter for building and loadin
 sh tools/build-perl.sh
 export PATH="$PWD/local/perl/bin:$PATH"
 perl Makefile.PL && make
-cargo build --locked
-cargo test --locked
+cargo build --workspace --locked
+cargo test --workspace --locked
 make test
 PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl
 ```

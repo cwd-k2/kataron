@@ -6,7 +6,7 @@ Kataron infers types from ordinary Perl and accepts explicit contracts. To run a
 perl Makefile.PL && make && make test && make install
 ```
 
-To check programs or use the language server, install the commands with Rust 1.85+, Cargo and a C compiler.
+To check programs or use the language server, install the commands with Rust 1.88+, Cargo and a C compiler.
 
 ```sh
 cargo install --locked --path .

@@ -1,0 +1,268 @@
+//! Select a source declaration, external contract or provider model.
+//! Only an open target may fall through to Perl's default semantics.
+use super::*;
+
+#[derive(Default)]
+pub(super) enum Target {
+    #[default]
+    Open,
+    Rejected,
+    Result(Ty),
+    Checked(Signature),
+}
+pub(super) struct Signature {
+    pub positional: bool,
+    pub minimum: usize,
+    pub variadic: bool,
+    pub sig: Sig,
+    pub inferred: Option<Box<Ty>>,
+}
+impl Target {
+    pub fn signature(&self) -> Option<&Signature> {
+        if let Self::Checked(s) = self {
+            Some(s)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Resolution<'a> {
+    pub target: Target,
+    pub method_symbol: Option<usize>,
+    pub key: Option<String>,
+    pub owner: Option<String>,
+    pub interface: Option<&'static api::Contract>,
+    pub retry: bool,
+    pub recursive: bool,
+    pub returns_digits: bool,
+    pub numeric_context: bool,
+    pub parameters: &'a [String],
+    pub mutates: BTreeSet<usize>,
+    pub demands: Option<&'a index::Demands>,
+    pub result_source: Option<&'a index::ResultSource>,
+}
+impl<'a> Resolution<'a> {
+    pub fn is_open(&self) -> bool {
+        matches!(self.target, Target::Open) && !self.retry
+    }
+    fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
+        self.returns_digits = f.returns_digits;
+        self.numeric_context = !f.annotated;
+        self.mutates = writes;
+        self.parameters = &f.parameters;
+        self.demands = Some(&f.demands);
+        self.result_source = f.result_source.as_ref();
+        self.target = Target::Checked(Signature {
+            positional: !f.annotated && f.variadic && f.parameters.is_empty(),
+            minimum: f.minimum,
+            variadic: f.variadic,
+            sig,
+            inferred: None,
+        });
+    }
+}
+
+impl<'a> Check<'a> {
+    fn call_key(&self, name: &str) -> String {
+        self.imports
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| qualify(&self.pkg, name))
+    }
+
+    pub(in crate::check) fn lookup(&self, name: &str) -> Option<&'a Function> {
+        let key = self.call_key(name);
+        self.lookup_qualified(name, &key)
+    }
+
+    fn lookup_qualified(&self, name: &str, key: &str) -> Option<&'a Function> {
+        self.idx
+            .get(key)
+            .or_else(|| self.idx.get(&format!("{}::{name}", self.pkg)))
+    }
+
+    pub(super) fn resolve_function(
+        &mut self,
+        call: Call<'_, '_>,
+        plan: &mut Resolution<'a>,
+    ) -> Option<Ty> {
+        let Call {
+            site: n,
+            name,
+            nodes,
+            ..
+        } = call;
+        let key = self.call_key(name);
+        // A same-package method does not override a Perl unary operator.
+        // Explicit imports can override builtins, CORE:: always selects Perl.
+        let builtin = n.kind() == "func1op_call_expression" && !self.imports.contains_key(name);
+        let local = if builtin || n.get("function").starts_with("CORE::") {
+            None
+        } else {
+            self.lookup_qualified(name, &key).or_else(|| {
+                if !index::objects::installer(name) {
+                    return None;
+                }
+                self.idx
+                    .get(&format!("#install:{}:{}", self.path, n.span().start))
+            })
+        };
+        if let Some(f) = local {
+            if let Some(class @ index::Instance::Fixed(_)) = &f.instance {
+                self.remember_instance(n, class.clone());
+            }
+            plan.recursive = self.note_recursion(f);
+            plan.select_source(f, f.sig.clone(), f.mutates.clone());
+        }
+        if let Some(result) = self.named_arguments(n, &key, nodes) {
+            return Some(result);
+        }
+        if local.is_some_and(|f| f.annotated) {
+            plan.key = Some(key);
+            return None;
+        }
+        plan.interface = api::function(&key);
+        plan.retry = self.rules.typed_calls(&key);
+        plan.key = Some(key);
+        if let Err(e) = self.provider_target(call, None, plan) {
+            self.out.emit(n.span(), "InvalidDerivation", e);
+            return Some(Unknown);
+        }
+        None
+    }
+
+    fn note_recursion(&mut self, f: &Function) -> bool {
+        let direct = self.body.definition == Some(f.def.span.start) && self.path == f.def.file;
+        self.body.recursive |= direct;
+        direct
+    }
+
+    pub(super) fn resolve_callback(&mut self, n: Expr<'_>) -> Target {
+        let Some(var) = n.first() else {
+            return Target::Open;
+        };
+        let callee = self.expr(var);
+        let (sig, variadic) = match callee {
+            Fn(sig) => {
+                let open = sig.implicit_args;
+                (*sig, open)
+            }
+            Var(_) => {
+                let Some(sig) = self.given.iter().find_map(|j| match j {
+                    crate::types::Judgment::Subtype(left, Fn(sig)) if *left == callee => {
+                        Some(*sig.clone())
+                    }
+                    _ => None,
+                }) else {
+                    return Target::Open;
+                };
+                (sig, false)
+            }
+            _ => return Target::Open,
+        };
+        Target::Checked(Signature {
+            positional: false,
+            minimum: if variadic { 0 } else { sig.args.len() },
+            variadic,
+            sig,
+            inferred: None,
+        })
+    }
+
+    pub(super) fn resolve_method<'s>(
+        &mut self,
+        call: Call<'_, 's>,
+        plan: &mut Resolution<'a>,
+        args: &mut Vec<(Expr<'s>, Ty)>,
+    ) -> Option<Ty> {
+        let Call {
+            site: n,
+            name,
+            nodes,
+            ..
+        } = call;
+        let Some(receiver) = n.field("invocant") else {
+            return Some(Unknown);
+        };
+        if receiver.kind() == "bareword"
+            && let Some(t) = self.named_arguments(receiver, &qualify(receiver.text(), name), nodes)
+        {
+            return Some(t);
+        }
+        // Perl parses a known sub in invocant position as a zero-argument
+        // call. Resolve imported and qualified spellings through the same key.
+        let factory = receiver.kind() == "bareword" && {
+            let key = self.call_key(receiver.text());
+            let source = self.lookup_qualified(receiver.text(), &key);
+            source.is_some_and(|f| {
+                f.minimum == 0 && (f.instance.is_some() || matches!(f.sig.ret, Object(_)))
+            }) || (api::function(&key).is_some_and(api::Contract::factory)
+                && !source.is_some_and(|f| f.annotated))
+        };
+        let recv = if factory {
+            self.call(receiver, Some((receiver.text(), &[])))
+        } else if receiver.kind() == "bareword" {
+            Str
+        } else {
+            self.expr(receiver)
+        };
+        let pkg = if factory {
+            match self.instance(receiver) {
+                Some(index::Instance::Fixed(class)) => Some(class),
+                _ => match &recv {
+                    Object(class) => Some(class.clone()),
+                    _ => None,
+                },
+            }
+        } else {
+            self.receiver(receiver, &recv)
+        };
+
+        plan.interface = pkg.as_deref().and_then(|cls| self.api_method(cls, name));
+        plan.key = pkg.as_ref().map(|pkg| qualify(pkg, name));
+        plan.owner = pkg;
+        args.push((receiver, recv));
+        let f = self.method_declaration(plan.owner.as_deref(), name)?;
+        if f.annotated {
+            plan.interface = None;
+        }
+        let mut member = self.specialize_member(call, &args[0], f, plan.owner.as_deref());
+        // A virtual call may reach an override of a throwing
+        // base implementation. Only a contract or a direct
+        // dispatch can establish that control never returns.
+        if member.sig.ret == Never
+            && !f.annotated
+            && !name.starts_with("SUPER::")
+            && !plan.interface.is_some_and(api::Contract::throws)
+            && (factory
+                || receiver.kind() != "bareword" && crate::extension::literal(receiver).is_none())
+        {
+            member.sig.ret = Unknown;
+            member.sig.effects = None;
+        }
+        if let Some(key) = n.field("method") {
+            plan.method_symbol = Some(self.out.symbols.len());
+            self.symbol(key, Fn(Box::new(member.sig.clone())), f.def.clone(), false)
+        }
+        if let Some(class) = member.instance {
+            self.remember_instance(n, class);
+        }
+        plan.recursive = self.note_recursion(f);
+        plan.select_source(f, member.sig, member.mutates);
+        None
+    }
+
+    fn method_declaration(&self, owner: Option<&str>, name: &str) -> Option<&'a Function> {
+        let class = if name.starts_with("SUPER::") {
+            &self.pkg
+        } else {
+            owner?
+        };
+        if name == "next::method" && !self.body.routine.is_empty() && class == self.pkg {
+            return self.hierarchy.next(&self.idx, class, &self.body.routine);
+        }
+        self.hierarchy.resolve(&self.idx, class, name)
+    }
+}

@@ -18,7 +18,7 @@ fn tokens(src: &str) -> Vec<(&str, kataron::highlight::Kind, bool)> {
     let r = w.analyze().remove("demo.pl").unwrap();
     let doc = Document::new(src.into());
     let mut end = 0;
-    doc.highlights(&r)
+    kataron::highlight::collect(&doc, &r)
         .into_iter()
         .map(|t| {
             assert!(t.span.start >= end && !t.span.is_empty(), "{t:?}");

@@ -1,0 +1,255 @@
+//! Loop inputs are evaluated before the body, including statement modifiers.
+//! Merge outer writes with the zero-iteration path. Iterators are localized.
+use super::*;
+
+impl Check<'_> {
+    // A captured, nonempty literal delimiter is itself in the split result.
+    fn captured_separator(&self, list: Expr<'_>) -> bool {
+        if list.get("function") != "split" {
+            return false;
+        }
+        let args = list.field("arguments").map_or_else(Vec::new, Expr::list);
+        let [pattern, input] = args.as_slice() else {
+            return false;
+        };
+        matches!(self.env.get(&self.program.binding(*input)).and_then(|s|s.shape.as_deref()),Some(relations::Shape::Contains(lit)) if pattern.text()==format!("/({lit})/"))
+    }
+
+    // One unconditional append into an initially empty list per input.
+    // Keep the element type even on the empty path. Only a corresponding
+    // index range proves that a read is in bounds.
+    fn parallel_array(&self, n: Expr<'_>, before: &Env) -> Option<(Binding, usize, Ty)> {
+        let input = n.field("list").filter(|v| v.kind() == "array")?;
+        let block = n.field("block")?;
+        let source = before.get(&self.program.binding(input))?;
+        if !self.body.loop_exits.last()?.is_empty() {
+            return None;
+        }
+        let append = block
+            .children()
+            .into_iter()
+            .filter(|s| s.kind() == "expression_statement")
+            .filter_map(Expr::first)
+            .find(|x| x.get("function") == "push")?;
+        let args = append.field("arguments")?.list();
+        let [dest, item] = args.as_slice() else {
+            return None;
+        };
+        if dest.kind() != "array" || lists::spread_node(*item) || self.bound(*dest).is_some() {
+            return None;
+        }
+        let key = self.program.binding(*dest);
+        let ty = match (&before.get(&key)?.current, &self.env.get(&key)?.current) {
+            (Tuple(old), Tuple(new)) if old.is_empty() && new.len() == 1 => new[0].clone(),
+            (Array(old), Array(new)) if **old == Never && **new != Never => *new.clone(),
+            _ => return None,
+        };
+        let mut pending = vec![block];
+        while let Some(x) = pending.pop() {
+            if x.kind() == "array"
+                && (x.text() == input.text() || x.text() == dest.text() && x.span() != dest.span())
+            {
+                return None;
+            }
+            if matches!(
+                x.kind(),
+                "next_expression" | "last_expression" | "redo_expression" | "goto_expression"
+            ) {
+                return None;
+            }
+            pending.extend(x.children());
+        }
+        Some((key, source.def.start, ty.array()))
+    }
+
+    pub(in crate::check) fn iteration(&mut self, n: Expr<'_>) -> Ty {
+        self.widen_loop_arrays(n);
+        let mut before = self.env.clone();
+        let facts = self.body.facts.clone();
+        if let Some(init) = n.field("initialiser") {
+            self.expr(init);
+            // The initializer runs even if the first test fails. Retain writes
+            // to outer lexicals and exclude loop-local declarations at exit.
+            for (key, slot) in &mut before {
+                if let Some(current) = self.env.get(key).filter(|s| s.def == slot.def) {
+                    slot.clone_from(current);
+                }
+            }
+        }
+        let list = n.field("list");
+        let mut localized = None;
+        let mut known_nonempty = false;
+        if let Some(list) = list {
+            let element = self.elements(Some(list));
+            let var = n.field("variable");
+            let key = var.map_or_else(|| Binding::Named("$_".into()), |v| self.program.binding(v));
+            let shape = self
+                .env
+                .get(&self.program.binding(list))
+                .and_then(|s| s.shape.clone());
+            known_nonempty = (list.kind() == "array"
+                && self.env.get(&self.program.binding(list)).is_some_and(|s| {
+                    matches!(&s.current, Tuple(items) if !items.is_empty())
+                        || s.minimum_length() > 0
+                }))
+                || self.captured_separator(list)
+                || matches!(shape.as_deref(),Some(relations::Shape::Words(keys)) if !keys.is_empty());
+            localized = Some(key.clone());
+            if let Some(v) = var {
+                self.define(v, None, element);
+            } else {
+                self.env.insert(
+                    key.clone(),
+                    Slot {
+                        witnesses: None,
+                        shape: None,
+                        relation: Relation::None,
+                        numeric: false,
+                        origins: Default::default(),
+                        def: n.span(),
+                        current: element,
+                    },
+                );
+            }
+            let relation = self.iterator_relation(list);
+            let slot = self.env.get_mut(&key).unwrap();
+            slot.relation = relation;
+            slot.shape = shape;
+        }
+        self.body.loop_exits.push(vec![]);
+        let post_test = n.kind() == "postfix_loop_expression"
+            && n.first().is_some_and(|x| x.kind() == "do_expression");
+        if post_test {
+            self.expr(n.first().unwrap());
+        }
+        if let Some(cond) = n.field("condition") {
+            self.expr(cond);
+            // A pre-test condition executes even for a zero-trip loop.
+            // Its assignments belong to both the entry and the exit.
+            if !post_test {
+                for (key, slot) in &mut before {
+                    if let Some(after) = self.env.get(key).filter(|s| s.def == slot.def) {
+                        slot.clone_from(after);
+                    }
+                }
+            }
+            // A do block runs before its test. The normal continuation
+            // therefore sees the exit condition, not the loop body guard.
+            let until = n
+                .first()
+                .and_then(|body| n.text().strip_prefix(body.text()))
+                .unwrap_or(n.text())
+                .trim_start()
+                .starts_with("until");
+            self.refine(cond, until == post_test);
+            // The loop condition implicitly assigns a bare readline to $_.
+            if cond.kind() == "readline_expression" {
+                let topic = self
+                    .env
+                    .entry(Binding::Named("$_".into()))
+                    .or_insert_with(|| Slot::implicit(Unknown));
+                topic.current = if until == post_test { Str } else { Undef };
+                topic.numeric = false;
+            }
+        }
+        let range = self.counted_range(n);
+        if let Some((ref counter, limit)) = range
+            && let Some(slot) = self.env.get_mut(counter)
+        {
+            slot.relation = Relation::Below(limit);
+        }
+        if let Some(block) = n.field("block") {
+            self.block(block, false);
+        } else if let Some(expr) = n.first().filter(|_| !post_test) {
+            self.expr(expr);
+        }
+        if let Some(step) = n.field("iterator") {
+            self.expr(step);
+        }
+        if let Some(key) = localized {
+            self.env.remove(&key);
+        }
+        let parallel = self.parallel_array(n, &before);
+        self.body.facts.common(&facts);
+        self.merge(
+            before.clone(),
+            before.clone(),
+            self.env.clone(),
+            if known_nonempty || post_test {
+                &Never
+            } else {
+                &Void
+            },
+            &Void,
+        );
+        if let Some((counter, limit)) = range {
+            self.initialized_prefix(n, &counter, limit);
+        }
+        if let Some((key, id, ty)) = parallel
+            && let Some(slot) = self.env.get_mut(&key)
+        {
+            slot.current = ty;
+            slot.relation = Relation::Repeated(id);
+        }
+        for mut exit in self.body.loop_exits.pop().unwrap() {
+            if let Some(var) = n.field("variable") {
+                exit.remove(&self.program.binding(var));
+            }
+            self.merge(before.clone(), self.env.clone(), exit, &Void, &Void);
+        }
+        Unknown
+    }
+    pub(in crate::check) fn increment(&mut self, n: Expr<'_>) -> Ty {
+        let Some(arg) = n.field("operand") else {
+            return Unknown;
+        };
+        // Increment autovivifies a missing key on an extensible record.
+        // A declared storage contract still checks missing fields.
+        let old = if arg.kind() == "hash_element_expression"
+            && arg.first().is_some_and(|base| {
+                let binding = self.element_binding(arg, base);
+                self.binding_bound(&binding).is_none() && self.env.contains_key(&binding)
+            }) {
+            self.probe_element(arg)
+        } else {
+            self.expr(arg)
+        };
+        if arg.kind() == "hash_element_expression" {
+            self.body.counters.insert(arg.text().into());
+        }
+        let new = match old {
+            Int | Undef | Bool => Int,
+            Union(ref items) if items.iter().all(|x| matches!(x, Int | Undef | Bool)) => Int,
+            Num => Num,
+            Str if n.text().contains("++") => Str,
+            _ => Unknown,
+        };
+        if arg.kind() == "hash_element_expression"
+            && new != Unknown
+            && let Some(base) = arg.first()
+        {
+            let key = self.element_binding(arg, base);
+            if let Some(Hash(t)) = self.binding_bound(&key).cloned() {
+                self.check_arg(arg, &t, &new, "increment");
+            }
+            self.store_element(arg, &new);
+        }
+        if arg.kind() == "scalar" {
+            self.body.facts.invalidate(arg.text());
+            let binding = self.program.binding(arg);
+            self.forget(&binding);
+            if let Some(bound) = self.binding_bound(&binding).cloned() {
+                self.check_arg(arg, &bound, &new, "increment")
+            }
+            if let Some(slot) = self.env.get_mut(&binding) {
+                slot.current = new.clone();
+                self.body.writes.extend(&slot.origins);
+            }
+        }
+        if n.kind() == "postinc_expression" {
+            old
+        } else {
+            new
+        }
+    }
+}
