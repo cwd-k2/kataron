@@ -99,10 +99,7 @@ impl Check<'_> {
                 Some(Hash(t)) => self.check_arg(r, &t, &item, "slice assignment"),
                 Some(Record(fs) | Open(fs, _)) => match fs.get(key) {
                     Some((t, _)) => self.check_arg(r, t, &item, "slice assignment"),
-                    None => {
-                        self.out
-                            .emit(site.span(), "UnknownField", format!("unknown field {key}"))
-                    }
+                    None => self.out.unknown_field(site.span(), site, key, &fs),
                 },
                 _ => {}
             }
@@ -184,8 +181,7 @@ impl Check<'_> {
                 Some((t, true)) => t.clone().nullable(),
                 Some((t, false)) => t.clone(),
                 None => {
-                    self.out
-                        .emit(at.span(), "UnknownField", format!("unknown field {key}"));
+                    self.out.unknown_field(at.span(), at, key, fs);
                     Unknown
                 }
             },

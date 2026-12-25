@@ -7,33 +7,6 @@ pub(in crate::check) fn contexts(scalar: Ty, list: Ty) -> Ty {
 }
 
 impl Check<'_> {
-    pub(in crate::check) fn constants(&mut self, n: Expr<'_>) {
-        let Some(arg) = n.children().into_iter().nth(1) else {
-            return;
-        };
-        let items = if arg.kind() == "anonymous_hash_expression" {
-            arg.first().map_or_else(Vec::new, Expr::list)
-        } else {
-            arg.list()
-        };
-        for pair in items.chunks_exact(2) {
-            let Some(name) = crate::extension::literal(pair[0]) else {
-                continue;
-            };
-            if matches!(
-                pair[1].kind(),
-                "number"
-                    | "boolean"
-                    | "string_literal"
-                    | "interpolated_string_literal"
-                    | "undef_expression"
-            ) {
-                let value = self.expr(pair[1]);
-                self.constants.insert(name.into(), value);
-            }
-        }
-    }
-
     // Only genuine scalar lvalues can be tracked across destructive operations.
     fn remove_item(&mut self, n: Expr<'_>, array: Option<Expr<'_>>, front: bool) -> Ty {
         let key = array.map_or_else(

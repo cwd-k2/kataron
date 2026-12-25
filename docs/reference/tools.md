@@ -96,6 +96,8 @@ The runner checks annotated arguments, callback arguments and results, consumed 
 
 Configure a Perl language client to run `kataron-lsp` over stdio. The VS Code extension accepts an absolute executable path in `kataron.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help, inlay hints, document formatting and semantic tokens for annotations. Type parameters participate in rename and completion within their declaring scope. Diagnostics can include the location and type of the called subroutine.
 
+For an unknown record field the server can suggest a `quickfix` code action. A literal identifier of at least three ASCII characters must have exactly one candidate a single insertion, deletion, substitution or adjacent transposition away. The edit preserves surrounding quotes. It cannot make a failing program type-check until applied. Dependent operations may also report errors while the key is misspelled.
+
 Renames cover resolved symbols. Review the edit before applying it. Literal `qw` import and export lists participate in rename. Dynamic names and interpolation can require separate edits. Completion and signature help are lexical suggestions. The bundled client watches Perl source files and the rule manifest. Clients can send `workspace/didChangeWatchedFiles` for closed dependencies. Open buffers take precedence over disk changes.
 
 ## Diagnostics

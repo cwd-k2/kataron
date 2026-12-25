@@ -175,6 +175,7 @@ fn main() -> Result<()> {
     let (c, threads) = Connection::stdio();
     let init=c.initialize(json!({
         "documentFormattingProvider":true,
+        "codeActionProvider":{"codeActionKinds":["quickfix"]},
         "semanticTokensProvider":{"legend":{"tokenTypes":["keyword","type","typeParameter"],"tokenModifiers":[]},"full":true},
         "positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":2,"save":true},
         "hoverProvider":true,"definitionProvider":true,"referencesProvider":true,

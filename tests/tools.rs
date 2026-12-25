@@ -852,3 +852,31 @@ fn daily_json_hover_and_edits_use_the_same_shape() {
         .collect();
     assert_eq!(updates, [vec![], vec![json!("UnknownField")], vec![]]);
 }
+
+#[test]
+fn quick_fix_edits_only_the_current_misspelled_key() {
+    let uri = "file:///tmp/shop-checkout-fix.pl";
+    let src = "my $r = +{ price => 42 }; my $tag = '🍵'; my $n = $r->{'prcie'};";
+    let col = src.split_once("prcie").unwrap().0.encode_utf16().count();
+    let pos = json!({"line":0,"character":col+1});
+    let action = |id, kind| json!({"jsonrpc":"2.0","id":id,"method":"textDocument/codeAction","params":{"textDocument":{"uri":uri},"range":{"start":pos,"end":pos},"context":{"diagnostics":[],"only":[kind]}}});
+    let replies = serve(&[
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":src,"languageId":"perl"}}}),
+        action(2, "quickfix"),
+        action(3, "refactor"),
+        json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":src.replace("prcie","price")}]}}),
+        action(4, "quickfix"),
+        json!({"jsonrpc":"2.0","id":5,"method":"shutdown","params":null}),
+        json!({"jsonrpc":"2.0","method":"exit","params":null}),
+    ]);
+    let result = |id: i32| &replies.iter().find(|r| r["id"] == id).unwrap()["result"];
+    assert_eq!(
+        result(2)[0]["edit"]["changes"][uri],
+        json!([{"range":{"start":{"line":0,"character":col},"end":{"line":0,"character":col+5}},"newText":"price"}]),
+        "{replies:?}"
+    );
+    assert_eq!(result(3), &json!([]));
+    assert_eq!(result(4), &json!([]));
+}

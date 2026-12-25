@@ -34,6 +34,7 @@ pub(super) fn binary(op: &str, a: Ty, b: Ty, given: &[Judgment]) -> Ty {
         }
         "||" | "or" => a.defined().join(b),
         "&&" | "and" => a.join(b),
+        "<<" | ">>" | "&" | "|" | "^" if a == Int && b == Int => Int,
         "/" | "**" => Num,
         "+" | "-" | "*" | "%" => {
             if integral(&a, given) && integral(&b, given) {

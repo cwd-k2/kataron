@@ -34,7 +34,7 @@ the prior columns, supply `--baseline /path/to/old/kataron-check` built from
   line, column, code and message. It rejects extra `Unchecked` hints at any
   audited position, including positions that already had a hint.
 - Allow at most 18,750 `Unchecked` diagnostics in each of the raw and
-  annotated runs. The measured totals were 18,702 and 18,710. Strict
+  annotated runs. The measured totals were 18,700 and 18,708. Strict
   mode still fails on the libraries. The counts are specific to these releases.
 - Separate the competing DBI packages. Require zero errors in the emulation
   module and in temporary copies of the other affected workspaces, including
@@ -49,25 +49,25 @@ the prior columns, supply `--baseline /path/to/old/kataron-check` built from
 
 | Distribution | Modules | Lines | Prior errors | Errors | Prior Unchecked | Unchecked | Median ms | Peak KiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Mojolicious-9.55](https://cpan.metacpan.org/authors/id/S/SR/SRI/Mojolicious-9.55.tar.gz) | 112 | 35,685 | 5 | 5 | 4,361 | 4,331 | 865.7 | 55,388 |
-| [Type-Tiny-2.010001](https://cpan.metacpan.org/authors/id/T/TO/TOBYINK/Type-Tiny-2.010001.tar.gz) | 46 | 24,916 | 0 | 0 | 3,179 | 2,681 | 1178.9 | 42,172 |
-| [DBI-1.656](https://cpan.metacpan.org/authors/id/H/HM/HMBRAND/DBI-1.656.tgz) | 48 | 35,825 | 7 | 7 | 1,374 | 1,261 | 1668.2 | 46,552 |
-| [Moo-2.005005](https://cpan.metacpan.org/authors/id/H/HA/HAARG/Moo-2.005005.tar.gz) | 13 | 3,633 | 0 | 0 | 355 | 279 | 132.5 | 36,568 |
-| [URI-5.40](https://cpan.metacpan.org/authors/id/O/OA/OALDERS/URI-5.40.tar.gz) | 68 | 7,094 | 1 | 1 | 316 | 282 | 178.6 | 36,568 |
-| [DateTime-1.68](https://cpan.metacpan.org/authors/id/D/DR/DROLSKY/DateTime-1.68.tar.gz) | 9 | 6,658 | 5 | 5 | 605 | 595 | 172.7 | 36,568 |
-| [Plack-1.0057](https://cpan.metacpan.org/authors/id/M/MI/MIYAGAWA/Plack-1.0057.tar.gz) | 70 | 11,835 | 1 | 1 | 1,072 | 1,040 | 331.2 | 36,568 |
-| [DBIx-Class-0.082844](https://cpan.metacpan.org/authors/id/R/RI/RIBASUSHI/DBIx-Class-0.082844.tar.gz) | 156 | 43,246 | 2 | 2 | 3,887 | 3,757 | 1951.3 | 65,800 |
-| [Test-Simple-1.302226](https://cpan.metacpan.org/authors/id/E/EX/EXODIST/Test-Simple-1.302226.tar.gz) | 200 | 50,166 | 4 | 4 | 2,357 | 2,228 | 1296.9 | 58,760 |
-| [Email-MIME-1.954](https://cpan.metacpan.org/authors/id/R/RJ/RJBS/Email-MIME-1.954.tar.gz) | 6 | 2,742 | 0 | 0 | 146 | 144 | 92.0 | 36,748 |
-| [HTTP-Message-7.04](https://cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Message-7.04.tar.gz) | 10 | 5,067 | 0 | 0 | 358 | 272 | 172.2 | 36,748 |
-| [JSON-MaybeXS-1.004008](https://cpan.metacpan.org/authors/id/E/ET/ETHER/JSON-MaybeXS-1.004008.tar.gz) | 1 | 360 | 0 | 0 | 18 | 12 | 7.8 | 36,748 |
-| [Module-Runtime-0.018](https://cpan.metacpan.org/authors/id/H/HA/HAARG/Module-Runtime-0.018.tar.gz) | 1 | 520 | 0 | 0 | 15 | 15 | 12.5 | 36,748 |
-| [PPI-1.236](https://cpan.metacpan.org/authors/id/M/MI/MITHALDU/PPI-1.236.tar.gz) | 93 | 19,171 | 2 | 2 | 801 | 797 | 382.3 | 36,748 |
-| [Path-Tiny-0.150](https://cpan.metacpan.org/authors/id/D/DA/DAGOLDEN/Path-Tiny-0.150.tar.gz) | 1 | 3,946 | 0 | 0 | 204 | 161 | 153.5 | 36,748 |
-| [Try-Tiny-0.32](https://cpan.metacpan.org/authors/id/E/ET/ETHER/Try-Tiny-0.32.tar.gz) | 1 | 820 | 0 | 0 | 14 | 14 | 7.1 | 36,748 |
-| [YAML-Tiny-1.78](https://cpan.metacpan.org/authors/id/E/ET/ETHER/YAML-Tiny-1.78.tar.gz) | 1 | 1,489 | 0 | 0 | 38 | 28 | 253.4 | 36,748 |
-| [libwww-perl-6.83](https://cpan.metacpan.org/authors/id/O/OA/OALDERS/libwww-perl-6.83.tar.gz) | 23 | 6,755 | 1 | 1 | 923 | 805 | 202.7 | 36,748 |
-| Total | 859 | 259,928 | 28 | 28 | 20,023 | 18,702 | | |
+| [Mojolicious-9.55](https://cpan.metacpan.org/authors/id/S/SR/SRI/Mojolicious-9.55.tar.gz) | 112 | 35,685 | 5 | 5 | 4,361 | 4,331 | 1059.1 | 55,604 |
+| [Type-Tiny-2.010001](https://cpan.metacpan.org/authors/id/T/TO/TOBYINK/Type-Tiny-2.010001.tar.gz) | 46 | 24,916 | 0 | 0 | 3,179 | 2,681 | 717.7 | 42,528 |
+| [DBI-1.656](https://cpan.metacpan.org/authors/id/H/HM/HMBRAND/DBI-1.656.tgz) | 48 | 35,825 | 7 | 7 | 1,374 | 1,261 | 1501.3 | 46,648 |
+| [Moo-2.005005](https://cpan.metacpan.org/authors/id/H/HA/HAARG/Moo-2.005005.tar.gz) | 13 | 3,633 | 0 | 0 | 355 | 279 | 116.8 | 36,836 |
+| [URI-5.40](https://cpan.metacpan.org/authors/id/O/OA/OALDERS/URI-5.40.tar.gz) | 68 | 7,094 | 1 | 1 | 316 | 282 | 220.2 | 36,836 |
+| [DateTime-1.68](https://cpan.metacpan.org/authors/id/D/DR/DROLSKY/DateTime-1.68.tar.gz) | 9 | 6,658 | 5 | 5 | 605 | 595 | 194.1 | 36,836 |
+| [Plack-1.0057](https://cpan.metacpan.org/authors/id/M/MI/MIYAGAWA/Plack-1.0057.tar.gz) | 70 | 11,835 | 1 | 1 | 1,072 | 1,038 | 332.1 | 36,836 |
+| [DBIx-Class-0.082844](https://cpan.metacpan.org/authors/id/R/RI/RIBASUSHI/DBIx-Class-0.082844.tar.gz) | 156 | 43,246 | 2 | 2 | 3,887 | 3,757 | 1179.3 | 66,096 |
+| [Test-Simple-1.302226](https://cpan.metacpan.org/authors/id/E/EX/EXODIST/Test-Simple-1.302226.tar.gz) | 200 | 50,166 | 4 | 4 | 2,357 | 2,228 | 862.7 | 59,056 |
+| [Email-MIME-1.954](https://cpan.metacpan.org/authors/id/R/RJ/RJBS/Email-MIME-1.954.tar.gz) | 6 | 2,742 | 0 | 0 | 146 | 144 | 60.5 | 37,236 |
+| [HTTP-Message-7.04](https://cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Message-7.04.tar.gz) | 10 | 5,067 | 0 | 0 | 358 | 272 | 171.5 | 37,236 |
+| [JSON-MaybeXS-1.004008](https://cpan.metacpan.org/authors/id/E/ET/ETHER/JSON-MaybeXS-1.004008.tar.gz) | 1 | 360 | 0 | 0 | 18 | 12 | 5.3 | 37,236 |
+| [Module-Runtime-0.018](https://cpan.metacpan.org/authors/id/H/HA/HAARG/Module-Runtime-0.018.tar.gz) | 1 | 520 | 0 | 0 | 15 | 15 | 7.2 | 37,236 |
+| [PPI-1.236](https://cpan.metacpan.org/authors/id/M/MI/MITHALDU/PPI-1.236.tar.gz) | 93 | 19,171 | 2 | 2 | 801 | 797 | 263.4 | 37,236 |
+| [Path-Tiny-0.150](https://cpan.metacpan.org/authors/id/D/DA/DAGOLDEN/Path-Tiny-0.150.tar.gz) | 1 | 3,946 | 0 | 0 | 204 | 161 | 140.7 | 37,236 |
+| [Try-Tiny-0.32](https://cpan.metacpan.org/authors/id/E/ET/ETHER/Try-Tiny-0.32.tar.gz) | 1 | 820 | 0 | 0 | 14 | 14 | 9.9 | 37,236 |
+| [YAML-Tiny-1.78](https://cpan.metacpan.org/authors/id/E/ET/ETHER/YAML-Tiny-1.78.tar.gz) | 1 | 1,489 | 0 | 0 | 38 | 28 | 227.6 | 37,236 |
+| [libwww-perl-6.83](https://cpan.metacpan.org/authors/id/O/OA/OALDERS/libwww-perl-6.83.tar.gz) | 23 | 6,755 | 1 | 1 | 923 | 805 | 285.9 | 37,236 |
+| Total | 859 | 259,928 | 28 | 28 | 20,023 | 18,700 | | |
 
 Median wall time includes process startup, file I/O and JSON serialization.
 Peak RSS is the maximum reported by Linux wait4 over three processes.
@@ -110,8 +110,8 @@ or source position is used to suppress a checker diagnostic.
 
 ## Inference and negative controls
 
-Of 28,933 matching declarations, 15 lost their last `Unchecked` component.
-None gained one. The raw hint count fell by 1,321.
+Of 28,933 matching declarations, 17 lost their last `Unchecked` component.
+None gained one. The raw hint count fell by 1,323.
 The measurement excludes declarations without a matching position.
 Use the [editor review](../reviews/editor.md) for interactive timings.
 
@@ -119,8 +119,8 @@ The checker tracks scalar and list projections, declaration scope,
 conditional initialization, index ranges, alias writes and callback returns.
 External assumptions such as `Time::HiRes::gettimeofday` are recorded in
 [Perl definitions](https://github.com/cwd-k2/typist/blob/develop/definitions/perl.json). They supply no runtime proof.
-Across both samples, the 20,498 raw hints include 13,911 unresolved
-methods, 3,384 unresolved calls and 1,063 unresolved barewords. These
+Across both samples, the 20,496 raw hints include 13,911 unresolved
+methods, 3,384 unresolved calls and 1,061 unresolved barewords. These
 counts group JSON diagnostics with code `Unchecked` by the first two
 words of the message. One missing method definition can affect many
 sites. The [CLI reference](../reference/tools.md#gradual-adoption)
@@ -134,7 +134,7 @@ distinguishes these hints from unknown components in declarations.
 | `Moo::HandleMoose::_TypeMap::EXISTS` | `[Pure](HashRef<Str>, Str) -> Bool` | 279 | 4 |
 | `URI::_idna::decode` | `(Str) -> Str` | 284 | 5 |
 | `DateTime::Duration::delta_days` | `[Pure](+{ days: Int }) -> Int` | 595 | 46 |
-| `Plack::Util::class_to_file` | `[Pure](Str) -> Str` | 1,040 | 43 |
+| `Plack::Util::class_to_file` | `[Pure](Str) -> Str` | 1,038 | 43 |
 | `DBIx::Class::Storage::DBI::ACCESS::sqlt_type` | `[Pure](Str) -> Str` | 3,757 | 16 |
 | `Test2::Event::Encoding::summary` | `[Pure](+{ encoding: Str }) -> Str` | 2,230 | 3 |
 | `Email::MIME::default_header_class` | `[Pure](Any) -> Str` | 144 | 92 |

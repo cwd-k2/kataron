@@ -6,10 +6,12 @@ use arrays::array_base;
 use call::builtins;
 mod call;
 mod captures;
+mod constants;
 mod effects;
 mod expected;
 mod expr;
 use call::external;
+mod field;
 mod flow;
 
 mod lists;
@@ -128,7 +130,6 @@ pub(crate) fn file(
             "package_statement" if n.child("block").is_none() => {
                 c.pkg = n.get("name").into();
                 c.names = &scope.packages[&c.pkg];
-                c.constants.clear();
                 c.imports.clear();
             }
             "use_statement" if n.get("module") == "constant" => c.constants(n),

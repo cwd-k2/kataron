@@ -52,6 +52,12 @@ impl Check<'_> {
             n.field("arguments").map_or_else(Vec::new, Expr::list)
         };
         if !method
+            && nodes.is_empty()
+            && let Some(t) = self.constant(name)
+        {
+            return t.clone();
+        }
+        if !method
             && matches!(name, "exists" | "defined")
             && nodes.len() == 1
             && nodes[0].kind() == "hash_element_expression"
@@ -126,12 +132,12 @@ impl Check<'_> {
         // The Perl grammar can parse CONSTANT - OTHER as a prefix call
         // with a dash-prefixed option before it knows the constant table.
         if n.kind() == "ambiguous_function_call_expression"
-            && self.constants.contains_key(name)
+            && let Some(value) = self.constant(name).cloned()
             && nodes.len() == 1
             && nodes[0].text().starts_with('-')
         {
             let rhs = self.expr(nodes[0]);
-            return rules::binary("-", self.constants[name].clone(), rhs, &self.given);
+            return rules::binary("-", value, rhs, &self.given);
         }
         let mut numeric_context = false;
         let mut mutates = BTreeSet::new();

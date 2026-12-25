@@ -18,6 +18,33 @@ impl Server {
         let Some(r) = self.analysis.reports.get(&file) else {
             return Ok(Json::Null);
         };
+        if m == "textDocument/codeAction" {
+            if p["context"]["only"]
+                .as_array()
+                .is_some_and(|only| !only.iter().any(|v| v == "quickfix"))
+            {
+                return Ok(json!([]));
+            }
+            let (Some(start), Some(end)) = (
+                offset(doc, &p["range"]["start"]),
+                offset(doc, &p["range"]["end"]),
+            ) else {
+                return Ok(json!([]));
+            };
+            // Recompute from the current report, never trust client-supplied edits.
+            let mut actions = vec![];
+            for issue in &r.issues {
+                if let Some(fix) = &issue.fix
+                    && issue.span.end > start
+                    && issue.span.start <= end
+                {
+                    let edit = json!({"range":range(doc,&fix.span),"newText":fix.replacement});
+                    actions.push(json!({"title":fix.title, "kind":"quickfix",
+                        "edit":{"changes":{(uri(&file)):[edit]}}}));
+                }
+            }
+            return Ok(Json::Array(actions));
+        }
         if m == "textDocument/formatting" {
             let formatted = doc.formatted();
             return Ok(if formatted == doc.text {

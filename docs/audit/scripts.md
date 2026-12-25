@@ -23,7 +23,7 @@ The optional baseline here is [b15c481](https://github.com/cwd-k2/typist/commit/
 | `piconv` | 319 | 0 | 0 | 22 | 22 |
 | `instmodsh` | 193 | 0 | 0 | 18 | 14 |
 | `streamzip` | 298 | 0 | 0 | 9 | 9 |
-| `zipdetails` | 8,103 | 19 | 95 | 890 | 661 |
+| `zipdetails` | 8,103 | 19 | 95 | 890 | 625 |
 | `json_pp` | 237 | 0 | 0 | 25 | 23 |
 | `prove` | 407 | 0 | 0 | 3 | 3 |
 | `git-archimport.perl` | 1,134 | 1 | 1 | 75 | 51 |
@@ -36,15 +36,15 @@ The optional baseline here is [b15c481](https://github.com/cwd-k2/typist/commit/
 | `lwp-mirror` | 103 | 0 | 0 | 10 | 8 |
 | `lwp-request` | 565 | 0 | 0 | 67 | 55 |
 | `lwp-download` | 335 | 5 | 5 | 46 | 44 |
-| Total | 25,194 | 61 | 122 | 2,324 | 1,872 |
+| Total | 25,194 | 61 | 122 | 2,324 | 1,836 |
 
-Thirteen programs have zero errors. All have hints, so none passes strict mode. Of 4,006 declarations matched by name and position, 109 lost their last `Unchecked` component and none gained one. The current report contains 4,007 declarations. These counts only measure the sites the checker recognizes.
+Thirteen programs have zero errors. All have hints, so none passes strict mode. Of 4,006 declarations matched by name and position, 109 lost their last `Unchecked` component and none gained one. The current report contains 4,007 declarations. Tracking package-qualified constants and integer masks accounts for 36 fewer hints in `zipdetails` compared with [a3d628f](https://github.com/cwd-k2/typist/commit/a3d628f42159173d7e0e7a119545a2354f52484b). The same 122 errors remain. These counts only measure the sites the checker recognizes.
 
 Seventeen prior errors disappeared, including eight parser diagnostics. The checker retries a failed parse for apparent interpolation inside extended regex comments and imported catch clauses. It also tracks counted array initialization and recognizes validated numeric strings at inferred arithmetic boundaries. Explicit numeric contracts still require the declared type.
 
 There are 78 additional findings in two programs.
 
-- `zipdetails` accounts for 76. A numeric field from `unpack` may be absent on short input. Values from a small number of readers feed many operations. On a separate copy, checking the scalar result with `// die` at four field readers and seven lookaheads reduces 95 errors to 67 while retaining 661 hints. This experiment changes failure behavior. It cannot establish how many paths are reachable in the original program.
+- `zipdetails` accounts for 76. A numeric field from `unpack` may be absent on short input. Values from a small number of readers feed many operations. On a separate copy, checking the scalar result with `// die` at four field readers and seven lookaheads reduces 95 errors to 67 while retaining 625 hints. This experiment changes failure behavior. It cannot establish how many paths are reachable in the original program.
 - `git-cvsimport.perl` has two uses of `$date` at lines 1015 and 1021. The analyzer cannot tie initialization in a previous loop iteration to the current parser state. These remain potential false positives.
 
 Across the other 20 programs excluding `zipdetails`, errors fell from 42 to 27. Remaining limitations include callback ordering in `lwp-download`, optional fields, and library dispatch outside each script's workspace.
@@ -55,7 +55,7 @@ The runner replaces one parameter binding and header per temporary copy and reta
 
 | Script | Function | Reported signature | Raw Unchecked | Annotated Unchecked |
 | --- | --- | --- | ---: | ---: |
-| `zipdetails` | `expectedMessage` | `[Pure](Num, Num) -> Str` | 661 | 667 |
+| `zipdetails` | `expectedMessage` | `[Pure](Num, Num) -> Str` | 625 | 631 |
 | `git-archimport.perl` | `archive_reachable` | <code>&#91;IO&#93;(Str &#124; Undef) -&gt; Int</code> | 51 | 51 |
 | `git-send-email.perl` | `format_2822_time` | `(Num) -> Str` | 197 | 197 |
 | `lwp-download` | `fbytes` | `[Pure](Num) -> Str` | 44 | 45 |

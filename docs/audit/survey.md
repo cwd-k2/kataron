@@ -6,10 +6,10 @@ These 62 modules contain 899 indexed functions. The [survey ledger](https://gith
 
 | Distribution | Modules | Lines | Prior errors | Errors | Prior Unchecked | Unchecked | Median ms | Peak KiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [JSON-PP-4.16](https://cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/JSON-PP-4.16.tar.gz) | 2 | 3,185 | 2 | 2 | 237 | 228 | 256.1 | 20,544 |
-| [HTML-Tree-5.07](https://cpan.metacpan.org/authors/id/K/KE/KENTNL/HTML-Tree-5.07.tar.gz) | 6 | 7,812 | 5 | 5 | 338 | 326 | 391.6 | 21,440 |
-| [CGI-4.66](https://cpan.metacpan.org/authors/id/L/LE/LEEJO/CGI-4.66.tar.gz) | 9 | 5,913 | 16 | 16 | 504 | 453 | 331.9 | 22,468 |
-| [Template-Toolkit-3.102](https://cpan.metacpan.org/authors/id/T/TO/TODDR/Template-Toolkit-3.102.tar.gz) | 45 | 27,286 | 8 | 8 | 820 | 789 | 1917.1 | 41,972 |
+| [JSON-PP-4.16](https://cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/JSON-PP-4.16.tar.gz) | 2 | 3,185 | 2 | 2 | 237 | 228 | 223.0 | 20,096 |
+| [HTML-Tree-5.07](https://cpan.metacpan.org/authors/id/K/KE/KENTNL/HTML-Tree-5.07.tar.gz) | 6 | 7,812 | 5 | 5 | 338 | 326 | 328.8 | 21,012 |
+| [CGI-4.66](https://cpan.metacpan.org/authors/id/L/LE/LEEJO/CGI-4.66.tar.gz) | 9 | 5,913 | 16 | 16 | 504 | 453 | 313.5 | 22,200 |
+| [Template-Toolkit-3.102](https://cpan.metacpan.org/authors/id/T/TO/TODDR/Template-Toolkit-3.102.tar.gz) | 45 | 27,286 | 8 | 8 | 820 | 789 | 1136.3 | 41,924 |
 | Total | 62 | 44,196 | 31 | 31 | 1,899 | 1,796 | | |
 
 ## Results by cause

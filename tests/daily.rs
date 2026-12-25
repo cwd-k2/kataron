@@ -489,3 +489,114 @@ try { my $a: Int=1; } catch Local::Error with { my $bad: Int='wrong'; }
     let malformed = analyze("try { foo(); } catch Local::Error with { bar(); }");
     assert!(malformed.issues.iter().any(|d| d.code == "Syntax"));
 }
+
+#[test]
+fn scalar_constants_keep_package_identity_and_compose() {
+    let r = analyze(
+        r#"
+use constant MASK => (1 << 4);
+use constant BOTH => MASK | 2;
+package Other;
+use constant MASK => "blue";
+my $own=MASK;
+my $main=::MASK;
+my $combined=main::BOTH();
+package main;
+my $again=MASK;
+my $wrong: Str=BOTH;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$own", "Str"),
+            ("$main", "Int"),
+            ("$combined", "Int"),
+            ("$again", "Int"),
+        ],
+    );
+    assert_eq!(
+        r.issues.iter().map(|i| i.code).collect::<Vec<_>>(),
+        ["TypeMismatch"],
+        "{:?}",
+        r.issues
+    );
+}
+
+#[test]
+fn unknown_field_fixes_require_a_unique_close_match() {
+    for (key, fix) in [
+        ("prcie", true),
+        ("pric", true),
+        ("priice", true),
+        ("prixe", true),
+        ("size", false),
+        ("free", false),
+    ] {
+        let r = analyze(&format!(
+            "my $p=+{{ price=>1, site=>1, side=>1 }};my $v=$p->{{{key}}};"
+        ));
+        assert_eq!(r.issues.len(), 1, "{key}: {:?}", r.issues);
+        assert_eq!(r.issues[0].code, "UnknownField");
+        assert_eq!(
+            r.issues[0].fix.as_ref().map(|e| e.replacement.as_str()),
+            fix.then_some("price"),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn checkout_modules_pass_strict_and_preserve_the_boundary() {
+    let status = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        .args(["--strict", "--no-project-rules", "example/checkout"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let mut w = Workspace::default();
+    w.insert(
+        "Pricing.pm",
+        include_str!("../example/checkout/lib/Pricing.pm").to_string(),
+    );
+    w.insert(
+        "quote.pl",
+        include_str!("../example/checkout/quote.pl")
+            .replace("quote($item, $qty)", "quote($item, $sku)"),
+    );
+    let r = w.analyze();
+    assert!(
+        r["quote.pl"]
+            .issues
+            .iter()
+            .any(|d| d.code == "TypeMismatch" && d.message.contains("expected Int, got Str"))
+    );
+}
+
+#[test]
+fn constant_lists_have_distinct_scalar_and_list_results() {
+    let r = analyze(
+        r#"
+use constant PAIR => 'MUG', 1800;
+use constant COLORS => qw(red blue);
+use constant { FIRST => 'a', SECOND => 2 };
+my ($sku,$price)=PAIR;
+my $n=PAIR();
+my ($a,$b)=COLORS;
+my $name=FIRST;
+my $two=SECOND;
+"#,
+    );
+    assert!(r.issues.is_empty(), "{:?}", r.issues);
+    types(
+        &r,
+        &[
+            ("$sku", "Str"),
+            ("$price", "Int"),
+            ("$n", "Int"),
+            ("$a", "Str"),
+            ("$b", "Str"),
+            ("$name", "Str"),
+            ("$two", "Int"),
+        ],
+    );
+}

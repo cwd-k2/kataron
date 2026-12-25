@@ -31,10 +31,10 @@ impl Check<'_> {
                     Num
                 }
             }
-            Op::String(name) if n.kind() == "bareword" && self.constants.contains_key(name) => {
-                self.constants[name].clone()
-            }
             Op::String(name) if n.kind() == "bareword" => {
+                if let Some(t) = self.constant(name) {
+                    return t.clone();
+                }
                 match self.names.get(name).map(|d| &d.body) {
                     Some(Static(s)) => match s.as_ref() {
                         crate::types::Static::Value(t) => t.clone(),
@@ -54,9 +54,9 @@ impl Check<'_> {
             Op::String(_)
                 if n.kind() == "autoquoted_bareword"
                     && n.text().starts_with('-')
-                    && self.constants.contains_key(n.text()[1..].trim()) =>
+                    && let Some(t) = self.constant(n.text()[1..].trim()) =>
             {
-                self.constants[n.text()[1..].trim()].clone()
+                t.clone()
             }
             Op::String(_) => Str,
             Op::Undef => Undef,

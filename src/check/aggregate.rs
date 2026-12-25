@@ -341,6 +341,7 @@ impl Check<'_> {
                     self.out.emit(key.span(), "Unchecked", "dynamic record key");
                     return Unknown;
                 }
+                let site = key;
                 let key = key.text().trim_matches(['\'', '"']);
                 match fs.get(key) {
                     Some((Undef, _)) if write && flexible => Unknown,
@@ -355,8 +356,7 @@ impl Check<'_> {
                     None if probe && flexible => Undef,
                     None if extend => Unknown,
                     None => {
-                        self.out
-                            .emit(n.span(), "UnknownField", format!("unknown field {key}"));
+                        self.out.unknown_field(n.span(), site, key, &fs);
                         Unknown
                     }
                 }

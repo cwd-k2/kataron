@@ -129,7 +129,7 @@ def main():
                 item["typed"] = controls(args.binary, path, raw)
             print(json.dumps(item), flush=True)
     require(totals["lines"] == 25194 and totals["symbols"] >= 4006, "incomplete script coverage")
-    require(totals["unchecked"] <= 1872 and totals["errors"] <= 122, "script regression")
+    require(totals["unchecked"] <= 1836 and totals["errors"] <= 122, "script regression")
 
 
 if __name__ == "__main__":

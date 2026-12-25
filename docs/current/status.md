@@ -17,6 +17,10 @@ Run `kataron-check --strict --no-project-rules --types fixtures/daily example/da
 
 `cargo test --locked --test daily` runs eleven input cases for the nine plain scripts. `make test` runs the same eleven cases with the annotated programs and one additional calculation with the checker unavailable. Each paired example also has a negative static test. `cargo test --locked --test tools daily_json` checks hover, a misspelled key inside an array dereference and the repair. See [library coverage](../reference/extensions.md#standard-library-calls).
 
+## Checkout example
+
+The [checkout example](https://github.com/cwd-k2/typist/tree/develop/example/checkout) separates a Perl CGI endpoint from typed pricing functions. Both files pass strict checking. The runtime test exercises the same query interface for seven cases covering paid and free delivery, the last available item, insufficient stock, an unknown SKU, zero quantity and an unexpected price override.
+
 ## Notation coverage
 
 The [original design](https://github.com/cwd-k2/typist/blob/5caf16db2e0f1d5a56fe41164bc384ea7f5e2003/docs/provisional-syntax.md) and the [language reference](../reference/syntax.md) each contain 15 examples. The original examples were checked with earlier declarations in scope, including the explicit `[Pure]` annotations. The current examples are exercised by the reference tests. Type inference can supply omitted effects.

@@ -40,7 +40,14 @@ impl Symbol {
     }
 }
 #[derive(Clone, Debug, PartialEq)]
+pub struct Fix {
+    pub span: Span,
+    pub title: String,
+    pub replacement: String,
+}
+#[derive(Clone, Debug, PartialEq)]
 pub struct Diagnostic {
+    pub fix: Option<Fix>,
     pub span: Span,
     pub code: &'static str,
     pub message: String,
@@ -105,6 +112,7 @@ impl Report {
             span,
             code,
             message: msg.into(),
+            fix: None,
         })
     }
 }
