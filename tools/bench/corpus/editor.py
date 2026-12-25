@@ -73,7 +73,7 @@ def timeout(*_):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--archives", type=Path)
-    parser.add_argument("--lsp", type=Path, default=Path("target/release/kataron-lsp"))
+    parser.add_argument("--binary", type=Path, default=Path("target/release/kataron"))
     parser.add_argument("--edits", type=int, default=6)
     parser.add_argument("--budget-ms", type=float)
     args = parser.parse_args()
@@ -84,7 +84,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             extract(case, root, args.archives)
-            with subprocess.Popen([args.lsp], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            with subprocess.Popen([args.binary, "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
                 signal.alarm(120)
                 try:
                     samples = session(proc, root, args.edits)

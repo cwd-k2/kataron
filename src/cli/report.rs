@@ -3,14 +3,13 @@ use super::options::Display;
 use kataron::Workspace;
 use serde_json::json;
 
-pub(super) fn write(ws: &Workspace, display: Display) -> Result<u8, String> {
+pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u8, String> {
     let Display {
         strict,
         json,
         verbose,
         types,
         explain,
-        runtime,
     } = display;
     let mut traces = vec![];
     let mut symbols = vec![];

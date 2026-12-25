@@ -2,13 +2,13 @@
 
 ## Build and run
 
-Direct execution with `use Kataron;` is unchecked on both stock Perl and Magic v2 Perl. To request contracts use `use Kataron ':runtime';` or `use Kataron qw(:check :runtime);` with `kataron-check` available. See [direct execution](tools.md#direct-execution). The build enables the native backend when Perl is at least 5.45.6 with value magic and taint support. Other builds use the portable runtime. The guarantees below describe execution with contracts enabled.
+Direct execution with `use Kataron;` is unchecked on both stock Perl and Magic v2 Perl. To request contracts use `use Kataron ':runtime';` or `use Kataron qw(:check :runtime);` with `kataron` available. See [direct execution](tools.md#direct-execution). The build enables the native backend when Perl is at least 5.45.6 with value magic and taint support. Other builds use the portable runtime. The guarantees below describe execution with contracts enabled.
 
 The standalone compiler emits ordinary Perl 5.40+ and embeds its contract evaluator.
 
 ```sh
-kataron-check --strict --run example/magic.pl
-kataron-check --emit-perl example/magic.pl > checked.pl
+kataron run --strict example/magic.pl
+kataron emit example/magic.pl > checked.pl
 perl checked.pl
 ```
 
@@ -19,8 +19,8 @@ After building the native backend, run the same source through the compiler.
 ```sh
 export PATH="$PWD/local/perl/bin:$PWD/target/debug:$PATH"
 export PERL5LIB="$PWD/blib/lib:$PWD/blib/arch"
-kataron-check --native --strict --run example/magic.pl
-kataron-check --native --emit-perl example/magic.pl > native.pl
+kataron run --native --strict example/magic.pl
+kataron emit --native example/magic.pl > native.pl
 perl native.pl
 ```
 
@@ -70,7 +70,7 @@ Initial binding, different brands, taint mode, tied variables, read-only values,
 ## Measurements
 
 ```sh
-kataron-check --native --run tools/bench/runtime/runtime.pl
+kataron run --native tools/bench/runtime/runtime.pl
 mise run bench
 ```
 

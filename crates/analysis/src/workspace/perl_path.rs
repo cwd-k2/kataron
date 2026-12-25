@@ -37,7 +37,7 @@ impl PerlPath {
         {
             return Self::from_dirs(raw.split('\0'));
         }
-        // Standalone binaries also work on a machine without Perl.
+        // The standalone executable also works on a machine without Perl.
         let mut dirs: Vec<_> = include.iter().map(PathBuf::from).collect();
         if let Some(paths) = env::var_os("PERL5LIB").or_else(|| env::var_os("PERLLIB")) {
             dirs.extend(env::split_paths(&paths).filter(|p| !p.as_os_str().is_empty()));

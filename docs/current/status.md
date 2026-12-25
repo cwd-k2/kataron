@@ -10,7 +10,7 @@ The [optional interface collection](../reference/extensions.md#optional-interfac
 
 ## Daily scripts
 
-Run `kataron-check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/typist/tree/develop/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
+Run `kataron check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/typist/tree/develop/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
 
 | Input | Evidence checked |
 | --- | --- |
@@ -30,7 +30,7 @@ The [checkout example](https://github.com/cwd-k2/typist/tree/develop/example/che
 Run from the repository root after building the CLI and Perl extension.
 
 ```sh
-target/release/kataron-check --strict --types example/checkout
+target/release/kataron check --strict --types example/checkout
 cargo test --locked --test backend
 cargo test --locked --test tools field_operations
 make test
@@ -57,7 +57,7 @@ read source and rule manifests without running Perl. The current
 set of literal attribute declarations. Neither a custom interpreter nor a
 framework adapter should be a prerequisite for the standalone experience.
 
-The first acceptance case is `tests/fixtures/standalone`. Run `kataron-check --strict --types --root tests/fixtures/standalone`. Run `cargo test --locked --test standalone` for inference and contract checks and `cargo test --locked --test tools standalone_` for CLI and LSP integration. Neither suite requires a custom interpreter.
+The first acceptance case is `tests/fixtures/standalone`. Run `kataron check --strict --types --root tests/fixtures/standalone`. Run `cargo test --locked --test standalone` for inference and contract checks and `cargo test --locked --test tools standalone_` for CLI and LSP integration. Neither suite requires a custom interpreter.
 
 - Start with unmodified source, without `use Kataron`, XS or a project build.
   Resolve local calls across files. Show inferred signatures and definitions

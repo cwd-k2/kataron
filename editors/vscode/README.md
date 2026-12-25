@@ -1,6 +1,6 @@
 # Kataron for VS Code
 
-Install the [Kataron language server](https://github.com/cwd-k2/typist/tree/develop#install-and-run) and make `kataron-lsp` available on `PATH`. You can also set `kataron.server.path` to its absolute path.
+Install the [Kataron executable](https://github.com/cwd-k2/typist/tree/develop#install-and-run) and make `kataron` available on `PATH`. You can also set `kataron.server.path` to its absolute path. The client supplies the `lsp` argument. Use a build with the default `lsp` feature enabled.
 
 Open a trusted folder containing Perl source. The client starts the server for the Perl language mode and recognizes adjacent `.pt` declarations. Hover over a field or a variable to see its inferred type. The server also reports diagnostics, resolves definitions and provides semantic highlighting.
 

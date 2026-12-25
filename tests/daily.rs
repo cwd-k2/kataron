@@ -23,7 +23,8 @@ fn types(r: &Report, expected: &[(&str, &str)]) {
 
 #[test]
 fn scripts_pass_strict_and_plain_scripts_run_without_xs() {
-    let checked = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    let checked = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("check")
         .args([
             "--strict",
             "--types",
@@ -62,7 +63,7 @@ fn scripts_pass_strict_and_plain_scripts_run_without_xs() {
         let mut child = Command::new("perl")
             .arg(format!("tests/fixtures/daily/{name}.pl"))
             .args(args)
-            .env("KATARON_CHECK_BIN", "must-not-run")
+            .env("KATARON_BIN", "must-not-run")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -548,7 +549,8 @@ fn unknown_field_fixes_require_a_unique_close_match() {
 
 #[test]
 fn checkout_modules_pass_strict_and_preserve_the_boundary() {
-    let status = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    let status = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("check")
         .args(["--strict", "--no-project-rules", "example/checkout"])
         .status()
         .unwrap();

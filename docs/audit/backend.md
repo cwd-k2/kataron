@@ -29,8 +29,8 @@ Build the previous revision in a separate directory and set `BASELINE` to the ab
 
 ```sh
 cargo build --release --locked
-python3 tools/bench/corpus/libraries.py --baseline "$BASELINE" --lsp target/release/kataron-lsp
-python3 tools/bench/corpus/libraries.py --survey --baseline "$BASELINE" --lsp target/release/kataron-lsp
+python3 tools/bench/corpus/libraries.py --baseline "$BASELINE" --lsp
+python3 tools/bench/corpus/libraries.py --survey --baseline "$BASELINE" --lsp
 python3 tools/bench/corpus/scripts.py --baseline "$BASELINE"
 ```
 

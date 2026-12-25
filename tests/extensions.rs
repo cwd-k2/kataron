@@ -123,7 +123,8 @@ fn cli_checks_propositions_in_imported_libraries() {
             ),
         )
         .unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        let out = Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .arg("check")
             .arg(&path)
             .arg("example/extension/NetworkTypes.pm")
             .output()

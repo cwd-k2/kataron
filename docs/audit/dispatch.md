@@ -61,7 +61,7 @@ Build the preceding revision separately and set `BASELINE` to its absolute relea
 ```sh
 cargo build --locked --release
 cargo test --locked --test dispatch --test tools
-python3 tools/bench/corpus/libraries.py --runs 2 --baseline "$BASELINE" --lsp target/release/kataron-lsp
-python3 tools/bench/corpus/libraries.py --runs 2 --survey --baseline "$BASELINE" --lsp target/release/kataron-lsp
+python3 tools/bench/corpus/libraries.py --runs 2 --baseline "$BASELINE" --lsp
+python3 tools/bench/corpus/libraries.py --runs 2 --survey --baseline "$BASELINE" --lsp
 python3 tools/bench/corpus/scripts.py --baseline "$BASELINE"
 ```

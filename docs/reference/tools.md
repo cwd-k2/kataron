@@ -2,16 +2,34 @@
 
 ## Commands
 
-- `kataron-check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include `.pl`, `.pm`, `.t` and [external interfaces](extensions.md#external-interfaces) in `.pt` files. Individual files also discover [sibling and imported declarations](extensions.md#file-placement). Symlinks within directories, hidden directories, build products and local dependencies are skipped.
-- `-I DIR` or `-IDIR` adds a directory to [Perl's search path](extensions.md#installed-declarations) for imported `.pt` files. Repeat it to search several directories in order. With `--run` the same options reach Perl.
+Install one executable with `cargo install --locked --path .`. Run `kataron --help` to list the commands in that build and `kataron check --help` for command-specific options. Place options after the command name.
+
+| Invocation | Purpose |
+| --- | --- |
+| `kataron check [PATH ...]` | Analyze files, directories or standard input |
+| `kataron run FILE [-- ARGS...]` | Check and run a trusted program |
+| `kataron emit FILE` | Write executable Perl to standard output |
+| `kataron fmt FILE` | Print formatted annotations without changing the file |
+| `kataron materialize FILE` | Execute trusted declaration generators and print the result |
+| `kataron prove [PATH ...]` | Produce certificates for sources or project goals |
+| `kataron verify PROOF.json [PATH ...]` | Replay certificates against sources or project rules |
+| `kataron runtime-proofs PATH ...` | Export a JSON evidence batch for the native runtime |
+| `kataron lsp` | Serve editor requests over stdio with the default build |
+
+Use `-` for standard input with `check`, `run`, `emit`, `fmt` and `materialize`. Formatting and materialization each read one document independently of project rules. A build with `--no-default-features` omits the language server.
+
+### Checking projects
+
+- `kataron check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include `.pl`, `.pm`, `.t` and [external interfaces](extensions.md#external-interfaces) in `.pt` files. Individual files also discover [sibling and imported declarations](extensions.md#file-placement). Symlinks within directories, hidden directories, build products and local dependencies are skipped.
+- `-I DIR` or `-IDIR` adds a directory to [Perl's search path](extensions.md#installed-declarations) for imported `.pt` files. Repeat it to search several directories in order. With `kataron run` the same options reach Perl.
 - `--root DIR` also selects the directory for the project manifest. Use `-` to add standard input. With just `-` the checker can still resolve installed interfaces for literal imports.
-- `--types` lists inferred declarations and positions. Combine with `--json` to include the `types` array. Standard input and `--types` are available in static check mode.
+- `--types` lists inferred declarations and positions. Combine with `--json` to include the `types` array. Use `--types` with `check` only.
 - `--explain` prints proof steps and links call errors to the callee declaration where available. With `--json` it adds an `evidence` array. Diagnostics can also include an `origin`.
-- `--format FILE` prints source with spacing normalized after colons and commas in simple annotation ranges. Complex expressions, quoted text, comments and multiline ranges are left alone.
+- `kataron fmt FILE` prints source with spacing normalized after colons and commas in simple annotation ranges. Complex expressions, quoted text, comments and multiline ranges are left alone.
 - `--verbose` includes unverified expressions. `--strict` makes each such diagnostic an error. Exit status 0 means no reported errors, 1 means diagnostics failed the check, 2 means a usage or I/O failure.
 - `--json` emits a single object with files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
 
-The [rule provider guide](../rules/providers.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](../development/phases.md) for staging and [proofs](../rules/providers.md#proofs-and-trust) for `--prove` and `--verify`.
+The [rule provider guide](../rules/providers.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](../development/phases.md) for staging and [proofs](../rules/providers.md#proofs-and-trust) for `kataron prove` and `kataron verify`.
 
 ## Gradual adoption
 
@@ -45,7 +63,7 @@ sub read_key {
 ```
 
 The match establishes a numeric use on its success path. It leaves the
-overall parameter domain open. Run `kataron-check --types --explain` to
+overall parameter domain open. Run `kataron check --types --explain` to
 see the tests on the parameter. The same information appears on declaration
 hover and in the optional `guardedUses` array under `--types --json`. A test
 describes a use of the variable within the body. It imposes no precondition
@@ -66,36 +84,36 @@ For checks, replace the import at the top of the file. Set up any `use lib` path
 | `use Kataron ':runtime';` | Declaration errors only | Yes | Extension and checker |
 | `use Kataron qw(:check :runtime);` | Yes | Yes | Extension and checker |
 
-Each flagged import invokes `kataron-check` at compile time on the rest of the compilation unit. It must be on `PATH` or specified by `KATARON_CHECK_BIN`. Use one flagged import per file. Literal Kataron providers are read from filesystem entries in `@INC`. With `:check`, the checker reads sibling declarations and looks for `Foo/Bar.pt` in local module directories and then `@INC` for `use Foo::Bar;`. Perl still loads the modules and each module chooses its own flags. The checker reads `kataron.rules.json` from the working directory when present. Use the CLI with `--root` for a project-wide check, including ordinary Perl dependencies.
+Each flagged import invokes `kataron perl-filter` at compile time on the rest of the compilation unit. Put `kataron` on `PATH` or set `KATARON_BIN` to the executable path without arguments. Use one flagged import per file. Literal Kataron providers are read from filesystem entries in `@INC`. With `:check`, the checker reads sibling declarations and looks for `Foo/Bar.pt` in local module directories and then `@INC` for `use Foo::Bar;`. Perl still loads the modules and each module chooses its own flags. The checker reads `kataron.rules.json` from the working directory when present. Use the CLI with `--root` for a project-wide check, including ordinary Perl dependencies.
 
 `validate<T>($x)` and `resolve<T>()` require runtime descriptors or dictionaries. Calling either without `:runtime` raises a missing-type-information error. Defining a function that contains either operation is allowed. With `:runtime`, validation returns `Ok` or `Err` according to the value. Dictionary lookup uses the same resolution as the CLI. A stock Perl build uses the portable checks. [Magic v2](magic.md) adds native guards. Enabling both flags also permits verified check elimination during CHECK.
 
 ## Running inline contracts
 
 ```sh
-kataron-check --strict --explain --root lib app.pl
-kataron-check --emit-perl --root lib app.pl > compiled.pl
+kataron check --strict --explain --root lib app.pl
+kataron emit --root lib app.pl > compiled.pl
 perl compiled.pl
-kataron-check --run --root lib app.pl -- first-argument
+kataron run --root lib app.pl -- first-argument
 ```
 
 Each output or execution mode takes one entry file or `-`. Add `--root` for local modules. The CLI checks the selected workspace, compiles literal local `use` dependencies into an in-memory Perl loader, and embeds the contract evaluator. Generated Perl requires Perl 5.40+ and core modules. The original program may require additional dependencies. Use `--strict` to refuse unresolved checks. The default permits `Unchecked` sites and rejects definite errors. An unresolved static proof is an error.
 
-`--run` executes trusted code, inherits standard input when reading a file, and passes arguments after `--` directly to Perl. It removes the generated temporary source on normal exit. When reading the program from `-`, standard input is consumed by the source itself. The editor and `--emit-perl` run no project code.
+`kataron run` executes trusted code, inherits standard input when reading a file, and passes arguments after `--` directly to Perl. It removes the generated temporary source on normal exit. When reading the program from `-`, standard input is consumed by the source itself. The editor and `kataron emit` run no project code.
 
-Use `--native` with `--run` or `--emit-perl` to target [Magic v2](magic.md). Both modes check the source by default. Native boundary tests can add `--runtime-only` to exercise failing calls. This mode still rejects syntax errors and invalid declarations, skips static enforcement of calls and results, and disables Rust proof installation. It cannot be combined with `--strict`.
+Use `--native` with `kataron run` or `kataron emit` to target [Magic v2](magic.md). Both modes check the source by default. Native boundary tests can add `--runtime-only` to exercise failing calls. This mode still rejects syntax errors and invalid declarations, skips static enforcement of calls and results, and disables Rust proof installation. It cannot be combined with `--strict`.
 
-`--materialize` is a separate, trusted build step. For computed type names, bases and axiom operands, it runs Perl compilation including imports, BEGIN and CHECK code. It substitutes the recorded strings into the original declarations and prints a new source file. It preserves the surrounding phase blocks, so their other side effects can run again during execution. Use deterministic generators. Check the output independently.
+`kataron materialize` is a separate, trusted build step. For computed type names, bases and axiom operands, it runs Perl compilation including imports, BEGIN and CHECK code. It substitutes the recorded strings into the original declarations and prints a new source file. It preserves the surrounding phase blocks, so their other side effects can run again during execution. Use deterministic generators. Check the output independently.
 
 The runner checks annotated arguments, callback arguments and results, consumed returns, annotated stores and resolved element writes. Unobserved writes from external code, ties, overloading and native code can change a referenced value between checks. Runtime type variables compare observable Perl categories. They cannot recover the source type of a dual-valued scalar. Logical proofs and effect constraints are static. The runtime cannot enforce an arbitrary effect policy.
 
 ## Proofs
 
-`kataron-check --prove FILE` emits a source certificate. Replay with `kataron-check --verify proof.json FILE`. Omitting the source paths selects project goals. See [constraints and proofs](constraints.md).
+`kataron prove FILE` emits a source certificate. Replay with `kataron verify proof.json FILE`. Omitting the source paths selects project goals. See [constraints and proofs](constraints.md).
 
 ## Editor
 
-Configure a Perl language client to run `kataron-lsp` over stdio. The VS Code extension requires VS Code 1.82 or later and accepts an absolute executable path in `kataron.server.path`. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help, inlay hints, document formatting and semantic tokens for both Perl and Kataron. Type parameters participate in rename and completion within their declaring scope. Diagnostics can include the location and type of the called subroutine.
+Configure a Perl language client to run `kataron lsp` over stdio. The VS Code extension requires VS Code 1.82 or later and accepts the absolute path to `kataron` in `kataron.server.path`. The extension passes `lsp` as a separate argument. Build the extension from editors/vscode with `npm ci --ignore-scripts` and `npm run build`. The server accepts UTF-16 incremental changes, ignores stale versions, and publishes diagnostics on edits. It provides hover, definitions, references, rename, completion, document symbols, signature help, inlay hints, document formatting and semantic tokens for both Perl and Kataron. Type parameters participate in rename and completion within their declaring scope. Diagnostics can include the location and type of the called subroutine.
 
 For an unknown record field the server can suggest a `quickfix` code action. A literal identifier of at least three ASCII characters must have exactly one candidate a single insertion, deletion, substitution or adjacent transposition away. The edit preserves surrounding quotes. It cannot make a failing program type-check until applied. Dependent operations may also report errors while the key is misspelled.
 
@@ -133,4 +151,4 @@ The server supports `textDocument/semanticTokens/full` and `textDocument/semanti
 
 The analyzer reads literal declarations, qualified names and simple qw imports. Supply the files that define the types you consume. Dynamic dispatch, prototypes, operator overloading, list flattening, alias mutation, regex captures and complex loops have partial coverage. A clean report covers only the checks the analyzer can express. Run Perl syntax checks and application tests separately.
 
-When switching a checkout to Kataron, rebuild the binaries and editor bundle, update module imports and regenerate `kataron.rules.json` with `perl -Ilib kataron.rules.pl`. The installed commands, environment variable and watched file all use the Kataron name.
+When switching a checkout to Kataron, rebuild the executable and editor bundle, update module imports and regenerate `kataron.rules.json` with `perl -Ilib kataron.rules.pl`. The installed commands, environment variable and watched file all use the Kataron name.

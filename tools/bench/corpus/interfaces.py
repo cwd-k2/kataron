@@ -41,7 +41,7 @@ def exercise(case, root, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
+    parser.add_argument("--binary", type=Path, default=Path("target/release/kataron"))
     args = parser.parse_args()
     # Only existing functions have an implementation to compare.
     cases = [c for c in CASES + SURVEY if c.original.startswith("sub ")]

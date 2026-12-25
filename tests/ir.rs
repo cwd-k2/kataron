@@ -169,7 +169,7 @@ fn perl_reads_the_same_examples_and_reference_without_the_compiler() {
         let out = Command::new("perl")
             .args(["-Mblib", "-Iexample/extension"])
             .arg(format!("example/{name}.pl"))
-            .env("KATARON_CHECK_BIN", "missing-checker")
+            .env("KATARON_BIN", "missing-checker")
             .output()
             .unwrap();
         assert!(
@@ -223,7 +223,7 @@ fn checked_imports_preserve_example_output() {
             assert_ne!(program, src);
             let cmd = &mut Command::new("perl");
             cmd.arg("-Iexample/extension")
-                .env("KATARON_CHECK_BIN", env!("CARGO_BIN_EXE_kataron-check"));
+                .env("KATARON_BIN", env!("CARGO_BIN_EXE_kataron"));
             let label = format!("{name} {flags}");
             assert_eq!(run_with(cmd, &program, &label), expected, "{label}");
         }

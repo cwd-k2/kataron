@@ -10,7 +10,7 @@ use Kataron ();
 my $dir = tempdir(CLEANUP => 1);
 my $file = "$dir/script.pl";
 my $magic = defined &Kataron::Magic::native;
-our $checker = $ENV{KATARON_CHECK_BIN} // File::Spec->rel2abs('target/debug/kataron-check');
+our $checker = $ENV{KATARON_BIN} // File::Spec->rel2abs('target/debug/kataron');
 
 sub run ($src, @args) {
     return invoke($src, ["arg"], "stdin\n", @args);
@@ -21,7 +21,7 @@ sub invoke ($src, $argv, $input, @args) {
     close $fh or die $!;
     local $ENV{PERL5LIB} = join $Config{path_sep}, 'blib/lib', 'blib/arch', $dir;
     local $ENV{PATH} = '';
-    local $ENV{KATARON_CHECK_BIN} = $checker;
+    local $ENV{KATARON_BIN} = $checker;
     my $err = gensym;
     my $pid = open3(my $in, my $out, $err, $^X, @args, $file, @$argv);
     print {$in} $input;

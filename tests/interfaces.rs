@@ -185,8 +185,8 @@ fn cli_discovers_contracts_but_never_emits_or_executes_them() {
     assert!(!emitted.contains("sub deg2rad") && emitted.contains("use Math::Trig"));
     let stub = w.docs.keys().find(|p| p.ends_with(".pt")).unwrap();
     assert!(w.emit_native_perl(stub, false, true).is_err());
-    for mode in ["--emit-perl", "--run", "--materialize"] {
-        let o = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    for mode in ["emit", "run", "materialize"] {
+        let o = Command::new(env!("CARGO_BIN_EXE_kataron"))
             .args([mode, stub])
             .output()
             .unwrap();
@@ -301,7 +301,8 @@ fn single_file_loading_pairs_siblings_and_follows_only_named_interfaces() {
 
 #[test]
 fn single_cli_input_finds_lib_without_a_project_or_installed_perl() {
-    let o = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    let o = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("check")
         .args([
             "--strict",
             "--no-project-rules",
@@ -351,7 +352,8 @@ fn perl_search_path_is_ordered_transitive_and_declaration_only() {
     let src = "use Store::API (); my $cost=Store::API::find(2)->{price};";
     fs::write(&caller, src).unwrap();
     let check = |path: &Path, opts: &[&str], offline: bool| {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kataron-check"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kataron"));
+        cmd.arg("check");
         cmd.current_dir(&app)
             .env("PERL5LIB", env::join_paths([&first, &second]).unwrap())
             .env("PERL5OPT", "-MHook");
@@ -472,7 +474,8 @@ my $oops=trim([]);
 
 #[test]
 fn catalog_client_preserves_types_through_the_perl_include_path() {
-    let output = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    let output = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("check")
         .args([
             "--strict",
             "--no-project-rules",

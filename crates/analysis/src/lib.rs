@@ -1,4 +1,4 @@
-//! Semantic analysis shared by kataron-check and kataron-lsp.
+//! Semantic analysis shared by the command-line tools and language server.
 mod check;
 mod definitions;
 mod extension;

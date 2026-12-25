@@ -4,7 +4,7 @@ The Rust library is the only static checker. The Perl distribution links the sha
 
 ## Build boundaries
 
-Cargo owns a single workspace, lockfile and target directory. The root package keeps both executables and their end-to-end tests together. The four library packages own their unit and contract tests. Changes to the editor protocol can be built without recompiling the type algebra.
+Cargo owns a single workspace, lockfile and target directory. The root package keeps the single `kataron` executable and its end-to-end tests together. The four library packages own their unit and contract tests. Changes to the editor protocol can be built without recompiling the type algebra.
 
 | Package | Location | Direct workspace dependencies | Responsibility |
 | --- | --- | --- | --- |
@@ -17,6 +17,19 @@ Cargo owns a single workspace, lockfile and target directory. The root package k
 The syntax library keeps Tree-sitter nodes and the unsafe scanner interface private. Its captures describe source spans. The analysis library associates those spans with declarations and checked results. A library model belongs in `definitions/` or in an explicit `.pt` interface. Add a rule to the type algebra only when its meaning is independent of Perl syntax and project discovery.
 
 MakeMaker and Cargo each compile `crates/syntax/native/scan.c` for their own target. They share the scanner source and cursor helpers. Neither build loads the other target. Only a Magic-capable Perl enables `xs/magic/`. The VS Code extension communicates with the server over stdio. See [verification](verification.md) for independent build and test commands.
+
+## Choosing where a library contract belongs
+
+| Location | Consumer | Contents |
+| --- | --- | --- |
+| `definitions/perl.json` | Call analysis | Default imports, builtin operations, functions and methods |
+| `definitions/api/` | API model loader | Bundled facts for core, web, database, testing and type libraries, including callback parameters, predicates and fields |
+| `definitions/objects.json` | Object index | Import options, inheritance and accessor conventions for object providers |
+| `definitions/builders.json` | Generated method index | Conventions for methods created from literal names or grouped fields |
+| `interfaces/lib/` | Project and installed interface discovery | Optional `.pt` declarations organized by Perl package path |
+| `kataron.rules.pl` and `kataron.rules.json` | Rule provider and project loader | A Perl program that writes the project manifest, and the static facts and clauses loaded by analysis |
+
+`crates/analysis/src/definitions.rs` embeds the JSON models at build time. A change here requires rebuilding Kataron. The checker never searches for a project directory named `definitions`. Prefer a [declaration file](../reference/extensions.md) for an external module's public signatures. Put it beside a module, install it on Perl's search path, or pass `-Iinterfaces/lib` to opt into the repository collection. Use [provider rules](../rules/providers.md) for project-specific relationships.
 
 ## Module ownership
 
@@ -139,11 +152,12 @@ Paths in each table are relative to the indicated directory.
 | `lib/Kataron/Runtime/Descriptor.pm` | Compile fixed descriptors and manage branded scalar constructors |
 | `lib/Kataron/Runtime/Scalar.pm` | Check writes to tied scalar slots through the shared boundary matcher |
 | `lib/Kataron/RuntimeProof.pm` | Validate complete proof batches and source identity before dispatch to XS |
-| `src/bin/kataron-check/options.rs` and `src/bin/kataron-check/report.rs` | Validate CLI modes, render reports and apply exit status policy |
-| `src/bin/kataron-check` | Terminal diagnostics, project and source proof modes |
-| `src/bin/kataron-lsp/protocol.rs` and `src/bin/kataron-lsp/session.rs` | Convert protocol locations and manage project updates, overlays and publication |
-| `src/bin/kataron-lsp/tokens.rs` | Advertise token kinds, clip ranges, split lines and encode UTF-16 deltas for the editor |
-| `src/bin/kataron-lsp` | Document updates and editor queries including proof hover |
+| `src/main.rs` and `src/cli/command.rs` | Provide the executable entry point, subcommand registry and help |
+| `src/cli/options.rs` and `src/cli/report.rs` | Validate CLI modes, render reports and apply exit status policy |
+| `src/cli` | Terminal diagnostics, project and source proof modes |
+| `src/lsp/protocol.rs` and `src/lsp/session.rs` | Convert protocol locations and manage project updates, overlays and publication |
+| `src/lsp/tokens.rs` | Advertise token kinds, clip ranges, split lines and encode UTF-16 deltas for the editor |
+| `src/lsp` | Document updates and editor queries including proof hover |
 | `tools/bench/corpus/lsp_wire.py` | Frame batch and interactive JSON-RPC exchanges for the corpus probes |
 | `xs/keywords.h` | Handle lexical keywords and runtime declarations in the live Perl parser |
 | `xs/magic/code.h` | [CODE Magic](../reference/magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
@@ -168,7 +182,7 @@ The frontend extracts static binders, parameters, an optional result and premise
 
 ## Two inputs to one checker
 
-The standalone CLI and LSP lower Tree-sitter expressions to instructions with ordered inputs. At CHECK, the native backend can also supply compiled function bodies. XS walks structural children of each eligible named sub, including both arms of a branch. It exports a postorder stream with operand counts and PAD identities. A fused arithmetic write and an explicit scalar store both become assignments. No frame values are read. To replay an exported operation stream, pass the versioned JSON to `kataron-check --perl-ops FILE` alongside the original sources.
+The standalone CLI and LSP lower Tree-sitter expressions to instructions with ordered inputs. At CHECK, the native backend can also supply compiled function bodies. XS walks structural children of each eligible named sub, including both arms of a branch. It exports a postorder stream with operand counts and PAD identities. A fused arithmetic write and an explicit scalar store both become assignments. No frame values are read. To replay an exported operation stream, pass the versioned JSON to `kataron check --perl-ops FILE` alongside the original sources.
 
 Rust reconstructs instructions from the stream and associates operands with exact source locations. It checks the file, qualified name, signature, declarations, attributes, operators and operand order before choosing an entire body. Matched lexicals use CV-local PAD indices in the flow environment. The same checker handles expression types, calls, refinements, joins and returns for both inputs. The runtime proof writer consumes that program and the final report. Installing an optimization still requires a separate match against the live executable ops.
 

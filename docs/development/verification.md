@@ -8,7 +8,7 @@ Run commands from the repository root unless a directory is specified. Rust 1.88
 
 | Scope | Task | Direct command or requirements |
 | --- | --- | --- |
-| CLI only | `mise run cli` | `cargo build --locked -p kataron-tools --no-default-features --bin kataron-check` |
+| CLI only | `mise run cli` | `cargo build --locked -p kataron-tools --no-default-features --bin kataron` |
 | CLI and LSP | `mise run build` | `cargo build --locked --workspace` with a C compiler |
 | Library in isolation | | `cargo test --locked -p kataron-types` or select a package from [architecture](architecture.md#build-boundaries) |
 | Rust checks | `mise run lint` | `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` |
@@ -37,7 +37,7 @@ When changing Perl interpreters, clean the previous MakeMaker output with `make 
 
 ## Validation
 
-Run `mise run test` or the explicit commands in the README. The type parser round-trips tests/fixtures/language/types.json. The stock and native emitters run the same reference fragments and example programs. Operator fixtures specify inputs and results independently of the parser. Rust integration tests start both binaries over real process boundaries and exercise CHECK, UTF-16 positions and stale changes. Perl tests cover scalar stores, result count, argument checks and constructor dispatch.
+Run `mise run test` or the explicit commands in the README. The type parser round-trips tests/fixtures/language/types.json. The stock and native emitters run the same reference fragments and example programs. Operator fixtures specify inputs and results independently of the parser. Rust integration tests start the checker and language server as separate processes from the same executable and exercise CHECK, UTF-16 positions and stale changes. Perl tests cover scalar stores, result count, argument checks and constructor dispatch.
 
 Sources include [Perl context](https://perldoc.perl.org/perldata#Context), [attributes](https://perldoc.perl.org/attributes), [Perl operators](https://perldoc.perl.org/perlop), the [Perl grammar](https://github.com/tree-sitter-perl/tree-sitter-perl) and the [language server protocol](https://microsoft.github.io/language-server-protocol/).
 

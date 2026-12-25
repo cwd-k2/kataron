@@ -6,11 +6,11 @@ Kataron infers types from ordinary Perl and accepts explicit contracts. To run a
 perl Makefile.PL && make && make test && make install
 ```
 
-To check programs or use the language server, install the commands with Rust 1.88+, Cargo and a C compiler.
+To check programs or use the language server, install the `kataron` executable with Rust 1.88+, Cargo and a C compiler.
 
 ```sh
 cargo install --locked --path .
-kataron-check --strict --types --root tests/fixtures/standalone
+kataron check --strict --types --root tests/fixtures/standalone
 ```
 
 The fixture contains two ordinary Perl modules and a test. The checker reads their source without importing them. Changing a field access in the test from `->{stock}` to `->{missing}` produces an unknown-field diagnostic.
@@ -34,23 +34,24 @@ say port_or_default();
 
 ```sh
 perl demo.pl
-kataron-check --strict --explain demo.pl
+kataron check --strict --explain demo.pl
 ```
 
-The first command prints 0 and 8080. The second checks the source without executing it. See [direct execution](reference/tools.md#direct-execution) for opt-in checks. You can also inspect the generated program with `kataron-check --emit-perl demo.pl`.
+The first command prints 0 and 8080. The second checks the source without executing it. See [direct execution](reference/tools.md#direct-execution) for opt-in checks. You can also inspect the generated program with `kataron emit demo.pl`.
 
 ## Choose the entry point
 
 | Command | Executes project code | Purpose |
 | --- | --- | --- |
 | `perl demo.pl` | Yes | Run with the installed syntax extension |
-| `kataron-check --types` | No | List declarations and their inferred types |
-| `kataron-lsp` | No | Edit source over stdio |
-| `kataron-check --format` | No | Print normalized annotation spacing |
-| `kataron-check --prove` or `--verify` | No | Generate or replay evidence |
-| `kataron-check --emit-perl` | No | Emit Perl including boundary checks |
-| `kataron-check --run` | Yes | Execute a trusted program |
-| `kataron-check --materialize` | Yes | Evaluate trusted declaration generators |
+| `kataron check --types` | No | List declarations and their inferred types |
+| `kataron lsp` | No | Edit source over stdio |
+| `kataron fmt` | No | Print normalized annotation spacing |
+| `kataron prove` or `kataron verify` | No | Generate or replay evidence |
+| `kataron runtime-proofs` | No | Export native runtime evidence |
+| `kataron emit` | No | Emit Perl including boundary checks |
+| `kataron run` | Yes | Execute a trusted program |
+| `kataron materialize` | Yes | Evaluate trusted declaration generators |
 
 See the [syntax reference](reference/syntax.md), [CLI and editor](reference/tools.md), [module imports](reference/extensions.md) and [runtime checks](reference/magic.md).
 

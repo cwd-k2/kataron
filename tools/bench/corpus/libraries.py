@@ -528,7 +528,7 @@ def exercise(case, root, args):
         issue, = [d for d in report["diagnostics"] if d["file"] == str(client)]
         expected = (issue["code"], issue["line"] - 1, issue["column"] - 1)
         client.write_text(caller(case.valid))
-        editor_check(args.lsp, client, caller(case.valid), caller(case.invalid), expected)
+        editor_check(args.binary, client, caller(case.valid), caller(case.invalid), expected)
         result["lsp"] = "matched CLI and cleared after repair"
     other = "Str" if case.result == "Int" else "Int"
     broken = case.annotated.replace("): " + case.result, "): " + other)
@@ -547,9 +547,9 @@ def exercise(case, root, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="read the pinned archives here without network")
-    parser.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
+    parser.add_argument("--binary", type=Path, default=Path("target/release/kataron"))
     parser.add_argument("--baseline", type=Path, help="compare raw types with an older checker")
-    parser.add_argument("--lsp", type=Path, help="also test unsaved edits with this kataron-lsp")
+    parser.add_argument("--lsp", action="store_true", help="also test unsaved edits with the selected binary")
     parser.add_argument("--survey", action="store_true", help="run the separate four-release challenge set")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--requirements-audit", type=Path,

@@ -22,7 +22,7 @@ my $double = sub ($n: Int): Int { twice($n) };
 sub checked[Pure]($n: Int): Int { twice($n) }
 ```
 
-`kataron-check --types` reports `[Pure]` for `twice` and `$double`, and `[IO]` for `announce`. Replacing `twice` with `announce` in `checked` violates the explicit bound. Without that bound, `checked` would infer `[IO]`.
+`kataron check --types` reports `[Pure]` for `twice` and `$double`, and `[IO]` for `announce`. Replacing `twice` with `announce` in `checked` violates the explicit bound. Without that bound, `checked` would infer `[IO]`.
 
 Inference includes calls across modules and recursive calls. A bodyless declaration, an unresolved call or a callback type such as `(Int) -> Int` supplies no purity guarantee. Use `[Pure](Int) -> Int` to require one. Use `[E](Int) -> Int` with `E: Effect` to propagate the caller's effects. Creating a closure and invoking it have separate effects.
 
@@ -52,4 +52,4 @@ Subtracting a label from a type never handles an effect at runtime. The implemen
 
 In `example/extension/Local/Effects.pm`, a provider gives `Service::lookup` a fallback of `[Network | Audit](Str) -> Int`. A literal key selects a narrower base signature. The remote case derives Network and a separate rule derives Audit. The resulting bound still includes both labels. The checker records the provider steps alongside effects inferred from the body.
 
-Run `kataron-check --explain example/extension/effects.pl` from the checkout root. See [rules](../rules/providers.md) and [certificates](constraints.md#checking-certificates).
+Run `kataron check --explain example/extension/effects.pl` from the checkout root. See [rules](../rules/providers.md) and [certificates](constraints.md#checking-certificates).

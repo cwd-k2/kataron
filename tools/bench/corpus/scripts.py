@@ -142,7 +142,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--archives", type=Path)
     cli.add_argument("--baseline", type=Path)
-    cli.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
+    cli.add_argument("--binary", type=Path, default=Path("target/release/kataron"))
     args = cli.parse_args()
     with (Path(__file__).parent / "audit" / "perl-audit-scripts.csv").open(encoding="utf-8") as src:
         rows = list(csv.DictReader(src))

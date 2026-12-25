@@ -36,7 +36,7 @@ def receive(proc):
 
 def batch(binary, messages):
     request = b"".join(map(encode, messages))
-    reply = subprocess.run([binary], input=request, stdout=subprocess.PIPE, check=True, timeout=60)
+    reply = subprocess.run([binary, "lsp"], input=request, stdout=subprocess.PIPE, check=True, timeout=60)
     stream = io.BytesIO(reply.stdout)
     while stream.tell() < len(reply.stdout):
         yield read_message(stream)

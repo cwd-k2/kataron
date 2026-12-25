@@ -2,18 +2,18 @@
 rust = "stable"
 
 [tasks.build]
-description = "Build the checker and language server"
+description = "Build Kataron with language server support"
 run = "cargo build --workspace --locked"
 
 [tasks.cli]
 description = "Build only the CLI and its dependency graph"
-run = "cargo build --locked -p kataron-tools --no-default-features --bin kataron-check"
+run = "cargo build --locked -p kataron-tools --no-default-features --bin kataron"
 
 [tasks.check]
-run = "cargo run --locked -p kataron-tools --no-default-features --bin kataron-check --"
+run = "cargo run --locked -p kataron-tools --no-default-features --bin kataron -- check"
 
 [tasks.lsp]
-run = "cargo run --quiet --locked --bin kataron-lsp"
+run = "cargo run --quiet --locked --bin kataron -- lsp"
 
 [tasks.lint]
 run = [
@@ -25,7 +25,7 @@ run = [
 description = "Check the core libraries and standalone tools without XS"
 run = [
   "cargo test --locked --workspace --lib --tests --exclude kataron-tools",
-  "cargo test --locked -p kataron-tools --test standalone --test invariants --test executable",
+  "cargo test --locked -p kataron-tools --test cli --test standalone --test invariants --test executable",
   "cargo test --locked -p kataron-tools --test tools standalone_",
 ]
 
@@ -39,20 +39,20 @@ run = ["local/perl/bin/perl Makefile.PL", "make"]
 
 [tasks.test]
 depends = ["build", "xs", "lint"]
-env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}", KATARON_CHECK_BIN = "{{config_root}}/target/debug/kataron-check" }
+env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}", KATARON_BIN = "{{config_root}}/target/debug/kataron" }
 run = [
   "cargo test --workspace --locked",
   "make test",
-  "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl",
-  "target/debug/kataron-check --strict example",
-  "for name in ports result generics magic types; do target/debug/kataron-check --strict --run example/$name.pl || exit 1; done",
+  "PERL5LIB=blib/lib:blib/arch target/debug/kataron run --native --strict example/magic.pl",
+  "target/debug/kataron check --strict example",
+  "for name in ports result generics magic types; do target/debug/kataron run --strict example/$name.pl || exit 1; done",
   "python3 tools/check-orders-http.py",
 ]
 
 [tasks.bench]
 depends = ["build", "xs"]
 env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}" }
-run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --run tools/bench/runtime/magic.pl"
+run = "PERL5LIB=blib/lib:blib/arch target/debug/kataron run --native tools/bench/runtime/magic.pl"
 
 [tasks.rules]
 depends = ["xs"]

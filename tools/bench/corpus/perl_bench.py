@@ -31,7 +31,7 @@ def check(binary, files, *, interfaces=(), include=()):
     with tempfile.TemporaryFile() as output:
         start = time.perf_counter()
         flags = [f"-I{directory}" for directory in include]
-        with subprocess.Popen([binary, "--no-project-rules", "--json", "--types", *flags, *files],
+        with subprocess.Popen([binary, "check", "--no-project-rules", "--json", "--types", *flags, *files],
                               stdout=output) as proc:
             _, status, usage = os.wait4(proc.pid, 0)
             proc.returncode = os.waitstatus_to_exitcode(status)

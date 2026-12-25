@@ -95,9 +95,9 @@ Here `column count => (kind => 'whole')` in a consumer of Schema describes a req
 ```sh
 cargo build --locked
 perl -Ilib kataron.rules.pl
-target/debug/kataron-check --prove > proof.json
-target/debug/kataron-check --verify proof.json
-target/debug/kataron-check --strict example
+target/debug/kataron prove > proof.json
+target/debug/kataron verify proof.json
+target/debug/kataron check --strict example
 ```
 
 In this checkout the goals cover reachability and a nested array. Normal checking also requires all declared goals. Each JSON certificate has a goal and an ordered list of steps. Each step contains its judgment, a rule name and zero-based premise indices into earlier steps. Facts have an empty list of premises. The last judgment must equal the goal.
@@ -112,7 +112,7 @@ Version 2 JSON contains `version`, `rules` and optional `goals`. Each rule has `
 
 | Consumer | Input |
 | --- | --- |
-| kataron-check | Current directory's kataron.rules.json plus repeatable `--rules FILE`. Pass `--no-project-rules` to suppress automatic loading. |
-| kataron-lsp | Workspace root's kataron.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
+| kataron check | Current directory's kataron.rules.json plus repeatable `--rules FILE`. Pass `--no-project-rules` to suppress automatic loading. |
+| kataron lsp | Workspace root's kataron.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
 
 Replacement invalidates the workspace including open buffers. Removal clears the model. Invalid manifests produce InvalidRules in the editor and exit status 2 in the CLI. The combined manifest limit is 1 MiB. Each solve allows 4,096 rows and 100,000 rule and join checks. Each clause has at most 16 premises. Judgments allow 32 entries including the relation, nesting depth 24 and 8,192 total nodes plus string bytes. Exceeding a limit is an error. Proof files for replay are limited to 16 MiB.

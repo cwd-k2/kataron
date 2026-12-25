@@ -46,7 +46,7 @@
         "kataron.server.path": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Absolute path to the native `kataron-lsp` executable. Defaults to `PATH`.",
+          "markdownDescription": "Absolute path to the `kataron` executable. The extension adds the `lsp` argument. Defaults to `PATH`.",
           "scope": "machine"
         }
       }

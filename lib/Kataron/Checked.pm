@@ -16,10 +16,10 @@ sub mode (@flags) {
 }
 
 sub compile_unit ($input, $file, @context) {
-    my $bin = $ENV{KATARON_CHECK_BIN} // 'kataron-check';
+    my $bin = $ENV{KATARON_BIN} // 'kataron';
     local $?;
     local $SIG{PIPE} = 'IGNORE';
-    my $pid = IPC::Open2::open2(my $out, my $in, $bin, '--perl-filter',
+    my $pid = IPC::Open2::open2(my $out, my $in, $bin, 'perl-filter',
         $file, @context, grep { defined && !ref } @INC);
     binmode $in;
     binmode $out;

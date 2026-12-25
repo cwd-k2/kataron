@@ -40,13 +40,12 @@ Use Linux and Python 3.10 or later. From the repository root run
 
 ```sh
 cargo build --locked --release
-python3 tools/bench/corpus/libraries.py --runs 3 --lsp target/release/kataron-lsp
+python3 tools/bench/corpus/libraries.py --runs 3 --lsp
 ```
 
 Use `--archives /path/to/downloads` for offline runs. The runner verifies
 SHA-256 before extracting regular `lib/**/*.pm` files and the top-level
-`DBI.pm`. The CLI uses `--no-project-rules --json --types`. To reproduce
-the prior columns, supply `--baseline /path/to/old/kataron-check` built from
+`DBI.pm`. The suite invokes `kataron check --no-project-rules --json --types`. For a new comparison, supply `--baseline /path/to/other/kataron`. Both executables must support `kataron check`. The historical baseline came from
 [b15c481](https://github.com/cwd-k2/typist/commit/b15c48124a5144d9ef17f109966440eab1916495).
 
 ## Acceptance criteria

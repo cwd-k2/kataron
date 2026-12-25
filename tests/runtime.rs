@@ -50,8 +50,8 @@ fn checker_errors_release_no_partial_proofs() {
         "sub ok($n: Int): Bool { $n > 0 }\nsub bad($n: Int): Int { 'x' }",
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
-        .arg("--runtime-proofs")
+    let out = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("runtime-proofs")
         .arg(&path)
         .output()
         .unwrap();

@@ -32,7 +32,7 @@ def client_types(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/kataron-check"))
+    parser.add_argument("--binary", type=Path, default=Path("target/release/kataron"))
     args = parser.parse_args()
     declarations = sorted(LIB.rglob("*.pt"))
     raw = check(args.binary, [CLIENT])[0]

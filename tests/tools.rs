@@ -10,7 +10,7 @@ use url::Url;
 fn serve(messages: &[Value]) -> Vec<Value> {
     serve_with(
         messages,
-        &mut Command::new(env!("CARGO_BIN_EXE_kataron-lsp")),
+        Command::new(env!("CARGO_BIN_EXE_kataron")).arg("lsp"),
     )
 }
 
@@ -47,7 +47,8 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
         "BEGIN {{ die 'must not run' }}\nsub port[Pure]($x: Int): Int {{ $x }}\n{prefix}'bad');\n"
     );
     fs::write(&path, &src).unwrap();
-    let check = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    let check = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("check")
         .arg("--json")
         .arg(&path)
         .output()
@@ -104,14 +105,15 @@ fn real_cli_and_lsp_agree_on_utf16_and_unsaved_edits() {
 }
 #[test]
 fn cli_propagates_static_errors() {
-    let path = std::env::temp_dir().join(format!("kataron-check-{}.pl", std::process::id()));
+    let path = std::env::temp_dir().join(format!("kataron-input-{}.pl", std::process::id()));
     for (expr, ok) in [("1", true), ("'bad'", false)] {
         fs::write(
             &path,
             format!("use v5.40; use Kataron; my $n: Int = {expr};\n"),
         )
         .unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        let out = Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .arg("check")
             .arg(&path)
             .output()
             .unwrap();
@@ -188,7 +190,8 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
         "BEGIN { open my $fh,'>', 'executed'; die 'do not execute' }",
     )
     .unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-lsp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("lsp")
         .current_dir(&dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -461,7 +464,8 @@ fn standalone_project_matches_ci_after_unsaved_and_external_edits() {
     fs::write(&lib, original).unwrap();
     fs::write(&path, src).unwrap();
     let cli = || {
-        let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        let out = Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .arg("check")
             .current_dir(&dir)
             .args(["--json", "--types"])
             .output()
@@ -620,7 +624,8 @@ fn standalone_type_rename_covers_module_and_clients() {
 #[test]
 fn standalone_gradual_cli_preserves_unknowns() {
     for strict in [false, true] {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kataron-check"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kataron"));
+        cmd.arg("check");
         if strict {
             cmd.arg("--strict");
         }
@@ -750,30 +755,30 @@ fn editor_rechecks_proofs_and_import_flags_without_executing_the_file() {
 fn latin1_pod_after_end_is_static_only() {
     let path = std::env::temp_dir().join(format!("kataron-pod-{}.pm", std::process::id()));
     fs::write(&path,b"package Sample; sub answer { 42 }\n__END__\n=head1 NAME\n\n=encoding ISO8859-1\n\nBj\xf8rn\n").unwrap();
-    let run = |arg| {
-        Command::new(env!("CARGO_BIN_EXE_kataron-check"))
-            .args(["--no-project-rules", arg])
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .args(args)
             .arg(&path)
             .output()
             .unwrap()
     };
-    let out = run("--types");
+    let out = run(&["check", "--types"]);
     assert!(out.status.success(), "{:?}", out.stderr);
     assert!(
         String::from_utf8(out.stdout)
             .unwrap()
             .contains("answer: [Pure]() -> Int")
     );
-    assert!(!run("--format").status.success());
-    assert!(!run("--emit-perl").status.success());
+    assert!(!run(&["fmt"]).status.success());
+    assert!(!run(&["emit"]).status.success());
     fs::write(
         &path,
         b"my $x = <<'TEXT';\n__END__\n=encoding ISO8859-1\nTEXT\nmy $s = '\xff';\n",
     )
     .unwrap();
-    assert!(!run("--types").status.success());
+    assert!(!run(&["check", "--types"]).status.success());
     fs::write(&path, b"__DATA__\n=encoding ISO8859-1\n\xff").unwrap();
-    assert!(!run("--types").status.success());
+    assert!(!run(&["check", "--types"]).status.success());
     fs::remove_file(path).unwrap();
 }
 
@@ -781,7 +786,8 @@ fn latin1_pod_after_end_is_static_only() {
 fn guarded_parameter_evidence_is_shared_by_cli_and_hover() {
     let src = r#"sub read_key { my ($key)=@_; if(ref $key eq 'ARRAY'){return 0;} if($key =~ /^-?\d+$/){return $key+1;} return $key; }"#;
     let uri = "file:///tmp/kataron-guards.pl";
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("check")
         .args(["--types", "--strict", "--json", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1146,7 +1152,8 @@ fn hover_shows_object_identity_and_open_call_requirements() {
 
 #[test]
 fn cli_reports_conditional_types_separately_from_diagnostics() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("check")
         .args(["--types", "--json", "--no-project-rules", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1282,7 +1289,9 @@ fn installed_declarations_follow_unsaved_imports_and_path_changes() {
     }
     let responses = serve_with(
         &msgs,
-        Command::new(env!("CARGO_BIN_EXE_kataron-lsp")).env("PERL5LIB", &site),
+        Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .arg("lsp")
+            .env("PERL5LIB", &site),
     );
     assert_eq!(
         responses.iter().find(|r| r["id"] == 5).unwrap()["error"]["code"],

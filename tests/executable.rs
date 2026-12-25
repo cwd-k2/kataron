@@ -4,8 +4,13 @@ use std::{
     process::{Command, Output, Stdio},
 };
 fn cli(mode: &str, src: &str) -> Output {
-    let mut p = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
-        .args(["--no-project-rules", mode, "-"])
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kataron"));
+    command.args(mode.split_ascii_whitespace());
+    if !matches!(mode, "fmt" | "materialize") {
+        command.arg("--no-project-rules");
+    }
+    let mut p = command
+        .arg("-")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -27,7 +32,7 @@ fn ok(mode: &str, src: &str) -> String {
 #[test]
 fn expanding_recursive_parameters_fail_without_partial_output() {
     let src = "use Kataron; data Bush<T: Type> = Stop(T) | Next(Bush<TupleRef<T,T>>);";
-    let out = cli("--emit-perl", src);
+    let out = cli("emit", src);
     assert!(!out.status.success());
     assert!(out.stdout.is_empty());
     assert!(String::from_utf8_lossy(&out.stderr).contains("runtime type expansion limit"));
@@ -36,13 +41,13 @@ fn expanding_recursive_parameters_fail_without_partial_output() {
 fn all_reference_fragments_run() {
     for (i, mut program) in common::reference().into_iter().enumerate() {
         if i == 14 {
-            program = ok("--materialize", &program);
+            program = ok("materialize", &program);
             assert!(program.contains("def RequestId: Type = Int"));
             assert!(program.contains("impl IsSerializable<Bool>"));
             program += "\nmy $x: RequestId=42; say $x;";
-            ok("--strict", &program);
+            ok("check --strict", &program);
         }
-        let output = ok("--run", &program);
+        let output = ok("run", &program);
         if i == 6 {
             assert_eq!(output, "n=42\n")
         }
@@ -57,17 +62,17 @@ fn executable_contracts() {
     sub identity<T: Type>[Pure]($x: T): T { $x }
     sub pair[Pure]($x:Int):Tuple<Int,Str>{return ($x,'ok')}
     my ($i,$s) = pair(identity(42)); say "$i:$s";"#;
-    assert_eq!(ok("--run", program), "42:ok\n");
-    assert!(!ok("--emit-perl", program).contains("identity return"));
+    assert_eq!(ok("run", program), "42:ok\n");
+    assert!(!ok("emit", program).contains("identity return"));
     let err = cli(
-        "--run",
+        "run",
         r#"sub positive[Pure]($n: Int): Int {$n} say positive(eval q{'bad'});"#,
     );
     assert!(!err.status.success());
     assert!(String::from_utf8_lossy(&err.stderr).contains("expected Int"));
     assert_eq!(
         ok(
-            "--run",
+            "run",
             r#"def Show<T: Type>: Type=+{display:[Pure](T) -> Str}; impl Show<Int> = +{display=>sub[Pure]($x:Int):Str{"n=$x"}}; my $d=resolve<Show<Int>>(); say $d->{display}->(42);"#
         ),
         "n=42\n"
@@ -77,12 +82,12 @@ fn executable_contracts() {
 fn check_format_and_emit_are_pure() {
     let s =
         "BEGIN {die 'ran application'} sub f<T:Type>($a:T,$b:Int):T { $a } my $str='abc:def,ghi';";
-    let fmt = ok("--format", s);
+    let fmt = ok("fmt", s);
     assert!(fmt.contains("f<T: Type>($a: T,$b: Int): T"));
     assert!(fmt.contains("'abc:def,ghi'"));
-    assert_eq!(ok("--format", &fmt), fmt);
-    ok("--emit-perl", s);
-    ok("--types", s);
+    assert_eq!(ok("fmt", &fmt), fmt);
+    ok("emit", s);
+    ok("check --types", s);
 }
 
 #[test]
@@ -137,7 +142,7 @@ fn unchecked_boundaries_are_guarded() {
             "element assignment expected Int",
         ),
     ] {
-        let out = cli("--run", src);
+        let out = cli("run", src);
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
             !out.status.success() && stderr.contains(msg),
@@ -149,21 +154,21 @@ fn unchecked_boundaries_are_guarded() {
 fn dictionary_inference() {
     let head = "def Id<T: Type>: Type=+{run:[Pure](T) -> T}; impl<T: Type> Id<T> = +{run=>sub[Pure]($x:T):T{$x}}; ";
     let src = format!("{head} my $d=resolve<Id<Int>>(); say $d->{{run}}->(42);");
-    assert_eq!(ok("--run", &src), "42\n");
+    assert_eq!(ok("run", &src), "42\n");
     let bad = format!("{head} impl Id<Int> = +{{run=>sub[Pure]($x:Int):Int{{$x}}}};");
-    assert!(!cli("--strict", &bad).status.success());
+    assert!(!cli("check --strict", &bad).status.success());
 }
 #[test]
 fn guarded_forwarding() {
     let source = "sub id($x:Int):Int{$x} sub proxy($x:Int):Int{return id($x)} say proxy(42);";
-    assert_eq!(ok("--run", source), "42\n");
-    assert!(ok("--emit-perl", source).contains("== \\&main::id"));
+    assert_eq!(ok("run", source), "42\n");
+    assert!(ok("emit", source).contains("== \\&main::id"));
     let changed = format!("{source} {{local *id=sub {{'oops'}}; say proxy(1)}}");
-    let out = cli("--run", &changed);
+    let out = cli("run", &changed);
     assert!(String::from_utf8_lossy(&out.stderr).contains("proxy return expected Int"));
     assert_eq!(
         ok(
-            "--run",
+            "run",
             "sub copy<F: Type -> Type,T: Type>($x:F<T>):F<T>{$x} say copy([42])->[0];"
         ),
         "42\n"
@@ -177,8 +182,8 @@ fn run_preserves_arguments_and_input() {
         "my $value: Int = 40; print $ARGV[0], $value, scalar <STDIN>;",
     )
     .unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
-        .arg("--run")
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("run")
         .arg(&path)
         .args(["--", "-ok "])
         .stdin(Stdio::piped())
@@ -193,14 +198,14 @@ fn run_preserves_arguments_and_input() {
 #[test]
 fn shipped_programs() {
     for &(file, expected) in common::PROGRAMS {
-        let out = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        let out = Command::new(env!("CARGO_BIN_EXE_kataron"))
             .args([
+                "run",
                 "--strict",
                 "--root",
                 "example",
                 "--rules",
                 "kataron.rules.json",
-                "--run",
                 &format!("example/{file}.pl"),
             ])
             .output()
@@ -214,7 +219,7 @@ fn shipped_programs() {
 #[test]
 fn manual_and_readme() {
     ok(
-        "--run",
+        "run",
         include_str!("../README.md")
             .split("```perl\n")
             .nth(1)
@@ -237,8 +242,8 @@ fn manual_and_readme() {
             .skip(1)
             .map(|s| s.split("```").next().unwrap())
         {
-            ok("--strict", code);
-            ok("--run", code);
+            ok("check --strict", code);
+            ok("run", code);
         }
     }
     let mut w = kataron::Workspace::default();

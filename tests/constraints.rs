@@ -139,15 +139,15 @@ fn project_and_source_queries_use_the_same_horn_proof() {
 }
 #[test]
 fn source_cli_proofs_and_inline_execution_agree() {
-    let exe = env!("CARGO_BIN_EXE_kataron-check");
+    let exe = env!("CARGO_BIN_EXE_kataron");
     let src = "example/extension/constraints.pl";
-    let out = Command::new(exe).args(["--prove", src]).output().unwrap();
+    let out = Command::new(exe).args(["prove", src]).output().unwrap();
     assert!(out.status.success(), "{out:?}");
     let file = std::env::temp_dir().join(format!("kataron-source-{}.json", std::process::id()));
     fs::write(&file, out.stdout).unwrap();
     let run = || {
         Command::new(exe)
-            .arg("--verify")
+            .arg("verify")
             .arg(&file)
             .arg(src)
             .output()
@@ -158,7 +158,7 @@ fn source_cli_proofs_and_inline_execution_agree() {
     assert!(!run().status.success());
     fs::remove_file(file).unwrap();
     let run = Command::new(exe)
-        .args(["--strict", "--run", src])
+        .args(["run", "--strict", src])
         .output()
         .unwrap();
     assert_eq!(run.stdout, b"value: 42\n42\n", "{run:?}");

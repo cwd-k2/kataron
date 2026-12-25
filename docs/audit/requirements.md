@@ -44,11 +44,11 @@ DBIx::Class went from 181 unverified arguments to 92, Type::Tiny from 71 to 18, 
 
 ## Reproduction
 
-Build both revisions in release mode. Set `BASELINE` to the earlier kataron-check executable. Each command verifies archive hashes. The first two also check annotated copies, valid and invalid callers and unsaved LSP changes.
+Build both revisions in release mode. Set `BASELINE` to the earlier `kataron` executable supporting the same subcommands. Each command verifies archive hashes. The first two also check annotated copies, valid and invalid callers and unsaved LSP changes.
 
 ~~~sh
-python3 tools/bench/corpus/libraries.py --runs 2 --baseline "$BASELINE" --requirements-audit main.csv --lsp target/release/kataron-lsp
-python3 tools/bench/corpus/libraries.py --runs 2 --survey --baseline "$BASELINE" --requirements-audit survey.csv --lsp target/release/kataron-lsp
+python3 tools/bench/corpus/libraries.py --runs 2 --baseline "$BASELINE" --requirements-audit main.csv --lsp
+python3 tools/bench/corpus/libraries.py --runs 2 --survey --baseline "$BASELINE" --requirements-audit survey.csv --lsp
 cat main.csv >call-requirements.csv
 tail -n +2 survey.csv >>call-requirements.csv
 python3 tools/bench/corpus/scripts.py --baseline "$BASELINE"

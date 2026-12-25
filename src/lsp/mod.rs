@@ -24,7 +24,7 @@ struct Server {
     analysis: Snapshot,
     open: BTreeMap<String, i64>,
 }
-fn main() -> Result<()> {
+pub(crate) fn serve() -> Result<()> {
     let (c, threads) = Connection::stdio();
     let init=c.initialize(json!({
         "documentFormattingProvider":true,

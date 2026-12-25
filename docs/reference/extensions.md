@@ -57,11 +57,11 @@ my $price = $item->{price};
 my $available = Shop::Catalog->stock(42);
 ```
 
-Run `kataron-check --strict --types app.pl`. Both `$price` and `$available` have type `Int`. Replacing the first argument to `product` with `'tea'` produces a type error at the call. Method declarations include the receiver as the first parameter.
+Run `kataron check --strict --types app.pl`. Both `$price` and `$available` have type `Int`. Replacing the first argument to `product` with `'tea'` produces a type error at the call. Method declarations include the receiver as the first parameter.
 
 - Use one package per interface. The checker accepts literal imports, literal `@EXPORT` and `@EXPORT_OK` lists, type aliases and bodyless subs with every parameter and result typed. Generics and effect annotations use the usual syntax. Omit the trailing Perl module value `1;`. Executable statements, computed or literal defaults other than the optional marker, and sub bodies cause `InvalidInterface` and the file supplies no bindings.
 - A declaration works without the implementation. Keep it accurate for the installed module version. Ordinary Perl still needs the real module and its actual exports. Keep type-only names out of plain Perl imports.
-- Include the implementation in the same analysis to check it, for example with `kataron-check --types lib app.pl`. Matching uses the qualified sub name. A plain body receives the declared argument types, including through `shift` and `@_`. Its returns and explicit effect bounds are checked. Explicit source annotations take precedence. Incompatible signatures produce `InterfaceConflict`. Duplicate interface declarations remain errors.
+- Include the implementation in the same analysis to check it, for example with `kataron check --types lib app.pl`. Matching uses the qualified sub name. A plain body receives the declared argument types, including through `shift` and `@_`. Its returns and explicit effect bounds are checked. Explicit source annotations take precedence. Incompatible signatures produce `InterfaceConflict`. Duplicate interface declarations remain errors.
 - Literal export lists in the interface take precedence over implementation lists. The checker never invokes `import`. Dynamic export behavior still needs an appropriate provider.
 
 ### Method receivers and optional parameters
@@ -72,7 +72,7 @@ In a declaration such as `sub get($self: Self, $url: Str, $options: HashRef<Any>
 
 ### Optional interface collection
 
-Check a client from the repository root with `kataron-check --strict --types -Iinterfaces/lib tests/fixtures/interfaces/catalog.pl`. For the language server, add the absolute path of `interfaces/lib` to `PERL5LIB` before starting `kataron-lsp`. The collection has no global activation or automatic version selection. Pin the upstream version separately.
+Check a client from the repository root with `kataron check --strict --types -Iinterfaces/lib tests/fixtures/interfaces/catalog.pl`. For the language server, add the absolute path of `interfaces/lib` to `PERL5LIB` before starting `kataron lsp`. The collection has no global activation or automatic version selection. Pin the upstream version separately.
 
 | Package | Tested release | Selected coverage |
 | --- | --- | --- |
@@ -108,9 +108,9 @@ A library can install `Shop/Catalog.pt` next to `Shop/Catalog.pm` on Perl's sear
 3. It searches the filesystem entries of `@INC` in order for the first matching `Shop/Catalog.pt`. This includes CLI `-I` directories, `PERL5LIB` and interpreter defaults. It follows literal imports inside selected declarations. Unreferenced files in those directories stay outside the analysis.
 
 ```sh
-kataron-check -I/path/to/lib --types app.pl
-PERL5LIB=/path/to/lib kataron-check --strict app.pl
-PERL5LIB=/path/to/lib kataron-lsp
+kataron check -I/path/to/lib --types app.pl
+PERL5LIB=/path/to/lib kataron check --strict app.pl
+PERL5LIB=/path/to/lib kataron lsp
 ```
 
 The CLI and LSP query the `perl` on `PATH` using a fixed command with site customization and `PERL5OPT` disabled. The server reads this path once at startup. Restart it after changing the interpreter or environment. If Perl is unavailable, explicit include directories and `PERL5LIB` (or `PERLLIB` when unset) still work. Perl's `:check` mode receives the running interpreter's directory entries directly.
@@ -123,8 +123,8 @@ The module in `example/extension/NetworkTypes.pm` defines a value predicate and 
 
 ```sh
 perl -Iexample/extension example/extension/server.pl
-kataron-check --strict --types example/extension/NetworkTypes.pm example/extension/server.pl
-kataron-check --strict --run --root example/extension --rules kataron.rules.json example/extension/server.pl
+kataron check --strict --types example/extension/NetworkTypes.pm example/extension/server.pl
+kataron run --strict --root example/extension --rules kataron.rules.json example/extension/server.pl
 ```
 
 The runner packages literal local dependencies and loads them in Perl's usual order. The type names are resolved before execution. Imports of ordinary Perl values and functions still go through the module's own import mechanism.
@@ -168,7 +168,7 @@ sub verb { my $r = shift; $r->method }
 my $value = verb($req);
 ```
 
-Run `kataron-check --types --json example.pl` on this fragment, use `--types --explain` for plain text, or hover over the declarations in the editor. The entry for `$req` has type `Object<HTTP::Request>` and carries `dispatchClass` with value `HTTP::Request`. The inferred object notation describes an interface, including when the value is stored in a collection. It is a display form, with no new annotation syntax. It gives no evidence about private storage. The entry for `verb` carries `requiresCalls` with `arg 1: method/0`. The index counts parameters from one and the arity excludes the receiver.
+Run `kataron check --types --json example.pl` on this fragment, use `--types --explain` for plain text, or hover over the declarations in the editor. The entry for `$req` has type `Object<HTTP::Request>` and carries `dispatchClass` with value `HTTP::Request`. The inferred object notation describes an interface, including when the value is stored in a collection. It is a display form, with no new annotation syntax. It gives no evidence about private storage. The entry for `verb` carries `requiresCalls` with `arg 1: method/0`. The index counts parameters from one and the arity excludes the receiver.
 
 The declaration of `verb` has `resultPath` equal to `arg 1 -> method/0`. Its generic result stays open. At the call, the HTTP request interface gives `$value` type `Str`. A different receiver can have a different result. The checker does not infer purity from the return value.
 

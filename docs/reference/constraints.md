@@ -45,24 +45,24 @@ A proposition makes a logical claim. A dictionary supplies methods that can run.
 Use the checkout's provider manifest for the following example.
 
 ```sh
-kataron-check --strict --explain example/extension/constraints.pl
-kataron-check --prove example/extension/constraints.pl > proof.json
-kataron-check --verify proof.json example/extension/constraints.pl
+kataron check --strict --explain example/extension/constraints.pl
+kataron prove example/extension/constraints.pl > proof.json
+kataron verify proof.json example/extension/constraints.pl
 ```
 
 Each source obligation has a position, a goal and a derivation. Verification reconstructs the current declarations, substitutions, local assumptions and observations. It rejects missing obligations, changed sites, fabricated steps and invalid premise references. A source certificate can justify static judgments. Skipping a runtime check additionally requires evidence for the actual operation or function being executed.
 
 ## Worked proofs
 
-Run the following commands from the repository root with `kataron-check` on `PATH`. Each example uses only its own declarations or rules.
+Run the following commands from the repository root with `kataron` on `PATH`. Each example uses only its own declarations or rules.
 
 ```sh
-kataron-check --no-project-rules --strict --prove example/proofs/logic.pl > logic.json
-kataron-check --no-project-rules --strict --verify logic.json example/proofs/logic.pl
+kataron prove --no-project-rules --strict example/proofs/logic.pl > logic.json
+kataron verify --no-project-rules --strict logic.json example/proofs/logic.pl
 for model in adder river; do
     file="example/proofs/$model.json"
-    kataron-check --no-project-rules --rules "$file" --prove > "$model-proof.json"
-    kataron-check --no-project-rules --rules "$file" --verify "$model-proof.json"
+    kataron prove --no-project-rules --rules "$file" > "$model-proof.json"
+    kataron verify --no-project-rules --rules "$file" "$model-proof.json"
 done
 ```
 

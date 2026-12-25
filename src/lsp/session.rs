@@ -77,7 +77,7 @@ impl Server {
         };
         let mut fresh = Workspace::default();
         if let Err(e) = fresh.load(root) {
-            eprintln!("kataron-lsp: {e}");
+            eprintln!("kataron lsp: {e}");
             return;
         }
         for file in self.open.keys() {
@@ -203,7 +203,7 @@ impl Server {
             .unwrap_or(Path::new("."));
         match self.ws.load_installed(&self.inc, base) {
             Ok(files) => self.installed.extend(files),
-            Err(e) => eprintln!("kataron-lsp: {e}"),
+            Err(e) => eprintln!("kataron lsp: {e}"),
         }
     }
 
@@ -212,7 +212,7 @@ impl Server {
             self.ws.docs.retain(|file, _| self.open.contains_key(file));
             for file in self.open.keys() {
                 if let Err(e) = self.ws.load_interfaces(file) {
-                    eprintln!("kataron-lsp: {e}");
+                    eprintln!("kataron lsp: {e}");
                 }
             }
         }

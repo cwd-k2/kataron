@@ -34,19 +34,22 @@ perl example/generics.pl
 
 You can also run `perl -Mblib example/generics.pl` immediately after `make`. The default `use Kataron;` enables signatures, `say` and the Kataron syntax in the current lexical scope. Perl runs the original file without a transpilation step, Rust linkage, an external command or implicit type checks. For example, `my $n: Int = 'wrong';` runs as an ordinary assignment.
 
-For static analysis, the language server or opt-in checking, install the commands with Rust 1.88+, Cargo and a C compiler.
+For static analysis, the language server or opt-in checking, install the `kataron` executable with Rust 1.88+, Cargo and a C compiler.
 
 ```sh
 cargo install --locked --path .
-kataron-check --strict --types --no-project-rules tests/fixtures/daily example/daily
-kataron-check --strict --types --root tests/fixtures/standalone
-kataron-check --strict example
-kataron-check --run example/generics.pl
-kataron-check --emit-perl example/result.pl > compiled.pl
+kataron --help
+kataron check --strict --types --no-project-rules tests/fixtures/daily example/daily
+kataron check --strict --types --root tests/fixtures/standalone
+kataron check --strict example
+kataron run example/generics.pl
+kataron emit example/result.pl > compiled.pl
 perl compiled.pl
 ```
 
-The [Cargo workspace](docs/development/architecture.md#build-boundaries) builds independently of XS. For a checker-only installation, use `cargo install --locked --path . --no-default-features --bin kataron-check`. This omits the language server and its dependencies.
+See the [command reference](docs/reference/tools.md#commands) for formatting, proofs and editor integration.
+
+The [Cargo workspace](docs/development/architecture.md#build-boundaries) builds independently of XS. For a checker-only installation, use `cargo install --locked --path . --no-default-features --bin kataron`. This omits the language server and its dependencies.
 
 | Import in a Perl file | Behavior of `perl script.pl` |
 | --- | --- |
@@ -55,7 +58,7 @@ The [Cargo workspace](docs/development/architecture.md#build-boundaries) builds 
 | `use Kataron ':runtime';` | Install runtime contracts and enable `validate` and `resolve` |
 | `use Kataron qw(:check :runtime);` | Both checks, with verified check elimination where supported |
 
-The flags require `kataron-check`. A [Magic v2 build](docs/reference/magic.md) adds native guards and proof installation. See [direct execution](docs/reference/tools.md#direct-execution) for the behavior of type-directed operations.
+The flags require `kataron`. A [Magic v2 build](docs/reference/magic.md) adds native guards and proof installation. See [direct execution](docs/reference/tools.md#direct-execution) for the behavior of type-directed operations.
 
 For a small backend, try the [checkout example](example/checkout). The CGI script validates a query and returns JSON. The pricing module checks stock and computes shipping in whole yen. The [receipt](example/checkout/receipt.pl) shows how inferred types follow nested field reads into local variables.
 
@@ -63,27 +66,27 @@ The [order endpoint](example/checkout/orders.pl) validates a bounded POST body, 
 
 The [typed daily examples](example/daily) pair with [ordinary Perl fixtures](tests/fixtures/daily) for line input, TSV sums, word counts, collection transforms, dates, arguments, options, literal JSON and file paths. The fixtures also include a [typed calculation](tests/fixtures/daily/cost.pl). Run `perl tests/fixtures/daily/lines.pl tests/fixtures/daily/in.tsv` with ordinary Perl or `perl -Mblib example/daily/lines.pl tests/fixtures/daily/in.tsv` after building the extension. Both print `2`. See [coverage and limits](docs/current/status.md#daily-scripts).
 
-The [shop fixture](tests/fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `--run` or save Perl source with `--emit-perl`. The generated program embeds its boundary checks. Only run trusted code. The separate `--materialize` command executes compile-time generators.
+The [shop fixture](tests/fixtures/standalone) is ordinary Perl. Extended programs use the [Kataron grammar](docs/reference/syntax.md). Run them with `kataron run` or save Perl source with `kataron emit`. The generated program embeds its boundary checks. Only run trusted code. The separate `kataron materialize` command executes compile-time generators.
 
-Use `kataron-check --verbose` for unresolved checks, `--strict` to fail on them, and `--explain --json` for proof steps and diagnostic origins. Start `kataron-lsp` over stdio. The [VS Code client](editors/vscode) enables [semantic highlighting](docs/reference/tools.md#semantic-highlighting) for Perl and Kataron. An optional [dark palette](editors/vscode/examples/dark.json) gives fields, parameters and local variables distinct colors.
+Use `kataron check --verbose` for unresolved checks, `--strict` to fail on them, and `--explain --json` for proof steps and diagnostic origins. Start `kataron lsp` over stdio. The [VS Code client](editors/vscode) enables [semantic highlighting](docs/reference/tools.md#semantic-highlighting) for Perl and Kataron. An optional [dark palette](editors/vscode/examples/dark.json) gives fields, parameters and local variables distinct colors.
 
 ## Type an external Perl module
 
 Put external declarations in [lib/Math/Trig.pt](example/interfaces/lib/Math/Trig.pt). The [caller](example/interfaces/angles.pl) stays ordinary Perl. The checker infers `Num` for both conversions. Perl loads the installed `Math::Trig` and prints `90`.
 
 ```sh
-kataron-check --strict --types example/interfaces/angles.pl
+kataron check --strict --types example/interfaces/angles.pl
 perl example/interfaces/angles.pl
 ```
 
 A single-file check also picks up a matching sibling such as `app.pt` beside `app.pl` or `Catalog.pt` beside `Catalog.pm`. A literal `use Math::Trig` finds the interface under `lib/` even if the implementation is only installed in Perl.
 
-Library authors can install `Shop/Catalog.pt` alongside `Shop/Catalog.pm`. When a caller writes `use Shop::Catalog`, both the CLI and the editor look up its declarations on [Perl's search path](docs/reference/extensions.md#installed-declarations). A local declaration takes precedence. Use `kataron-check -I/path/to/lib app.pl` for an additional directory. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
+Library authors can install `Shop/Catalog.pt` alongside `Shop/Catalog.pm`. When a caller writes `use Shop::Catalog`, both the CLI and the editor look up its declarations on [Perl's search path](docs/reference/extensions.md#installed-declarations). A local declaration takes precedence. Use `kataron check -I/path/to/lib app.pl` for an additional directory. See [external interfaces](docs/reference/extensions.md#external-interfaces) for exports, methods and checking implementations.
 
 The [optional interface collection](interfaces/lib) covers selected calls in HTTP::Tiny, HTTP::Status, Mojo::URL, Mojo::Util and Module::Runtime. Check the [catalog client](tests/fixtures/interfaces/catalog.pl) without sending requests.
 
 ```sh
-kataron-check --no-project-rules --strict --types -Iinterfaces/lib tests/fixtures/interfaces/catalog.pl
+kataron check --no-project-rules --strict --types -Iinterfaces/lib tests/fixtures/interfaces/catalog.pl
 ```
 
 The client uses ordinary Perl. The checker follows the URL through the HTTP call and infers `Str` for `$response->{content}` and `$body`. See [coverage and versions](docs/reference/extensions.md#optional-interface-collection).
@@ -97,7 +100,7 @@ The client uses ordinary Perl. The checker follows the URL through the HTTP call
 | [types.pl](example/types.pl) | Structural types and callbacks | 3 |
 | [generics.pl](example/generics.pl) | Type parameters and results | 42 and 0 |
 | [fold.pl](example/fold.pl) | Effect-polymorphic traversal of a recursive tree | 42, 12 and `2:3:7` |
-| [logic.pl](example/proofs/logic.pl) | Higher-order proofs, recursive rules and scoped assumptions | Five source certificates with `--prove` |
+| [logic.pl](example/proofs/logic.pl) | Higher-order proofs, recursive rules and scoped assumptions | Five source certificates with `kataron prove` |
 | [result.pl](example/result.pl) | Nested matching | user 42 and no user |
 | [magic.pl](example/magic.pl) | Checked projections and nominal data | 42 |
 | [server.pl](example/extension/server.pl) | Imported refinements | 443 and 8080 |
@@ -110,7 +113,7 @@ Run extension examples from the checkout root. The included rule manifest covers
 
 ```sh
 perl -Iexample/extension example/extension/server.pl
-kataron-check --strict --rules kataron.rules.json --root example/extension --run example/extension/server.pl
+kataron run --strict --rules kataron.rules.json --root example/extension example/extension/server.pl
 ```
 
 The [proof examples](docs/reference/constraints.md#worked-proofs) include a four-bit adder built from NAND gates and a river-crossing puzzle. Both ship as self-contained rule manifests.
@@ -130,14 +133,14 @@ The optional [object adapter](example/extension/objects.pl) also needs Moo and M
 
 ## Verification
 
-With mise, run `mise run build` for both Rust commands or `mise run cli` for the checker. Use `mise run standalone` for the standalone tests and `mise run test` for the integration suite including Magic v2 and HTTP checkout. The [development guide](docs/development/verification.md) lists the separate editor and documentation builds.
+With mise, run `mise run build` for the full executable or `mise run cli` for the checker. Use `mise run standalone` for the standalone tests and `mise run test` for the integration suite including Magic v2 and HTTP checkout. The [development guide](docs/development/verification.md) lists the separate editor and documentation builds.
 
 The standalone suite needs no XS build. Run the executable examples with Perl 5.40+.
 
 ```sh
 cargo fmt --all --check
 cargo test --locked --workspace --exclude kataron-tools
-cargo test --locked --test standalone --test invariants --test executable
+cargo test --locked --test cli --test standalone --test invariants --test executable
 cargo test --locked --test tools standalone_
 cargo run --locked --release --example bench_workspace -- 500
 ```
@@ -151,7 +154,7 @@ perl Makefile.PL && make
 cargo build --workspace --locked
 cargo test --workspace --locked
 make test
-PERL5LIB=blib/lib:blib/arch target/debug/kataron-check --native --strict --run example/magic.pl
+PERL5LIB=blib/lib:blib/arch target/debug/kataron run --native --strict example/magic.pl
 ```
 
 The development branch targets the current [Kataron syntax](docs/reference/syntax.md).

@@ -18,9 +18,9 @@ The CLI and language server operate on the same source snapshot. A literal `def`
 A trusted source file can compute declarations in `BEGIN`. Use a separate output file.
 
 ```sh
-kataron-check --materialize generator.pl > expanded.pl
-kataron-check --strict expanded.pl
-kataron-check --run expanded.pl
+kataron materialize generator.pl > expanded.pl
+kataron check --strict expanded.pl
+kataron run expanded.pl
 ```
 
 Materialization executes Perl compilation, which can run imports, BEGIN and CHECK blocks. It records scalar splice values and emits literal declarations. It preserves the remaining program, including phase code. Avoid non-idempotent generator side effects. The [generator example](../reference/syntax.md#computed-declarations-and-implementation-scope) shows a computed type and a loop.

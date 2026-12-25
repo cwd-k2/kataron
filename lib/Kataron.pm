@@ -21,6 +21,6 @@ sub _match {
 }
 
 sub _unresolved ($name) {
-    die "Kataron: $name requires resolved types (use :runtime or kataron-check --run)\n";
+    die "Kataron: $name requires resolved types (use :runtime or kataron run)\n";
 }
 1;

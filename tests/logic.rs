@@ -106,16 +106,16 @@ fn disagreement_is_reported_and_claims_stay_separate() {
 
 #[test]
 fn proof_cli_replays_without_running_search() {
-    let exe = env!("CARGO_BIN_EXE_kataron-check");
+    let exe = env!("CARGO_BIN_EXE_kataron");
     let dir = std::env::temp_dir().join(format!("kataron-replay-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let cert = dir.join("cert.json");
-    let out = Command::new(exe).arg("--prove").output().unwrap();
+    let out = Command::new(exe).arg("prove").output().unwrap();
     assert!(out.status.success());
     fs::write(&cert, &out.stdout).unwrap();
     let verify = || {
         Command::new(exe)
-            .arg("--verify")
+            .arg("verify")
             .arg(&cert)
             .output()
             .unwrap()
@@ -143,7 +143,7 @@ fn proof_cli_replays_without_running_search() {
     .unwrap();
     let search = Command::new(exe)
         .current_dir(&dir)
-        .arg("--prove")
+        .arg("prove")
         .output()
         .unwrap();
     assert!(!search.status.success());
@@ -151,7 +151,7 @@ fn proof_cli_replays_without_running_search() {
     assert!(
         Command::new(exe)
             .current_dir(&dir)
-            .arg("--verify")
+            .arg("verify")
             .arg(&cert)
             .output()
             .unwrap()

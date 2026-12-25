@@ -27,10 +27,10 @@ fn inline_declarations_agree_with_execution_and_proof_replay() {
     fs::create_dir_all(&dir).unwrap();
     let script = dir.join("app.pl");
     fs::write(&script, APP).unwrap();
-    let cli = env!("CARGO_BIN_EXE_kataron-check");
+    let cli = env!("CARGO_BIN_EXE_kataron");
     let output = Command::new(cli)
         .current_dir(&dir)
-        .arg("--run")
+        .arg("run")
         .arg(&script)
         .output()
         .unwrap();

@@ -45,9 +45,8 @@ lsp-server = { version = "0.7.9", optional = true }
 url = { version = "2.5", optional = true }
 
 [[bin]]
-name = "kataron-lsp"
-path = "src/bin/kataron-lsp/main.rs"
-required-features = ["lsp"]
+name = "kataron"
+path = "src/main.rs"
 
 [[test]]
 name = "tools"

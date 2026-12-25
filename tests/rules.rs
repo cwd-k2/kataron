@@ -118,7 +118,7 @@ fn generated_and_checked_in_manifests_agree() {
         include_bytes!("../kataron.rules.json")
     );
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("lib");
-    let cli = env!("CARGO_BIN_EXE_kataron-check");
+    let cli = env!("CARGO_BIN_EXE_kataron");
     let script = dir.join("app.pl");
     let provider = dir.join("rules.pl");
     fs::write(
@@ -151,6 +151,7 @@ write_rules("generated.json");
         )
         .unwrap();
         let live = Command::new(cli)
+            .arg("check")
             .current_dir(&dir)
             .args(["--rules", "generated.json"])
             .arg(&script)
@@ -158,6 +159,7 @@ write_rules("generated.json");
             .unwrap();
         assert_eq!(live.status.success(), ok, "{live:?}");
         let saved = Command::new(cli)
+            .arg("check")
             .current_dir(&dir)
             .arg("--rules")
             .arg(&manifest)
@@ -173,6 +175,7 @@ write_rules("generated.json");
     }
     fs::write(dir.join("kataron.rules.json"), "{}").unwrap();
     let status = Command::new(cli)
+        .arg("check")
         .current_dir(&dir)
         .arg(&script)
         .output()
@@ -228,7 +231,8 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
             .output()
             .unwrap();
         assert!(build.status.success(), "{build:?}");
-        let status = Command::new(env!("CARGO_BIN_EXE_kataron-check"))
+        let status = Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .arg("check")
             .current_dir(&dir)
             .args(["Model.pm", "main.pl"])
             .output()
