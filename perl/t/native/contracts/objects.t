@@ -9,7 +9,7 @@ for my ($module, $class) (qw(Moo Endpoint Mouse Service)) {
     subtest $module => sub {
         my $path = "$module.pm";
         eval { require $path; 1 } or do {
-            plan skip_all => "$module is optional" if $@ =~ /^Can't locate \Q$path\E in/;
+            plan skip_all => "$module is optional" if !$ENV{KATARON_REQUIRE_FRAMEWORKS} && $@ =~ /^Can't locate \Q$path\E in/;
             die $@;
         };
         require "$class.pm";

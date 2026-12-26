@@ -24,7 +24,7 @@ static bool k_perl_match(pTHX_ SV *type, SV *value, SV *bindings)
     rpp_xpush_1(type);
     rpp_xpush_1(value);
     rpp_xpush_1(bindings ? bindings : sv_2mortal(newRV_noinc((SV *)newHV())));
-    I32 count = call_pv("Kataron::Boundary::matches", G_SCALAR);
+    I32 count = call_pv("Kataron::Runtime::Boundary::match_native", G_SCALAR);
     if (count != 1) croak("Kataron: invalid validator response");
     bool ok = SvTRUE(*PL_stack_sp);
     rpp_popfree_1();
@@ -41,37 +41,63 @@ static bool k_bind(pTHX_ SV *bindings, const char *key, SV *value)
     return k_category(aTHX_ *slot, value);
 }
 
+static bool k_tag_string(SV *s)
+{
+    return s && SvPOK(s) && SvCUR(s) && SvCUR(s) == strlen(SvPVX(s));
+}
+
 static bool k_descriptor(SV *type, unsigned depth)
 {
     if (!type || depth > 96) return FALSE;
-    if (!SvROK(type)) return SvPOK(type) && SvCUR(type);
+    if (!SvROK(type)) {
+        if (!k_tag_string(type)) return FALSE;
+        const char *tag = SvPVX(type);
+        return k_atom(tag) || ((*tag == '#' || *tag == '$') && tag[1]);
+    }
     if (SvTYPE(SvRV(type)) != SVt_PVAV || SvMAGICAL(SvRV(type))) return FALSE;
     AV *desc = (AV *)SvRV(type);
     SV **d = AvARRAY(desc);
     SSize_t n = av_count(desc);
-    if (n < 2 || !d[0] || !SvPOK(d[0]) || !d[1] || !SvROK(d[1])) return FALSE;
-    if (strEQ(SvPVX(d[0]), "refined")) return n == 3 && d[2] && SvPOK(d[2]);
-    if (strEQ(SvPVX(d[0]), "array")) return n == 3 && k_descriptor(d[2], depth+1);
-    if (strEQ(SvPVX(d[0]), "record")) {
-        if ((n-2) % 3) return FALSE;
-        for (SSize_t i = 2; i < n; i += 3)
-            if (!d[i] || !SvPOK(d[i]) || !d[i+1] || !k_descriptor(d[i+2], depth+1))
+    if (n < K_NODE_PAYLOAD || !k_tag_string(d[K_NODE_TAG])) return FALSE;
+    const char *tag = SvPVX(d[K_NODE_TAG]);
+    SV *source = d[K_NODE_SOURCE];
+    if (!source || !SvROK(source) || SvTYPE(SvRV(source)) != SVt_PVAV ||
+        SvMAGICAL(SvRV(source))) return FALSE;
+    AV *wire = (AV *)SvRV(source);
+    if (!k_source_shape(tag, av_count(wire)) || !k_tag_string(AvARRAY(wire)[K_NODE_TAG]) ||
+        !strEQ(tag, SvPVX(AvARRAY(wire)[K_NODE_TAG]))) return FALSE;
+
+    SV **payload = d + K_NODE_PAYLOAD;
+    SSize_t size = n - K_NODE_PAYLOAD;
+    if (strEQ(tag, K_TAG_REFINED))
+        return size == K_REFINED_WIDTH && payload[K_REFINED_LABEL] && SvPOK(payload[K_REFINED_LABEL]);
+    if (strEQ(tag, K_TAG_ARRAY))
+        return size == K_ARRAY_WIDTH && k_descriptor(payload[K_ARRAY_ITEM], depth + 1);
+    if (strEQ(tag, K_TAG_RECORD)) {
+        if (size % K_RECORD_WIDTH) return FALSE;
+        for (SSize_t i = 0; i < size; i += K_RECORD_WIDTH)
+            if (!payload[i + K_RECORD_KEY] || !SvPOK(payload[i + K_RECORD_KEY]) ||
+                !payload[i + K_RECORD_OPTIONAL] || !k_descriptor(payload[i + K_RECORD_VALUE], depth + 1))
                 return FALSE;
-    } else if (strEQ(SvPVX(d[0]), "union")) {
-        for (SSize_t i = 2; i < n; ++i)
-            if (!k_descriptor(d[i], depth+1)) return FALSE;
+        return TRUE;
     }
-    return TRUE;
+    if (strEQ(tag, K_TAG_UNION)) {
+        if (size % K_UNION_WIDTH) return FALSE;
+        for (SSize_t i = 0; i < size; i += K_UNION_WIDTH)
+            if (!k_descriptor(payload[i + K_UNION_MEMBER], depth + 1)) return FALSE;
+        return TRUE;
+    }
+    return size == 0;
 }
 
 static const char *k_label(SV *type)
 {
     if (SvROK(type)) {
         SV **d = AvARRAY((AV *)SvRV(type));
-        return strEQ(SvPVX(d[0]), "refined") ? SvPVX(d[2]) : SvPVX(d[0]);
+        return strEQ(SvPVX(d[K_NODE_TAG]), K_TAG_REFINED) ? SvPVX(d[K_NODE_PAYLOAD + K_REFINED_LABEL]) : SvPVX(d[K_NODE_TAG]);
     }
     const char *tag = SvPVX(type);
-    return *tag == '#' ? "variant" : *tag == '$' ? "var" : tag;
+    return *tag == '#' ? K_TAG_VARIANT : *tag == '$' ? K_TAG_VAR : tag;
 }
 
 /* A user predicate or tied FETCH can remove its parent element while
@@ -94,50 +120,49 @@ static bool k_match(pTHX_ SV *type, SV *value, SV *bindings)
     if (!SvROK(type)) {
         const char *t = SvPVX(type);
         if (*t == '$') return k_bind(aTHX_ bindings, t + 1, value);
-        if (*t == 'C') return SvROK(value) && !SvOBJECT(SvRV(value))
-                          && SvTYPE(SvRV(value)) == SVt_PVCV;
-        if (*t == 'N' && t[1] == 'e') return FALSE; /* Never */
+        if (strEQ(t, K_TAG_NEVER)) return FALSE; /* Never */
         return k_accepts(aTHX_ t, value);
     }
 
     AV *desc = (AV *)SvRV(type);
     SV **d = AvARRAY(desc);
-    const char *tag = SvPVX(d[0]);
-    SSize_t size = av_count(desc);
-    if (strEQ(tag, "union") && size > 2) {
+    const char *tag = SvPVX(d[K_NODE_TAG]);
+    SV **payload = d + K_NODE_PAYLOAD;
+    SSize_t size = av_count(desc) - K_NODE_PAYLOAD;
+    if (strEQ(tag, K_TAG_UNION) && size > 0) {
         /* Only monomorphic unions are lowered. A failed generic arm
-         * must roll back its tentative bindings in Runtime::matches. */
-        for (SSize_t i = 2; i < size; ++i)
-            if (k_match(aTHX_ d[i], value, bindings)) return TRUE;
+         * must roll back its tentative bindings in the shared matcher. */
+        for (SSize_t i = 0; i < size; i += K_UNION_WIDTH)
+            if (k_match(aTHX_ payload[i + K_UNION_MEMBER], value, bindings)) return TRUE;
         return FALSE;
     }
-    if (strEQ(tag, "array") || (strEQ(tag, "record") && size > 2)) {
+    if (strEQ(tag, K_TAG_ARRAY) || (strEQ(tag, K_TAG_RECORD) && size > 0)) {
         if (!SvROK(value) || SvOBJECT(SvRV(value))) return FALSE;
         SV *container = SvRV(value);
-        if (SvMAGICAL(container)) return k_perl_match(aTHX_ d[1], value, bindings);
-        if (*tag == 'a') {
+        if (SvMAGICAL(container)) return k_perl_match(aTHX_ d[K_NODE_SOURCE], value, bindings);
+        if (strEQ(tag, K_TAG_ARRAY)) {
             if (SvTYPE(container) != SVt_PVAV) return FALSE;
             AV *av = (AV *)container;
             SSize_t n = av_count(av);
             for (SSize_t i = 0; i < n; ++i) {
                 SV **slot = av_fetch(av, i, 0);
                 SV *v = slot ? *slot : &PL_sv_undef;
-                if (!k_element(aTHX_ d[2], v, bindings)) return FALSE;
+                if (!k_element(aTHX_ payload[K_ARRAY_ITEM], v, bindings)) return FALSE;
             }
         } else {
             if (SvTYPE(container) != SVt_PVHV) return FALSE;
             HV *hv = (HV *)container;
-            for (SSize_t i = 2; i < size; i += 3) {
-                HE *entry = hv_fetch_ent(hv, d[i], 0, 0);
+            for (SSize_t i = 0; i < size; i += K_RECORD_WIDTH) {
+                HE *entry = hv_fetch_ent(hv, payload[i + K_RECORD_KEY], 0, 0);
                 if (!entry) {
-                    if (SvTRUE(d[i+1])) continue;
+                    if (SvTRUE(payload[i + K_RECORD_OPTIONAL])) continue;
                     return FALSE;
                 }
                 SV *v = HeVAL(entry);
-                if (!k_element(aTHX_ d[i+2], v, bindings)) return FALSE;
+                if (!k_element(aTHX_ payload[i + K_RECORD_VALUE], v, bindings)) return FALSE;
             }
         }
         return TRUE;
     }
-    return k_perl_match(aTHX_ d[1], value, bindings);
+    return k_perl_match(aTHX_ d[K_NODE_SOURCE], value, bindings);
 }

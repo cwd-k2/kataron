@@ -6,8 +6,11 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 | --- | --- |
 | `hooks` | Set the repository-local Git hooks path to `tools/hooks`. See [Git hooks](../docs/development/verification.md#git-hooks). |
 | `layout` | Check tracked paths and literal Rust includes. Stage moves before running it. |
-| `architecture` | Check declared workspace edges, resolved CLI and server graphs and selected source boundaries. |
+| `architecture` | Check the workspace graphs, Perl dependencies, XS boundaries and generated descriptor bindings. |
 | `perl` | Build or verify the isolated Magic v2 interpreter under `local/perl`. |
+| `contract` | Generate the Rust, Perl and XS bindings from `perl/contract.json`. Use `--check` for a read-only comparison. |
+| `test-deps` | Prepare the Magic interpreter and build the verified archives in `tools/deps/perl.lock`. Use `--archives DIR` for offline input. |
+| `test-native` | Build XS and run all native tests with the locked test libraries. Requires the local interpreter and debug CLI. Accepts `--archives DIR`. |
 | `rules` | Generate example rules in a fresh Perl compilation phase. Use `--output PATH` for a disposable copy. |
 | `checkout` | Exercise the CGI over loopback with concurrent retries and competing purchases. |
 | `docs` | Highlight Kataron examples with the language server, then build the temporary Markdown tree with MkDocs. |

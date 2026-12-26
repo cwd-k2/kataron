@@ -5,6 +5,49 @@ use kataron::{
     workspace::Checked,
 };
 
+macro_rules! wire_types {
+    ($($variant:ident => $tag:literal ($($field:ident),*))*) => {
+        pub(super) enum Wire { $($variant { $($field: String),* }),* }
+        impl Wire {
+            pub(super) fn render(self) -> String {
+                match self {
+                    $(Self::$variant { $($field),* } => {
+                        let mut output = String::from(concat!("['", $tag, "'"));
+                        $(output.push(','); output.push_str(&$field);)*
+                        output.push(']');
+                        output
+                    }),*
+                }
+            }
+        }
+    }
+}
+macro_rules! record_field {
+    ($first:ident, $second:ident) => {
+        pub(super) struct Field {
+            pub(super) $first: String,
+            pub(super) $second: String,
+        }
+        impl Field {
+            pub(super) fn render(self) -> String {
+                format!("[{},{}]", self.$first, self.$second)
+            }
+        }
+    };
+}
+mod wire;
+use wire::Wire;
+
+/// Imports use installed modules. Standalone programs embed their matching
+/// boundary sources and need no external version negotiation.
+pub(super) fn runtime_import(native: bool) -> String {
+    let module = if native { "Runtime" } else { "Boundary ()" };
+    format!(
+        "use Kataron::{module}; BEGIN {{ Kataron::Contract::assert_abi('{}') }}\n",
+        wire::ABI
+    )
+}
+
 pub(super) fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
 }
@@ -28,41 +71,67 @@ fn build(
             .map(|xs| xs.join(","))
     };
     Ok(match ty {
-        Unknown | Any => "['Any']".into(),
-        Int | Num | Bool | Str | Void | Never | Undef => format!("['{ty}']"),
-        Apply(k, ts) => format!("['apply',{},[{}]]", quote(k), list(ts)?),
-        Var(k) => format!("['var',{}]", quote(k)),
-        Array(t) => format!("['array',{}]", child(t)?),
-        Hash(t) => format!("['hash',{}]", child(t)?),
-        ScalarRef(t) => format!("['scalar',{}]", child(t)?),
-        Tuple(ts) => format!("['tuple',[{}]]", list(ts)?),
-        Union(ts) => format!("['union',{}]", list(ts)?),
-        Intersection(ts) => format!("['intersection',{}]", list(ts)?),
-        Constraint(base, p) => format!(
-            "['refined',{},sub {{ local $_ = shift; scalar do {{ {p} }} }},{}]",
-            child(base)?,
-            quote(p)
-        ),
+        Unknown | Any => Wire::Any {},
+        Int => Wire::Int {},
+        Num => Wire::Num {},
+        Str => Wire::Str {},
+        Bool => Wire::Bool {},
+        Never => Wire::Never {},
+        Undef => Wire::Undef {},
+        Void => Wire::Void {},
+        Apply(k, ts) => Wire::Apply {
+            constructor: quote(k),
+            args: format!("[{}]", list(ts)?),
+        },
+        Var(k) => Wire::Var { name: quote(k) },
+        Array(t) => Wire::Array { item: child(t)? },
+        Hash(t) => Wire::Hash { item: child(t)? },
+        ScalarRef(t) => Wire::Scalar { item: child(t)? },
+        Tuple(ts) => Wire::Tuple {
+            items: format!("[{}]", list(ts)?),
+        },
+        Union(ts) => Wire::Union { members: list(ts)? },
+        Intersection(ts) => Wire::Intersection { members: list(ts)? },
+        Constraint(base, p) => Wire::Refined {
+            base: child(base)?,
+            predicate: format!("sub {{ local $_ = shift; scalar do {{ {p} }} }}"),
+            label: quote(p),
+        },
         Record(fields) | Open(fields, _) => {
             let mut pairs = vec![];
             for (k, (v, opt)) in fields {
-                pairs.push(format!("{}=>[{},{}]", quote(k), u8::from(*opt), child(v)?))
+                let field = wire::Field {
+                    optional: u8::from(*opt).to_string(),
+                    value: child(v)?,
+                };
+                pairs.push(format!("{}=>{}", quote(k), field.render()))
             }
             let row = if let Open(_, name) = ty {
-                format!(",{}", quote(&format!("..{name}")))
+                quote(&format!("..{name}"))
             } else {
-                String::new()
+                "undef".into()
             };
-            format!("['record',+{{{}}}{row}]", pairs.join(","))
+            Wire::Record {
+                fields: format!("+{{{}}}", pairs.join(",")),
+                row,
+            }
         }
-        Fn(sig) => format!("['CODE',[{}],{}]", list(&sig.args)?, child(&sig.ret)?),
-        Storage(t) => child(t)?,
-        TupleRef(ts) => format!("['tuple_ref',[{}]]", list(ts)?),
+        Fn(sig) => Wire::Code {
+            args: format!("[{}]", list(&sig.args)?),
+            result: child(&sig.ret)?,
+        },
+        Storage(t) => return child(t),
+        TupleRef(ts) => Wire::TupleRef {
+            items: format!("[{}]", list(ts)?),
+        },
         Named(name) | Data(name, _) => {
             // A recursive edge must reuse the exact specialization. An
             // outer Box<Box<Int>> is distinct from its child Box<Int>.
             if let Some(slot) = parents.iter().position(|outer| outer == ty) {
-                return Ok(format!("['recursive',{slot}]"));
+                return Ok(Wire::Recursive {
+                    slot: slot.to_string(),
+                }
+                .render());
             }
             // Changing the parameter on every recursive step can produce
             // an infinite family of successively larger specializations.
@@ -93,15 +162,16 @@ fn build(
             }
             parents.pop();
             if variants.is_empty() {
-                format!("['named',{}]", quote(name))
+                Wire::Named { name: quote(name) }
             } else {
-                format!(
-                    "['variant',{},+{{{}}},{slot}]",
-                    quote(name),
-                    variants.join(",")
-                )
+                Wire::Variant {
+                    name: quote(name),
+                    cases: format!("+{{{}}}", variants.join(",")),
+                    slot: slot.to_string(),
+                }
             }
         }
         _ => return Err(format!("no executable contract for {}", ty.notation())),
-    })
+    }
+    .render())
 }

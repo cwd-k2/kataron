@@ -237,7 +237,9 @@ Paths in each table are relative to the indicated directory.
 | `perl/lib/Kataron/Compiler.pm` | Own the compiler process, byte streams and exit protocol |
 | `perl/lib/Kataron/Rules.pm` | Compile-time provider registration and JSON export |
 | `perl/lib/Kataron/Runtime.pm` | Enable lexical runtime hints and expose the emitter entry points |
-| `perl/lib/Kataron/Runtime/Plans.pm` | Register descriptors and attach each CV plan once |
+| `perl/lib/Kataron/Runtime/Plans.pm` | Consume pending plans from lexical compilation hints and attach each CV plan once |
+| `perl/lib/Kataron/Runtime/Boundary.pm` | Adapt the common matcher to native brands, categories and constructors |
+| `perl/lib/Kataron/Runtime/Registry.pm` | Track live CV names and weak references to package hooks and constructors per interpreter |
 | `perl/lib/Kataron/Runtime/Attributes.pm` | Install package attribute hooks, preserving existing handlers |
 | `perl/lib/Kataron/Runtime/Descriptor.pm` | Compile fixed descriptors for native matching |
 | `perl/lib/Kataron/Runtime/Variants.pm` | Register branded scalar constructors and extract payloads |
@@ -294,7 +296,21 @@ At CHECK, Perl validates the required fields of the complete response before dis
 
 Rust parses all source contracts, including those used by native execution. A temporary buffer masks annotation ranges without changing byte offsets. Tree-sitter verifies their positions and the editor retains the original text. Literal declarations go to the index. Only explicit materialization runs a trusted generator.
 
-Both emitters use the same resolved signatures and descriptors. Native output contains private attributes that link a CV or lexical slot to generated metadata. The source checker rejects these attributes in user input. The XS block hook prepares eligible CVs during Perl compilation. At CHECK the runtime can install a verified witness. Complex signatures such as tuple returns and callback parameters use the shared Perl boundary.
+### Runtime descriptor ownership
+
+`perl/contract.json` defines descriptor tags, field order, record pairs and packed native payloads. The final field may be optional (`?`) or a nonempty sequence (`*`). Run `perl tools/bin/kataron-dev contract` after editing it. Commit the resulting Rust constructors, Perl accessors and XS header together. Builds consume checked-in sources independently. The generated version and digest let installed modules reject incompatible emitters and XS builds before installing contracts.
+
+The emitter uses resolved signatures. Standalone output embeds the portable boundary and its descriptor accessors. The native adapter supplies value categories, brands and primitive checks. An unsupported fast path delegates its subtree to the same matcher. Callback and tuple semantics stay in Perl.
+
+| Lifetime | Owner and release |
+| --- | --- |
+| Compilation scope | A generated `BEGIN` stores a pending plan in lexical hints. The code attribute consumes it once. Aborted scopes discard unused plans. |
+| Function | XS attaches the prepared contract to the CV. A field hash forgets optree names when the CV dies. |
+| Call | Each invocation supplies its own generic bindings. Failed union alternatives leave the caller's bindings intact. |
+| Variable | Primitive slots carry private attributes for proof matching. Other typed scalars own their descriptors and captured bindings through the tie, including escaped references. |
+| Package | The stash owns hooks and constructors. The interpreter registry holds weak references. A chained or replaced scalar hook cannot authorize proof elision. |
+
+The architecture check compares generated sources and checks explicit package references, XS includes, callbacks and scanner/Magic separation. Its rules live in `tools/lib/Kataron/Dev/Architecture/Runtime.pm`. Computed symbols and behavior during compilation require the runtime tests.
 
 ## Reanalysis
 

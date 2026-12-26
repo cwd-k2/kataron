@@ -14,7 +14,7 @@ Start with the consumer of a file. A new language feature belongs in its owning 
 | `ext/lib/` | Optional external Perl declarations. Follow the module path, for example `Mojo/URL.pt`. Implementation files stay with their upstream project |
 | `example/` | Runnable applications with their own input modules, contracts and project rules |
 | `tests/` | Rust end-to-end tests and non-runnable fixtures under `tests/fixtures/`. Smaller package tests live with the relevant Rust package |
-| `tools/` | Development and release utilities, tooling tests, documentation build configuration, benchmarks and reviewed corpus expectations |
+| `tools/` | Development and release utilities, pinned test dependencies under `deps/`, tooling tests, documentation build configuration, benchmarks and reviewed corpus expectations |
 | `docs/` | User reference, architecture, development policy, reviews, decisions, roadmap and audit evidence |
 | `.github/workflows/` | Documentation deployment |
 
@@ -38,6 +38,7 @@ Keep the root small. For a new top-level owner, document its responsibility here
 | Rust builds and documentation site | `target/` and `target/site/`. Rebuild locally |
 | XS objects, generated Makefile and modules | `perl/` and `perl/blib/`. Remove with `make -C perl realclean` before switching Perl versions |
 | Development interpreter | `local/perl/`, an ignored installation bound to its configured prefix |
+| Native test dependencies | `local/test-deps/`, keyed by interpreter ABI and `tools/deps/perl.lock` |
 | Editor dependencies and bundles | Client-local `node_modules/`, `out/` and VSIX files |
 | Verified upstream downloads | `$XDG_CACHE_HOME/kataron/archives/<sha256>/<name>`, shared between development checkouts |
 | Test workspaces and executable temporary scripts | Per-run temporary directories or files. No persistent program-source cache |

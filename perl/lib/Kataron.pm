@@ -31,7 +31,7 @@ sub _extractor ($pkg, $tag) {
 
 sub _match {
     require Kataron::Boundary;
-    goto &Kataron::Boundary::dispatch;
+    return Kataron::Boundary->dispatch(@_);
 }
 
 sub _unresolved ($name) {

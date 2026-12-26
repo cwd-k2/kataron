@@ -76,17 +76,16 @@ static bool k_numeric(pTHX_ SV *value)
 
 static bool k_accepts(pTHX_ const char *t, SV *value)
 {
-    if (*t == 'A') return TRUE; /* Any */
-    if (!SvOK(value)) return *t == 'U';
+    if (strEQ(t, K_TAG_ANY)) return TRUE; /* Any */
+    if (!SvOK(value)) return strEQ(t, K_TAG_UNDEF);
     if (SvROK(value)) return FALSE;
     SV *brand = k_brand(aTHX_ value);
     if (*t == '#') return brand && strEQ(SvPV_nolen(brand), t + 1);
     if (brand) return FALSE;
-    switch (*t) {
-    case 'S': return TRUE;
-    case 'B': return SvIsBOOL(value);
-    case 'N': return k_numeric(aTHX_ value);
-    case 'I':
+    if (strEQ(t, K_TAG_STR)) return TRUE;
+    if (strEQ(t, K_TAG_BOOL)) return SvIsBOOL(value);
+    if (strEQ(t, K_TAG_NUM)) return k_numeric(aTHX_ value);
+    if (strEQ(t, K_TAG_INT)) {
         if (SvIOK(value)) return TRUE;
         if (k_numeric(aTHX_ value)) {
             NV num = SvNV(value);
@@ -141,7 +140,7 @@ static XS(k_scalar_factory)
         XSRETURN(1);
     }
     SV *out = sv_2mortal(newSVsv(ST(0)));
-    const char *base = MgPRIV(factory) == 'I' ? "Int" : "Str";
+    const char *base = MgPRIV(factory) == 'I' ? K_TAG_INT : K_TAG_STR;
     if (!k_accepts(aTHX_ base, out))
         croak("Kataron: %s expected %s\n", SvPV_nolen(name), base);
     /* Signed integer IDs fit in Magic's inline key. Retain scalar

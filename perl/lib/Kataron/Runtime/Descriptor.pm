@@ -1,31 +1,39 @@
 package Kataron::Runtime::Descriptor;
 use v5.40;
-use Kataron::Runtime::Variants ();
-use Exporter "import";
+use Exporter 'import';
+use Kataron::Contract ();
 our @EXPORT_OK = qw(native_type);
 
-# Compile fixed-shape checks once. Keep the source descriptor for tied
-# containers and for types with user predicates or transactional bindings.
-
-sub native_type ($t, $generic) {
-    my ($tag,$inner) = @$t;
-    return "#$inner" if $tag eq 'variant' && Kataron::Runtime::Variants::branded($inner);
-    return "\$$inner" if $tag eq 'var';
-    return $tag if $tag =~ /\A(?:Any|Undef|Str|Int|Num|Bool|Void|Never|CODE)\z/;
-    return [$tag,$t,native_type($inner,$generic)] if $tag eq 'array';
-    if ($tag eq 'record' && !defined $t->[2]) {
-        my @fields;
-        for my $key (sort keys %$inner) {
-            my ($opt,$type) = $inner->{$key}->@*;
-            push @fields, $key, $opt, native_type($type,$generic);
+# Lower only the fixed portion of a validated descriptor. All composite
+# nodes retain their source for magical containers and user predicates.
+sub native_type ($t, $generic, $registry) {
+    die "Kataron: invalid contract descriptor\n" unless Kataron::Contract::valid($t);
+    my $tag = Kataron::Contract::kind($t);
+    if (Kataron::Contract::is_variant($t)) {
+        my $name = Kataron::Contract::variant_name($t);
+        return "#$name" if $registry->constructor($name);
+    }
+    return '$' . Kataron::Contract::var_name($t) if Kataron::Contract::is_var($t);
+    return $tag if Kataron::Contract::atom($tag);
+    my @payload;
+    if (Kataron::Contract::is_array($t)) {
+        @payload = Kataron::Contract::native_array(
+            item => native_type(Kataron::Contract::array_item($t), $generic, $registry));
+    } elsif (Kataron::Contract::is_record($t) && !defined Kataron::Contract::record_row($t)) {
+        my $fields = Kataron::Contract::record_fields($t);
+        for my $key (sort keys %$fields) {
+            my $field = $fields->{$key};
+            my $type = Kataron::Contract::field_value($field);
+            push @payload, Kataron::Contract::native_record(
+                key => $key, optional => Kataron::Contract::field_optional($field),
+                value => native_type($type, $generic, $registry));
         }
-        return [$tag,$t,@fields];
+    } elsif (Kataron::Contract::is_union($t) && !$generic) {
+        @payload = map { Kataron::Contract::native_union(member => native_type($_, 0, $registry)) }
+            Kataron::Contract::union_members($t);
+    } elsif (Kataron::Contract::is_refined($t)) {
+        @payload = Kataron::Contract::native_refined(label => Kataron::Contract::refined_label($t));
     }
-    if ($tag eq 'union' && !$generic) {
-        return [$tag,$t,map { native_type($_,0) } @$t[1..$#$t]];
-    }
-    return [$tag,$t,$t->[3]] if $tag eq 'refined';
-    return [$tag,$t];
+    return Kataron::Contract::native($t, @payload);
 }
-
 1;

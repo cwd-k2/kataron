@@ -7,13 +7,19 @@ Keep a single current grammar. When syntax or APIs change, migrate implementatio
 Run `perl tools/bin/kataron-dev hooks` or `mise run hooks` once per clone. This sets the local `core.hooksPath` to `tools/hooks`. If you already use another hook directory, integrate the two entry points there instead. Restore the default with `git config --local --unset core.hooksPath`.
 
 - `pre-commit` exports the proposed index to a temporary directory. It runs the layout and architecture checks and the tool tests. A partial commit is checked exactly as staged. Untracked files cannot satisfy a missing include.
-- `pre-push` checks each distinct outgoing tip tree, skipping ref deletions. It repeats the commit checks and builds the CLI, then builds and tests the XS distribution separately with the Perl on PATH (portable XS forced with `KATARON_PORTABLE=1`) and the isolated Magic v2 Perl. Prepare stock Perl 5.40+ with headers, Cargo, Make and a C compiler. Run `perl tools/bin/kataron-dev perl` before the first push. The hook reports a missing interpreter instead of silently skipping a backend.
+- `pre-push` checks each distinct outgoing tip tree, skipping ref deletions. It repeats the commit checks and builds the CLI, then builds and tests the XS distribution separately with the Perl on PATH (portable XS forced with `KATARON_PORTABLE=1`) and the isolated Magic v2 Perl. Prepare stock Perl 5.40+ with headers, Cargo, Make and a C compiler. Run `perl tools/bin/kataron-dev test-deps` before the first push. Missing backends or failed framework loads fail the push.
 
 The hooks leave the checkout's MakeMaker products and index untouched. Cargo uses the ignored `target/hooks/` directory for a CLI-only build. The checks run locally and can be bypassed by clients that do not invoke Git hooks. The documentation publishing workflow is separate.
 
 ## Runtime tests
 
 MakeMaker discovers tests recursively. Rerun `perl Makefile.PL` when adding test files. The stock build includes `t/unit/`, `t/syntax/`, `t/contracts/` and `t/integration/`. Magic adds `t/native/` for CV hooks, value propagation, bundled providers and proof installation. Test drivers live under `t/lib/KataronTest/` and input programs under `t/fixtures/`. The compiler-dependent cases require a debug build or an explicit `KATARON_BIN`.
+
+### Reproducing the object integration tests
+
+Run `perl tools/bin/kataron-dev test-deps` or `mise run test-deps`. The command uses the pinned Magic interpreter, verifies the SHA-256 of each CPAN release in `tools/deps/perl.lock` and builds in dependency order. It verifies module locations and the Mouse XS backend before publishing an isolated installation keyed by the Perl ABI and the lockfile. A failed build leaves the previous installation intact. For offline setup use `--archives DIR` with the listed tarballs and, for a fresh interpreter, `perl-5.45.6.tar.gz`.
+
+After `cargo build --locked`, run `perl tools/bin/kataron-dev test-native`. This command, `mise run test` and the push hook require both object frameworks. The test prefix is only added to the native test process. Direct MakeMaker tests keep these example dependencies optional for distribution users.
 
 The parity test runs the same typed program with and without proof-based elimination, checking values, rejected inputs and observed native proof status. For a flagged import, setting `KATARON_NO_ELISION=1` disables portable projection and forwarding shortcuts and native result and pad proofs. This diagnostic setting does not enable checks on unflagged imports.
 
@@ -44,13 +50,12 @@ Use the same interpreter for building and loading XS. The [layout checks](layout
 perl tools/bin/kataron-dev layout
 perl tools/bin/kataron-dev architecture
 prove -Itools/lib tools/t
-perl tools/bin/kataron-dev perl
+perl tools/bin/kataron-dev test-deps
 export PATH="$PWD/local/perl/bin:$PATH"
-(cd perl && perl Makefile.PL && make)
 cargo build --locked --workspace
 export KATARON_BIN="$PWD/target/debug/kataron"
+perl tools/bin/kataron-dev test-native
 cargo test --locked --workspace
-make -C perl test
 PERL5LIB=perl/blib/lib:perl/blib/arch "$KATARON_BIN" run --native --strict example/magic.pl
 "$KATARON_BIN" check --strict --rules example/extension/kataron.rules.json example
 perl tools/bin/kataron-dev checkout

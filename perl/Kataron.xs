@@ -4,6 +4,7 @@
 #include "xs/keywords.h"
 #include "xs/source.h"
 #ifdef KATARON_MAGIC
+#include "xs/magic/contract.h"
 #include "xs/magic/value.h"
 #include "xs/magic/contracts.h"
 #include "xs/magic/code.h"

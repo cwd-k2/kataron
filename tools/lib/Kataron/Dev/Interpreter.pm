@@ -14,7 +14,7 @@ sub run ($options) {
         chdir $dir or die $!;
         my $url = "https://www.cpan.org/src/5.0/perl-$version.tar.gz";
         my $pin = 'b26065040d58bc4edd724b77b779bb85eb7cbaca2b2ac0ec8ebbad6c41dd3141';
-        write_file('perl.tar.gz', Kataron::Dev::Archive::bytes($url, $pin));
+        write_file('perl.tar.gz', Kataron::Dev::Archive::bytes($url, $pin, $options->{archives}));
         system(qw(tar xzf perl.tar.gz)) == 0 or die "Extraction failed\n";
         chdir "perl-$version" or die $!;
         system(qw(sh Configure -des -Dusedevel -Dusevaluemagic -Duseithreads -Uversiononly),

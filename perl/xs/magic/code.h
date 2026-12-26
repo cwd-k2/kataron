@@ -141,7 +141,7 @@ static void k_check_result(pTHX_ const PERL_CONTEXT *cx, Stack_off_t mark)
     if (cx->blk_gimme == G_VOID) return;
     SV **plan = k_plan(aTHX_ cx);
     SV *type = plan[K_RESULT];
-    if (!SvROK(type) && *SvPVX(type) == 'V') {
+    if (!SvROK(type) && strEQ(SvPVX(type), K_TAG_VOID)) {
         rpp_popfree_to(PL_stack_base + mark);
         return;
     }

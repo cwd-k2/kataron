@@ -40,8 +40,9 @@ impl Filter<'_> {
         }
         let native = backend != Backend::Portable;
         let body = output.perl_body(file, native, unit, start)?;
+        let import = super::schema::runtime_import(native);
         if !native {
-            return Ok(format!("use Kataron::Boundary ();\n#line {line}\n{body}"));
+            return Ok(format!("{import}#line {line}\n{body}"));
         }
         let mut proofs = if elide && mode == Mode::Both && backend == Backend::Native {
             super::collect(checked)
@@ -50,8 +51,6 @@ impl Filter<'_> {
         };
         proofs.retain(|p| p.file == file);
         let prelude = output.proof_prelude(proofs)?;
-        Ok(format!(
-            "use Kataron::Runtime;\n{prelude}#line {line}\n{body}"
-        ))
+        Ok(format!("{import}{prelude}#line {line}\n{body}"))
     }
 }

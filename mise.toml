@@ -41,17 +41,21 @@ run = [
 description = "Prepare the isolated Magic v2 interpreter"
 run = "perl tools/bin/kataron-dev perl"
 
+[tasks.test-deps]
+description = "Build the pinned native test dependencies"
+run = "perl tools/bin/kataron-dev test-deps"
+
 [tasks.xs]
 depends = ["perl"]
 dir = "perl"
 run = ["../local/perl/bin/perl Makefile.PL", "make"]
 
 [tasks.test]
-depends = ["build", "xs", "lint", "layout"]
+depends = ["build", "test-deps", "lint", "layout"]
 env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}", KATARON_BIN = "{{config_root}}/target/debug/kataron" }
 run = [
+  "perl tools/bin/kataron-dev test-native",
   "cargo test --workspace --locked",
-  "make -C perl test",
   "PERL5LIB=perl/blib/lib:perl/blib/arch target/debug/kataron run --native --strict example/magic.pl",
   "target/debug/kataron check --strict --rules example/extension/kataron.rules.json example",
   "for name in ports result generics magic types; do target/debug/kataron run --strict example/$name.pl || exit 1; done",

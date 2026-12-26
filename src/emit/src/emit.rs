@@ -11,26 +11,42 @@ use kataron::{
 use std::collections::BTreeMap;
 mod native;
 const BOUNDARY: &str = concat!(
+    include_str!("../../../perl/lib/Kataron/Contract.pm"),
     include_str!("../../../perl/lib/Kataron/Boundary/Value.pm"),
     include_str!("../../../perl/lib/Kataron/Boundary/Matcher.pm"),
     include_str!("../../../perl/lib/Kataron/Boundary.pm"),
 );
-const RT: &str = "Kataron::Boundary";
+
 #[derive(Default)]
 pub(super) struct Edits {
-    insert: BTreeMap<usize, Vec<String>>,
+    insert: BTreeMap<usize, Insertions>,
     pub(super) erase: Vec<kataron::Span>,
 }
+// Nested expressions can add compile-time setup after an enclosing
+// declaration was visited. Code at a shared byte offset must run between
+// the preceding expression's closers and the next expression's openers.
+#[derive(Default)]
+struct Insertions {
+    close: Vec<String>,
+    prelude: Vec<String>,
+    body: Vec<String>,
+}
+
 impl Edits {
+    fn before_statement(&mut self, i: usize, s: String) {
+        self.insert.entry(i).or_default().prelude.push(s)
+    }
+
     pub(super) fn at(&mut self, i: usize, s: String) {
-        self.insert.entry(i).or_default().push(s)
+        self.insert.entry(i).or_default().body.push(s)
     }
     fn wrap(&mut self, r: kataron::Span, before: String, after: &str) {
         self.at(r.start, before);
         self.insert
             .entry(r.end)
             .or_default()
-            .insert(0, after.to_owned());
+            .close
+            .push(after.to_owned());
     }
     pub(super) fn replace(&mut self, r: kataron::Span, text: String) {
         self.at(r.start, text);
@@ -50,7 +66,9 @@ impl Edits {
         let mut last = 0;
         for (pos, edits) in self.insert {
             result.push_str(&s[last..pos]);
-            result.extend(edits);
+            result.extend(edits.close.into_iter().rev());
+            result.extend(edits.prelude);
+            result.extend(edits.body);
             last = pos
         }
         result.push_str(&s[last..]);
@@ -153,7 +171,7 @@ impl Output<'_> {
         };
         let body = self.perl_unit(path, native)?;
         if native {
-            let mut prelude = String::from("use v5.40; use Kataron::Runtime;\n");
+            let mut prelude = format!("use v5.40; {}", super::schema::runtime_import(true));
             if !runtime_only {
                 prelude += &self.proof_prelude(super::collect(self.checked))?;
             }
@@ -171,7 +189,8 @@ impl Output<'_> {
                 return Err("invalid native source path".into());
             }
             return Ok(format!(
-                "use v5.40; use Kataron::Runtime;\n#line 1 \"{path}\"\n{body}"
+                "use v5.40; {}#line 1 \"{path}\"\n{body}",
+                super::schema::runtime_import(true)
             ));
         }
         Ok(format!("use v5.40;\n#line 1\n{body}"))
@@ -315,7 +334,16 @@ struct Emitter<'a> {
     dictionaries: &'a mut BTreeMap<(String, String), String>,
 }
 impl Emitter<'_> {
+    fn boundary(&self) -> &'static str {
+        if self.native {
+            "Kataron::Runtime::Boundary"
+        } else {
+            "Kataron::Boundary"
+        }
+    }
+
     fn walk(&mut self, n: Expr<'_>, depth: u16, inherited: &str) -> Result<(), String> {
+        let rt = self.boundary();
         if depth > 180 {
             return Err("executable nesting limit".into());
         }
@@ -358,13 +386,13 @@ impl Emitter<'_> {
                         .text();
                     if let Fn(_) = t {
                         before += &format!(
-                            "{v}={RT}::checked({},{env},'{name} argument {v}',{v}); ",
+                            "{v}={rt}->checked({},{env},'{name} argument {v}',{v}); ",
                             descriptor(t, self.checked)?
                         );
                         continue;
                     }
                     before += &format!(
-                        "{RT}::check({},{v},{env},'{} argument {v}'); ",
+                        "{rt}->check({},{v},{env},'{} argument {v}'); ",
                         descriptor(t, self.checked)?,
                         name
                     );
@@ -382,7 +410,7 @@ impl Emitter<'_> {
                         before += &fast
                     }
                     before += &format!(
-                        "return {RT}::invoke({},{env},'{name} return',sub {{ ",
+                        "return {rt}->invoke({},{env},'{name} return',sub {{ ",
                         descriptor(&sig.ret, self.checked)?
                     );
                     self.edits
@@ -424,7 +452,7 @@ impl Emitter<'_> {
                 .filter(|v| v.kind() == "scalar" && v.contract().is_some())
         {
             let t = self.annotations.variable(v.span().start)?;
-            self.guard_native(v, &t)?;
+            self.guard_native(n, v, &t, &env)?;
         }
         if n.kind() == "assignment_expression"
             && n.get("operator") == "="
@@ -436,7 +464,7 @@ impl Emitter<'_> {
                     self.edits.wrap(
                         rhs.span(),
                         format!(
-                            "{RT}::checked({},{env},'element assignment',scalar(",
+                            "{rt}->checked({},{env},'element assignment',scalar(",
                             descriptor(t, self.checked)?
                         ),
                         "))",
@@ -462,7 +490,7 @@ impl Emitter<'_> {
                 self.edits.wrap(
                     rhs.span(),
                     format!(
-                        "{open}{RT}::checked({desc},{env},'{} assignment',{}",
+                        "{open}{rt}->checked({desc},{env},'{} assignment',{}",
                         var.text(),
                         if close.is_empty() { "scalar(" } else { close }
                     ),
@@ -473,7 +501,7 @@ impl Emitter<'_> {
         if let Some(f) = n.field("function") {
             let name = f.text();
             if name == "match" {
-                self.edits.replace(f.span(), format!("{RT}::dispatch"))
+                self.edits.replace(f.span(), format!("{rt}->dispatch"))
             }
             if name == "decide" {
                 self.edits.replace(f.span(), "scalar".to_string())
@@ -493,7 +521,7 @@ impl Emitter<'_> {
                 if name == "validate" {
                     let ty = self.annotations.validation(start)?;
                     let arg = n.field("arguments").ok_or("missing validation subject")?;
-                    self.edits.replace(f.span(), format!("{RT}::validate"));
+                    self.edits.replace(f.span(), format!("{rt}->validate"));
                     self.edits.at(
                         arg.span().start,
                         format!("{},\\&Ok,\\&Err,", descriptor(&ty, self.checked)?),
@@ -547,6 +575,7 @@ impl Emitter<'_> {
             })
     }
     fn term(&mut self, s: &str, start: usize) -> Result<String, String> {
+        let rt = self.boundary();
         let (lhs, rhs) = s.split_once('=').ok_or("missing static body")?;
         let rhs = rhs.trim();
         if lhs.starts_with("data") {
@@ -566,14 +595,14 @@ impl Emitter<'_> {
                     ));
                 }
                 code += &format!(
-                    "sub {id}::unwrap ($v) {{ {RT}::check({},$v,+{{}},'{tag} unwrap'); $v->[1] }} ",
+                    "sub {id}::unwrap ($v) {{ {rt}->check({},$v,+{{}},'{tag} unwrap'); $v->[1] }} ",
                     descriptor(&sig.ret, self.checked)?
                 );
             }
             for (tag, sig) in self.checked.variants(&id) {
                 if let Some(t) = sig.args.first() {
                     code += &format!(
-                        "sub {tag} ($v) {{ {RT}::check({},$v,+{{}},'{tag} payload'); bless ['{tag}',$v],{} }} ",
+                        "sub {tag} ($v) {{ {rt}->check({},$v,+{{}},'{tag} payload'); bless ['{tag}',$v],{} }} ",
                         descriptor(t, self.checked)?,
                         quote(&id)
                     );

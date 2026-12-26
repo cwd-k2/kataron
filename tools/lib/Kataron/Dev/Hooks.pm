@@ -53,6 +53,7 @@ sub pre_push () {
     for my $tree (push_trees(\*STDIN)) {
         snapshot($tree, sub ($root) {
             layout();
+            local @INC = (getcwd() . '/tools/lib', @INC);
             require Kataron::Dev::RuntimeTests;
             Kataron::Dev::RuntimeTests::verify($root);
         });

@@ -37,7 +37,7 @@ impl Emitter<'_> {
             .map(|t| descriptor(t, self.checked))
             .collect::<Result<Vec<_>, _>>()?
             .join(",");
-        self.edits.at(
+        self.edits.before_statement(
             self.statement,
             format!("BEGIN {{ Kataron::Runtime::plan('{key}',{qualified},[{vars}],{types}) }} "),
         );
@@ -47,21 +47,25 @@ impl Emitter<'_> {
         );
         Ok(())
     }
-    pub(super) fn guard_native(&mut self, v: Expr<'_>, ty: &Ty) -> Result<(), String> {
-        let attr = if matches!(ty, Int | Num | Str | Bool | Undef) {
-            format!("KataronSlot({ty})")
+    pub(super) fn guard_native(
+        &mut self,
+        declaration: Expr<'_>,
+        v: Expr<'_>,
+        ty: &Ty,
+        env: &str,
+    ) -> Result<(), String> {
+        if matches!(ty, Int | Num | Str | Bool | Undef) {
+            self.edits.at(v.span().end, format!(" :KataronSlot({ty}) "));
         } else {
-            let key = format!("{}_{:x}", self.module, v.span().start);
-            self.edits.at(
-                self.statement,
-                format!(
-                    "BEGIN {{ Kataron::Runtime::guard('{key}',{}) }} ",
-                    descriptor(ty, self.checked)?
-                ),
+            // The lvalue owns the descriptor, even after the declaring
+            // unit exits. No global slot IDs or per-file registry.
+            let desc = descriptor(ty, self.checked)?;
+            self.edits.wrap(
+                declaration.span(),
+                "Kataron::Runtime::guard(".into(),
+                &format!(",{desc},{env})"),
             );
-            format!("KataronGuard({key})")
-        };
-        self.edits.at(v.span().end, format!(" :{attr} "));
+        }
         Ok(())
     }
 }

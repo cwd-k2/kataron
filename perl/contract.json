@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "atoms": ["Any", "Int", "Num", "Str", "Bool", "Undef", "Never", "Void"],
+  "nodes": {
+    "CODE": ["args", "result"],
+    "apply": ["constructor", "args"],
+    "array": ["item"],
+    "hash": ["item"],
+    "intersection": ["members*"],
+    "named": ["name"],
+    "record": ["fields", "row?"],
+    "recursive": ["slot"],
+    "refined": ["base", "predicate", "label"],
+    "scalar": ["item"],
+    "tuple": ["items"],
+    "tuple_ref": ["items"],
+    "union": ["members*"],
+    "var": ["name"],
+    "variant": ["name", "cases", "slot"]
+  },
+  "field": ["optional", "value"],
+  "native": {
+    "array": ["item"],
+    "record": ["key", "optional", "value"],
+    "refined": ["label"],
+    "union": ["member"]
+  }
+}

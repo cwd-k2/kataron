@@ -1,6 +1,13 @@
 MODULE = Kataron PACKAGE = Kataron::Magic
 
 SV *
+_contract_abi()
+    CODE:
+        RETVAL = newSVpvs(K_CONTRACT_ABI);
+    OUTPUT:
+        RETVAL
+
+SV *
 _scalar_factory(SV *name, SV *operation)
     CODE:
         const char *kind = SvPV_nolen(operation);

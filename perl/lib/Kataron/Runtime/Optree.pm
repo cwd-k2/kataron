@@ -4,19 +4,20 @@ use B ();
 use Cwd ();
 use JSON::PP ();
 
-# Remember names only. CHECK sees the finalized CV after attribute handlers,
-# replacements and optimization. Never keep a closure or a PAD value alive.
-my %names;
+use Kataron::Runtime::Registry ();
+
+# The registry drops names when their CV dies. Resolve the final package
+# binding again at CHECK, after attributes and optimization.
 sub register ($ref) {
     my $cv = B::svref_2object($ref);
     my $gv = $cv->GV;
     return unless $gv->isa('B::GV') && $gv->NAME ne '__ANON__';
-    $names{$gv->STASH->NAME . '::' . $gv->NAME} = 1;
+    Kataron::Runtime::Registry::instance()->register_name($ref, $gv->STASH->NAME . '::' . $gv->NAME);
 }
 
 sub export_json ($files) {
     my (@functions, %paths);
-    for my $name (sort keys %names) {
+    for my $name (Kataron::Runtime::Registry::instance()->names) {
         no strict 'refs';
         my $cv = *{$name}{CODE} // next;
         my $file = B::svref_2object($cv)->FILE;
