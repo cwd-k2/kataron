@@ -115,7 +115,7 @@ Paths in each table are relative to the indicated directory.
 
 | Module | Responsibility |
 | --- | --- |
-| `native/scan.c` and `native/scan.h` | Locate annotation ranges and constructor payloads for both frontends |
+| `native/scan.c` and `native/scan.h` | Locate annotation ranges and package declarations for both frontends |
 | `src/captures.rs` | Extract lexical captures without exposing parser nodes to callers |
 | `src/contract.rs` and `src/surface.rs` | Recognize contracts at Perl syntax nodes and preserve byte offsets in the parser buffer |
 | `src/lexemes.rs` | Share contract lexemes between name resolution and highlighting within the confirmed annotation ranges |
@@ -141,7 +141,7 @@ Paths in each table are relative to the indicated directory.
 | `index/bindings.rs` and `index/link.rs` | Bind static declarations and link executable routines in separate phases |
 | `index/annotations.rs` | Resolve annotations in package and lexical binder scope, preserving implicit slots |
 | `report.rs` | Provide read-only queries over diagnostics, symbols, storage and proofs |
-| `index/` | Package and function indexing. contract.rs collects aliases and constructors, data.rs generates tagged families and their signatures |
+| `index/` | Package and function indexing. `contract.rs` collects aliases, `classes.rs` binds instance types and layouts, and `classes/attributes.rs` projects field declarations into method signatures |
 | `index/generated.rs` | Index static builder declarations from `ext/models/providers.json` separately from ordinary package functions |
 | `index/hierarchy.rs` | Collect literal parents and MRO preferences, select an order and record reads of inherited and missing methods |
 | `index/hierarchy/order.rs` | Compute depth-first and C3 linearizations independently and reject cycles or inconsistent precedence |
@@ -229,7 +229,7 @@ Paths in each table are relative to the indicated directory.
 | `emit/src/emit/subroutine.rs` | Select a calling convention and emit entry checks, including projection and forwarding optimizations |
 | `emit/src/emit/returns.rs` | Guard explicit returns and fallthrough values inside the original Perl frame. Nested functions, eval blocks and sort comparators own their exits |
 | `emit/src/emit/assignment.rs` | Check declaration and assignment boundaries using analyzed storage types |
-| `emit/src/emit/terms.rs` | Lower data constructors, dictionaries and validation calls |
+| `emit/src/emit/terms.rs` | Lower dictionaries and validation calls |
 | `emit/src/schema.rs` | Project resolved types into the generated wire format |
 | `emit/src/emit/native.rs` | Select eligible signatures and emit private CV and lexical metadata |
 | `emit/src/filter.rs` | Select the requested checks and generate the rest of the compilation unit |
@@ -247,7 +247,7 @@ Paths in each table are relative to the indicated directory.
 | `perl/xs/magic.xsi` | Bind Perl calls to the optional Magic v2 implementation |
 | `example/extension/Local/Validators.pm` | Delegate object validation to a checked Perl boundary |
 | `perl/lib/Kataron.pm` | Enable lexical syntax and choose opt-in checks |
-| `perl/lib/Kataron/Boundary.pm` | Enforce call, callback and result contracts and dispatch variants |
+| `perl/lib/Kataron/Boundary.pm` | Enforce call, callback and result contracts and dispatch by package |
 | `perl/lib/Kataron/Boundary/Matcher.pm` | Match descriptors, committing generic and row bindings only after success |
 | `perl/lib/Kataron/Boundary/Value.pm` | Classify Perl values and test primitive types |
 | `perl/lib/Kataron/Checked.pm` | Choose import mode and coordinate source capture and replacement |
@@ -259,7 +259,7 @@ Paths in each table are relative to the indicated directory.
 | `perl/lib/Kataron/Runtime/Registry.pm` | Track live CV names and weak references to package hooks and constructors per interpreter |
 | `perl/lib/Kataron/Runtime/Attributes.pm` | Install package attribute hooks, preserving existing handlers |
 | `perl/lib/Kataron/Runtime/Descriptor.pm` | Compile fixed descriptors for native matching |
-| `perl/lib/Kataron/Runtime/Variants.pm` | Register branded scalar constructors and extract payloads |
+| `perl/lib/Kataron/Runtime/Variants.pm` | Register explicit branded scalar constructors |
 | `perl/lib/Kataron/Runtime/Scalar.pm` | Check writes to tied scalar slots through the shared boundary matcher |
 | `perl/lib/Kataron/Runtime/Proof.pm` | Check source identity and hook ownership before dispatch to XS |
 | `perl/lib/Kataron/Runtime/Proof/Response.pm` | Decode and validate the entire proof batch before any installation |

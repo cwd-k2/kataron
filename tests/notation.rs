@@ -83,9 +83,9 @@ fn scalar_contracts_require_scalar_storage() {
 #[test]
 fn type_names_and_annotation_boundaries() {
     assert_eq!(codes("my $a: Int: Str = 1;"), ["InvalidType"]);
-    assert_eq!(codes("use Kataron; data Int = Item(Str);"), ["InvalidType"]);
+    assert_eq!(codes("use Kataron; def Int: Type = Str;"), ["InvalidType"]);
     assert_eq!(
-        codes("use Kataron; def Id: Type = Int; data Id = Item(Str);"),
+        codes("use Kataron; def Id: Type = Int; def Id: Type = Str;"),
         ["InvalidType"]
     );
     assert_eq!(
@@ -170,8 +170,8 @@ fn type_applications_are_checked_in_declarations_calls_and_proofs() {
 }
 
 #[test]
-fn tagged_parameters_belong_to_the_family_and_specialize_each_arm() {
-    let family = "use Kataron; data Result<a: Type, e: Type> = Ok(a) | Err(e);";
+fn type_parameters_specialize_each_package_in_a_union() {
+    let family = concat!("use Kataron; ", include_str!("fixtures/packages/result.pl"));
     for expr in ["Ok(1)", "Err('x')"] {
         assert!(codes(&format!("{family} my $r: Result<Int, Str>={expr};")).is_empty());
     }
@@ -181,11 +181,11 @@ fn tagged_parameters_belong_to_the_family_and_specialize_each_arm() {
             ["TypeMismatch"]
         );
     }
-    let f = "sub unwrap($r: Result<Int, Str>): Int { match($r, Ok => sub ($x) {$x}, Err => sub ($e) {$e}) }";
+    let f = "sub unwrap($r: Result<Int, Str>): Int { match($r, Ok => sub ($x) {$x->value}, Err => sub ($e) {$e->value}) }";
     assert_eq!(codes(&format!("{family} {f}")), ["TypeMismatch"]);
     assert_eq!(
         codes(&format!(
-            "{family} my $r: Result<Int, Str>=Ok(1); match($r, Ok=>sub ($x){{$x}});"
+            "{family} sub partial($r: Result<Int, Str>): Int {{ match($r, Ok=>sub ($x){{$x->value}}); }}"
         )),
         ["NonExhaustive"]
     );
@@ -225,11 +225,15 @@ fn aliases_are_scoped_and_expansion_is_bounded() {
 
 #[test]
 fn branches_specialize_complementary_slots_before_matching() {
-    let s = "use Kataron; data Result<a: Type, e: Type> = Ok(a) | Err(e);
+    let s = concat!(
+        "use Kataron; ",
+        include_str!("fixtures/packages/result.pl"),
+        "
         sub select_value($flag: Bool): Int {
             my $v = $flag ? Ok(42) : Err('missing');
-            match($v, Ok => sub ($n){$n}, Err => sub ($s){0})
-        }";
+            match($v, Ok => sub ($n){$n->value}, Err => sub ($s){0})
+        }"
+    );
     assert_eq!(codes(s), Vec::<&str>::new());
 }
 

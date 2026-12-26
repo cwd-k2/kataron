@@ -33,7 +33,7 @@
       "write": "Scalar/1"
     },
     "Test::Builder": {
-      "new create": "Self",
+      "new create": "__CLASS__",
       "ctx": "@Test2::API::Context",
       "hub": "@Test2::Hub",
       "_ctx": "@Test2::API::Context"
@@ -45,7 +45,7 @@
       "hub": "@Test2::Hub",
       "trace": "@Test2::EventFacet::Trace",
       "stack": "@Test2::API::Stack",
-      "snapshot": "Self"
+      "snapshot": "__CLASS__"
     },
     "Test2::API::Stack": {
       "top new_hub peek": "@Test2::Hub"

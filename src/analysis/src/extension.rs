@@ -13,7 +13,20 @@ pub(crate) struct Library {
     static_exports: bool,
     exports: BTreeSet<String>,
 }
-pub(crate) type Libraries = BTreeMap<String, Library>;
+#[derive(Default)]
+pub(crate) struct Libraries {
+    pub classes: Names,
+    pub modules: BTreeMap<String, Library>,
+}
+impl Libraries {
+    pub fn from_docs(docs: &BTreeMap<String, Document>) -> Self {
+        let mut libs = Self::default();
+        for (path, doc) in docs {
+            index::classes::declare(path, doc.root(), &mut libs.classes);
+        }
+        libs
+    }
+}
 
 pub(crate) fn library(root: Expr<'_>) -> Option<&str> {
     if root.contracts().is_none_or(|c| c.terms.is_empty())
@@ -104,7 +117,14 @@ pub(crate) fn publish(
     }
     let mut lib = Library {
         static_exports: crate::source::is_interface(path)
-            || !names.is_empty()
+            || names.keys().any(|n| {
+                !n.starts_with("__")
+                    && !n.starts_with('#')
+                    && !matches!(
+                        names[n].body,
+                        crate::types::Ty::Object(_) | crate::types::Ty::Generic(..)
+                    )
+            })
             || uses(root, pkg).any(|n| n.get("module") == "Exporter"),
         names,
         symbols,
@@ -126,22 +146,18 @@ pub(crate) fn publish(
             }
         }
     }
-    libs.insert(pkg.into(), lib);
+    libs.modules.insert(pkg.into(), lib);
 }
 pub(crate) fn uses<'a>(root: Expr<'a>, package: &'a str) -> impl Iterator<Item = Expr<'a>> {
-    let mut pkg = "main";
-    root.children().into_iter().filter(move |n| {
-        if n.kind() == "package_statement" {
-            pkg = n.get("name");
-        }
-        pkg == package && n.kind() == "use_statement"
-    })
+    root.module_items()
+        .into_iter()
+        .filter_map(move |(pkg, n)| (pkg == package && n.kind() == "use_statement").then_some(n))
 }
 pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut Report) -> Names {
     let mut local = Names::new();
     for n in uses(root, package) {
         let module = n.get("module");
-        let Some(lib) = libs.get(module) else {
+        let Some(lib) = libs.modules.get(module) else {
             continue;
         };
         let qw = n.child("quoted_word_list");

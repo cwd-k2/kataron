@@ -27,7 +27,10 @@ weaken $tie;
 undef $num;
 ok !defined $tie, 'guard released with last reference';
 
-data NativeId = NativeId(Int);
+package NativeId {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::NativeId', 'Int') }
 my $id = NativeId(11);
 is(Kataron::Runtime::Boundary->brand($id), 'main::NativeId');
 is(Kataron::Boundary->brand($id), undef, 'loading XS does not change the portable backend');

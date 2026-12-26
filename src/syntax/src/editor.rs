@@ -23,7 +23,7 @@ impl Document {
         for region in c.regions.iter().rev() {
             let raw = &self.text[region.clone()];
             let prefix = raw.split_once('=').map_or(raw, |(head, _)| {
-                if ["def", "impl", "data"].iter().any(|s| raw.starts_with(s)) {
+                if ["def", "impl"].iter().any(|s| raw.starts_with(s)) {
                     head
                 } else {
                     raw

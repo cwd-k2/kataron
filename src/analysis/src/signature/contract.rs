@@ -532,7 +532,10 @@ impl Parser<'_> {
                 if matches!(def.body, EffectSet(_) | Static(_)) {
                     return Err(format!("{name} is an effect"));
                 }
-                if def.params.is_empty() {
+                if def.params.is_empty()
+                    || (matches!(name.as_str(), "__PACKAGE__" | "__CLASS__")
+                        && !self.s.trim_start().starts_with('<'))
+                {
                     self.obligations.extend(def.requires.clone());
                     def.body.clone()
                 } else {

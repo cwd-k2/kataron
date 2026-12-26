@@ -15,10 +15,9 @@ impl Ty {
                         (ScalarRef(Box::new(vars[0].clone())), vec![t.as_ref()])
                     }
                     TupleRef(ts) if vars.len() == ts.len() => (TupleRef(vars), ts.iter().collect()),
-                    Data(n, ts) if ts.len() == vars.len() && ts.iter().all(Option::is_some) => (
-                        Data(n.clone(), vars.into_iter().map(Some).collect()),
-                        ts.iter().flatten().collect(),
-                    ),
+                    Generic(n, ts) if ts.len() == vars.len() => {
+                        (Generic(n.clone(), vars), ts.iter().collect())
+                    }
                     _ => return,
                 };
                 map.entry(key.clone()).or_insert_with(|| {
@@ -44,11 +43,9 @@ impl Ty {
             | (ScalarRef(a), ScalarRef(b))
             | (Array(a), Array(b))
             | (Hash(a), Hash(b)) => a.bind(b, map),
-            (Data(n, xs), Data(m, ys)) if n == m => {
+            (Generic(n, xs), Generic(m, ys)) if n == m => {
                 for (x, y) in xs.iter().zip(ys) {
-                    if let (Some(a), Some(b)) = (x, y) {
-                        a.bind(b, map)
-                    }
+                    x.bind(y, map)
                 }
             }
             (Open(a, _) | Record(a), Open(b, _) | Record(b)) => {
@@ -71,6 +68,13 @@ impl Ty {
                 for (k, (t, _)) in a {
                     if let Some((u, _)) = b.get(k) {
                         t.bind(u, map)
+                    }
+                }
+            }
+            (Union(xs), Union(ys)) if xs.iter().all(|x| x.class_name().is_some()) => {
+                for x in xs {
+                    for y in ys.iter().filter(|y| y.class_name() == x.class_name()) {
+                        x.bind(y, map)
                     }
                 }
             }
@@ -134,12 +138,7 @@ impl Ty {
                 }
             }
             Var(v) => map.get(v).cloned().unwrap_or(Unknown),
-            Data(n, args) => Data(
-                n.clone(),
-                args.iter()
-                    .map(|arg| arg.as_ref().map(|t| t.subst(map)))
-                    .collect(),
-            ),
+            Generic(n, args) => Generic(n.clone(), args.iter().map(|arg| arg.subst(map)).collect()),
             Tuple(ts) => Tuple(ts.iter().map(|t| t.subst(map)).collect()),
             TupleRef(ts) => TupleRef(ts.iter().map(|t| t.subst(map)).collect()),
             Intersection(xs) => xs.iter().map(|t| t.subst(map)).fold(Any, Ty::meet),
@@ -199,7 +198,7 @@ impl Ty {
             Context(s, l) => s.mentions(name) || l.mentions(name),
             Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.mentions(name),
             Fn(sig) => sig.args.iter().any(|t| t.mentions(name)) || sig.ret.mentions(name),
-            Data(_, args) => args.iter().flatten().any(|t| t.mentions(name)),
+            Generic(_, args) => args.iter().any(|t| t.mentions(name)),
             Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
                 ts.iter().any(|t| t.mentions(name))
             }
@@ -238,7 +237,7 @@ impl Ty {
                 .is_none_or(|t| t.fits(&Bindings::new(), depth, remaining)),
             Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => child(t),
             Fn(sig) => sig.args.iter().all(&mut child) && child(&sig.ret),
-            Data(_, args) => args.iter().flatten().all(child),
+            Generic(_, args) => args.iter().all(child),
             Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
                 ts.iter().all(child)
             }

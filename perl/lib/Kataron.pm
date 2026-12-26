@@ -15,20 +15,6 @@ sub import ($class, @flags) {
 }
 sub unimport { delete $^H{'Kataron/syntax'} }
 
-# A single same-name constructor has an unambiguous payload even when
-# checking is off. Install it in the declaring package, including in BEGIN.
-sub _extractor ($pkg, $tag) {
-    no strict 'refs';
-    my $class = join '::', $pkg, $tag;
-    *{"$class\::unwrap"} = sub ($value) {
-        my $actual = ref $value;
-        die "Kataron: invalid $tag constructor\n"
-            unless ($actual eq $class || "main::$actual" eq $class)
-                && @$value == 2 && $value->[0] eq $tag;
-        return $value->[1];
-    };
-}
-
 sub _match {
     require Kataron::Boundary;
     return Kataron::Boundary->dispatch(@_);

@@ -6,11 +6,28 @@ use Config;
 use Scalar::Util qw(dualvar);
 use Kataron;
 
-data UserId = UserId(Int);
-data ProductId = ProductId(Int);
-data Label = Label(Str);
-data Boxed = Boxed(ArrayRef<Int>);
-data Row = Item(UserId);
+package UserId {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::UserId', 'Int') }
+package ProductId {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::ProductId', 'Int') }
+package Label {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::Label', 'Str') }
+package Boxed {
+    def __PACKAGE__: Type { value: ArrayRef<Int> }
+    sub unwrap($self): ArrayRef<Int> { $self->{value} }
+}
+sub Boxed($v: ArrayRef<Int>): Boxed { bless {value => $v}, 'Boxed' }
+package Item {
+    def __PACKAGE__: Type { value: UserId }
+    sub value($self): UserId { $self->{value} }
+}
+sub Item($v: UserId): Item { bless {value => $v}, 'Item' }
 sub roundtrip($id: UserId): UserId { $id }
 sub number($n: Int): Int { $n }
 sub generic<a: Type>($arg: a): a { $arg }
@@ -51,7 +68,7 @@ substr($edited, 0, 1) = 'Z';
 eval { Label::unwrap($edited) };
 like $@, qr/expected named/, 'substring mutation invalidates the brand';
 is Label::unwrap($label), "x\0\x{1F309}", 'other copies are independent';
-is_deeply match(Boxed([1,2]), Boxed => sub ($v) { $v }), [1,2], 'aggregate representation';
+is_deeply match(Boxed([1,2]), Boxed => sub ($v) { $v->unwrap }), [1,2], 'aggregate representation';
 ok Kataron::Magic::native(\&roundtrip);
 ok Kataron::Magic::native(\&wrap);
 for my $raw (-42, 0, ~0, '007', dualvar(7, '007')) {
@@ -66,7 +83,7 @@ my $copy = $id;
 my @a = ($id);
 my %h = (id=>$id);
 my $row = Item($id);
-my $field = match($row, Item=>sub ($x) { $x });
+my $field = match($row, Item=>sub ($x) { $x->value });
 for my $x ($copy, $a[0], $h{id}, $field, roundtrip($id), wrap($id), generic($id)) {
     is UserId::unwrap($x), 42, 'copy carries the brand';
 }
@@ -78,15 +95,15 @@ like $@, qr/expected Int/;
 eval { UserId::unwrap(ProductId(42)) };
 like $@, qr/expected named/;
 eval { roundtrip(42) };
-like $@, qr/argument 1 expected variant/;
+like $@, qr/argument 1 expected named/;
 eval { wrap(ProductId(1)) };
-like $@, qr/argument 1 expected variant/;
+like $@, qr/argument 1 expected named/;
 eval { number($id) };
 like $@, qr/expected Int/;
 eval { my $x = mismatch($id) };
 like $@, qr/return expected var/;
 eval { my $x = changed($id) };
-like $@, qr/return expected variant/;
+like $@, qr/return expected named/;
 $copy = 42;
 ok !$is_id->($copy), 'plain overwrite with equal payload';
 $copy = $id;

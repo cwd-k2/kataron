@@ -32,14 +32,16 @@ fn declaration(n: Expr<'_>) -> bool {
             .contracts()
             .and_then(|c| c.terms.get(&n.span().start))
             .is_some_and(|(_, text, h)| {
-                text.strip_prefix("def")
-                    .and_then(|s| s.split_once('='))
-                    .and_then(|(lhs, _)| index::contract::head(lhs.trim(), h).ok())
-                    .is_some_and(|(_, _, kind)| {
-                        kind.trim()
-                            .strip_prefix(':')
-                            .is_some_and(|k| k.trim() == "Type")
-                    })
+                index::classes::is_contract(text)
+                    || text
+                        .strip_prefix("def")
+                        .and_then(|s| s.split_once('='))
+                        .and_then(|(lhs, _)| index::contract::head(lhs.trim(), h).ok())
+                        .is_some_and(|(_, _, kind)| {
+                            kind.trim()
+                                .strip_prefix(':')
+                                .is_some_and(|k| k.trim() == "Type")
+                        })
             }),
         "expression_statement" => extension::export_list(n).is_some(),
         _ => false,

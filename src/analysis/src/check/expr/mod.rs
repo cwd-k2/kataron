@@ -37,6 +37,7 @@ impl Check<'_> {
         let args = ir.inputs.as_slice();
         match ir.op {
             Op::Number(text) => numeric::literal(text),
+            Op::String("__CLASS__") if self.names.contains_key("#native") => Str,
             Op::String(name) if n.kind() == "bareword" => {
                 if let Some(t) = self.constant(name) {
                     return t.clone();
@@ -100,6 +101,13 @@ impl Check<'_> {
             },
             Op::Binary(op) => {
                 let &[a, b] = args else { return Unknown };
+                if op == "isa" {
+                    self.scalar(a);
+                    if b.kind() != "bareword" {
+                        self.scalar(b);
+                    }
+                    return Bool;
+                }
                 // The grammar cannot see imported prototypes. With a known
                 // required argument, f +EXPR passes EXPR to f. Explicit
                 // parentheses, constants and zero-argument calls stay binary.

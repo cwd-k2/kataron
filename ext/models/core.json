@@ -178,17 +178,17 @@
       "factory": "@Template::Directive"
     },
     "Data::Dumper": {
-      "new Indent Sortkeys Terse Purity Deepcopy Useqq": "Self",
+      "new Indent Sortkeys Terse Purity Deepcopy Useqq": "__CLASS__",
       "Dump": "Str"
     },
     "IO::Handle": {
-      "new": "Self",
+      "new": "__CLASS__",
       "autoflush close flush": "Bool",
       "fileno syswrite sysread": "Int?",
       "getline": "Str?"
     },
     "IO::File": {
-      "new new_tmpfile": "Self"
+      "new new_tmpfile": "__CLASS__"
     },
     "B::OBJECT": {
       "FLAGS REFCNT": "Int"
@@ -198,64 +198,64 @@
       "LINE": "Int"
     },
     "Net::FTP": {
-      "new": "Self",
+      "new": "__CLASS__",
       "code": "Int",
       "message": "Str",
       "login cwd binary ascii supported restart quit": "Bool",
       "get put retr list size mdtm": "Scalar"
     },
     "IO::Socket": {
-      "new": "Self",
+      "new": "__CLASS__",
       "connected blocking": "Bool",
       "peerhost sockhost": "Str?",
       "peerport sockport": "Int?"
     },
     "IO::Poll": {
-      "new": "Self",
+      "new": "__CLASS__",
       "mask poll events": "Int",
       "remove": "Scalar"
     },
     "File::Temp": {
-      "new newdir": "Self",
+      "new newdir": "__CLASS__",
       "filename dirname": "Str"
     },
     "DateTime::Format::Strptime": {
-      "new": "Self",
+      "new": "__CLASS__",
       "parse_datetime": "@DateTime/1",
       "format_datetime": "Str/1"
     },
     "SQL::Translator": {
-      "new": "Self",
+      "new": "__CLASS__",
       "schema": "@SQL::Translator::Schema",
       "translate": "Scalar"
     },
     "IO::Select": {
-      "new": "Self",
+      "new": "__CLASS__",
       "add remove can_read can_write": "Scalar"
     },
     "IO::Dir": {
-      "new": "Self",
+      "new": "__CLASS__",
       "read": "DirectoryEntries",
       "close": "Bool"
     },
     "POSIX::SigSet": {
-      "new": "Self"
+      "new": "__CLASS__"
     },
     "Scope::Guard": {
-      "new": "Self",
+      "new": "__CLASS__",
       "dismiss": "Scalar"
     },
     "Email::MessageID": {
-      "new": "Self",
+      "new": "__CLASS__",
       "as_string": "Str"
     },
     "Cpanel::JSON::XS": {
-      "new canonical ascii utf8 allow_nonref": "Self",
+      "new canonical ascii utf8 allow_nonref": "__CLASS__",
       "encode": "Str/1",
       "decode": "Scalar/1"
     },
     "HTTP::Headers::Fast": {
-      "new clone": "Self",
+      "new clone": "__CLASS__",
       "header content_type": "Str?",
       "push_header remove_header": "Scalar/1"
     },

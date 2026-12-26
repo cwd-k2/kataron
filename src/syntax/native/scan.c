@@ -3,28 +3,6 @@
  * Only delimiters and ranges belong here, never judgments about types. */
 #include "cursor.h"
 
-int kt_variant(const char *src, size_t size, size_t *next, kt_part *out) {
-    if (*next >= size) return 0;
-    Cursor c = {src, size, *next, NULL, 0, 0};
-    skip(&c);
-    out->start = c.i;
-    ident(&c);
-    out->key = c.i;
-    if (out->start == c.i) return 0;
-    skip(&c);
-    out->kind = peek(&c) == '(';
-    if (out->kind && group(&c, '(', ")") <= 0) return 0;
-    out->end = out->kind ? c.i : out->key;
-    skip(&c);
-    if (c.i != c.n) {
-        if (!take(&c, '|')) return 0;
-        skip(&c);
-        if (c.i == c.n) return 0;
-    }
-    *next = c.i;
-    return 1;
-}
-
 static int annotation(Cursor *c, size_t key, const char *stops, int arg) {
     skip(c);
     size_t start = c->i;
@@ -88,8 +66,27 @@ int kt_scan(const char *word, size_t len, const char *src, size_t size,
             kt_part *out, size_t capacity, size_t *end) {
     Cursor cursor = {src, size, 0, out, capacity, 0}, *c = &cursor;
 #define WORD(x) (len == sizeof(x)-1 && !memcmp(word, x, len))
-    if (WORD("sub") || WORD("my")) {
-        TRY(binding(c, WORD("sub")));
+    if (WORD("field")) {
+        skip(c);
+        size_t key=c->i;
+        if (!take(c,'$')) return missing(c);
+        ident(c);
+        skip(c);
+        size_t start=c->i;
+        if (!take(c,':') || peek(c)==':') return KT_DECLINE;
+        skip(c);
+        /* Native lowercase attributes such as :param belong to Perl.
+         * A type annotation ends at the first attribute or initializer. */
+        if (starts(c,"param") || starts(c,"reader") || starts(c,"writer"))
+            return KT_DECLINE;
+        TRY(until(c,":=;}",1));
+        while (starts(c,"::")) {
+            c->i+=2;
+            TRY(until(c,":=;}",1));
+        }
+        part(c,'v',start,key);
+    } else if (WORD("sub") || WORD("method") || WORD("my")) {
+        TRY(binding(c, !WORD("my")));
     } else if (WORD("validate") || WORD("resolve")) {
         TRY(group(c, '<', ">"));
         skip(c);
@@ -102,10 +99,35 @@ int kt_scan(const char *word, size_t len, const char *src, size_t size,
         part(c, 'w', 0, 0);
         TRY(until(c, "}", 0));
         part(c, '}', c->i, 0);
-    } else if (WORD("data") || WORD("def") || WORD("impl")) {
+    } else if (WORD("def") || WORD("impl")) {
         skip(c);
         size_t start = c->i;
         if (starts(c, "=>") || peek(c) == '(') return KT_DECLINE;
+        /* A package contract has no value-level body. Its closing brace
+         * terminates the declaration even without a semicolon. */
+        Cursor head = *c;
+        ident(&head);
+        if (WORD("def") && head.i - start == sizeof("__PACKAGE__") - 1 &&
+            starts(c, "__PACKAGE__")) {
+            c->i = head.i;
+            skip(c);
+            if (peek(c) == '<') {
+                c->i++;
+                TRY(until(c, ">", 1));
+                c->i++;
+            }
+            if (!take(c, ':')) return missing(c);
+            skip(c);
+            ident(c);
+            skip(c);
+            if (take(c, '{')) {
+                TRY(until(c, "}", 1));
+                c->i++;
+            } else if (peek(c) != ';') return missing(c);
+            part(c, 'd', start, c->i);
+            *end = c->i;
+            return 1;
+        }
         TRY(until(c, ";}", 0));
         const char *eq = memchr(src+start, '=', c->i-start);
         if (!eq) return KT_DECLINE;

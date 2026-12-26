@@ -16,7 +16,7 @@ impl Emitter<'_> {
     ) -> Result<String, String> {
         let sig = self.annotations.signature(n.span().start)?;
         let name = n.field("name").map_or("closure", Expr::text);
-        if self.native && native::eligible(n, body, &sig) {
+        if self.native && !late_result(n) && native::eligible(n, body, &sig) {
             self.bind_native(n, name, &sig)?;
             return Ok("($Kataron::Runtime::current // +{})".into());
         }
@@ -82,10 +82,25 @@ impl Emitter<'_> {
                     "die \"Kataron: {name} return requires list context\\n\" if defined(wantarray) && !wantarray; "
                 );
             }
-            let check = format!(
-                "{rt}->result({},{env},'{name} return'",
+            let result = if late_result(n) {
+                // Capture the original invocant before the method can rebind it.
+                let class = if n.native_method() {
+                    "__CLASS__".to_owned()
+                } else {
+                    let var = source::params(n)
+                        .first()
+                        .and_then(|p| p.child("scalar"))
+                        .ok_or("missing receiver")?
+                        .text();
+                    format!("(ref({var}) || {var})")
+                };
+                let saved = format!("$__kataron_class_{start}");
+                before += &format!(" my {saved}={class}; ");
+                crate::schema::receiver_descriptor(&sig.ret, self.checked, &saved)?
+            } else {
                 descriptor(&sig.ret, self.checked)?
-            );
+            };
+            let check = format!("{rt}->result({result},{env},'{name} return'");
             self.edits.at(range.start + 1, before);
             super::returns::guard(self.edits, body, check, tuple);
         } else {
@@ -175,4 +190,9 @@ fn single_value(block: Expr<'_>) -> Option<Expr<'_>> {
         return item.first();
     }
     Some(item)
+}
+
+fn late_result(n: Expr<'_>) -> bool {
+    n.header()
+        .is_some_and(|h| h.result.as_deref() == Some("__CLASS__"))
 }

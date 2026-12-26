@@ -11,10 +11,25 @@ impl Check<'_> {
         if self.idx.contains_key(target) {
             return None;
         }
-        let binding = self.idx.get(&format!("#named:{target}"))?;
-        let Record(fields) = &binding.sig.args[0] else {
+        let (owner, name) = target.rsplit_once("::")?;
+        let mut signatures = self
+            .hierarchy
+            .lineage(owner)
+            .filter_map(|class| self.idx.get(&format!("#named:{class}::{name}")));
+        let binding = signatures.next()?;
+        let mut bindings = Bindings::new();
+        let Record(mut fields) = binding.sig.args.first()?.clone() else {
             return None;
         };
+        if binding.generated == Some(index::Accessor::Constructor) {
+            for parent in signatures {
+                if let Some(Record(base)) = parent.sig.args.first() {
+                    for (key, field) in base {
+                        fields.entry(key.clone()).or_insert_with(|| field.clone());
+                    }
+                }
+            }
+        }
         self.body.effects.mark_unknown();
         let mut seen = BTreeSet::new();
         let mut dynamic = !args.len().is_multiple_of(2);
@@ -28,7 +43,13 @@ impl Check<'_> {
             };
             let got = self.expr(*value);
             if let Some((want, _)) = fields.get(key) {
-                self.check_arg(*value, want, &got, &format!("{target} argument {key}"));
+                want.bind(&got, &mut bindings);
+                self.check_arg(
+                    *value,
+                    &want.subst(&bindings),
+                    &got,
+                    &format!("{target} argument {key}"),
+                );
             } else {
                 self.out.emit(
                     pair[0].span(),
@@ -42,7 +63,7 @@ impl Check<'_> {
             self.out
                 .emit(origin.span(), "Unchecked", "dynamic named arguments");
         } else {
-            for (key, (_, optional)) in fields {
+            for (key, (_, optional)) in &fields {
                 if !optional && !seen.contains(key.as_str()) {
                     self.out.emit(
                         origin.span(),
@@ -52,6 +73,13 @@ impl Check<'_> {
                 }
             }
         }
-        Some(binding.sig.ret.clone())
+        let mut result = binding.sig.ret.subst(&bindings);
+        if name == "new" && binding.generated == Some(index::Accessor::Constructor) {
+            match &mut result {
+                Object(c) | Generic(c, _) => *c = owner.into(),
+                _ => {}
+            }
+        }
+        Some(result)
     }
 }

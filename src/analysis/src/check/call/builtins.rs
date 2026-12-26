@@ -275,6 +275,25 @@ impl Check<'_> {
                         .emit(args[0].span(), "TypeMismatch", "bless needs a reference");
                 }
                 self.bless(n, args);
+                if let Some(identity) = self.instance(n) {
+                    let pkg = match &identity {
+                        index::Instance::Fixed(name) => name.as_str(),
+                        index::Instance::Invocant => &self.pkg,
+                    };
+                    if let Some(class) = self.names.get(pkg).or_else(|| {
+                        (pkg == self.pkg)
+                            .then(|| self.names.get("#layout"))
+                            .flatten()
+                    }) {
+                        let mut substitutions = Bindings::new();
+                        if let Some(layout) = self.idx.get(&format!("#layout:{pkg}")) {
+                            layout.sig.ret.bind(&target, &mut substitutions);
+                            let layout = layout.sig.ret.subst(&substitutions);
+                            self.check_arg(args[0], &layout, &target, "blessed fields");
+                        }
+                        return Some(class.body.subst(&substitutions));
+                    }
+                }
                 Some(target)
             }
             "scalar" if args.len() == 1 => Some(self.scalar(args[0])),

@@ -80,16 +80,14 @@ fn generics_patterns_and_constructors() {
         ("T", TypeParameter, true),
         ("T", TypeParameter, false),
         ("Result", Type, true),
-        ("Ok", EnumMember, true),
+        ("Ok", Function, true),
         ("match", Keyword, false),
     ] {
         assert!(t.contains(&expected), "{expected:?}");
     }
     assert_eq!(
-        t.iter()
-            .filter(|v| **v == ("Ok", EnumMember, false))
-            .count(),
-        2
+        t.iter().filter(|v| **v == ("Ok", Function, false)).count(),
+        1
     );
 }
 

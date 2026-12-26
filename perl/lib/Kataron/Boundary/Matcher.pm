@@ -1,6 +1,7 @@
 package Kataron::Boundary::Matcher;
 use v5.40;
 use Scalar::Util qw(blessed);
+no warnings 'recursion';
 BEGIN { require Kataron::Contract unless defined &Kataron::Contract::valid }
 
 # Bindings are immutable categories or row snapshots. Commit at the outer
@@ -13,10 +14,10 @@ sub matches ($backend, $type, $value, $vars) {
 }
 
 # Perl can report the same stash as Foo or main::Foo once a method
-# in that package has been resolved. Preserve exact nominal equality.
+# in that package has been resolved. Include inherited methods without invoking a custom isa.
 sub _named ($value, $name) {
     my $class = blessed($value) // return 0;
-    return $class eq $name || "main::$class" eq $name;
+    return $class eq $name || "main::$class" eq $name || UNIVERSAL::isa($value, $name);
 }
 
 sub _matches ($backend, $t,$v,$vars,$path = undef) {
@@ -68,35 +69,22 @@ sub _matches ($backend, $t,$v,$vars,$path = undef) {
     if ($tag eq 'scalar') {
         return (ref($v) eq 'SCALAR' || ref($v) eq 'REF') && _matches($backend, Kataron::Contract::scalar_item($t),$$v,$vars,$path);
     }
-    if ($tag eq 'variant') {
-        my $inner = Kataron::Contract::variant_name($t);
-        return ($backend->brand($v) // '') eq $inner unless ref $v;
+    if ($tag eq 'object') {
+        return 0 unless _named($v, Kataron::Contract::object_name($t));
+        return 0 unless Scalar::Util::reftype($v) eq 'HASH';
         $path //= {};
-        my $slot = Kataron::Contract::variant_slot($t);
-        local $path->{types}[$slot] = $t;
-        my %chain;
-        while (1) {
-            return 0 unless _named($v, $inner) && Scalar::Util::reftype($v) eq 'ARRAY';
-            my $shape = Kataron::Contract::variant_cases($t)->{$v->[0]} // return 0;
-            return 0 unless @$v == 1 + @$shape;
-            return 1 unless @$shape;
-
-            # Data constructors take one payload. Follow direct recursive
-            # links iteratively, and scope cycle detection to this branch so
-            # sibling branches can share the same child.
-            my $id = Scalar::Util::refaddr($v);
-            return 0 if $path->{active}{$id};
-            my $payload = $shape->[0];
-            if (Kataron::Contract::is_recursive($payload) && Kataron::Contract::recursive_slot($payload) == $slot) {
-                return 0 if $chain{$id}++;
-                $v = $v->[1];
-                next;
-            }
-            local $path->{active}{$id} = 1;
-            return _matches($backend, $payload,$v->[1],$vars,$path);
-        }
+        my $id = Scalar::Util::refaddr($v);
+        return 0 if $path->{active}{$id};
+        local $path->{active}{$id} = 1;
+        local $path->{types}[Kataron::Contract::object_slot($t)] = $t;
+        return _matches($backend, Kataron::Contract::object_layout($t), { %$v }, $vars, $path);
     }
-    return _named($v, Kataron::Contract::named_name($t)) if $tag eq 'named';
+    if ($tag eq 'named') {
+        my $name = Kataron::Contract::named_name($t);
+        return _named($v, $name) if ref $v;
+        my $brand = $backend->brand($v) // return 0;
+        return $brand eq $name || $brand eq "main::$name";
+    }
     return ref($v) eq 'CODE' if $tag eq 'CODE';
     if ($tag eq 'record') {
         return 0 unless ref($v) eq 'HASH';

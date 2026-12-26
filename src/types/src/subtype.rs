@@ -116,14 +116,10 @@ impl Solver<'_> {
             (ScalarRef(x), ScalarRef(y)) | (Array(x), Array(y)) | (Hash(x), Hash(y)) => {
                 ("invariance", premise(self, x, y).and(premise(self, y, x)))
             }
-            (Data(n, xs), Data(m, ys)) if n == m && xs.len() == ys.len() => (
-                "variant",
+            (Generic(n, xs), Generic(m, ys)) if n == m && xs.len() == ys.len() => (
+                "generic instance",
                 xs.iter().zip(ys).fold(Ok, |v, (x, y)| {
-                    v.and(match (x, y) {
-                        (None, _) => Ok,
-                        (Some(x), Some(y)) => premise(self, x, y).and(premise(self, y, x)),
-                        _ => Error,
-                    })
+                    v.and(premise(self, x, y)).and(premise(self, y, x))
                 }),
             ),
             (Open(_, r), Open(_, s)) if r != s => ("row mismatch", Error),

@@ -1,8 +1,8 @@
 {
   "listeners": {
     "Mojo::EventEmitter": {
-      "on once": { "position": 1, "inputs": ["Self"] },
-      "catch": { "position": 0, "inputs": ["Self"] }
+      "on once": { "position": 1, "inputs": ["__CLASS__"] },
+      "catch": { "position": 0, "inputs": ["__CLASS__"] }
     }
   },
   "callback_tables": {
@@ -47,7 +47,7 @@
       "request": "@HTTP::Response/1"
     },
     "Mojo::Base": {
-      "new tap": "Self",
+      "new tap": "__CLASS__",
       "attr": "Install/1"
     },
     "Mojo::Transaction": {
@@ -62,12 +62,12 @@
       "content": "@Mojo::Content",
       "body_params": "@Mojo::Parameters",
       "dom": "@Mojo::DOM",
-      "fix_headers finish parse": "Self"
+      "fix_headers finish parse": "__CLASS__"
     },
     "Mojo::Message::Request": {
       "url proxy": "@Mojo::URL",
       "params query_params": "@Mojo::Parameters",
-      "clone": "Self",
+      "clone": "__CLASS__",
       "is_secure is_xhr": "Bool"
     },
     "Mojo::Content": {
@@ -75,10 +75,10 @@
       "asset": "@Mojo::Asset"
     },
     "Mojo::URL": {
-      "clone to_abs base": "Self",
+      "clone to_abs base": "__CLASS__",
       "path": "@Mojo::Path",
       "query": "@Mojo::Parameters",
-      "to_rel": "Self"
+      "to_rel": "__CLASS__"
     },
     "Mojo::UserAgent": {
       "build_tx": "@Mojo::Transaction::HTTP",
@@ -136,19 +136,19 @@
       "headers": "@HTTP::Headers"
     },
     "LWP::UserAgent": {
-      "new clone": "Self",
+      "new clone": "__CLASS__",
       "request simple_request get post head put delete mirror": "@HTTP::Response/1",
       "cookie_jar": "@HTTP::Cookies",
       "default_headers": "@HTTP::Headers",
       "conn_cache": "@LWP::ConnCache"
     },
     "LWP::Protocol": {
-      "create": "Self",
+      "create": "__CLASS__",
       "collect collect_once": "@HTTP::Response",
-      "new": "Self"
+      "new": "__CLASS__"
     },
     "HTTP::Request": {
-      "new clone": "Self",
+      "new clone": "__CLASS__",
       "uri": "@URI",
       "headers": "@HTTP::Headers",
       "method as_string": "Str",
@@ -157,7 +157,7 @@
       "push_header remove_header": "Scalar/1"
     },
     "HTTP::Response": {
-      "new clone": "Self",
+      "new clone": "__CLASS__",
       "headers": "@HTTP::Headers",
       "request": "@HTTP::Request",
       "code": "Int",
@@ -169,20 +169,20 @@
     },
     "HTTP::Headers": {
       "header_field_names": "StringList",
-      "new clone": "Self",
+      "new clone": "__CLASS__",
       "header content_type content_encoding": "Str?",
       "content_length": "Int?",
       "push_header remove_header scan": "Scalar/1",
       "date client_date expires if_modified_since": "Int?"
     },
     "URI": {
-      "new new_abs clone abs rel canonical": "Self",
+      "new new_abs clone abs rel canonical": "__CLASS__",
       "scheme host host_port path query fragment userinfo authority user password path_query": "Str?",
       "port default_port": "Int?",
       "as_string": "Str"
     },
     "Hash::MultiValue": {
-      "new from_mixed": "Self",
+      "new from_mixed": "__CLASS__",
       "get get_all set add mixed flatten": "Scalar"
     },
     "Mojo::Headers": {
@@ -194,7 +194,7 @@
       "ua": "@Mojo::UserAgent"
     },
     "Mojo::IOLoop": {
-      "singleton": "Self",
+      "singleton": "__CLASS__",
       "reactor": "@Mojo::Reactor",
       "stream": "@Mojo::IOLoop::Stream"
     },
@@ -217,7 +217,7 @@
       "tx": "@Mojo::Transaction::HTTP"
     },
     "Mojo::Path": {
-      "merge clone": "Self"
+      "merge clone": "__CLASS__"
     },
     "Plack::Util::Headers": {
       "get": "Str?",
@@ -225,11 +225,11 @@
       "exists": "Bool/1"
     },
     "Plack::Component": {
-      "new": "Self",
+      "new": "__CLASS__",
       "to_app": "Code"
     },
     "Mojo::Promise": {
-      "then catch finally clone resolve reject": "Self"
+      "then catch finally clone resolve reject": "__CLASS__"
     },
     "Mojo::IOLoop::Client": {
       "ioloop": "@Mojo::IOLoop"
@@ -238,11 +238,11 @@
       "ioloop": "@Mojo::IOLoop"
     },
     "HTTP::Message": {
-      "new clone": "Self",
+      "new clone": "__CLASS__",
       "headers": "@HTTP::Headers"
     },
     "Mojo::Log": {
-      "context": "Self"
+      "context": "__CLASS__"
     },
     "Mojolicious::Routes::Match": {
       "endpoint": "@Mojolicious::Routes::Route"

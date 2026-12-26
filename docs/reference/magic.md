@@ -30,10 +30,13 @@ Rust resolves the source contracts for both targets. Native output loads the bui
 ## Function boundaries
 
 ```kataron
-data UserId = UserId(Int);
+package UserId {
+    def __PACKAGE__: Type { value: Int }
+    sub unwrap($self): Int { $self->{value} }
+}
 sub forward($id: UserId): UserId { $id }
-my $user = forward(UserId(42));
-say match($user, UserId => sub ($n) { $n });
+my $user = forward(bless {value => 42}, 'UserId');
+say $user->unwrap;
 ```
 
 The argument must be a UserId with an integer payload. A consumed result must satisfy its return contract. A single-value contract, including `Any`, requires exactly one item in list context. Tuple returns require list context. A tuple reference is a single value. Void calls do not validate discarded results. A callback passed through a typed parameter is wrapped to check its arguments and consumed result. Generic variables share a binding environment for each call.
@@ -64,7 +67,7 @@ The native backend associates declarations with lexical ordinals. XS resolves ea
 
 ## Nominal scalars
 
-Use a single-constructor `data` declaration for nominal identity. The standalone backend represents a tagged payload using a blessed reference. The experimental native backend also exercises scalar metadata and mutation invalidation. The historical measurements below apply to that native backend.
+A package owns its constructor. A declared hash layout is checked on blessed hash references, including specialized and recursive members. Opaque and native class instances are checked by class identity. Native `field` annotations inform static checking and add no lexical Magic to private fields. The experimental native backend also exercises scalar metadata and mutation invalidation. The historical measurements below apply to that native backend.
 
 ### Repeated integer stores
 

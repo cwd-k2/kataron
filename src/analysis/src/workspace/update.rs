@@ -140,6 +140,7 @@ impl Snapshot {
             || !self.matches_other_files(ws, changed)
             || !ws.compiled.is_empty()
             || self.hierarchy.changed(changed, ws.docs.get(changed))
+            || self.package_identities_changed(ws, changed)
             || self.global_files.contains(changed)
             || ws.docs.get(changed).is_some_and(global_declarations)
             || self.library_files.get(changed).map(String::as_str)
@@ -157,6 +158,18 @@ impl Snapshot {
                     || r.conflicts.is_empty()
                         && r.issues.iter().any(|d| d.code == "DuplicateDefinition")
             })
+    }
+    // A newly declared class can resolve an annotation in a file that
+    // has no import or call edge yet. Ordinary body edits stay incremental.
+    fn package_identities_changed(&self, ws: &Workspace, path: &str) -> bool {
+        let identities = |doc: Option<&Document>| {
+            let mut classes = crate::types::Names::new();
+            if let Some(doc) = doc {
+                index::classes::declare(path, doc.root(), &mut classes);
+            }
+            classes
+        };
+        identities(self.inputs.docs.get(path)) != identities(ws.docs.get(path))
     }
     // An edit hint is insufficient if the caller staged several changes.
     fn matches_other_files(&self, ws: &Workspace, changed: &str) -> bool {
@@ -185,7 +198,7 @@ impl Snapshot {
         let mut programs = BTreeMap::new();
         let mut declarations = Index::new();
         for module in files.iter().filter_map(|p| self.library_files.get(p)) {
-            self.libraries.remove(module);
+            self.libraries.modules.remove(module);
         }
         if let Some(c) = &candidate
             && let Some(pkg) = self.library_files.get(c.path)

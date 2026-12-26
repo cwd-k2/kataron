@@ -40,8 +40,14 @@ for (0,1) {
 }
 
 # Equality is per invocation and nominal brands participate.
-data Id = Id(Int);
-data Other = Other(Int);
+package Id {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::Id', 'Int') }
+package Other {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::Other', 'Int') }
 sub choose<a: Type>($a: a, $b: a): a { return $a if defined $a; $b }
 sub recursive<a: Type>($x: a, $depth: Int): a {
     if ($depth) {
@@ -75,7 +81,16 @@ is $Kataron::Runtime::current, undef, 'no spilled bindings';
 is $Kataron::Runtime::parameters, undef, 'no spilled parameter names';
 
 def Packet<a: Type>: Type = +{ items: ArrayRef<a>, info?: +{ notes: ArrayRef<Str> } };
-data Option<a: Type> = Yes(a) | No;
+package Yes {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Yes<T: Type>($v: T): Yes<T> { bless {value => $v}, 'Yes' }
+package No {
+    def __PACKAGE__: Type;
+}
+sub No(): No { bless {}, 'No' }
+def Option<T: Type>: Type = Yes<T> | No;
 def Positive: Type = Int { $_ > 0 };
 sub head<a: Type>($p: Packet<a>): a { return $p->{items}[0] }
 sub payload($o: Option<Int>): Option<Int> { return $o }
@@ -99,7 +114,7 @@ eval { lookup({k=>12,other=>'bad'}) };
 like $@, qr/expected hash/;
 is_deeply payload(Yes(1)),Yes(1);
 eval { payload(Yes('bad')) };
-like $@, qr/expected variant/;
+like $@, qr/expected union/;
 is union([1]),1;
 eval { union(['bad']) };
 like $@, qr/expected union/;

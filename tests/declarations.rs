@@ -8,8 +8,18 @@ use Kataron;
 def Id: Type = Int;
 def Pair<a: Type, b: Type>: Type = +{ first: a, second: b };
 def Positive: Type = Id { $_ > 0 };
-data Key = Key(Id);
-data Choice<a: Type, b: Type> = Both(Pair<a, b>) | Neither;
+package Key {
+    def __PACKAGE__: Type { value: Int }
+    sub unwrap($self): Int { $self->{value} }
+}
+sub Key($v: Int): Key { bless {value => $v}, 'Key' }
+package Both {
+    def __PACKAGE__<A: Type, B: Type>: Type { value: +{ first: A, second: B } }
+    sub value($self): +{ first: A, second: B } { $self->{value} }
+}
+sub Both<A: Type, B: Type>($v: +{ first: A, second: B }): Both<A,B> { bless {value => $v}, 'Both' }
+package Neither { def __PACKAGE__: Type; } sub Neither(): Neither { bless {}, 'Neither' }
+def Choice<A: Type, B: Type>: Type = Both<A,B> | Neither;
 def Audit: Effect = axiom();
 def Network: Effect = axiom();
 impl Printable<Int> = axiom();
@@ -42,9 +52,19 @@ fn inline_declarations_agree_with_execution_and_proof_replay() {
     w.insert("app.pl", APP.into());
     let report = &w.analyze()["app.pl"];
     assert!(report.issues().is_empty(), "{report:?}");
-    assert_eq!(report.evidence().len(), 5);
-    assert_eq!(report.evidence()[4].goal, "main::copy_id [Pure]");
-    for proof in &report.evidence()[..4] {
+    assert!(
+        report
+            .evidence()
+            .iter()
+            .any(|p| p.goal == "main::copy_id [Pure]")
+    );
+    let proofs: Vec<_> = report
+        .evidence()
+        .iter()
+        .filter(|p| !p.goal.ends_with("[Pure]"))
+        .collect();
+    assert_eq!(proofs.len(), 4);
+    for proof in proofs {
         assert!(APP[proof.span.clone()].starts_with("def "));
     }
     let proofs = Certificates::from([("app.pl".into(), report.evidence().to_vec())]);
@@ -162,7 +182,7 @@ UNITCHECK {
     impl<A: Type> Printable<ArrayRef<A>> = axiom() where Printable<A>;
 }
 {
-    data Choice<A: Type> = Found(A) | Missing;
+    def Choice<A: Type>: Type = A | Undef;
     def check: IsSubtype<Generated, Num> = auto_prove();
 }
 sub fetch($id: Generated): Local {

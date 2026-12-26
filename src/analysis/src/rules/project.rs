@@ -40,6 +40,16 @@ fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
         },
     }
 }
+// A rule may identify the declaring package by name without knowing
+// its type parameters. Use the same identity as a source declaration.
+fn local_instance(ty: Ty, pkg: &str, names: &Names) -> Ty {
+    if matches!(&ty, Named(name) if name==pkg)
+        && let Some(class) = names.get("__PACKAGE__")
+    {
+        return class.body.clone();
+    }
+    ty
+}
 type NamedParams = BTreeMap<String, (Location, Fields, Ty)>;
 fn apply(
     db: &super::Database,
@@ -78,7 +88,7 @@ fn apply(
         };
         let types = types
             .iter()
-            .map(|t| super::calls::decode(t, names))
+            .map(|t| super::calls::decode(t, names).map(|t| local_instance(t, pkg, names)))
             .collect::<Result<Vec<_>>>()?;
         let id = format!("{pkg}::{name}");
         if idx.contains_key(&id) || bindings.contains_key(&id) {
@@ -110,7 +120,7 @@ fn apply(
             "required" => false,
             _ => return Err("invalid parameter mode".into()),
         };
-        let ret = super::calls::decode(ret, names)?;
+        let ret = local_instance(super::calls::decode(ret, names)?, pkg, names);
         let id = format!("{pkg}::{name}");
         if params
             .get(&id)
@@ -147,13 +157,14 @@ pub(crate) fn project(
     names: &BTreeMap<String, Names>,
     idx: &mut Index,
     out: &mut Report,
-) -> BTreeSet<usize> {
+) -> (BTreeSet<usize>, Vec<crate::Span>) {
     let mut consumed = BTreeSet::new();
+    let mut pending = vec![];
     if !["declaration", "arg", "use", "imported", "pairs"]
         .iter()
         .any(|k| rules.needs.contains(*k))
     {
-        return consumed;
+        return (consumed, pending);
     }
     let locals = statements
         .iter()
@@ -183,8 +194,8 @@ pub(crate) fn project(
                     }
                     let matched = apply(&db, path, pkg, &args, &names[pkg], idx, &mut params)?;
                     if !matched && db.rows("recognize").next().is_some() {
-                        out.emit(call.span(), "Unchecked", "no matching declaration rule");
-                        return Ok(true);
+                        // A built-in declaration can still describe this call.
+                        pending.push(call.span());
                     }
                     Ok(matched)
                 });
@@ -199,10 +210,11 @@ pub(crate) fn project(
         }
     }
     for (id, (def, fields, ret)) in params {
-        idx.insert(
-            format!("#named:{id}"),
-            function(def, vec![Record(fields)], ret, 1),
-        );
+        let mut binding = function(def, vec![Record(fields)], ret, 1);
+        if id.ends_with("::new") && binding.sig.ret.class_name().is_some() {
+            binding.generated = Some(crate::index::Accessor::Constructor);
+        }
+        idx.insert(format!("#named:{id}"), binding);
     }
-    consumed
+    (consumed, pending)
 }

@@ -49,9 +49,9 @@ sub result ($class, $type,$vars,$label,@result) {
 }
 
 sub dispatch ($class, $value,%arms) {
-    my ($tag,@payload)=ref($value) ? @$value : $class->unpack_variant($value);
+    my $tag = ref($value) || die "Kataron: expected object\n";
     die "Kataron: missing arm $tag\n" unless $arms{$tag};
-    return $arms{$tag}->(@payload);
+    return $arms{$tag}->($value);
 }
 sub validate ($class, $type,$ok,$err,$v) {
     return $class->matches($type,$v,+{}) ? $ok->($v) : $err->(bless [],'ValidationError');

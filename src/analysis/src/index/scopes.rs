@@ -26,7 +26,7 @@ pub(crate) fn register_scopes(doc: &Document, path: &str, out: &mut Report) {
     }
     let Some(c) = root.contracts() else { return };
     for (span, text, _) in c.terms.values() {
-        if let Some((head, _)) = text.split_once('=')
+        if let Some((head, _)) = text.split_once(['=', '{', ';'])
             && let Some((_, list)) = head.split_once('<')
             && let Some((list, _)) = list.rsplit_once('>')
         {

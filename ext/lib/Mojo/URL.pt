@@ -1,12 +1,12 @@
 package Mojo::URL;
 
-sub new($class: Str | Self, $url: Str = undef): Self;
-sub clone($self: Self): Self;
-sub parse($self: Self, $url: Str): Self;
-sub is_abs($self: Self): Bool;
-sub to_abs($self: Self, $base: Self = undef): Self;
-sub protocol($self: Self): Str;
-sub username($self: Self): Str | Undef;
-sub password($self: Self): Str | Undef;
-sub to_string($self: Self): Str;
-sub to_unsafe_string($self: Self): Str;
+sub new($class: Str | __PACKAGE__, $url: Str = undef): __PACKAGE__;
+sub clone($self: __PACKAGE__): __PACKAGE__;
+sub parse($self: __PACKAGE__, $url: Str): __PACKAGE__;
+sub is_abs($self: __PACKAGE__): Bool;
+sub to_abs($self: __PACKAGE__, $base: __PACKAGE__ = undef): __PACKAGE__;
+sub protocol($self: __PACKAGE__): Str;
+sub username($self: __PACKAGE__): Str | Undef;
+sub password($self: __PACKAGE__): Str | Undef;
+sub to_string($self: __PACKAGE__): Str;
+sub to_unsafe_string($self: __PACKAGE__): Str;

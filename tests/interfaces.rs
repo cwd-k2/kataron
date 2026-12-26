@@ -413,7 +413,7 @@ fn interface_self_requires_class_evidence_in_the_implementation() {
         let mut w = Workspace::default();
         w.insert(
             "Client.pt",
-            "package Client; sub new($class: Str): Self;".into(),
+            "package Client; sub new($class: Str): __PACKAGE__;".into(),
         );
         w.insert(
             "Client.pm",

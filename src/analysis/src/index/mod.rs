@@ -1,7 +1,7 @@
 mod annotations;
 pub(crate) mod contract;
 pub use annotations::Annotations;
-mod data;
+pub(crate) mod classes;
 mod generated;
 pub(crate) mod hierarchy;
 pub(crate) mod interfaces;

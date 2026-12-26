@@ -10,7 +10,7 @@ fn bind<'a>(
     rules: &Rules,
     reports: &mut Reports,
 ) -> Bound<'a> {
-    let mut libraries = extension::Libraries::new();
+    let mut libraries = extension::Libraries::from_docs(docs);
     let mut bindings = BTreeMap::new();
     extension::populate(
         &mut libraries,

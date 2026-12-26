@@ -188,7 +188,7 @@ impl TryFrom<String> for Contract {
             None => (raw.as_str(), None),
         };
         let result = match name {
-            "Self" => Outcome::Invocant,
+            "__CLASS__" => Outcome::Invocant,
             "Never" => Outcome::Throws,
             "Header" => Outcome::Header,
             "CheckedInstance" => Outcome::CheckedInstance,

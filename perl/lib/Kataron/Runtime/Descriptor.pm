@@ -9,8 +9,9 @@ our @EXPORT_OK = qw(native_type);
 sub native_type ($t, $generic, $registry) {
     die "Kataron: invalid contract descriptor\n" unless Kataron::Contract::valid($t);
     my $tag = Kataron::Contract::kind($t);
-    if (Kataron::Contract::is_variant($t)) {
-        my $name = Kataron::Contract::variant_name($t);
+    if (Kataron::Contract::is_named($t)) {
+        my $name = Kataron::Contract::named_name($t);
+        $name = "main::$name" if $name !~ /::/ && $registry->constructor("main::$name");
         return "#$name" if $registry->constructor($name);
     }
     return '$' . Kataron::Contract::var_name($t) if Kataron::Contract::is_var($t);

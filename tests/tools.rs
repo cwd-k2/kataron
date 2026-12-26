@@ -372,12 +372,17 @@ fn editor_rechecks_implicit_parameters_and_type_applications() {
     let uri = Url::from_file_path(std::env::temp_dir().join("families.pl"))
         .unwrap()
         .to_string();
-    let source = "use Kataron; data Result<A: Type, E: Type> = Ok(A) | Err(E);\nsub wrap<A: Type>[Pure]($x: A): Result<A, Str> { Ok($x) }\nmy $r: Result<Int, Str>=wrap(42);";
+    let source = concat!(
+        "use Kataron; ",
+        include_str!("fixtures/packages/result.pl"),
+        "\nsub wrap<A: Type>[Pure]($x: A): Result<A, Str> { Ok($x) }\nmy $r: Result<Int, Str>=wrap(42);"
+    );
+    let wrap_line = source[..source.find("sub wrap").unwrap()].lines().count();
     let mut messages = vec![
         json!({"id":1,"method":"initialize","params":{"capabilities":{}}}),
         json!({"method":"initialized","params":{}}),
         json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"text":source,"languageId":"perl"}}}),
-        json!({"id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":1,"character":5}}}),
+        json!({"id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":wrap_line,"character":5}}}),
         json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":source.replace("wrap(42)","wrap('wrong')")}]}}),
         json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":3},"contentChanges":[{"text":source.replace("Result<A, Str>","Result<B, Str>")}]}}),
         json!({"id":3,"method":"shutdown","params":null}),
@@ -390,7 +395,7 @@ fn editor_rechecks_implicit_parameters_and_type_applications() {
     let details = replies.iter().find(|v| v["id"] == 2).unwrap()["result"]["contents"]["value"]
         .as_str()
         .unwrap();
-    assert!(details.contains("(A) -> main::Result<A, Str>"), "{details}");
+    assert!(details.contains("(A) -> Err<Str> | Ok<A>"), "{details}");
     let issues = |version: usize| {
         &replies
             .iter()

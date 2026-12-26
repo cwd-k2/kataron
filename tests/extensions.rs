@@ -168,7 +168,7 @@ fn object_inputs_and_successful_reads_have_separate_contracts() {
         "{reports:?}"
     );
     for (name, ty) in [
-        ("$line", "LineItem"),
+        ("$line", "Object<LineItem>"),
         ("$sku", "Str"),
         ("$quantity", "Int"),
         ("$updated", "Int"),

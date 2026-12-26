@@ -134,6 +134,14 @@ impl Check<'_> {
     fn read(&mut self, n: Expr<'_>) -> Ty {
         let key = self.program.binding(n);
         let Some(slot) = self.env.get(&key) else {
+            if self.body.native_method {
+                if n.text() == "$self" {
+                    return self.names["__PACKAGE__"].body.clone();
+                }
+                if let Some(ty) = self.names.get(&format!("#field:{}", n.text())) {
+                    return ty.body.clone();
+                }
+            }
             return self.incoming(&key);
         };
         if slot.is_implicit() {

@@ -1,7 +1,7 @@
 # Generated from perl/contract.json by kataron-dev contract. Do not edit.
 package Kataron::Contract;
 use v5.40;
-use constant ABI => '1-0a9cd6f6c3ea129ecf17640d411b33daac28ba787903822cfeada6c4a2474942';
+use constant ABI => '1-1f2ca00d5c10d0bfd46437924c113f99662735e05d59bed2b6c3aff388850e47';
 sub assert_abi ($id) { die "Kataron: descriptor ABI mismatch\n" unless $id eq ABI }
 sub is_any ($d) { $d->[0] eq 'Any' }
 sub is_int ($d) { $d->[0] eq 'Int' }
@@ -25,6 +25,10 @@ sub intersection_members ($d) { @$d[1..$#$d] }
 sub is_intersection ($d) { $d->[0] eq 'intersection' }
 sub named_name ($d) { $d->[1] }
 sub is_named ($d) { $d->[0] eq 'named' }
+sub object_name ($d) { $d->[1] }
+sub object_layout ($d) { $d->[2] }
+sub object_slot ($d) { $d->[3] }
+sub is_object ($d) { $d->[0] eq 'object' }
 sub record_fields ($d) { $d->[1] }
 sub record_row ($d) { $d->[2] }
 sub is_record ($d) { $d->[0] eq 'record' }
@@ -44,10 +48,6 @@ sub union_members ($d) { @$d[1..$#$d] }
 sub is_union ($d) { $d->[0] eq 'union' }
 sub var_name ($d) { $d->[1] }
 sub is_var ($d) { $d->[0] eq 'var' }
-sub variant_name ($d) { $d->[1] }
-sub variant_cases ($d) { $d->[2] }
-sub variant_slot ($d) { $d->[3] }
-sub is_variant ($d) { $d->[0] eq 'variant' }
 sub field_optional ($f) { $f->[0] }
 sub field_value ($f) { $f->[1] }
 sub atom ($tag) { $tag =~ /\A(?:Any|Int|Num|Str|Bool|Undef|Never|Void)\z/ }
@@ -68,6 +68,7 @@ sub valid ($d) {
     return @$d == 2 if $tag eq 'hash';
     return @$d >= 2 if $tag eq 'intersection';
     return @$d == 2 if $tag eq 'named';
+    return @$d == 4 if $tag eq 'object';
     return @$d == 3 || @$d == 2 if $tag eq 'record';
     return @$d == 2 if $tag eq 'recursive';
     return @$d == 4 if $tag eq 'refined';
@@ -76,7 +77,6 @@ sub valid ($d) {
     return @$d == 2 if $tag eq 'tuple_ref';
     return @$d >= 2 if $tag eq 'union';
     return @$d == 2 if $tag eq 'var';
-    return @$d == 4 if $tag eq 'variant';
     return 0;
 }
 sub kind ($d) { $d->[0] }

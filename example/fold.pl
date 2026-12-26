@@ -1,6 +1,16 @@
 use Kataron;
 
-data Tree<T: Type> = Leaf(T) | Branch(TupleRef<Tree<T>, Tree<T>>);
+package Leaf {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Leaf<T: Type>($v: T): Leaf<T> { bless {value => $v}, 'Leaf' }
+package Branch {
+    def __PACKAGE__<T: Type>: Type { value: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> }
+    sub value($self): TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> { $self->{value} }
+}
+sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless {value => $v}, 'Branch' }
+def Tree<T: Type>: Type = Leaf<T> | Branch<T>;
 
 sub fold<T: Type, U: Type, E: Effect>[E](
     $tree: Tree<T>,
@@ -8,8 +18,9 @@ sub fold<T: Type, U: Type, E: Effect>[E](
     $merge: [E](U, U) -> U
 ): U {
     match($tree,
-        Leaf => sub ($x) { $leaf->($x) },
-        Branch => sub ($pair) {
+        Leaf => sub ($x) { $leaf->($x->value) },
+        Branch => sub ($branch) {
+            my $pair = $branch->value;
             $merge->(fold($pair->[0], $leaf, $merge),
                      fold($pair->[1], $leaf, $merge))
         },

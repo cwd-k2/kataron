@@ -6,6 +6,7 @@ mod backedge;
 mod callback;
 mod caught;
 mod guards;
+mod instances;
 mod iteration;
 mod length;
 pub(super) mod nested;
@@ -122,6 +123,18 @@ impl Check<'_> {
         let digits = (*ty != Undef).then(|| reachable.is_some_and(|v| self.digit_string(v)));
         let path = reachable.and_then(|v| self.projection(v));
         let class = reachable.and_then(|v| self.instance(v));
+        if self.body.late_result
+            && let Some(expr) = reachable
+            && (ty.class_name().is_some() || matches!(class, Some(index::Instance::Fixed(_))))
+            && !self.dynamic_receiver(expr)
+            && class != Some(index::Instance::Invocant)
+        {
+            self.out.emit(
+                expr.span(),
+                "TypeMismatch",
+                "__CLASS__ return must preserve the receiver class",
+            );
+        }
         self.body.result.record(ty, path, class, digits);
         let Some(expected) = self.body.result.expected.clone() else {
             return;
@@ -363,11 +376,31 @@ impl Check<'_> {
         let mut left_facts = std::mem::replace(&mut self.body.flow.facts, initial);
         self.body.flow.facts.add(cond.text(), inverted);
         self.refine(cond, inverted);
+        let residual = (cond.get("operator") == "isa")
+            .then(|| {
+                let var = cond.field("left")?;
+                self.env
+                    .get(&self.program.binding(var))
+                    .map(|s| s.current.clone())
+            })
+            .flatten();
         let b = if let Some(no) = rest.first() {
             self.arm(*no, tail)
+        } else if residual == Some(Never) {
+            Never
         } else {
             if tail {
-                self.check_result(None, n, &Undef, false)
+                if let Some(t) =
+                    residual.filter(|t| t.class_name().is_some() || matches!(t, Union(_)))
+                    && self.body.result.expected.as_ref().is_some_and(|ret| {
+                        !matches!(ret, Void) && ret.accepts(&Undef) == Verdict::Error
+                    })
+                {
+                    self.out
+                        .emit(n.span(), "NonExhaustive", format!("missing return for {t}"))
+                } else {
+                    self.check_result(None, n, &Undef, false)
+                }
             }
             Undef
         };

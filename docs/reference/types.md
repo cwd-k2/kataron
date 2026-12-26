@@ -75,7 +75,7 @@ For a fresh array reference passed to an `ArrayRef<Int>` parameter, `[map { $_ ?
 
 ## Identity
 
-`def Id: Type = Int;` shares the representation and identity of `Int`. Use `data UserId = UserId(Int);` for a distinct identity, then use [match](syntax.md#constructors-and-matching) to extract its payload. A refinement restricts accepted values without creating a separate constructor.
+`def Id: Type = Int;` shares the representation and identity of `Int`. Use `package UserId { def __PACKAGE__: Type { value: Int } }` for a distinct identity. Construct the value in Perl and expose the operations callers need. A [match](syntax.md#constructors-and-matching) arm receives that object. A refinement restricts accepted values without creating a separate constructor.
 
 ## Lookup evidence
 

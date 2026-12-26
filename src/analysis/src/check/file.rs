@@ -31,11 +31,18 @@ pub(crate) fn file(
         given: vec![],
     };
     for item in root.children() {
-        let saved = item
-            .package_block()
+        let scoped = (item.kind() == "package_statement")
+            .then(|| item.child("block"))
+            .flatten();
+        let saved = (item.package_block() || scoped.is_some())
             .then(|| (c.pkg.clone(), c.env.clone(), c.imports.clone()));
         let mut entries = None;
-        let stmts = if saved.is_some() {
+        let stmts = if let Some(block) = scoped {
+            c.pkg = item.get("name").into();
+            c.names = &scope.packages[&c.pkg];
+            c.imports.clear();
+            block.children()
+        } else if saved.is_some() {
             item.children()
         } else {
             vec![item]

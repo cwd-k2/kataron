@@ -21,6 +21,10 @@ impl Check<'_> {
         let outer = std::mem::take(&mut self.body);
         let assumptions = std::mem::replace(&mut self.given, f.sig.requires.clone());
         self.body.definition = Some(name.span().start);
+        self.body.native_method = n.native_method();
+        self.body.late_result = n
+            .header()
+            .is_some_and(|h| h.result.as_deref() == Some("__CLASS__"));
         let infer_result = !f.annotated || n.header().is_some_and(|h| h.result.is_none());
         // A paired interface is checked after the body has split the
         // wantarray branches. No single expected type applies to both.
@@ -191,8 +195,13 @@ impl Check<'_> {
         }
         for (i, param) in params.iter().enumerate() {
             if let Some(var) = param.child("scalar") {
-                let ty = f.sig.args.get(i).cloned().unwrap_or(Unknown);
-                if i == 0 {
+                let ty = f
+                    .sig
+                    .args
+                    .get(i + usize::from(n.native_method()))
+                    .cloned()
+                    .unwrap_or(Unknown);
+                if i == 0 && !n.native_method() {
                     self.body.params.invocant = Some(var.span().start);
                 }
                 if ty == Unknown && param.field("default").is_none() {
@@ -248,6 +257,8 @@ impl Check<'_> {
                 .or_default()
                 .insert(format!("arg {}: {}", d.source.input + 1, d.label()));
         }
-        f.instance = self.body.result.class.take();
+        if !matches!(f.sig.ret, Object(_) | Generic(..)) {
+            f.instance = self.body.result.class.take();
+        }
     }
 }

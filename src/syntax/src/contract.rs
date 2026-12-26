@@ -47,8 +47,8 @@ fn probe(src: &str, at: usize, word: &str, parts: &mut Vec<Part>) -> Option<Edit
     let tail = &src[base..];
     let (count, end) = scanner::scan(word, tail, parts)?;
     let kind = match word {
-        "sub" => "sub",
-        "my" => "my",
+        "sub" | "method" => "sub",
+        "my" | "field" => "my",
         "where" => "where",
         "resolve" | "validate" => "validate",
         _ => "term",
@@ -164,7 +164,10 @@ fn mask(src: &str, edits: &[Edit]) -> String {
             }
         }
         if edit.kind == "term" {
-            buf[edit.anchor] = b'0'
+            buf[edit.anchor] = b'0';
+            if src[edit.anchor..edit.end].ends_with('}') {
+                buf[edit.anchor + 1] = b';';
+            }
         }
         if edit.kind == "where" {
             buf[edit.anchor] = b'0';
@@ -174,7 +177,7 @@ fn mask(src: &str, edits: &[Edit]) -> String {
     String::from_utf8(buf).expect("whole characters masked")
 }
 pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
-    if !src.contains([':', '<', '[']) && !src.contains("data ") && !src.contains("impl ") {
+    if !src.contains([':', '<', '[']) && !src.contains("impl ") {
         return None;
     }
     let mut edits = vec![];
@@ -195,8 +198,8 @@ pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
             continue;
         }
         match word {
-            "validate" | "resolve" | "sub" | "my" => {}
-            "def" | "impl" | "data" | "where"
+            "validate" | "resolve" | "sub" | "method" | "my" | "field" => {}
+            "def" | "impl" | "where"
                 if src[..at]
                     .trim_end_matches([' ', '\t', '\r'])
                     .ends_with([';', '{', '}', '\n'])
@@ -222,7 +225,9 @@ pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
         let kind = match n.kind() {
             "function_call_expression" => "validate",
             "variable_declaration" => "my",
-            "subroutine_declaration_statement" | "anonymous_subroutine_expression" => "sub",
+            "method_declaration_statement"
+            | "subroutine_declaration_statement"
+            | "anonymous_subroutine_expression" => "sub",
             "expression_statement" => "term",
             _ => "",
         };

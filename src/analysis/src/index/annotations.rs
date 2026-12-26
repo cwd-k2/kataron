@@ -30,12 +30,34 @@ impl Annotations {
         }
         for &(pkg, node) in statements {
             let Some(names) = lookup(pkg) else { continue };
-            let mut stack = vec![(node, outer.to_vec())];
+            if node.kind() == "package_statement" {
+                continue;
+            }
+            let mut params = outer.to_vec();
+            if let Some(class) = names.get("__PACKAGE__") {
+                params.extend(class.params.clone())
+            }
+            let mut stack = vec![(node, params)];
             while let Some((n, mut vars)) = stack.pop() {
                 let at = n.span().start;
                 if let Some(h) = n.header() {
+                    let local;
+                    let scope = if h.result.as_deref() == Some("__CLASS__")
+                        || h.args
+                            .first()
+                            .is_some_and(|t| t.as_deref() == Some("__CLASS__"))
+                    {
+                        let mut bound = names.clone();
+                        if let Some(owner) = names.get("__PACKAGE__") {
+                            bound.insert("__CLASS__".into(), owner.clone());
+                        }
+                        local = bound;
+                        &local
+                    } else {
+                        names
+                    };
                     let sig =
-                        contract::signature(h, names, &vars, crate::source::is_interface(path));
+                        contract::signature(h, scope, &vars, crate::source::is_interface(path));
                     if let Ok(s) = &sig {
                         vars.extend_from_slice(&s.vars);
                     }

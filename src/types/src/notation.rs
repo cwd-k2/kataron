@@ -56,12 +56,9 @@ impl Ty {
                 }
                 format!("+{{ {} }}", fields.join(", "))
             }
-            Data(n, xs) => format!(
+            Generic(n, xs) => format!(
                 "{n}<{}>",
-                xs.iter()
-                    .map(|x| x.as_ref().map_or_else(|| "_".into(), Ty::notation))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                xs.iter().map(Ty::notation).collect::<Vec<_>>().join(", ")
             ),
             Union(ts) => ts.iter().map(Ty::notation).collect::<Vec<_>>().join(" | "),
             EffectSet(es) => es.notation(),

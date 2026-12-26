@@ -98,7 +98,7 @@ The summary counts existing findings. `--verbose` lists them as `[existing]`. JS
 
 ## Direct execution
 
-Place `use Kataron;` before the first annotation in each Perl file. Run it with `perl script.pl` after installing the [Perl extension](../index.md). The XS keyword hook handles annotated `my` and `sub`, including closures, generics, effects and `where`. It skips static definitions and proofs, installs value constructors and executable predicates, and supports `match` and `decide`. It leaves normal Perl argument binding, evaluation order, phases and module loading in place. `no Kataron;` disables the syntax hook in the current lexical scope.
+Place `use Kataron;` before the first annotation in each Perl file. Run it with `perl script.pl` after installing the [Perl extension](../index.md). The XS keyword hook handles annotated `my` and `sub`, including closures, generics, effects and `where`. It skips static definitions and proofs, installs executable predicates, and supports `match` and `decide`. It leaves normal Perl argument binding, evaluation order, phases and module loading in place. `no Kataron;` disables the syntax hook in the current lexical scope.
 
 To annotate one subroutine in an existing module, put the import inside a block. Its syntax and Perl features stay in that block. The named subroutine remains available through the same package.
 

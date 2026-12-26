@@ -11,7 +11,7 @@
 
 When running `perl script.pl`, `use Kataron;` installs a lexical keyword hook. The Perl lexer identifies live keywords. XS uses the same annotation ranges as the static frontend, leaving original phase blocks in place. The default path performs no static analysis. With [explicit flags](../reference/tools.md#direct-execution), compilation of the remaining source happens at the import site. Earlier `BEGIN` blocks have already run and are never replayed. A runtime `require` after CHECK keeps checks without installing new proofs.
 
-The CLI and language server operate on the same source snapshot. A literal `def`, `data` or `impl` needs no Perl phase block. A shared `where` block introduces binders and premises for the enclosed declarations.
+The CLI and language server operate on the same source snapshot. A literal `def` or `impl` needs no Perl phase block. A shared `where` block introduces binders and premises for the enclosed declarations.
 
 ## Generation
 

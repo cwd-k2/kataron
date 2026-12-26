@@ -1,9 +1,9 @@
 package DBI::db;
 use DBI::st qw(Statement Cell);
 our @EXPORT_OK = qw(Database);
-def Database: Type = Self;
+def Database: Type = __PACKAGE__;
 
-sub prepare[IO | Exn | State]($self: Self, $sql: Str, $attr: HashRef<Any> = undef): Statement | Undef;
-sub selectrow_array[IO | Exn | State]($self: Self, $sql: Str | Statement, @options: Any): Context<Cell, Array<Cell>>;
-sub selectrow_arrayref[IO | Exn | State]($self: Self, $sql: Str | Statement, @options: Any): ArrayRef<Cell> | Undef;
-sub selectrow_hashref[IO | Exn | State]($self: Self, $sql: Str | Statement, @options: Any): HashRef<Cell> | Undef;
+sub prepare[IO | Exn | State]($self: __PACKAGE__, $sql: Str, $attr: HashRef<Any> = undef): Statement | Undef;
+sub selectrow_array[IO | Exn | State]($self: __PACKAGE__, $sql: Str | Statement, @options: Any): Context<Cell, Array<Cell>>;
+sub selectrow_arrayref[IO | Exn | State]($self: __PACKAGE__, $sql: Str | Statement, @options: Any): ArrayRef<Cell> | Undef;
+sub selectrow_hashref[IO | Exn | State]($self: __PACKAGE__, $sql: Str | Statement, @options: Any): HashRef<Cell> | Undef;

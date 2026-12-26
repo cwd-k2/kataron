@@ -41,13 +41,12 @@ macro_rules! runtime_policy {
         use kataron::types::Ty;
         pub(crate) fn slot_type(ty: &Ty) -> bool { matches!(ty, $(Ty::$slot)|+) }
         pub(crate) fn proof_type(ty: &Ty) -> bool { matches!(ty, $(Ty::$proof)|+) }
-        pub(crate) fn brand_type(ty: &Ty) -> bool { matches!(ty, $(Ty::$brand)|+) }
         pub(crate) fn requires_wrapper(kind: &str) -> bool { matches!(kind, $($kind)|+) }
     };
 }
 mod wire;
 use wire::Wire;
-pub(crate) use wire::{brand_type, proof_type, requires_wrapper, slot_type};
+pub(crate) use wire::{proof_type, requires_wrapper, slot_type};
 
 /// Imports use installed modules. Standalone programs embed their matching
 /// boundary sources and need no external version negotiation.
@@ -63,18 +62,28 @@ pub(super) fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'"))
 }
 pub(super) fn descriptor(ty: &Ty, checked: &Checked<'_>) -> Result<String, String> {
-    build(ty, checked, &mut vec![], 0)
+    build(ty, checked, &mut vec![], 0, None)
+}
+/// Only the outer instance is late-bound. Nested layout types stay lexical.
+pub(super) fn receiver_descriptor(
+    ty: &Ty,
+    checked: &Checked<'_>,
+    class: &str,
+) -> Result<String, String> {
+    ty.class_name().ok_or("invalid __CLASS__ return")?;
+    build(ty, checked, &mut vec![], 0, Some(class))
 }
 fn build(
     ty: &Ty,
     checked: &Checked<'_>,
     parents: &mut Vec<Ty>,
     depth: usize,
+    receiver: Option<&str>,
 ) -> Result<String, String> {
     if depth >= 64 {
         return Err("runtime descriptor nesting limit".into());
     }
-    let mut child = |t: &Ty| build(t, checked, parents, depth + 1);
+    let mut child = |t: &Ty| build(t, checked, parents, depth + 1, None);
     let mut list = |ts: &[Ty]| {
         ts.iter()
             .map(&mut child)
@@ -135,51 +144,33 @@ fn build(
         TupleRef(ts) => Wire::TupleRef {
             items: format!("[{}]", list(ts)?),
         },
-        Named(name) | Data(name, _) => {
-            // A recursive edge must reuse the exact specialization. An
-            // outer Box<Box<Int>> is distinct from its child Box<Int>.
+        Named(name) | Object(name) | Generic(name, _) => {
             if let Some(slot) = parents.iter().position(|outer| outer == ty) {
                 return Ok(Wire::Recursive {
                     slot: slot.to_string(),
                 }
                 .render());
             }
-            // Changing the parameter on every recursive step can produce
-            // an infinite family of successively larger specializations.
             if !ty.within_budget() {
                 return Err("runtime type expansion limit".into());
             }
-            let slot = parents.len();
-            parents.push(ty.clone());
-            let mut variants = vec![];
-            for (tag, variant) in checked.variants(name) {
-                let sig = if let Data(_, args) = ty {
-                    let bindings = variant
-                        .vars
-                        .iter()
-                        .cloned()
-                        .zip(args.iter().map(|x| x.clone().unwrap_or(Any)))
-                        .collect();
-                    variant.subst(&bindings)
-                } else {
-                    variant.clone()
-                };
-                let payload = sig
-                    .args
-                    .iter()
-                    .map(|t| build(t, checked, parents, depth + 1))
-                    .collect::<Result<Vec<_>, _>>()?;
-                variants.push(format!("{}=>[{}]", quote(tag), payload.join(",")))
-            }
-            parents.pop();
-            if variants.is_empty() {
-                Wire::Named { name: quote(name) }
-            } else {
-                Wire::Variant {
-                    name: quote(name),
-                    cases: format!("+{{{}}}", variants.join(",")),
+            let args = match ty {
+                Generic(_, xs) => xs.as_slice(),
+                _ => &[],
+            };
+            let identity = receiver.map_or_else(|| quote(name), str::to_owned);
+            if let Some(fields) = checked.layout(name, args) {
+                let slot = parents.len();
+                parents.push(ty.clone());
+                let layout = build(&fields, checked, parents, depth + 1, None)?;
+                parents.pop();
+                Wire::Object {
+                    name: identity,
+                    layout,
                     slot: slot.to_string(),
                 }
+            } else {
+                Wire::Named { name: identity }
             }
         }
         _ => return Err(format!("no executable contract for {}", ty.notation())),

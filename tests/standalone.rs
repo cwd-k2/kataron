@@ -176,8 +176,10 @@ fn lexical_rows_and_alias_locations() {
 
 #[test]
 fn static_terms_validation_and_effects() {
-    let families =
-        "data Option<T: Type> = Some(T) | None; data Result<T: Type,E: Type> = Ok(T) | Err(E);";
+    let families = concat!(
+        include_str!("fixtures/packages/option.pl"),
+        include_str!("fixtures/packages/result.pl")
+    );
     for i in [5, 6, 7, 8, 9, 10, 12, 13] {
         // The reference explicitly reuses definitions between fragments.
         let prefix = match i {
@@ -458,7 +460,15 @@ fn partial_signatures_keep_inferred_slots() {
 #[test]
 fn imported_types_in_rules_and_nominal_constructors() {
     let mut w = Workspace::default();
-    w.insert("Types.pm","package Types; our @EXPORT_OK=qw(Id Option Some None); def Id: Type = Int; data Option<T: Type> = Some(T) | None; 1;".into());
+    w.insert(
+        "Types.pm",
+        concat!(
+            "package Types; our @EXPORT_OK=qw(Id Option Some None); def Id: Type = Int; ",
+            include_str!("fixtures/packages/option.pl"),
+            " 1;"
+        )
+        .into(),
+    );
     w.insert(
         "check.pl",
         "use Types qw(Id Option Some None);

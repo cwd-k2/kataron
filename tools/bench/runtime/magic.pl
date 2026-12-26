@@ -3,7 +3,10 @@ use Time::HiRes qw(clock_gettime CLOCK_PROCESS_CPUTIME_ID);
 use Config;
 use Kataron;
 
-data UserId = UserId(Int);
+package UserId {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::UserId', 'Int') }
 sub plain ($x) { $x + 1 }
 sub checked($x: Int): Int { $x + 1 }
 sub identity($x: UserId): UserId { $x }

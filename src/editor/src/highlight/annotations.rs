@@ -14,10 +14,6 @@ pub(super) fn collect(doc: &Document, bindings: &Bindings<'_>, out: &mut Vec<Hig
             Part::Comment => Comment,
             Part::Variable => Variable,
             Part::Name => match name {
-                _ if bindings.report.constructor_at(span.start).is_some() => {
-                    declaration = true;
-                    EnumMember
-                }
                 _ if symbol.is_some_and(|s| matches!(s.ty, Ty::Var(_))) => TypeParameter,
                 _ if symbol.is_some_and(
                     |s| matches!(&s.ty, Ty::Static(v) if matches!(**v, Static::Value(Ty::Fn(_)))),
@@ -30,7 +26,10 @@ pub(super) fn collect(doc: &Document, bindings: &Bindings<'_>, out: &mut Vec<Hig
                     declaration = true;
                     Property
                 }
-                "def" | "data" | "where" | "impl" | "axiom" | "auto_prove" | "sub" => Keyword,
+                "def" | "where" | "impl" | "axiom" | "auto_prove" | "sub" | "method" | "field" => {
+                    Keyword
+                }
+                "__PACKAGE__" | "__CLASS__" => Type,
                 _ if name.starts_with(char::is_uppercase) => Type,
                 _ => return,
             },

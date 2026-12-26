@@ -84,6 +84,7 @@ impl Check<'_> {
         }
     }
     pub(in crate::check) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
+        self.refine_instance(cond, truth);
         if let Some(key) = self.successful_capture(cond, truth)
             && let Some(slot) = self.env.get_mut(&key)
         {

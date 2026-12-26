@@ -56,6 +56,11 @@ impl Check<'_> {
             }
             _ => want,
         };
+        if let (Object(expected), Object(actual)) = (want, got)
+            && self.hierarchy.lineage(actual).any(|c| c == expected)
+        {
+            return;
+        }
         if scope == Scope::Current
             && let Object(expected) = want
             && self.has_dispatch_class(n, expected)
@@ -73,6 +78,21 @@ impl Check<'_> {
             }
             ("parenthesized_expression", Array(elem), Array(actual)) => {
                 self.expect(n, elem, actual, context)
+            }
+            ("anonymous_array_expression", TupleRef(expected), TupleRef(actual))
+                if expected.len() == actual.len()
+                    && n.first().is_some_and(|x| x.list().len() == actual.len()) =>
+            {
+                for ((item, want), got) in n
+                    .first()
+                    .unwrap()
+                    .list()
+                    .into_iter()
+                    .zip(expected)
+                    .zip(actual)
+                {
+                    self.check_value(item, want, got, context, scope)
+                }
             }
             ("anonymous_array_expression", Array(elem), Array(_)) => {
                 for item in n.first().map_or_else(Vec::new, Expr::list) {

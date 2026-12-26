@@ -107,61 +107,60 @@ impl Check<'_> {
             self.out.emit(
                 n.span(),
                 "InvalidMatch",
-                "expected a value and tag/handler pairs",
+                "expected a value and class/handler pairs",
             );
             return Unknown;
         }
         let value = self.expr(args[0]);
-        let (family, arguments) = match &value {
-            Data(name, args) => (name.as_str(), args.as_slice()),
-            Named(name) => (name.as_str(), &[][..]),
-            _ => ("", &[][..]),
+        let arms = match &value {
+            Union(xs) => xs.as_slice(),
+            ty => std::slice::from_ref(ty),
         };
-        let prefix = format!("#{family}::");
-        let mut missing = self
-            .idx
-            .keys()
-            .filter_map(|k| k.strip_prefix(&prefix))
-            .collect::<BTreeSet<_>>();
+        let mut missing = BTreeMap::<&str, Ty>::new();
+        for arm in arms {
+            let Some(name) = arm.class_name() else {
+                self.out.emit(
+                    args[0].span(),
+                    "InvalidMatch",
+                    "expected a union of package types",
+                );
+                return Unknown;
+            };
+            missing
+                .entry(name)
+                .and_modify(|t| *t = t.clone().join(arm.clone()))
+                .or_insert_with(|| arm.clone());
+        }
         if missing.is_empty() {
             self.out.emit(
                 args[0].span(),
                 "InvalidMatch",
-                format!("expected a tagged value, got {value}"),
+                format!("expected a package instance, got {value}"),
             );
             return Unknown;
         }
         let mut result = Never;
         for pair in args[1..].as_chunks::<2>().0 {
             let tag = pair[0].text().trim_matches(['\'', '"']);
-            if !missing.remove(tag) {
+            let Some(object) = missing.remove(tag) else {
                 self.out.emit(
                     pair[0].span(),
                     "InvalidArm",
-                    format!("unknown or repeated tag {tag}"),
+                    format!("unknown or repeated class {tag}"),
                 );
                 continue;
-            }
-            let constructor = self.idx.get(&format!("{prefix}{tag}")).unwrap();
+            };
             if pair[1].kind() != "anonymous_subroutine_expression" {
                 self.out
                     .emit(pair[1].span(), "InvalidArm", "expected a subroutine");
                 continue;
             }
-            let bindings = constructor
-                .sig
-                .vars
-                .iter()
-                .cloned()
-                .zip(arguments.iter().map(|a| a.clone().unwrap_or(Never)))
-                .collect();
-            let payload = constructor.sig.subst(&bindings).args;
-            if let Fn(sig) = self.closure(pair[1], &payload) {
-                if sig.args.len() != constructor.minimum {
+            if let Fn(sig) = self.closure(pair[1], &[object]) {
+                if sig.args.len() != 1 {
                     self.out.emit(
                         pair[1].span(),
                         "ArityMismatch",
-                        format!("wrong payload count for {tag}"),
+                        format!("expected one object for {tag}"),
                     )
                 }
                 if let Some(effects) = sig.effects {
@@ -178,7 +177,7 @@ impl Check<'_> {
                 "NonExhaustive",
                 format!(
                     "missing {}",
-                    missing.into_iter().collect::<Vec<_>>().join(", ")
+                    missing.into_keys().collect::<Vec<_>>().join(", ")
                 ),
             )
         }

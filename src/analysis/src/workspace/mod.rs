@@ -141,15 +141,15 @@ impl Workspace {
     }
 }
 
-// Source rules, generated constructors and unscoped declarations can
+// Source rules, package contracts and unscoped declarations can
 // contribute definitions outside the exporting package.
 fn global_declarations(doc: &Document) -> bool {
     doc.root().contracts().is_some_and(|c| {
         !c.terms.is_empty()
             && (extension::library(doc.root()).is_none()
-                || c.terms
-                    .values()
-                    .any(|(_, text, _)| text.starts_with("impl") || text.starts_with("data")))
+                || c.terms.values().any(|(_, text, _)| {
+                    text.starts_with("impl") || index::classes::is_contract(text)
+                }))
     })
 }
 

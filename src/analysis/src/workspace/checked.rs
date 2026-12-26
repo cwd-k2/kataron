@@ -37,12 +37,18 @@ impl<'a> Checked<'a> {
         self.resolved.contains_key(name)
     }
 
-    /// Constructors reside in a private namespace in the index.
-    pub fn variants(&self, name: &str) -> impl Iterator<Item = (&str, &Sig)> {
-        let prefix = format!("#{name}::");
-        self.resolved
-            .range(prefix.clone()..)
-            .map_while(move |(k, f)| Some((k.strip_prefix(&prefix)?, &f.sig)))
+    /// Only an explicit hash layout supports structural validation. Native
+    /// class fields and external interfaces have opaque representations.
+    pub fn layout(&self, name: &str, args: &[crate::types::Ty]) -> Option<crate::types::Ty> {
+        self.batch.scopes.values().find_map(|scope| {
+            let names = scope.packages.get(name)?;
+            if names.contains_key("#native") {
+                return None;
+            }
+            let params = &names.get("#layout")?.params;
+            let map = params.iter().cloned().zip(args.iter().cloned()).collect();
+            Some(names.get("#fields")?.body.subst(&map))
+        })
     }
 
     /// Source bodies keep their own locations even when a .pt supplies the

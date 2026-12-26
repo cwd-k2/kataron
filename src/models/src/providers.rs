@@ -12,7 +12,13 @@ pub struct Provider {
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Attributes {
+    pub named_constraints: bool,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Providers {
+    pub attributes: BTreeMap<String, Attributes>,
     pub objects: BTreeMap<String, Provider>,
     pub hash_base: Vec<String>,
     pub accessors: Vec<String>,

@@ -6,8 +6,14 @@ use Config;
 use Scalar::Util qw(dualvar);
 use Kataron;
 
-data Id = Id(Int);
-data Other = Other(Int);
+package Id {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::Id', 'Int') }
+package Other {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::Other', 'Int') }
 my ($slot, $a, $b) = (Id(0), Id(7), Id(-9));
 sub put ($v) { $slot = $v; 1 }
 sub switch_id($v: Id): Id { $slot = $v; $slot }

@@ -1,5 +1,5 @@
 // Generated from perl/contract.json by kataron-dev contract. Do not edit.
-pub(crate) const ABI: &str = "1-0a9cd6f6c3ea129ecf17640d411b33daac28ba787903822cfeada6c4a2474942";
+pub(crate) const ABI: &str = "1-1f2ca00d5c10d0bfd46437924c113f99662735e05d59bed2b6c3aff388850e47";
 wire_types! {
     Any => "Any" ()
     Int => "Int" ()
@@ -15,6 +15,7 @@ wire_types! {
     Hash => "hash" (item)
     Intersection => "intersection" (members)
     Named => "named" (name)
+    Object => "object" (name, layout, slot)
     Record => "record" (fields, row)
     Recursive => "recursive" (slot)
     Refined => "refined" (base, predicate, label)
@@ -23,7 +24,6 @@ wire_types! {
     TupleRef => "tuple_ref" (items)
     Union => "union" (members)
     Var => "var" (name)
-    Variant => "variant" (name, cases, slot)
 }
 record_field!(optional, value);
 runtime_policy! {

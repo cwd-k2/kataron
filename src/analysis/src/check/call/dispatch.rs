@@ -100,15 +100,15 @@ impl Check<'_> {
         if site.kind() == "scalar"
             && self.body.params.invocant == Some(slot.def.start)
             && !self.body.flow.stores.contains(&slot.def.start)
-            // In a constructor declared to return Self the class string
+            // In a typed constructor the class string
             // is a dispatch receiver, but is not itself an instance.
             && (matches!(slot.current, Unknown | Var(_) | Record(_) | Open(..) | Hash(_))
                 || slot.current == Str
-                    && matches!(&self.body.result.expected, Some(Object(class)) if class == &self.pkg))
+                    && matches!(&self.body.result.expected, Some(Object(class)|Generic(class,_)) if class == &self.pkg))
         {
             return Some(Instance::Invocant);
         }
-        if let Object(class) = &slot.current {
+        if let Object(class) | Generic(class, _) = &slot.current {
             return Some(Instance::Fixed(class.clone()));
         }
         match slot.shape.as_deref()? {
@@ -134,11 +134,28 @@ impl Check<'_> {
             .instances
             .insert((span.start, span.end), class);
     }
+    pub(in crate::check) fn dynamic_receiver(&self, site: Expr<'_>) -> bool {
+        if self.body.native_method && matches!(site.text(), "__CLASS__" | "$self") {
+            return true;
+        }
+        let value = Self::referent(site).unwrap_or(site);
+        value.kind() == "scalar"
+            && self
+                .env
+                .get(&self.program.binding(value))
+                .is_some_and(|slot| {
+                    self.body.params.invocant == Some(slot.def.start)
+                        && !self.body.flow.stores.contains(&slot.def.start)
+                })
+    }
     pub(super) fn bless(&mut self, site: Expr<'_>, args: &[Expr<'_>]) {
         let class = match args.get(1) {
             None => Some(Instance::Fixed(self.pkg.clone())),
             Some(name) if name.text() == "__PACKAGE__" => Some(Instance::Fixed(self.pkg.clone())),
-            Some(name) if self.instance(*name) == Some(Instance::Invocant) => {
+            Some(name)
+                if self.dynamic_receiver(*name)
+                    || self.instance(*name) == Some(Instance::Invocant) =>
+            {
                 Some(Instance::Invocant)
             }
             Some(name) => crate::extension::literal(*name).map(|s| Instance::Fixed(s.into())),
@@ -183,7 +200,7 @@ impl Check<'_> {
         {
             return self.receiver(value, &Unknown);
         }
-        if site.text() == "__PACKAGE__" {
+        if matches!(site.text(), "__PACKAGE__" | "__CLASS__") {
             return Some(self.pkg.clone());
         }
         if let Some(name) =
@@ -207,7 +224,7 @@ impl Check<'_> {
             Some(Instance::Fixed(class)) => Some(class),
             Some(Instance::Invocant) => Some(self.pkg.clone()),
             None => match ty {
-                Object(name) | Named(name) => Some(name.clone()),
+                Object(name) | Generic(name, _) | Named(name) => Some(name.clone()),
                 Unknown
                     if site.text() == "$self"
                         && !self
@@ -240,6 +257,21 @@ impl Check<'_> {
     ) -> Member {
         use index::Accessor::*;
         let mut sig = f.sig.clone();
+        if let Some(owner) = owner {
+            if f.instance == Some(Instance::Invocant) {
+                match &mut sig.ret {
+                    Object(name) | Generic(name, _) => *name = owner.into(),
+                    _ => {}
+                }
+            }
+            if let Some(recv) = sig.args.first_mut()
+                && let Some(base) = recv.class_name()
+                && self.hierarchy.lineage(owner).any(|name| name == base)
+                && owner != base
+            {
+                *recv = storage.clone();
+            }
+        }
         let mut mutates = f.mutates.clone();
         let mut instance = f.instance.as_ref();
         match f.generated {
@@ -279,6 +311,9 @@ impl Check<'_> {
             }
         }
         let instance = match instance {
+            Some(Instance::Invocant) if self.dynamic_receiver(*receiver) => {
+                Some(Instance::Invocant)
+            }
             Some(Instance::Invocant) => self
                 .instance(*receiver)
                 .or_else(|| owner.map(|s| Instance::Fixed(s.into()))),

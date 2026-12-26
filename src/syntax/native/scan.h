@@ -13,7 +13,4 @@ typedef struct {
 enum { KT_MORE = -1, KT_GROW = -2, KT_DECLINE = 0 };
 int kt_scan(const char *word, size_t len, const char *src, size_t size,
             kt_part *out, size_t capacity, size_t *end);
-/* One constructor, with the end of its name in key, and kind = 1 for
- * a payload. next advances past a separator or to the end of the list. */
-int kt_variant(const char *src, size_t size, size_t *next, kt_part *out);
 #endif

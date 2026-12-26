@@ -42,11 +42,20 @@ say $b;
 PL
 runs(<<'PL', "42\n1\n1\n", 'value declarations, alternatives and executable predicates');
 use Kataron;
-data Option<T: Type> = Some(T) | None;
+package Some {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Some<T: Type>($v: T): Some<T> { bless {value => $v}, 'Some' }
+package None {
+    def __PACKAGE__: Type;
+}
+sub None(): None { bless {}, 'None' }
+def Option<T: Type>: Type = Some<T> | None;
 def Positive($n: Int): Prop = $n > 0;
 def Even: Int -> Prop = def ($n: Int) { $n % 2 == 0 };
 def printer: Printable<Int> = +{ show => sub ($v: Int): Str { "$v" } };
-my $n = match(Some(42), Some => sub ($x) { $x }, None => sub { 0 });
+my $n = match(Some(42), Some => sub ($x) { $x->value }, None => sub ($none) { 0 });
 say printer->{show}->($n);
 say decide(Positive($n));
 say decide(Even($n));
@@ -67,10 +76,20 @@ die if eval q{my $n: Int = 2; 1};
 PL
 runs(<<'PL', "raw\n", 'unflagged extraction needs no resolved payload type');
 use Kataron;
-package Store {
-    data Key = Key(Int);
-    BEGIN { say Store::Key::unwrap(Key('raw')) }
+package Store::Key {
+    def __PACKAGE__: Type { value: Int }
+    sub unwrap($self): Int { $self->{value} }
 }
+BEGIN { say Store::Key::unwrap(bless {value=>'raw'}, 'Store::Key') }
 die if exists $INC{'Kataron/Compiler.pm'} || exists $INC{'Kataron/Boundary.pm'};
+PL
+runs(<<'PL', "42\n", 'package contract leaves Perl symbols and the data identifier alone');
+use Kataron;
+package Model {
+    def __PACKAGE__: Type { id: Int }
+    sub data($v) { $v }
+}
+die if Model->can('new') || Model->can('id');
+say Model::data(42);
 PL
 done_testing;

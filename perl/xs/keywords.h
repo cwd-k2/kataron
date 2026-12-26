@@ -22,21 +22,7 @@ static void kt_declaration(pTHX_ const char *word, size_t len, const kt_part *p)
     skip(&lhs);
     skip(&rhs);
     SV *code = sv_2mortal(newSVpvs(""));
-    if (len == 4 && memEQ(word, "data", 4)) {
-        if (!n) croak("Kataron: expected a data type name");
-        do {
-            kt_part variant;
-            if (!kt_variant(s,rhs.n,&rhs.i,&variant))
-                croak("Kataron: invalid constructor list");
-            size_t at = variant.start;
-            int tag = (int)(variant.key - at);
-            bool payload = variant.kind;
-            if (payload && !SvCUR(code) && rhs.i == rhs.n && tag == n && memEQ(s+at,s+first,n))
-                sv_catpvf(code, "BEGIN { Kataron::_extractor(__PACKAGE__, '%.*s') } ",n,s+first);
-            sv_catpvf(code, "sub %.*s (%s) { bless ['%.*s'%s], __PACKAGE__.'::%.*s' } ",
-                      tag,s+at,payload ? "$v" : "",tag,s+at,payload ? ",$v" : "",n,s+first);
-        } while (rhs.i < rhs.n);
-    } else if (len == 3 && n) {
+    if (len == 3 && n && p->key < p->end) {
         if (peek(&lhs) == '(') {
             size_t args = lhs.i;
             if (group(&lhs, '(', ")") > 0 && take(&lhs, ':')) {

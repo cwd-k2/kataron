@@ -21,10 +21,6 @@ impl<'a> Lookup<'a> {
     pub fn contains_key(&self, key: &str) -> bool {
         self.get(key).is_some()
     }
-    // Constructor families change only on a global declaration rebuild.
-    pub fn keys(&self) -> impl Iterator<Item = &'a String> + use<'a> {
-        self.definitions.keys()
-    }
     pub fn finish(self) -> BTreeSet<String> {
         self.reads.into_inner()
     }

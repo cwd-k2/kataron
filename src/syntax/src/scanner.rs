@@ -1,5 +1,3 @@
-use crate::Span;
-
 // Mirrors native/scan.h. A successful probe contains only spans into the
 // supplied suffix. Names and type judgments stay in the Rust frontend.
 #[repr(C)]
@@ -11,7 +9,6 @@ pub(super) struct Part {
     pub(super) key: usize,
 }
 unsafe extern "C" {
-    fn kt_variant(src: *const u8, size: usize, next: *mut usize, out: *mut Part) -> i32;
     fn kt_scan(
         word: *const u8,
         len: usize,
@@ -21,22 +18,6 @@ unsafe extern "C" {
         capacity: usize,
         end: *mut usize,
     ) -> i32;
-}
-pub fn variants(rhs: &str, offset: usize) -> Result<Vec<(Span, &str)>, String> {
-    let mut pos = 0;
-    let mut result = Vec::new();
-    loop {
-        let mut p = Part::default();
-        // SAFETY: the input slice is borrowed for this call only. Each
-        // output is a separate writable local of the declared C layout.
-        if unsafe { kt_variant(rhs.as_ptr(), rhs.len(), &mut pos, &mut p) } == 0 {
-            return Err("invalid constructor list".into());
-        }
-        result.push((offset + p.start..offset + p.end, &rhs[p.start..p.end]));
-        if pos == rhs.len() {
-            return Ok(result);
-        }
-    }
 }
 pub(super) fn scan(word: &str, tail: &str, parts: &mut Vec<Part>) -> Option<(usize, usize)> {
     let mut end = 0;

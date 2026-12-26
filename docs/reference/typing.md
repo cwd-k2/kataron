@@ -4,7 +4,9 @@ The [language reference](syntax.md) gives executable examples. The following ske
 
 ```text
 alias       = "def" name binders? ":" kind "=" expression premises? ";"
-family      = "data" name binders? "=" variant ("|" variant)* ";"
+packageType = "def" "__PACKAGE__" binders? ":" "Type" (";" | "{" fields? "}" ";"?)
+union       = type "|" type ("|" type)*
+method      = "method" name binders? effects? "(" parameters ")" result? premises? block
 instance    = "impl" binders? target "=" term premises? ";"
 group       = "where" binders? "(" propositions ")" block
 binders     = "<" binder ("," binder)* ">"
@@ -31,7 +33,7 @@ A declaration records a storage bound. Its current value may have a narrower typ
 
 ## Inference
 
-The index collects declarations before inspecting bodies. Iteration propagates argument requirements, results, possible writes and effect bounds across calls. Unresolved recursive signatures receive an `Unchecked` diagnostic. A result annotation can break a recursive type cycle. For implemented functions, the checker infers omitted effects through recursive calls, starting from the empty set and propagating effects until signatures stabilize. Unknown callees prevent a purity guarantee. A generic call binds variables from its actual inputs and checks the instantiated signature. A constructor can leave type parameters absent from its payload for the surrounding context to determine.
+The index collects declarations before inspecting bodies. Iteration propagates argument requirements, results, possible writes and effect bounds across calls. Unresolved recursive signatures receive an `Unchecked` diagnostic. A result annotation can break a recursive type cycle. For implemented functions, the checker infers omitted effects through recursive calls, starting from the empty set and propagating effects until signatures stabilize. Unknown callees prevent a purity guarantee. A generic call binds variables from its actual inputs and checks the instantiated signature. In a union of package types, each arm binds only the type parameters it uses.
 
 ## Perl contexts
 

@@ -1,0 +1,7 @@
+package Result::Err;
+def __PACKAGE__<E: Type>: Type;
+def FalseValue: Type = Bool { !$_ };
+def TrueValue: Type = Bool { $_ };
+sub is_err($self: __PACKAGE__): TrueValue;
+sub is_ok($self: __PACKAGE__): FalseValue;
+sub unwrap_err($self: __PACKAGE__): E;

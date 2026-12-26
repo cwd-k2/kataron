@@ -18,14 +18,22 @@ pub fn reference() -> Vec<String> {
         .skip(1)
         .map(|s| s.split("```").next().unwrap())
         .collect::<Vec<_>>();
-    examples.into_iter().enumerate().map(|(i,part)|{
-        let prefix = match i {
-            8..=10 => {
-                "data Option<T: Type> = Some(T) | None; data Result<T: Type,E: Type> = Ok(T) | Err(E);\n"
-            }
-            13 => "def IsPositive($n: Int): Prop = $n > 0;\n",
-            _ => "",
-        };
-        format!("{prefix}{part}")
-    }).collect()
+    examples
+        .into_iter()
+        .enumerate()
+        .map(|(i, part)| {
+            let prefix = match i {
+                8..=10 => {
+                    concat!(
+                        include_str!("../fixtures/packages/option.pl"),
+                        include_str!("../fixtures/packages/result.pl"),
+                        "\n"
+                    )
+                }
+                13 => "def IsPositive($n: Int): Prop = $n > 0;\n",
+                _ => "",
+            };
+            format!("{prefix}{part}")
+        })
+        .collect()
 }

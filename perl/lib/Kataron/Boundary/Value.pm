@@ -6,7 +6,6 @@ use builtin qw(is_bool created_as_number);
 no warnings "experimental::builtin";
 
 sub brand ($class, $v) { undef }
-sub unpack_variant ($class, $v) { die "Kataron: missing constructor\n" }
 
 sub category ($class, $v) {
     return 'Undef' unless defined $v;

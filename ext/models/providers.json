@@ -1,4 +1,8 @@
 {
+  "attributes": {
+    "Mouse": { "named_constraints": true },
+    "Moo": { "named_constraints": false }
+  },
   "objects": {
     "Mojo::Base": {
       "base": "-base",

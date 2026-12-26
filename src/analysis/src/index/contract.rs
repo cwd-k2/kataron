@@ -22,12 +22,11 @@ pub fn head<'a>(raw: &'a str, h: &Header) -> Result<(&'a str, Vec<String>, &'a s
     Ok((name, parameters(&groups)?, rest))
 }
 pub(super) fn collect(
-    (path, pkg): (&str, &str),
+    (path, _pkg): (&str, &str),
     span: &Span,
     text: &str,
     h: &Header,
     names: &mut Names,
-    idx: &mut Index,
     out: &mut Report,
 ) -> Result<(), String> {
     let (lhs, rhs) = text.split_once('=').ok_or("expected =")?;
@@ -90,8 +89,7 @@ pub(super) fn collect(
         }
         return Ok(());
     }
-    let data = lhs.starts_with("data");
-    let raw = lhs[if data { 4 } else { 3 }..].trim();
+    let raw = lhs[3..].trim();
     let (name, mut params, rest) = head(raw, h)?;
     out.static_heads.insert(span.start, name.into());
     if !crate::source::identifier(name)
@@ -102,32 +100,6 @@ pub(super) fn collect(
     }
     let start = span.start + lhs.find(raw).unwrap_or(0);
     let site = start..start + name.len();
-    if data {
-        if !rest.is_empty() || !extension::valid_name(name) {
-            return Err("invalid data head".into());
-        }
-        let variants = crate::syntax::variants(rhs, span.start + text.len() - rhs.len())?;
-        let data_name = name.to_owned();
-        data::register(
-            (path, pkg),
-            (name.into(), params),
-            variants,
-            names,
-            idx,
-            out,
-        );
-        out.symbols.push(Symbol {
-            name: data_name.clone(),
-            span: site.clone(),
-            def: Location {
-                file: path.into(),
-                span: site,
-            },
-            ty: names[&data_name].body.clone(),
-            declaration: true,
-        });
-        return Ok(());
-    }
     let mut requires = vec![];
     for premise in &h.premises {
         requires.extend(goals(premise, names, &params)?);

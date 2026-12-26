@@ -10,7 +10,7 @@ mod surface;
 pub type Span = std::ops::Range<usize>;
 pub use contract::{Contracts, Header};
 pub use lexemes::Part;
-pub use scanner::variants;
+
 use surface::Surface;
 use tree_sitter::{InputEdit, Node, Parser, Point, Tree};
 
@@ -237,7 +237,17 @@ impl<'a> Expr<'a> {
         self.node.id()
     }
     pub fn kind(self) -> &'static str {
-        self.node.kind()
+        match self.node.kind() {
+            "class_statement" => "package_statement",
+            "method_declaration_statement" => "subroutine_declaration_statement",
+            other => other,
+        }
+    }
+    pub fn native_class(self) -> bool {
+        self.node.kind() == "class_statement"
+    }
+    pub fn native_method(self) -> bool {
+        self.node.kind() == "method_declaration_statement"
     }
     pub fn text(self) -> &'a str {
         &self.src[self.node.byte_range()]
@@ -273,7 +283,9 @@ impl<'a> Expr<'a> {
         std::iter::successors(self.node.parent(), |n| n.parent()).any(|n| {
             matches!(
                 n.kind(),
-                "subroutine_declaration_statement" | "anonymous_subroutine_expression"
+                "subroutine_declaration_statement"
+                    | "method_declaration_statement"
+                    | "anonymous_subroutine_expression"
             )
         })
     }
@@ -299,7 +311,15 @@ impl<'a> Expr<'a> {
                 if stmt.kind() == "package_statement" && stmt.child("block").is_none() {
                     local = stmt.get("name");
                 }
-                out.push((local, stmt));
+                if stmt.kind() == "package_statement"
+                    && let Some(block) = stmt.child("block")
+                {
+                    let name = stmt.get("name");
+                    out.push((name, stmt));
+                    out.extend(block.children().into_iter().map(|n| (name, n)));
+                } else {
+                    out.push((local, stmt));
+                }
             }
             if !nested {
                 pkg = local;

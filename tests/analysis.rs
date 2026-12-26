@@ -107,17 +107,21 @@ fn effects() {
 }
 #[test]
 fn nominal() {
-    let s = "use Kataron; data UserId = UserId(Int); sub get($id: UserId): Int{1} get(3);get(UserId(4));";
+    let s = "use Kataron; package UserId {
+    def __PACKAGE__: Type { value: Int }
+    sub unwrap($self): Int { $self->{value} }
+}
+sub UserId($v: Int): UserId { bless {value => $v}, 'UserId' }
+sub get($id: UserId): Int{1} get(3);get(UserId(4));";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
 #[test]
-fn data() {
+fn class_match_requires_all_members() {
     let s = include_str!("../example/result.pl");
     assert!(codes(s).is_empty(), "{:?}", report(s));
-    assert_eq!(
-        codes(&s.replace("Missing => sub { \"no user\" },", "")),
-        ["NonExhaustive"]
-    );
+    let missing =
+        format!("{s} sub incomplete($r: Lookup): Int {{ match($r, Found => sub ($obj) {{1}}) }}");
+    assert_eq!(codes(&missing), ["NonExhaustive"]);
 }
 #[test]
 fn callbacks() {

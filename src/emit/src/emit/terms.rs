@@ -1,10 +1,7 @@
 //! Static declarations, dictionaries and their runtime call sites.
 use super::Emitter;
-use crate::{
-    edits::Edits,
-    schema::{descriptor, quote},
-};
-use kataron::{Document, source, syntax::Expr, types::Ty::Static};
+use crate::{edits::Edits, schema::descriptor};
+use kataron::{Document, syntax::Expr, types::Ty::Static};
 impl Emitter<'_> {
     // A resolved dictionary replaces the entire expression.
     pub(super) fn rewrite_call(&mut self, n: Expr<'_>) -> Result<bool, String> {
@@ -44,43 +41,13 @@ impl Emitter<'_> {
         Ok(false)
     }
     pub(super) fn term(&mut self, s: &str, start: usize) -> Result<String, String> {
-        let rt = self.boundary();
+        if s.strip_prefix("def")
+            .is_some_and(|s| s.trim_start().starts_with("__PACKAGE__"))
+        {
+            return Ok(String::new());
+        }
         let (lhs, rhs) = s.split_once('=').ok_or("missing static body")?;
         let rhs = rhs.trim();
-        if lhs.starts_with("data") {
-            let name = self.report.static_head(start).ok_or("missing data head")?;
-            let id = source::qualify(self.pkg, name);
-            let mut variants = self.checked.variants(&id);
-            let mut code = String::new();
-            if let Some((tag, sig)) = variants.next()
-                && tag == name
-                && variants.next().is_none()
-                && let [t] = sig.args.as_slice()
-            {
-                if self.native && crate::schema::brand_type(t) {
-                    return Ok(format!(
-                        "BEGIN {{ Kataron::Runtime::scalar_variant({},'{t}') }} ",
-                        quote(&id)
-                    ));
-                }
-                code += &format!(
-                    "sub {id}::unwrap ($v) {{ {rt}->check({},$v,+{{}},'{tag} unwrap'); $v->[1] }} ",
-                    descriptor(&sig.ret, self.checked)?
-                );
-            }
-            for (tag, sig) in self.checked.variants(&id) {
-                if let Some(t) = sig.args.first() {
-                    code += &format!(
-                        "sub {tag} ($v) {{ {rt}->check({},$v,+{{}},'{tag} payload'); bless ['{tag}',$v],{} }} ",
-                        descriptor(t, self.checked)?,
-                        quote(&id)
-                    );
-                } else {
-                    code += &format!("sub {tag} () {{ bless ['{tag}'],{} }} ", quote(&id))
-                }
-            }
-            return Ok(code);
-        }
         if lhs.starts_with("def") {
             let name = self.report.static_head(start).unwrap_or_default();
             if name.is_empty() {

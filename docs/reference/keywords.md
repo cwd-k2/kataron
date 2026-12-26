@@ -6,7 +6,9 @@ Kataron declarations use ordinary Perl statement boundaries. The compiler recogn
 | --- | --- |
 | `def Id: Type = Int;` | Transparent alias |
 | `def Box<T: Type>: Type = +{ value: T };` | Type constructor |
-| `data UserId = UserId(Int);` | Nominal family and constructor |
+| `def __PACKAGE__: Type;` | Opaque instances of the current package |
+| `def __PACKAGE__<T: Type>: Type { value: T }` | Nominal instances with a private field contract |
+| `sub copy($self): __CLASS__ { ... }` | Preserve the receiver class when inherited |
 | `def Network: Effect = axiom();` | Primitive effect label |
 | `def IsPositive($n: Int): Prop = $n > 0;` | Value predicate |
 | `impl Printable<Int> = axiom();` | Trusted fact available to search |
@@ -20,7 +22,7 @@ A type parameter exists only inside its binder. Static application uses angle br
 
 | Form | Result |
 | --- | --- |
-| `match($value, Some => sub ($x) { $x }, None => sub { 0 })` | Select and check an exhaustive family of arms |
+| `match($value, Some => sub ($x) { $x->value }, None => sub ($none) { 0 })` | Dispatch by package and check every member of the union |
 | `decide(IsPositive($n))` | Evaluate a predicate and refine the success branch |
 | `validate<Port>($n)` | Produce a checked result using the in-scope result constructors |
 | `resolve<Show<Int>>()` | Select a unique dictionary |

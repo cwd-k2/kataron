@@ -144,7 +144,7 @@ impl Check<'_> {
                 self.out.emit(
                     n.span(),
                     "Syntax",
-                    "expected def, data, impl or where for a declaration",
+                    "expected def, impl or where for a declaration",
                 );
                 self.body.effects.mark_unknown();
                 Unknown

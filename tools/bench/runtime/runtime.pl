@@ -2,7 +2,11 @@ use v5.40;
 use Time::HiRes qw(clock_gettime CLOCK_PROCESS_CPUTIME_ID);
 use Kataron;
 
-data Id = Id(Int);
+package Id {
+    def __PACKAGE__: Type { value: Int }
+    sub unwrap($self): Int { $self->{value} }
+}
+sub Id($v: Int): Id { bless {value => $v}, 'Id' }
 sub positive($x: Int): Bool { $x > 0 }
 sub width($s: Str): Int { return length $s }
 sub twice($x: Int): Num { $x * 2 }

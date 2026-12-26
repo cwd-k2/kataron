@@ -22,14 +22,21 @@ fn pattern(t: &Ty, bound: &mut bool) -> Result<Term> {
             }
             Ok(Term::List(items))
         }
-        Data(name, args) => {
-            let mut items = vec!["data".into(), name.as_str().into()];
+        Generic(name, args) => {
+            let mut items = vec!["instance".into(), name.as_str().into()];
             for a in args {
-                items.push(pattern(a.as_ref().ok_or("missing argument")?, bound)?)
+                items.push(pattern(a, bound)?)
             }
             Ok(Term::List(items))
         }
-        Named(_) => Ok(calls::encode(t)),
+        Named(_) | Object(_) => Ok(calls::encode(t)),
+        Union(xs) => {
+            let mut terms = vec!["union".into()];
+            for x in xs {
+                terms.push(pattern(x, bound)?)
+            }
+            Ok(Term::List(terms))
+        }
         Array(t) => Ok(Term::List(vec!["array".into(), pattern(t, bound)?])),
         Hash(t) => Ok(Term::List(vec!["hash".into(), pattern(t, bound)?])),
         EffectSet(e) if e.has_products() => Err("non-atomic effect in instance".into()),

@@ -20,7 +20,7 @@ is_deeply [$first->names], [], 'released CV also releases its name';
     $first->remember_constructor('A', $handler);
     $first->remember_hook('A', $handler, 1);
     ok $first->owns('A', $handler);
-    is native_type(['variant','A',{},0], 0, $first), '#A';
+    is native_type(['named','A'], 0, $first), '#A';
     ok !defined $second->constructor('A');
 }
 ok !defined $first->constructor('A'), 'registry does not keep the CV alive';

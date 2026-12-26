@@ -15,6 +15,7 @@ pub(super) fn eligible(n: Expr<'_>, body: Expr<'_>, sig: &Sig) -> bool {
                 .eq("()".chars())
         });
     signature
+        && !n.native_method()
         && sig.requires.is_empty()
         && source::params(n)
             .iter()

@@ -109,10 +109,6 @@ pub(super) fn collect(doc: &Document, bindings: &Bindings<'_>, out: &mut Vec<Hig
                 builtin = tag == "function.builtin" && symbol.is_none();
                 if matches!(text, "match" | "decide" | "resolve" | "validate") && symbol.is_none() {
                     Keyword
-                } else if symbol.is_some_and(|s| {
-                    bindings.report.constructor_at(s.def.span.start) == Some(&s.def)
-                }) {
-                    EnumMember
                 } else {
                     Function
                 }

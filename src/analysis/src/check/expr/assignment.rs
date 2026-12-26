@@ -218,7 +218,7 @@ impl Check<'_> {
             if !t.uncertain()
                 && (matches!(
                     want,
-                    Array(_) | Record(_) | Open(..) | Hash(_) | Data(..) | Constraint(..)
+                    Array(_) | Record(_) | Open(..) | Hash(_) | Generic(..) | Constraint(..)
                 ) || want.accepts(&t) != Verdict::Ok)
             {
                 t = want.clone()

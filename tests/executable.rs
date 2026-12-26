@@ -8,7 +8,7 @@ mod command;
 use command::{cli, ok};
 #[test]
 fn expanding_recursive_parameters_fail_without_partial_output() {
-    let src = "use Kataron; data Bush<T: Type> = Stop(T) | Next(Bush<TupleRef<T,T>>);";
+    let src = "use Kataron; package Bush { def __PACKAGE__<T: Type>: Type { next: Bush<TupleRef<T,T>> } } sub visit($x: Bush<Int>): Int { 1 }";
     let out = cli("emit", src);
     assert!(!out.status.success());
     assert!(out.stdout.is_empty());

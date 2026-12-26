@@ -19,15 +19,13 @@ pub(super) fn encode(t: &Ty) -> Term {
         ),
         Array(x) => List(vec!["array".into(), encode(x)]),
         Hash(x) => List(vec!["hash".into(), encode(x)]),
-        Data(n, args) => List(
-            std::iter::once("data".into())
+        Generic(n, args) => List(
+            std::iter::once("instance".into())
                 .chain(std::iter::once(n.as_str().into()))
-                .chain(
-                    args.iter()
-                        .map(|arg| arg.as_ref().map_or_else(|| "_".into(), encode)),
-                )
+                .chain(args.iter().map(encode))
                 .collect(),
         ),
+        Object(n) => List(vec!["instance".into(), n.as_str().into()]),
         Named(n) => List(vec!["named".into(), n.as_str().into()]),
         Union(ts) => List(
             std::iter::once("union".into())

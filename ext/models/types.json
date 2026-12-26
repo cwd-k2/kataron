@@ -61,7 +61,7 @@
       "coderef": "@Eval::TypeTiny::CodeAccumulator"
     },
     "Type::Tiny": {
-      "new": "Self",
+      "new": "__CLASS__",
       "create_child_type parent find_parent complementary_type": "@Type::Tiny",
       "coercion": "@Type::Coercion",
       "compiled_check": "Code",
@@ -70,7 +70,7 @@
     "Type::Coercion": {
       "type_constraint": "@Type::Tiny",
       "compiled_coercion": "Code",
-      "new": "Self",
+      "new": "__CLASS__",
       "_source_type_union": "@Type::Tiny"
     },
     "Type::Registry": {
@@ -78,29 +78,29 @@
       "lookup": "@Type::Tiny"
     },
     "DateTime": {
-      "clone set set_time_zone add subtract add_duration subtract_duration truncate": "Self",
+      "clone set set_time_zone add subtract add_duration subtract_duration truncate": "__CLASS__",
       "time_zone": "@DateTime::TimeZone",
       "locale": "@DateTime::Locale",
       "subtract_datetime subtract_datetime_absolute": "@DateTime::Duration",
-      "new now today from_epoch from_object": "Self"
+      "new now today from_epoch from_object": "__CLASS__"
     },
     "DateTime::TimeZone": {
-      "new": "Self",
+      "new": "__CLASS__",
       "is_floating is_utc is_dst_for_datetime": "Bool",
       "offset_for_datetime offset_for_local_datetime": "Int",
       "name offset_as_string short_name_for_datetime": "Str"
     },
     "Eval::TypeTiny::CodeAccumulator": {
-      "new": "Self"
+      "new": "__CLASS__"
     },
     "Type::Params::Parameter": {
       "type": "@Type::Tiny"
     },
     "DateTime::Duration": {
-      "new clone": "Self"
+      "new clone": "__CLASS__"
     },
     "DateTime::Locale": {
-      "load": "Self"
+      "load": "__CLASS__"
     },
     "Type::Parser::TokenStream": {
       "peek eat": "@Type::Parser::Token"
@@ -114,7 +114,7 @@
       "parent": "@Moose::Meta::TypeConstraint"
     },
     "Type::Tiny::Union": {
-      "new": "Self"
+      "new": "__CLASS__"
     }
   },
   "parameters": {

@@ -16,7 +16,7 @@
     "tuple_ref": ["items"],
     "union": ["members*"],
     "var": ["name"],
-    "variant": ["name", "cases", "slot"]
+    "object": ["name", "layout", "slot"]
   },
   "field": ["optional", "value"],
   "policy": {

@@ -16,6 +16,8 @@ pub(super) struct Body {
     pub(super) probe: Option<flow::nested::Probe>,
     pub(super) routine: String,
     pub(super) definition: Option<usize>,
+    pub(super) late_result: bool,
+    pub(super) native_method: bool,
     pub(super) recursive: bool,
     pub(super) params: Parameters,
     pub(super) result: Results,

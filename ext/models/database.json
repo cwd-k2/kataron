@@ -55,18 +55,18 @@
       "result_source": "@DBIx::Class::ResultSource",
       "search_rs related_resultset": "@DBIx::Class::ResultSet",
       "cursor": "@DBIx::Class::Cursor",
-      "new": "Self",
+      "new": "__CLASS__",
       "search_literal search": "@DBIx::Class::ResultSet"
     },
     "DBIx::Class::Row": {
       "result_source": "@DBIx::Class::ResultSource",
-      "new copy": "Self"
+      "new copy": "__CLASS__"
     },
     "DBIx::Class::Schema": {
       "storage": "@DBIx::Class::Storage",
       "source": "@DBIx::Class::ResultSource",
       "resultset": "@DBIx::Class::ResultSet",
-      "clone compose_namespace": "Self"
+      "clone compose_namespace": "__CLASS__"
     },
     "DBIx::Class::ResultSource": {
       "result_class": "Str",
@@ -134,11 +134,11 @@
       "pool": "@DBIx::Class::Storage::DBI::Replicated::Pool"
     },
     "Hash::Merge": {
-      "new": "Self",
+      "new": "__CLASS__",
       "merge": "Scalar/2"
     },
     "SQL::Abstract": {
-      "new": "Self",
+      "new": "__CLASS__",
       "select insert update delete where": "Scalar"
     },
     "Class::Inspector": {

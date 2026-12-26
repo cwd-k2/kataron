@@ -44,8 +44,8 @@ pub enum Ty {
     Named(String),
     /// A blessed value with a known interface but opaque storage.
     Object(String),
-    /// A vacant slot is a parameter absent from this constructor's payload.
-    Data(String, Vec<Option<Ty>>),
+    /// An instance of a parameterized package.
+    Generic(String, Vec<Ty>),
     Tuple(Vec<Ty>),
     TupleRef(Vec<Ty>),
     ScalarRef(Box<Ty>),
@@ -137,6 +137,12 @@ impl Verdict {
     }
 }
 impl Ty {
+    pub fn class_name(&self) -> Option<&str> {
+        match self {
+            Object(name) | Generic(name, _) => Some(name),
+            _ => None,
+        }
+    }
     pub fn reference_kind(&self) -> Option<&'static str> {
         match self {
             Array(_) | TupleRef(_) => Some("ARRAY"),
@@ -158,8 +164,8 @@ impl Ty {
     // A reference itself is defined even when its payload is not.
     pub fn definitely_defined(&self) -> bool {
         match self {
-            Int | Num | Str | Bool | Object(_) | Array(_) | Hash(_) | Record(_) | Open(..)
-            | TupleRef(_) | ScalarRef(_) | Fn(_) => true,
+            Int | Num | Str | Bool | Generic(..) | Object(_) | Array(_) | Hash(_) | Record(_)
+            | Open(..) | TupleRef(_) | ScalarRef(_) | Fn(_) => true,
             Union(arms) => !arms.is_empty() && arms.iter().all(Self::definitely_defined),
             _ => false,
         }
@@ -202,24 +208,6 @@ impl Ty {
         if self == Any || other == Any {
             return Any;
         }
-        // Branches producing different tags can jointly determine the family.
-        // Two occupied slots must agree because a payload can be mutable.
-        if let (Data(n, xs), Data(m, ys)) = (&self, &other)
-            && n == m
-            && xs.len() == ys.len()
-            && xs
-                .iter()
-                .zip(ys)
-                .all(|(x, y)| x.is_none() || y.is_none() || x == y)
-        {
-            return Data(
-                n.clone(),
-                xs.iter()
-                    .zip(ys)
-                    .map(|(x, y)| x.clone().or_else(|| y.clone()))
-                    .collect(),
-            );
-        }
         let mut v = match self {
             Union(xs) => xs,
             t => vec![t],
@@ -251,7 +239,7 @@ impl Ty {
             Unknown => true,
             Context(s, l) => s.uncertain() || l.uncertain(),
             Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.uncertain(),
-            Data(_, args) => args.iter().flatten().any(Self::uncertain),
+            Generic(_, args) => args.iter().any(Self::uncertain),
             Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
             Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
                 ts.iter().any(Self::uncertain)

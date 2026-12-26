@@ -51,6 +51,31 @@ fn read(doc: &Document) -> Source {
     let mut package = "main";
     let mut edges = Edges::new();
     let mut policies = BTreeMap::new();
+    let mut frameworks = std::collections::BTreeSet::new();
+    for (pkg, node) in doc.root().module_items() {
+        if node.native_class()
+            && let Some(attrs) = node.child("attrlist")
+        {
+            for attr in attrs.children() {
+                if attr.get("name") == "isa" {
+                    add(
+                        &mut edges,
+                        pkg,
+                        attr.child("attribute_value").map(|v| vec![v.text().into()]),
+                    );
+                }
+            }
+        }
+        if node.kind() == "use_statement" && classes::framework(node.get("module")) {
+            frameworks.insert(pkg);
+        }
+        if node.kind() == "expression_statement"
+            && frameworks.contains(pkg)
+            && let Some(call) = node.first().filter(|x| x.get("function") == "extends")
+        {
+            add(&mut edges, pkg, call.field("arguments").and_then(parents));
+        }
+    }
     let statements = doc.root().children();
     for stmt in statements.into_iter().flat_map(|s| {
         if s.kind() == "phaser_statement"

@@ -6,8 +6,27 @@ use Kataron ':runtime';
 
 def Pair<a: Type, b: Type>: Type = +{ first: a, second: b };
 def Flip<x: Type, y: Type>: Type = Pair<y, x>;
-data Result<a: Type, e: Type> = Ok(a) | Err(e);
-data Option<item: Type> = Some(item) | None;
+package Ok {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Ok<T: Type>($v: T): Ok<T> { bless {value => $v}, 'Ok' }
+package Err {
+    def __PACKAGE__<E: Type>: Type { value: E }
+    sub value($self): E { $self->{value} }
+}
+sub Err<E: Type>($v: E): Err<E> { bless {value => $v}, 'Err' }
+def Result<T: Type, E: Type>: Type = Ok<T> | Err<E>;
+package Some {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Some<T: Type>($v: T): Some<T> { bless {value => $v}, 'Some' }
+package None {
+    def __PACKAGE__: Type;
+}
+sub None(): None { bless {}, 'None' }
+def Option<T: Type>: Type = Some<T> | None;
 
 sub external<a: Type>($x0: a): a;
 ok !defined(&external), 'forward declaration does not install a runtime implementation';
@@ -22,12 +41,12 @@ is pair({first=>'a', second=>2}), 2;
 eval { pair({first=>2, second=>'oops'}) };
 like $@, qr/expected record/;
 sub take($r: Result<Int, Str>): Int {
-    match($r, Ok => sub ($x) { $x }, Err => sub ($e) { 0 })
+    match($r, Ok => sub ($x) { $x->value }, Err => sub ($e) { 0 })
 }
 is take(Ok(42)), 42;
 is take(Err('oops')), 0;
 eval { take(Ok('oops')) };
-like $@, qr/expected variant/;
+like $@, qr/expected union/;
 my $nested: Option<Result<Int, Str>> = None();
 $nested = Some(Ok(1));
 eval { $nested = Some(Ok('x')) };

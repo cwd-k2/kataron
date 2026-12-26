@@ -5,6 +5,7 @@ pub(crate) fn declarations<'a>(
     statements: &[(&'a str, Expr<'a>)],
 ) -> Vec<(&'a str, Expr<'a>)> {
     let mut pkg = "main";
+    let owners: BTreeMap<_, _> = statements.iter().map(|(pkg, n)| (n.id(), *pkg)).collect();
     let mut out = statements
         .iter()
         .copied()
@@ -18,7 +19,8 @@ pub(crate) fn declarations<'a>(
             "subroutine_declaration_statement" if n.top_level() => out.push((pkg, n)),
             "expression_statement" if n.declaration() => {
                 if let Some(call) = n.first() {
-                    out.push((pkg, call));
+                    let owner = owners.get(&n.id()).copied().unwrap_or(pkg);
+                    out.push((owner, call));
                 }
             }
             _ => {}
@@ -32,7 +34,6 @@ pub(crate) struct Bindings<'a> {
     pub packages: BTreeMap<String, Names>,
     pub(super) items: Vec<(&'a str, Expr<'a>)>,
     pub(super) statements: Vec<(&'a str, Expr<'a>)>,
-    pub(super) constructors: Index,
 }
 pub(crate) fn bind<'a>(
     path: &str,
@@ -41,7 +42,6 @@ pub(crate) fn bind<'a>(
     libs: &extension::Libraries,
     rules: &crate::rules::Rules,
 ) -> Bindings<'a> {
-    let mut constructors = Index::new();
     root.report_errors(|span, message| out.emit(span, "Syntax", message));
     let statements = root.module_items();
     let items = declarations(root, &statements);
@@ -57,16 +57,15 @@ pub(crate) fn bind<'a>(
         }
         let mut names = extension::imports(root, pkg, libs, out);
         rules.imports(root, pkg, &mut names, out);
-        // Interface methods can name their own dispatch class without
-        // inventing a storage layout or a runtime constructor.
-        if crate::source::is_interface(path) {
-            names.insert("Self".into(), Object(pkg.into()).into());
-        }
+        classes::import(root, pkg, libs, &mut names);
         packages.insert(pkg.to_owned(), names);
     }
     for &(pkg, n) in &items {
         let names = packages.entry(pkg.into()).or_default();
         if let Some((span, text, h)) = n.contracts().and_then(|t| t.terms.get(&n.span().start)) {
+            if classes::is_contract(text) {
+                continue;
+            }
             if text.starts_with("def $")
                 || text.starts_with("impl") && text.contains('$') && text.contains("axiom()")
             {
@@ -77,18 +76,16 @@ pub(crate) fn bind<'a>(
                 );
                 continue;
             }
-            if let Err(e) =
-                contract::collect((path, pkg), span, text, h, names, &mut constructors, out)
-            {
+            if let Err(e) = contract::collect((path, pkg), span, text, h, names, out) {
                 out.emit(span.clone(), "InvalidType", e)
             }
         }
     }
 
+    classes::layouts(path, &items, &mut packages, out);
     Bindings {
         packages,
         items,
         statements,
-        constructors,
     }
 }

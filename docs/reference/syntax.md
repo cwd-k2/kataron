@@ -32,7 +32,7 @@ Read `transform` from left to right. It binds two value types and one effect, pr
 | `->` | Connect inputs to an output in a type, kind or implication | `[Pure](Int) -> Str` |
 | `where` | State premises shared by a declaration or a group | `where IsSerializable<T>` |
 
-The four declaration keywords are `def`, `data`, `impl` and `where`. `my` and `sub` keep their Perl roles. `axiom()`, `auto_prove()`, `decide`, `validate` and `match` are built-in operations. Examples below are independent fragments and reuse names.
+The declaration keywords are `def`, `impl` and `where`. `my` and `sub` keep their Perl roles. `axiom()`, `auto_prove()`, `decide`, `validate` and `match` are built-in operations. Examples below are independent fragments and reuse names.
 
 ## Values, arrays and tuples
 
@@ -138,10 +138,43 @@ Reserve `?` for key presence. A read of `email` has type `Str | Undef` because a
 
 ```kataron
 def Id: Type = Int;
-data UserId = UserId(Int);
-data Option<T: Type> = Some(T) | None;
-data Result<T: Type, E: Type> = Ok(T) | Err(E);
-data Tree<T: Type> = Leaf(T) | Branch(TupleRef<Tree<T>, Tree<T>>);
+package UserId {
+    def __PACKAGE__: Type { value: Int }
+    sub unwrap($self): Int { $self->{value} }
+}
+sub UserId($v: Int): UserId { bless {value => $v}, 'UserId' }
+package Some {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Some<T: Type>($v: T): Some<T> { bless {value => $v}, 'Some' }
+package None {
+    def __PACKAGE__: Type;
+}
+sub None(): None { bless {}, 'None' }
+def Option<T: Type>: Type = Some<T> | None;
+package Ok {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Ok<T: Type>($v: T): Ok<T> { bless {value => $v}, 'Ok' }
+package Err {
+    def __PACKAGE__<E: Type>: Type { value: E }
+    sub value($self): E { $self->{value} }
+}
+sub Err<E: Type>($v: E): Err<E> { bless {value => $v}, 'Err' }
+def Result<T: Type, E: Type>: Type = Ok<T> | Err<E>;
+package Leaf {
+    def __PACKAGE__<T: Type>: Type { value: T }
+    sub value($self): T { $self->{value} }
+}
+sub Leaf<T: Type>($v: T): Leaf<T> { bless {value => $v}, 'Leaf' }
+package Branch {
+    def __PACKAGE__<T: Type>: Type { value: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> }
+    sub value($self): TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> { $self->{value} }
+}
+sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless {value => $v}, 'Branch' }
+def Tree<T: Type>: Type = Leaf<T> | Branch<T>;
 
 my $id: UserId = UserId(42);
 my $absent: Option<Int> = None();
@@ -149,13 +182,64 @@ my $tree: Tree<Int> = Branch([Leaf(1), Leaf(2)]);
 
 sub unwrap_or<T: Type>($option: Option<T>, $fallback: T): T {
     match($option,
-        Some => sub ($x) { $x },
-        None => sub { $fallback },
+        Some => sub ($x) { $x->value },
+        None => sub ($none) { $fallback },
     )
 }
 ```
 
-`Id` is transparent. `UserId` introduces a distinct type and a constructor. Each `data` alternative supplies a constructor. `Branch` takes a single payload containing both children. The `|` between constructors separates alternatives, while `Int | Str` is a union of existing types.
+Each package owns its implementation. The package contract gives its instances nominal identity. The union lists the permitted results. A match handler receives the whole object. No constructor is installed by a type declaration.
+
+### Declaring package and receiver class
+
+`__PACKAGE__` in a type position denotes an instance of the package that contains the declaration. A return type of `__CLASS__` preserves the class used to invoke the method. Ordinary Perl expressions retain their usual meaning.
+
+```perl
+package App::User {
+    def __PACKAGE__: Type { id: Int }
+    sub new($class, $id: Int): __CLASS__ { bless { id => $id }, $class }
+    sub id($self): Int { $self->{id} }
+    sub copy($self): __CLASS__ { ref($self)->new($self->id) }
+    sub base($self): __PACKAGE__ { __PACKAGE__->new($self->id) }
+}
+```
+
+An inherited `copy` on an `App::Admin` returns an `App::Admin`. The same call to `base` returns an `App::User`. A plain hash with an integer `id` satisfies the structural type `+{ id: Int }` only. Use `def __PACKAGE__: Type;` to keep the representation opaque.
+
+### Mouse and built-in classes
+
+The same contract can supply type variables for literal `has` declarations and native fields. The following declarations occur in `example/packages.pl`.
+
+```perl
+package App::Result::Ok {
+    use Mouse;
+    def __PACKAGE__<T: Type>: Type { raw: T }
+    has raw => (is => 'ro', required => 1, init_arg => 'item', reader => 'value');
+    sub unwrap($self): T { $self->value }
+}
+
+class App::Result::Err {
+    def __PACKAGE__<E: Type>: Type { error: E }
+    field $error :param :reader;
+    method reason(): E { $error }
+}
+
+def Result<T: Type, E: Type>: Type = App::Result::Ok<T> | App::Result::Err<E>;
+
+sub lookup($id: Int): Result<Int, Str> {
+    return App::Result::Err->new(error => 'missing') if $id < 0;
+    return App::Result::Ok->new(item => $id);
+}
+
+sub show($r: Result<Int, Str>): Str {
+    if ($r isa App::Result::Ok) { return "id=" . $r->unwrap }
+    else { return $r->reason }
+}
+```
+
+Run this example with Mouse installed and the Perl `class` feature enabled. The constructor takes `item`, the storage slot is `raw` and the public reader is `value`. The checker uses the corresponding roles of `:param` and `:reader` on native fields. A concrete field can also be written as `field $id: Int :param :reader;`. A conflicting explicit annotation is an error.
+
+The true branch of `isa` selects the matching class. The remaining alternatives flow into the false branch. A missing return for a remaining class in a typed function is reported as `NonExhaustive`. Use `match` with quoted, fully qualified class names for exact package dispatch.
 
 ## Named and anonymous functions
 

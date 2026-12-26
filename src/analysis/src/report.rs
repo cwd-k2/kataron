@@ -52,7 +52,6 @@ pub struct Report {
     pub(crate) hash_writes: BTreeMap<usize, Ty>,
     pub(crate) storage: BTreeMap<usize, Ty>,
     pub(crate) symbols: Vec<Symbol>,
-    pub(crate) constructors: BTreeMap<usize, Location>,
     pub(crate) blocked_imports: std::collections::BTreeSet<(usize, String)>,
     pub(crate) scopes: BTreeMap<usize, Span>,
     pub(crate) package_types: BTreeMap<String, BTreeMap<String, Symbol>>,
@@ -111,9 +110,6 @@ impl Report {
         self.evidence
     }
 
-    pub fn constructor_at(&self, start: usize) -> Option<&Location> {
-        self.constructors.get(&start)
-    }
     /// Declared storage is distinct from an expression's current flow type.
     pub fn storage_types(&self) -> &BTreeMap<usize, Ty> {
         &self.storage

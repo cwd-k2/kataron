@@ -9,24 +9,29 @@ pub(crate) fn link<'a>(
     rules: &'a crate::rules::Rules,
 ) -> Scope<'a> {
     let Bindings {
-        packages,
+        mut packages,
         items,
         statements,
-        constructors,
     } = bound;
-    for (id, f) in constructors {
-        if !id.starts_with('#') && idx.contains_key(&id) {
-            let tag = id.rsplit("::").next().unwrap();
-            out.emit(
-                f.def.span.clone(),
-                "DuplicateDefinition",
-                format!("duplicate constructor {tag}"),
-            );
+    classes::native_fields(&statements, &mut packages, out);
+    for (pkg, ns) in &packages {
+        if let Some(layout) = ns.get("#fields")
+            && !ns.contains_key("#native")
+        {
+            let mut binding = objects::binding(path, 0..0);
+            binding.sig.ret = layout.body.clone();
+            idx.insert(format!("#layout:{pkg}"), binding);
         }
-        idx.insert(id, f);
     }
     let annotations = Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
-    let projected = crate::rules::project(rules, path, &statements, &packages, idx, out);
+    let (mut projected, pending) =
+        crate::rules::project(rules, path, &statements, &packages, idx, out);
+    classes::members(path, &statements, &packages, idx, out, &mut projected);
+    for span in pending {
+        if projected.insert(span.start) {
+            out.emit(span, "Unchecked", "no matching declaration rule");
+        }
+    }
     let bodies: std::collections::BTreeSet<_> = items
         .iter()
         .filter(|(_, n)| n.field("body").is_some())
@@ -115,6 +120,26 @@ pub(crate) fn link<'a>(
         if !explicit_effects && n.field("body").is_some() {
             sig.effects = Some(Default::default());
         }
+        let dynamic = n.header().and_then(|h| h.result.as_deref()) == Some("__CLASS__");
+        if dynamic && !n.native_method() && ps.first().and_then(|p| p.child("scalar")).is_none() {
+            out.emit(name.span(), "InvalidType", "__CLASS__ requires a receiver");
+        }
+        if let Some(class) = packages.get(pkg).and_then(|ns| ns.get("__PACKAGE__")) {
+            if n.native_method() {
+                sig.args.insert(0, class.body.clone());
+                minimum += 1;
+            } else if let Some(receiver) = ps.first().and_then(|p| p.first())
+                && let Some(t @ Unknown) = sig.args.first_mut()
+                && (typed || packages[pkg].contains_key("#fields"))
+            {
+                match receiver.text() {
+                    "$self" => *t = class.body.clone(),
+                    "$class" => *t = Str,
+                    _ => {}
+                }
+            }
+            sig.vars.splice(0..0, class.params.iter().cloned());
+        }
         let id = qualify(pkg, name.text());
         let def = Location {
             file: path.into(),
@@ -136,7 +161,7 @@ pub(crate) fn link<'a>(
                     result_source: None,
                     returns_digits: false,
                     generated: None,
-                    instance: None,
+                    instance: dynamic.then_some(Instance::Invocant),
                     widened: false,
                     mutates: Default::default(),
                     def,

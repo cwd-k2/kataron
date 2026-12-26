@@ -35,8 +35,14 @@ like $@,qr/return expected Int/;
 
 # All paths must yield one compatible value. Every argument is still
 # checked, including the side not selected by the branch.
-data Id = Id(Int);
-data Other = Other(Int);
+package Id {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::Id', 'Int') }
+package Other {
+    def __PACKAGE__: Type;
+}
+BEGIN { Kataron::Runtime::scalar_variant('main::Other', 'Int') }
 sub select_one<a: Type>($f: Bool, $x: a, $y: a): a { $f ? $x : $y }
 sub first<a: Type>($x: a, $y: a): a { return $x if defined $x; $y }
 sub fallback($x: Int, $y: Int): Int { return $x unless $y; 2 }

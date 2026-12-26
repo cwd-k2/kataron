@@ -222,9 +222,22 @@ impl<'a> Check<'a> {
         let Some(receiver) = n.field("invocant") else {
             return Some(Unknown);
         };
-        if receiver.kind() == "bareword"
-            && let Some(t) = self.named_arguments(receiver, &qualify(receiver.text(), name), nodes)
+        let dispatch = if matches!(receiver.text(), "__PACKAGE__" | "__CLASS__") {
+            Some(self.pkg.clone())
+        } else if receiver.kind() == "bareword" {
+            Some(receiver.text().into())
+        } else if let Some(arg) = Self::referent(receiver) {
+            self.receiver(arg, &Unknown)
+        } else {
+            None
+        };
+        let dynamic = self.dynamic_receiver(receiver);
+        if let Some(owner) = dispatch.as_deref()
+            && let Some(t) = self.named_arguments(receiver, &qualify(owner, name), nodes)
         {
+            if dynamic {
+                self.remember_instance(n, index::Instance::Invocant);
+            }
             return Some(t);
         }
         // Perl parses a known sub in invocant position as a zero-argument
@@ -259,6 +272,11 @@ impl<'a> Check<'a> {
             self.receiver(receiver, &recv)
         };
 
+        if nodes.is_empty() && matches!(recv, Union(_)) && self.boolean_cases(&recv, name).is_some()
+        {
+            self.body.effects.mark_unknown();
+            return Some(Bool);
+        }
         plan.interface = pkg.as_deref().and_then(|cls| self.api_method(cls, name));
         plan.key = pkg.as_ref().map(|pkg| qualify(pkg, name));
         plan.owner = pkg;

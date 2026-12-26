@@ -10,11 +10,4 @@ sub scalar_variant ($name, $kind) {
     *{"$name\::unwrap"} = Kataron::Magic::_scalar_factory($name,'unwrap');
     Kataron::Runtime::Registry::instance()->remember_constructor($name, *{"$name\::unwrap"}{CODE});
 }
-sub unpack_variant ($v) {
-    my $name = Kataron::Magic::_brand($v) // die "Kataron: missing constructor";
-    my $unwrap = Kataron::Runtime::Registry::instance()->constructor($name)
-        // die "Kataron: expired constructor $name";
-    my ($tag) = $name =~ /([^:]+)$/;
-    return ($tag, $unwrap->($v));
-}
 1;

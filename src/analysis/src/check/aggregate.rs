@@ -229,6 +229,11 @@ impl Check<'_> {
         } else {
             self.scalar(base)
         };
+        if container.class_name() == Some(self.pkg.as_str())
+            && let Some(layout) = self.names.get("#fields")
+        {
+            container = layout.body.clone()
+        }
         if (flexible || base.kind() == "array_element_expression" && !self.env.contains_key(&root))
             && !direct
             && container != Undef

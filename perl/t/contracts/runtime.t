@@ -5,7 +5,11 @@ use Test::More;
 use Kataron ':runtime';
 
 def Port: Type = Int;
-data UserId = UserId(Int);
+package UserId {
+    def __PACKAGE__: Type { value: Int }
+    sub unwrap($self): Int { $self->{value} }
+}
+sub UserId($v: Int): UserId { bless {value => $v}, 'UserId' }
 sub port($p: Port | Undef = undef): Port { $p // 80 }
 sub two(): Int { return (1,2) }
 sub wrong(): Int { "x" }
@@ -33,7 +37,7 @@ is record({a=>[1,2]}),'ok';
 is record({}),'ok';
 eval {record({a=>['a']})}; like $@, qr/expected record/;
 is get_id(UserId(3)),3;
-eval { get_id(3) };like $@,qr/expected variant/;
+eval { get_id(3) };like $@,qr/expected object/;
 my $p: Int = 42;
 eval {$p = "error"};like $@,qr/assignment/;
 is $p,42;

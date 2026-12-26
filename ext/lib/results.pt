@@ -1,0 +1,8 @@
+package results;
+# Single-value constructors and their scalar results (results 0.006).
+use Result::Ok ();
+use Result::Err ();
+our @EXPORT = qw(ok err);
+def Result<T: Type, E: Type>: Type = Result::Ok<T> | Result::Err<E>;
+sub ok<T: Type>($value: T): Result::Ok<T>;
+sub err<E: Type>($value: E): Result::Err<E>;
