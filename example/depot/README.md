@@ -106,4 +106,4 @@ The ledger is limited to 10,000 commands and each batch to 500 lines. Replay cos
 
 ## Verification
 
-From the repository root, run `cargo test --locked --test depot`. With the Perl extension built, run `(cd perl && prove -b t/integration/depot.t)`. The acceptance test starts real processes, including competing stock reservations. The [measurement notes](../../docs/current/status.md#depot) distinguish the application from the optional synthetic workload.
+From the repository root, run `cargo test --locked --test depot`. With the Perl extension built, run `(cd perl && make test TEST_FILES=t/integration/depot.t)`. The acceptance test starts real processes, including competing stock reservations. The [measurement notes](../../docs/current/status.md#depot) distinguish the application from the optional synthetic workload.

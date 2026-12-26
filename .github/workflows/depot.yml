@@ -21,5 +21,4 @@ jobs:
         working-directory: perl
         run: |
           perl Makefile.PL
-          make
-          prove -b t/integration/depot.t
+          make test TEST_FILES=t/integration/depot.t
