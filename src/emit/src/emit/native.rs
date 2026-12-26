@@ -1,10 +1,20 @@
 //! Emit private dispatch metadata from resolved types. Complex calling
 //! conventions use the ordinary Perl emitter, including callback wrappers.
-use super::*;
+use super::Emitter;
+use crate::schema::{descriptor, quote};
 use kataron::types::{Sig, Ty};
+use kataron::{source, syntax::Expr, types::Ty::*};
 
 pub(super) fn eligible(n: Expr<'_>, body: Expr<'_>, sig: &Sig) -> bool {
-    n.text()[..body.span().start - n.span().start].contains('(')
+    // The grammar represents an empty signature as a prototype.
+    let signature = n.child("signature").is_some()
+        || n.child("prototype").is_some_and(|p| {
+            p.text()
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .eq("()".chars())
+        });
+    signature
         && sig.requires.is_empty()
         && source::params(n)
             .iter()
@@ -12,9 +22,22 @@ pub(super) fn eligible(n: Expr<'_>, body: Expr<'_>, sig: &Sig) -> bool {
         && !std::iter::once(&sig.ret)
             .chain(&sig.args)
             .any(|t| matches!(t, Unknown | Fn(_) | Tuple(_) | Constraint(..)))
-        && !["goto ", "defer ", "try {", "=~ s"]
-            .iter()
-            .any(|s| body.text().contains(s))
+        && supports_body(body)
+}
+
+// Check only operations belonging to this CV. The XS verifier checks the
+// actual optree against the same policy before installing any hooks.
+fn supports_body(body: Expr<'_>) -> bool {
+    let mut pending = vec![body];
+    while let Some(node) = pending.pop() {
+        match node.kind() {
+            "subroutine_declaration_statement" | "anonymous_subroutine_expression" => continue,
+            "ERROR" => return false,
+            kind if crate::schema::requires_wrapper(kind) => return false,
+            _ => pending.extend(node.children()),
+        }
+    }
+    true
 }
 impl Emitter<'_> {
     pub(super) fn bind_native(&mut self, n: Expr<'_>, name: &str, sig: &Sig) -> Result<(), String> {
@@ -54,7 +77,7 @@ impl Emitter<'_> {
         ty: &Ty,
         env: &str,
     ) -> Result<(), String> {
-        if matches!(ty, Int | Num | Str | Bool | Undef) {
+        if crate::schema::slot_type(ty) {
             self.edits.at(v.span().end, format!(" :KataronSlot({ty}) "));
         } else {
             // The lvalue owns the descriptor, even after the declaring

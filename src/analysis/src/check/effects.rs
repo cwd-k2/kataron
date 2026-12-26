@@ -6,10 +6,40 @@ use crate::{
     rules::{Step, Term},
 };
 
+#[derive(Default, Clone)]
+pub(super) struct EffectLog {
+    observed: Effects,
+    sources: Vec<Step>,
+    uncertain: bool,
+}
+
+impl EffectLog {
+    pub(super) fn mark_unknown(&mut self) {
+        self.uncertain = true;
+    }
+    pub(super) fn inferred(self) -> Option<Effects> {
+        (!self.uncertain).then_some(self.observed)
+    }
+    // Catch only Exn. Propagate unresolved operations and process exits.
+    pub(super) fn absorb(&mut self, inner: Self, catch: bool, exits: bool) -> (Effects, bool) {
+        self.uncertain |= inner.uncertain;
+        let mut effects = inner.observed;
+        let may_fail = catch
+            && (effects.labels.remove("Exn")
+                || inner.uncertain
+                || !effects.vars.is_empty()
+                || effects.has_products());
+        if exits {
+            effects.labels.insert("Exn".into());
+        }
+        (effects, may_fail)
+    }
+}
+
 impl Check<'_> {
     pub(super) fn observe(&mut self, site: Expr<'_>, reason: &str, effects: &Effects) {
-        self.body.effects.extend(effects);
-        self.body.sources.push(Step {
+        self.body.effects.observed.extend(effects);
+        self.body.effects.sources.push(Step {
             judgment: vec![
                 "at".into(),
                 Term::Atom(site.span().start.to_string()),
@@ -67,8 +97,8 @@ impl Check<'_> {
         });
     }
     pub(super) fn check_effects(&mut self, site: Expr<'_>, name: &str, bound: Option<&Effects>) {
-        let got = &self.body.effects;
-        let mut steps = std::mem::take(&mut self.body.sources);
+        let got = &self.body.effects.observed;
+        let mut steps = std::mem::take(&mut self.body.effects.sources);
         let goal = format!("{name} [{}]", got.notation());
         steps.push(Step {
             judgment: vec!["effects".into(), name.into(), Term::Atom(got.to_string())],
@@ -97,7 +127,7 @@ impl Check<'_> {
             proof.last_mut().unwrap().premises.insert(0, offset - 1);
             steps.extend(proof);
         }
-        if self.body.uncertain {
+        if self.body.effects.uncertain {
             if bound.is_some() {
                 self.out
                     .emit(site.span(), "Unproven", "cannot establish the effect bound");

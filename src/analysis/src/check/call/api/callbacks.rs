@@ -63,6 +63,6 @@ impl Check<'_> {
                 Input::Code { returns } => Ty::open_code_returning(returns.value(owner, 0, None)),
             })
             .collect();
-        self.body.callback_inputs.insert(node.span().start, inputs);
+        self.body.callback.inputs.insert(node.span().start, inputs);
     }
 }

@@ -22,7 +22,7 @@ impl Check<'_> {
         let input = n.field("list").filter(|v| v.kind() == "array")?;
         let block = n.field("block")?;
         let source = before.get(&self.program.binding(input))?;
-        if !self.body.loop_exits.last()?.is_empty() {
+        if !self.body.flow.loop_exits.last()?.is_empty() {
             return None;
         }
         let append = block
@@ -65,7 +65,7 @@ impl Check<'_> {
     pub(in crate::check) fn iteration(&mut self, n: Expr<'_>) -> Ty {
         self.widen_loop_arrays(n);
         let mut before = self.env.clone();
-        let facts = self.body.facts.clone();
+        let facts = self.body.flow.facts.clone();
         if let Some(init) = n.field("initialiser") {
             self.expr(init);
             // The initializer runs even if the first test fails. Retain writes
@@ -116,7 +116,7 @@ impl Check<'_> {
             slot.relation = relation;
             slot.shape = shape;
         }
-        self.body.loop_exits.push(vec![]);
+        self.body.flow.loop_exits.push(vec![]);
         let post_test = n.kind() == "postfix_loop_expression"
             && n.first().is_some_and(|x| x.kind() == "do_expression");
         if post_test {
@@ -170,7 +170,7 @@ impl Check<'_> {
             self.env.remove(&key);
         }
         let parallel = self.parallel_array(n, &before);
-        self.body.facts.common(&facts);
+        self.body.flow.facts.common(&facts);
         self.merge(
             before.clone(),
             before.clone(),
@@ -191,7 +191,7 @@ impl Check<'_> {
             slot.current = ty;
             slot.relation = Relation::Repeated(id);
         }
-        for mut exit in self.body.loop_exits.pop().unwrap() {
+        for mut exit in self.body.flow.loop_exits.pop().unwrap() {
             if let Some(var) = n.field("variable") {
                 exit.remove(&self.program.binding(var));
             }
@@ -215,7 +215,7 @@ impl Check<'_> {
             self.expr(arg)
         };
         if arg.kind() == "hash_element_expression" {
-            self.body.counters.insert(arg.text().into());
+            self.body.tests.counters.insert(arg.text().into());
         }
         let new = match old {
             Int | Undef | Bool => Int,
@@ -235,7 +235,7 @@ impl Check<'_> {
             self.store_element(arg, &new);
         }
         if arg.kind() == "scalar" {
-            self.body.facts.invalidate(arg.text());
+            self.body.flow.facts.invalidate(arg.text());
             let binding = self.program.binding(arg);
             self.forget(&binding);
             if let Some(bound) = self.binding_bound(&binding).cloned() {
@@ -243,7 +243,7 @@ impl Check<'_> {
             }
             if let Some(slot) = self.env.get_mut(&binding) {
                 slot.current = new.clone();
-                self.body.writes.extend(&slot.origins);
+                self.body.flow.writes.extend(&slot.origins);
             }
         }
         if n.kind() == "postinc_expression" {

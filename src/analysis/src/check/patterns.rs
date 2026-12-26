@@ -7,17 +7,15 @@ impl Check<'_> {
         };
         let context = self
             .body
-            .callback_inputs
+            .callback
+            .inputs
             .remove(&n.span().start)
             .filter(|_| params.is_empty() && n.header().is_none());
         let params = context.as_deref().unwrap_or(params);
-        let outer = std::mem::take(&mut self.body);
-        self.body.preview = outer.preview;
-        // A lexical receiver keeps its identity inside a closure. @_ is fresh.
-        self.body.invocant = outer.invocant.filter(|id| !outer.stores.contains(id));
-        if n.kind() == "subroutine_declaration_statement" {
-            self.body.probe = outer.probe.clone();
-        }
+        let callback = self
+            .body
+            .closure(n.kind() == "subroutine_declaration_statement");
+        let outer = std::mem::replace(&mut self.body, callback);
         let env = self.env.clone();
         let parameters = index::params(n);
         let annotation = n.header().and_then(|_| {
@@ -39,18 +37,15 @@ impl Check<'_> {
                     ),
                 );
             }
-            self.body.expected = (sig.ret != Unknown).then(|| sig.ret.clone());
-            (
-                std::mem::replace(&mut self.params, sig.vars.clone()),
-                std::mem::replace(&mut self.given, sig.requires.clone()),
-            )
+            self.body.result.expected = (sig.ret != Unknown).then(|| sig.ret.clone());
+            std::mem::replace(&mut self.given, sig.requires.clone())
         });
         let inputs = annotation.as_ref().map_or(params, |sig| &sig.args);
         // Each anonymous sub owns its own @_, even inside another sub.
         self.env.remove(&Binding::Named("@_".into()));
         let implicit = annotation.is_none() && n.child("signature").is_none();
-        self.body.callback_prefix = inputs.len();
-        self.body.open_arguments = implicit && (inputs.is_empty() || context.is_some());
+        self.body.callback.prefix = inputs.len();
+        self.body.params.open = implicit && (inputs.is_empty() || context.is_some());
         if implicit && !inputs.is_empty() {
             args.extend_from_slice(inputs);
             self.bind_arguments(n, inputs);
@@ -83,10 +78,9 @@ impl Check<'_> {
         }
         self.env = env;
         if !writes.is_empty() {
-            self.body.callbacks.insert(n.span().start, writes);
+            self.body.callback.writes.insert(n.span().start, writes);
         }
-        if let Some((params, given)) = scope {
-            self.params = params;
+        if let Some(given) = scope {
             self.given = given;
         }
         let mut sig = annotation.unwrap_or(Sig {
@@ -98,10 +92,10 @@ impl Check<'_> {
             effects: None,
         });
         if sig.ret == Unknown {
-            sig.ret = body.result_type(tail)
+            sig.ret = body.result.join_tail(tail)
         }
-        if n.header().is_none_or(|h| h.effects.is_none()) && !body.uncertain {
-            sig.effects = Some(body.effects);
+        if n.header().is_none_or(|h| h.effects.is_none()) {
+            sig.effects = body.effects.inferred();
         }
         Fn(Box::new(sig))
     }
@@ -170,7 +164,7 @@ impl Check<'_> {
                 if let Some(effects) = sig.effects {
                     self.observe(pair[1], tag, &effects)
                 } else {
-                    self.body.uncertain = true
+                    self.body.effects.mark_unknown()
                 }
                 result = result.join(sig.ret)
             }

@@ -1,6 +1,6 @@
 //! Explicit opt-in compilation of a trusted generator. The editor and the
 //! ordinary analysis path cannot enter this module. Splices are data only.
-use super::emit::Edits;
+use super::edits::Edits;
 use kataron::Document;
 pub fn materialize(
     doc: &Document,

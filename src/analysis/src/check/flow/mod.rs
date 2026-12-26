@@ -115,27 +115,12 @@ impl Check<'_> {
         ty: &Ty,
         explicit: bool,
     ) {
-        if *ty != Never {
-            if *ty != Undef {
-                let digits = expr.is_some_and(|v| self.digit_string(v));
-                self.body.digit_result = Some(self.body.digit_result.unwrap_or(true) && digits);
-            }
-            let path = expr.and_then(|v| self.projection(v));
-            let class = expr.and_then(|v| self.instance(v));
-            if self.body.returns.iter().all(|t| *t == Never) {
-                self.body.result_path = path;
-                self.body.result_class = class;
-            } else {
-                if self.body.result_path != path {
-                    self.body.result_path = None;
-                }
-                if self.body.result_class != class {
-                    self.body.result_class = None;
-                }
-            }
-        }
-        self.body.returns.push(ty.clone());
-        let Some(expected) = self.body.expected.clone() else {
+        let reachable = expr.filter(|_| *ty != Never);
+        let digits = (*ty != Undef).then(|| reachable.is_some_and(|v| self.digit_string(v)));
+        let path = reachable.and_then(|v| self.projection(v));
+        let class = reachable.and_then(|v| self.instance(v));
+        self.body.result.record(ty, path, class, digits);
+        let Some(expected) = self.body.result.expected.clone() else {
             return;
         };
         if expected == Void {
@@ -307,30 +292,26 @@ impl Check<'_> {
         {
             let prior = self.env.clone();
             // Early returns inside either arm are also context-specific.
-            let start = self.body.returns.len();
+            let start = self.body.result.count();
             let list = self.list_value(yes);
             let list = self
                 .body
-                .returns
-                .drain(start..)
-                .map(lists::list_projection)
-                .fold(list, Ty::join);
+                .result
+                .finish_arm(start, list, lists::list_projection);
             let left = std::mem::replace(&mut self.env, prior.clone());
             let scalar = self.scalar(rest[0]);
             let scalar = self
                 .body
-                .returns
-                .drain(start..)
-                .map(lists::scalar_projection)
-                .fold(scalar, Ty::join);
+                .result
+                .finish_arm(start, scalar, lists::scalar_projection);
             self.merge(prior, left, self.env.clone(), &list, &scalar);
             return Context(Box::new(scalar), Box::new(list));
         }
         let inverted = matches!(branch.op, Op::Branch { inverted: true, .. });
         self.expr(cond);
         let base = self.env.clone();
-        let initial = self.body.facts.clone();
-        self.body.facts.add(cond.text(), !inverted);
+        let initial = self.body.flow.facts.clone();
+        self.body.flow.facts.add(cond.text(), !inverted);
         self.refine(cond, !inverted);
         let normalized = if !inverted
             && rest.is_empty()
@@ -344,7 +325,7 @@ impl Check<'_> {
         } else {
             None
         };
-        let prior_returns = self.body.returns.len();
+        let prior_returns = self.body.result.count();
         let present =
             if !inverted && matches!(self.program.instruction(cond).op, Op::Builtin("defined")) {
                 self.program
@@ -352,32 +333,30 @@ impl Check<'_> {
                     .inputs
                     .first()
                     .and_then(|v| self.id_of(*v))
-                    .filter(|id| self.body.optional_inputs.insert(*id))
+                    .filter(|id| self.body.params.optional.insert(*id))
             } else {
                 None
             };
-        let input = self.body.arguments;
+        let input = self.body.params.arguments;
         let a = self.arm(yes, tail);
         let left_class = (branch.op == Op::Select)
             .then(|| self.selected_class(cond, yes))
             .flatten();
-        let left_args = std::mem::replace(&mut self.body.arguments, input);
-        let list_end = self.body.returns.len();
+        let left_args = std::mem::replace(&mut self.body.params.arguments, input);
+        let list_end = self.body.result.count();
         if let Some(id) = present {
-            self.body.optional_inputs.remove(&id);
+            self.body.params.optional.remove(&id);
         }
         if inverted
             && matches!(cond.text(), "wantarray" | "wantarray()")
             && yes.kind() == "return_expression"
-            && self.body.expected.is_none()
-            && self.body.returns.len() == prior_returns + 1
+            && self.body.result.expected.is_none()
         {
-            let value = self.body.returns.pop().unwrap();
-            self.body.scalar_exit = Some(self.body.scalar_exit.take().unwrap_or(Never).join(value));
+            self.body.result.separate_scalar_exit(prior_returns);
         }
         let left = std::mem::replace(&mut self.env, base.clone());
-        let mut left_facts = std::mem::replace(&mut self.body.facts, initial);
-        self.body.facts.add(cond.text(), inverted);
+        let mut left_facts = std::mem::replace(&mut self.body.flow.facts, initial);
+        self.body.flow.facts.add(cond.text(), inverted);
         self.refine(cond, inverted);
         let b = if let Some(no) = rest.first() {
             self.arm(*no, tail)
@@ -404,42 +383,34 @@ impl Check<'_> {
                 self.remember_instance(n, class);
             }
         }
-        if b == Never {
-            self.body.arguments = left_args;
-        } else if a != Never && left_args != self.body.arguments {
-            self.body.arguments = Arguments::Modified;
-        }
+        self.body.params.join_arguments(left_args, &a, &b);
         if tail
             && !inverted
             && !rest.is_empty()
             && matches!(cond.text(), "wantarray" | "wantarray()")
-            && self.body.expected.is_none()
-            && self.body.scalar_exit.is_none()
+            && self.body.result.expected.is_none()
+            && !self.body.result.has_scalar_exit()
         {
-            let scalar = self
-                .body
-                .returns
-                .drain(list_end..)
-                .map(lists::scalar_projection)
-                .fold(lists::scalar_projection(b.clone()), Ty::join);
-            let list = self
-                .body
-                .returns
-                .drain(prior_returns..)
-                .map(lists::list_projection)
-                .fold(lists::list_projection(a.clone()), Ty::join);
+            let scalar = self.body.result.finish_arm(
+                list_end,
+                lists::scalar_projection(b.clone()),
+                lists::scalar_projection,
+            );
+            let list = self.body.result.finish_arm(
+                prior_returns,
+                lists::list_projection(a.clone()),
+                lists::list_projection,
+            );
             self.merge(base, left, self.env.clone(), &a, &b);
             let result = builtins::contexts(scalar, list);
-            self.body.returns.push(result.clone());
-            self.body.result_class = None;
-            self.body.result_path = None;
+            self.body.result.push_contextual(result.clone());
             return result;
         }
         if a != Never {
             if b != Never {
-                left_facts.common(&self.body.facts)
+                left_facts.common(&self.body.flow.facts)
             }
-            self.body.facts = left_facts;
+            self.body.flow.facts = left_facts;
         }
         self.merge(base, left, self.env.clone(), &a, &b);
         if rest.is_empty() && !inverted {

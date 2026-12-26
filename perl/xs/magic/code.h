@@ -17,9 +17,8 @@ enum k_walk { K_INSPECT, K_STORES, K_CONTRACT };
 static bool k_walk_ops(OP *op, unsigned depth, enum k_walk mode)
 {
     if (!op || depth > 96) return FALSE;
+    if (k_requires_wrapper(op->op_type)) return FALSE;
     switch (op->op_type) {
-    case OP_GOTO: case OP_SUBST: case OP_PUSHDEFER: case OP_ENTERTRYCATCH:
-        return FALSE;
     case OP_PADSV_STORE:
         if (mode != K_INSPECT && k_stock(op, OP_PADSV_STORE) &&
             !(op->op_private & (OPpLVAL_INTRO | OPpPAD_STATE)) &&

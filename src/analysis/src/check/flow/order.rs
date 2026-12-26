@@ -135,7 +135,7 @@ pub(in crate::check) fn apply(text: &str, params: &[String], args: &[(Expr<'_>, 
 }
 impl Check<'_> {
     pub(in crate::check) fn known(&self, n: Expr<'_>, p: &str, got: &Ty) -> bool {
-        let facts = &self.body.facts;
+        let facts = &self.body.flow.facts;
         let mut local = facts.clone();
         let mut subject = got;
         while let Constraint(inner, post) = subject {

@@ -1,5 +1,5 @@
 // Generated from perl/contract.json by kataron-dev contract. Do not edit.
-pub(crate) const ABI: &str = "1-06e8c57df62ed436eb57dbe3156c05ae832abdd1c7fcdc343d04df23765ebc18";
+pub(crate) const ABI: &str = "1-0a9cd6f6c3ea129ecf17640d411b33daac28ba787903822cfeada6c4a2474942";
 wire_types! {
     Any => "Any" ()
     Int => "Int" ()
@@ -26,3 +26,9 @@ wire_types! {
     Variant => "variant" (name, cases, slot)
 }
 record_field!(optional, value);
+runtime_policy! {
+    slots [Int, Num, Str, Bool, Undef]
+    proof [Int, Num, Str, Bool]
+    brands [Int, Str]
+    wrapper ["defer_statement", "goto_expression", "substitution_regexp", "try_statement"]
+}

@@ -33,7 +33,8 @@ sub checked ($class, $type,$vars,$label,$value) {
 }
 
 sub invoke ($class, $type,$vars,$label,$body) {
-    return $body->() if !defined(wantarray) || Kataron::Contract::is_any($type);
+    # Any admits every value, but still promises one item in list context.
+    return $body->() if !defined(wantarray) || (!wantarray && Kataron::Contract::is_any($type));
     if (Kataron::Contract::is_void($type)) { $body->(); return }
     if (Kataron::Contract::is_tuple($type)) {
         die "Kataron: $label requires list context\n" unless wantarray;

@@ -1,6 +1,7 @@
 package Kataron::Dev::Contract;
 use v5.36;
 use Digest::SHA qw(sha256_hex);
+use Kataron::Dev::Contract::Policy ();
 use JSON::PP qw(decode_json);
 use Kataron::Dev::IO qw(json read_file write_file);
 
@@ -80,6 +81,10 @@ sub bindings ($spec) {
             . ", K_$label\_WIDTH };\n";
         $pm .= "sub native_$tag (%fields) { \@fields{qw(@fields)} }\n";
     }
+    my ($dispatch, $attributes, $ops) = Kataron::Dev::Contract::Policy::generate($spec);
+    $rust .= $dispatch;
+    $pm .= $attributes;
+    $xs .= $ops;
     return {
         'src/emit/src/schema/wire.rs' => $rust,
         'perl/lib/Kataron/Contract.pm' => $pm."1;\n",

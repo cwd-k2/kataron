@@ -14,8 +14,8 @@ impl Check<'_> {
                 continue;
             }
             if let Some(after) = self.env.get(binding).filter(|s| s.def == prior.def)
-                && (self.body.writes.contains(&prior.def.start)
-                    || self.body.stores.contains(&prior.def.start))
+                && (self.body.flow.writes.contains(&prior.def.start)
+                    || self.body.flow.stores.contains(&prior.def.start))
             {
                 writes.insert(prior.def.start, after.current.clone());
             }
@@ -30,7 +30,7 @@ impl Check<'_> {
         site: Expr<'_>,
     ) -> Option<&BTreeMap<usize, Ty>> {
         if site.kind() == "anonymous_subroutine_expression" {
-            return self.body.callbacks.get(&site.span().start);
+            return self.body.callback.writes.get(&site.span().start);
         }
         match self
             .env
@@ -59,9 +59,9 @@ impl Check<'_> {
             .collect();
         for (key, t) in changed {
             self.forget(&key);
-            self.body.facts = Default::default();
+            self.body.flow.facts = Default::default();
             if let Some(s) = self.env.get_mut(&key) {
-                self.body.stores.insert(s.def.start);
+                self.body.flow.stores.insert(s.def.start);
                 s.current = t;
             }
         }

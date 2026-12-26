@@ -23,7 +23,7 @@ fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
 impl Check<'_> {
     pub(super) fn reference_guard(&mut self, cond: Expr<'_>, truth: bool) {
         if truth
-            && let Some(class) = self.body.isa_tests.get(&cond.span().start)
+            && let Some(class) = self.body.tests.isa_tests.get(&cond.span().start)
             && let Some(var) = cond.field("invocant").filter(|v| v.kind() == "scalar")
             && let Some(slot) = self.env.get_mut(&self.program.binding(var))
             && slot.current == Unknown
@@ -70,7 +70,7 @@ impl Check<'_> {
                     continue;
                 }
                 if matches!(kind, "ARRAY" | "HASH" | "CODE" | "SCALAR") {
-                    if self.body.inputs.contains_key(&slot.def.start) {
+                    if self.body.params.positions.contains_key(&slot.def.start) {
                         self.out
                             .guarded_uses
                             .entry(slot.def.start)

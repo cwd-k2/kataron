@@ -57,7 +57,7 @@ impl Check<'_> {
             self.check_arg(site, t, &insert, "splice replacement");
         }
         let (retained, removed) = match current {
-            Tuple(_) if source.text() == "@_" && self.body.open_arguments => {
+            Tuple(_) if source.text() == "@_" && self.body.params.open => {
                 (Unknown.array(), Unknown.array())
             }
             Tuple(mut items) => {
@@ -83,7 +83,7 @@ impl Check<'_> {
         self.forget(&key);
         if let Some(slot) = self.env.get(&key) {
             let origins = slot.origins.clone();
-            self.body.writes.extend(&origins);
+            self.body.flow.writes.extend(&origins);
             for (binding, slot) in &mut self.env {
                 if !slot.origins.is_disjoint(&origins) {
                     slot.relation = Relation::None;

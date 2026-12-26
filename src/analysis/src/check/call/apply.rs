@@ -31,7 +31,7 @@ impl Check<'_> {
         } = call;
         let name = if name.is_empty() { "callback" } else { name };
         if spread {
-            self.body.uncertain = true;
+            self.body.effects.mark_unknown();
             if !sig.requires.is_empty() {
                 self.out.emit(
                     n.span(),
@@ -95,12 +95,12 @@ impl Check<'_> {
         if let Some(effects) = &applied.effects {
             self.observe(n, name, effects);
         } else {
-            self.body.uncertain = true;
+            self.body.effects.mark_unknown();
         }
         for goal in &applied.requires {
             if let crate::types::Judgment::Condition(s) = goal {
                 let value = order::apply(s, parameters, &args);
-                if !self.body.facts.proves(&value) {
+                if !self.body.flow.facts.proves(&value) {
                     self.out.emit(
                         n.span(),
                         "Unproven",

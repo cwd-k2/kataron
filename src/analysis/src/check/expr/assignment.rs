@@ -6,11 +6,11 @@ impl Check<'_> {
         }
         self.forget(&key);
         if let Some(slot) = self.env.get_mut(&key) {
-            self.body.writes.extend(&slot.origins);
+            self.body.flow.writes.extend(&slot.origins);
             // A no-match edit can leave its operand untouched.
             slot.current = slot.current.clone().join(Str);
         }
-        self.body.facts = Default::default();
+        self.body.flow.facts = Default::default();
     }
     pub(super) fn assign(&mut self, n: Expr<'_>, l: Expr<'_>, r: Expr<'_>, operator: &str) -> Ty {
         if matches!(
@@ -43,7 +43,7 @@ impl Check<'_> {
         }
         let binding = self.program.binding(l);
         if l.text() == "@_" {
-            self.body.change_arguments(Arguments::Modified);
+            self.body.params.change_arguments(Arguments::Modified);
         }
         let declared = self
             .env
@@ -67,7 +67,7 @@ impl Check<'_> {
             let target = self.scalar(l);
             self.check_arg(r, &target, &t, "reference assignment");
             self.out.writes.insert(l.span().start, target);
-            self.body.facts = Default::default();
+            self.body.flow.facts = Default::default();
             if let Some(base) = l.first().and_then(|x| {
                 if x.kind() == "scalar" {
                     Some(x)
@@ -117,7 +117,7 @@ impl Check<'_> {
             t = self.binary(n, operator.trim_end_matches('='), prior, t)
         }
         if element {
-            self.body.counters.remove(l.text());
+            self.body.tests.counters.remove(l.text());
             // Defaults widen the current value of an inferred field.
             // An explicit storage contract still bounds every assignment.
             let defaulting = matches!(operator, "||=" | "//=")
@@ -132,7 +132,7 @@ impl Check<'_> {
             self.store_element(l, &t);
             return t;
         }
-        self.body.facts.invalidate(l.text());
+        self.body.flow.facts.invalidate(l.text());
         if self.env.contains_key(&binding) {
             let next = if let Some(want) = declared {
                 self.check_arg(r, &want, &t, "assignment");
@@ -166,7 +166,7 @@ impl Check<'_> {
             if accumulator {
                 slot.relation = Relation::Accumulator;
             }
-            self.body.stores.insert(slot.def.start);
+            self.body.flow.stores.insert(slot.def.start);
             slot.current = next;
             self.read(l);
             self.alias(l, r);
@@ -245,7 +245,11 @@ impl Check<'_> {
         if var.kind() == "scalar"
             && let Some(i) = rhs.and_then(|v| self.body.direct_input(v))
         {
-            self.body.inputs.entry(var.span().start).or_insert(i);
+            self.body
+                .params
+                .positions
+                .entry(var.span().start)
+                .or_insert(i);
         }
         if numeric {
             self.env
@@ -255,8 +259,8 @@ impl Check<'_> {
         }
         if let Some(rhs) = rhs {
             self.relate(var, rhs);
-            if let Some(i) = self.body.inputs.get(&var.span().start)
-                && let Some(name) = self.body.classes.get(*i).filter(|s| !s.is_empty())
+            if let Some(i) = self.body.params.positions.get(&var.span().start)
+                && let Some(name) = self.body.params.classes.get(*i).filter(|s| !s.is_empty())
                 && let Some(slot) = self.env.get_mut(&self.program.binding(var))
             {
                 slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(

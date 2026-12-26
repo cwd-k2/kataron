@@ -152,3 +152,29 @@ fn each_removal_consumes_exactly_one_unit_of_the_length_bound() {
     has(&r, "$last", "Str");
     has(&r, "$missing", "Str | Undef");
 }
+
+#[test]
+fn shared_blocks_keep_input_demands_but_closures_own_arguments_and_effects() {
+    let report = check(
+        r#"
+sub nested {
+    my ($x) = @_;
+    my $factory = sub { print 'deferred'; return 8; };
+    my $caught = eval { my $z = $x + 1; return $z; };
+    return 'outer';
+}
+sub separated {
+    my $x = shift;
+    my $callback = sub { my $nested = shift; return $nested + 2 };
+    return $x;
+}
+my $s = separated('a');
+"#,
+    );
+    assert!(report.issues().is_empty(), "{:?}", report.issues());
+    has(&report, "nested", "[Pure](Num) -> Str");
+    has(&report, "$factory", "[IO](...) -> Int");
+    has(&report, "$caught", "Num");
+    has(&report, "$callback", "[Pure](...) -> Num");
+    has(&report, "$s", "Str");
+}

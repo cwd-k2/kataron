@@ -55,15 +55,15 @@ impl Check<'_> {
         element: bool,
     ) {
         if binding == Binding::Named("@_".into()) {
-            self.body.change_arguments(Arguments::Modified);
+            self.body.params.change_arguments(Arguments::Modified);
         }
         let Some(slot) = self.env.get(&binding) else {
             return;
         };
         let extend = element && self.binding_bound(&binding).is_none();
         let ids = slot.origins.clone();
-        self.body.writes.extend(&ids);
-        self.body.facts = Default::default();
+        self.body.flow.writes.extend(&ids);
+        self.body.flow.facts = Default::default();
         for slot in self
             .env
             .values_mut()
@@ -174,8 +174,8 @@ impl Check<'_> {
         };
         let ids = v.origins.clone();
         self.forget(&self.program.binding(arg));
-        self.body.writes.extend(&ids);
-        self.body.facts = Default::default();
+        self.body.flow.writes.extend(&ids);
+        self.body.flow.facts = Default::default();
         for slot in self
             .env
             .values_mut()

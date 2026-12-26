@@ -19,6 +19,17 @@
     "variant": ["name", "cases", "slot"]
   },
   "field": ["optional", "value"],
+  "policy": {
+    "wrapper_ops": {
+      "defer_statement": "OP_PUSHDEFER",
+      "goto_expression": "OP_GOTO",
+      "substitution_regexp": "OP_SUBST",
+      "try_statement": "OP_ENTERTRYCATCH"
+    },
+    "slots": ["Int", "Num", "Str", "Bool", "Undef"],
+    "proof": ["Int", "Num", "Str", "Bool"],
+    "brands": ["Int", "Str"]
+  },
   "native": {
     "array": ["item"],
     "record": ["key", "optional", "value"],

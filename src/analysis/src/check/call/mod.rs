@@ -145,7 +145,10 @@ impl Check<'_> {
         }
         if !spread {
             if plan.returns_digits {
-                self.body.digit_calls.insert((n.span().start, n.span().end));
+                self.body
+                    .tests
+                    .digit_calls
+                    .insert((n.span().start, n.span().end));
             }
             self.specialize_result(call, &mut plan, &args);
             if let Target::Checked(target) = &mut plan.target
@@ -185,7 +188,7 @@ impl Check<'_> {
             nodes,
             kind,
         } = call;
-        let open = spread || self.body.open_arguments && nodes.iter().any(|v| v.text() == "@_");
+        let open = spread || self.body.params.open && nodes.iter().any(|v| v.text() == "@_");
         let explicit = call.explicit(&args);
         if matches!(plan.target, Target::Open)
             && let Some(model) = plan
@@ -214,7 +217,7 @@ impl Check<'_> {
                 self.unresolved(n, &args, format!("no rule matches the arguments of {name}"))
             }
             Target::Result(t) => {
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 t
             }
             Target::Checked(mut target) => {

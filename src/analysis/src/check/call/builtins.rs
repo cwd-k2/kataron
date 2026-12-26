@@ -13,6 +13,7 @@ impl Check<'_> {
         );
         if front && key == Binding::Named("@_".into()) {
             self.body
+                .params
                 .change_arguments(Arguments::Shifted(n.span().start, n.span().end));
         }
         let ty = if let Some(arg) = array {
@@ -32,7 +33,7 @@ impl Check<'_> {
         // Removing through an alias invalidates all previous size proofs.
         if let Some(slot) = self.env.get(&key) {
             let ids = slot.origins.clone();
-            self.body.writes.extend(&ids);
+            self.body.flow.writes.extend(&ids);
             for other in self
                 .env
                 .values_mut()
@@ -53,7 +54,7 @@ impl Check<'_> {
                     return Unknown;
                 }
                 if items.is_empty() {
-                    return if self.body.open_arguments && array.is_none_or(|x| x.text() == "@_") {
+                    return if self.body.params.open && array.is_none_or(|x| x.text() == "@_") {
                         Unknown
                     } else {
                         Undef
@@ -63,7 +64,7 @@ impl Check<'_> {
                 if let Some(slot) = self.env.get_mut(&key) {
                     // The inferred @_ tuple describes only the consumed
                     // prefix. The remainder may still feed a loop or map.
-                    slot.current = if self.body.open_arguments
+                    slot.current = if self.body.params.open
                         && items.is_empty()
                         && matches!(&key, Binding::Named(name) if name == "@_")
                     {
@@ -187,7 +188,7 @@ impl Check<'_> {
                     if target.kind() == "array" {
                         self.forget(&key);
                         if let Some(slot) = self.env.get_mut(&key) {
-                            self.body.writes.extend(&slot.origins);
+                            self.body.flow.writes.extend(&slot.origins);
                             if let Array(item) = &mut slot.current {
                                 **item = item.as_ref().clone().join(Str);
                             }
@@ -255,7 +256,7 @@ impl Check<'_> {
                 Some(contexts(
                     Str.nullable(),
                     if args.is_empty()
-                        && (self.body.open_arguments
+                        && (self.body.params.open
                             || self.env.contains_key(&Binding::Named("@_".into())))
                     {
                         Tuple(fields)
@@ -307,8 +308,8 @@ impl Check<'_> {
                     "stat" | "lstat" => {
                         self.observe(n, name, &Effects::label("IO"));
                         let cached = args.first().is_some_and(|a| a.text() == "_")
-                            && self.body.facts.stat_cache;
-                        self.body.facts.stat_cache = cached;
+                            && self.body.flow.facts.stat_cache;
+                        self.body.flow.facts.stat_cache = cached;
                         contexts(
                             Bool,
                             Tuple(vec![if cached { Int } else { Int.nullable() }; 13]),

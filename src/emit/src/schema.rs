@@ -35,8 +35,19 @@ macro_rules! record_field {
         }
     };
 }
+macro_rules! runtime_policy {
+    (slots [$($slot:ident),+] proof [$($proof:ident),+] brands [$($brand:ident),+]
+        wrapper [$($kind:literal),+]) => {
+        use kataron::types::Ty;
+        pub(crate) fn slot_type(ty: &Ty) -> bool { matches!(ty, $(Ty::$slot)|+) }
+        pub(crate) fn proof_type(ty: &Ty) -> bool { matches!(ty, $(Ty::$proof)|+) }
+        pub(crate) fn brand_type(ty: &Ty) -> bool { matches!(ty, $(Ty::$brand)|+) }
+        pub(crate) fn requires_wrapper(kind: &str) -> bool { matches!(kind, $($kind)|+) }
+    };
+}
 mod wire;
 use wire::Wire;
+pub(crate) use wire::{brand_type, proof_type, requires_wrapper, slot_type};
 
 /// Imports use installed modules. Standalone programs embed their matching
 /// boundary sources and need no external version negotiation.

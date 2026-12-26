@@ -33,7 +33,6 @@ pub(crate) fn value(
         hierarchy: &Default::default(),
         idx: index::lookup::Lookup::new(&definitions),
         names,
-        params: vars.to_vec(),
         rules: &Default::default(),
         imports: Default::default(),
         env: Env::new(),

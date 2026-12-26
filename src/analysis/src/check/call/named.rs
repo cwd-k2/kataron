@@ -15,7 +15,7 @@ impl Check<'_> {
         let Record(fields) = &binding.sig.args[0] else {
             return None;
         };
-        self.body.uncertain = true;
+        self.body.effects.mark_unknown();
         let mut seen = BTreeSet::new();
         let mut dynamic = args.len() % 2 != 0;
         for pair in args.chunks(2) {

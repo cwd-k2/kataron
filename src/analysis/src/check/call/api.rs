@@ -122,6 +122,7 @@ impl Check<'_> {
         if let Some(target) = class
             && !self
                 .body
+                .values
                 .instances
                 .contains_key(&(site.span().start, site.span().end))
         {
@@ -132,7 +133,7 @@ impl Check<'_> {
         if has_signature {
             return None;
         }
-        self.body.uncertain = true;
+        self.body.effects.mark_unknown();
         if spec.throws() {
             self.observe(site, "throw", &Effects::label("Exn"));
             return Some(Never);

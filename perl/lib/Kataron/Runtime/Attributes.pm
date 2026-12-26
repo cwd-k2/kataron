@@ -1,5 +1,6 @@
 package Kataron::Runtime::Attributes;
 use v5.40;
+use Kataron::Contract ();
 use Kataron::Runtime::Plans ();
 use Kataron::Runtime::Scalar ();
 use Kataron::Runtime::Registry ();
@@ -17,7 +18,8 @@ sub install ($pkg) {
             for (@attrs) {
                 if ($kind eq 'CODE' && /\AKataronPlan\((\d+_\d+)\)\z/) {
                     Kataron::Runtime::Plans::attach($ref,$1);
-                } elsif ($kind eq 'SCALAR' && /\AKataronSlot\((Int|Num|Str|Bool|Undef)\)\z/) {
+                } elsif ($kind eq 'SCALAR' && /\AKataronSlot\((\w+)\)\z/
+                    && Kataron::Contract::slot_type($1)) {
                     tie $$ref, 'Kataron::Runtime::Scalar', [$1], {}, 'Kataron::Runtime::Boundary';
                 } else { push @rest, $_ }
             }

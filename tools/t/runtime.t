@@ -24,7 +24,9 @@ for my ($file, $edge) (
 }
 ok !Kataron::Dev::Architecture::Runtime::xs_edges('perl/xs/keywords.h', '#include "cursor.h"'), 'shared cursor';
 
-my $spec = {version=>1, atoms=>['Int'], field=>[qw(optional value)], nodes=>{pair=>[qw(left right)]}, native=>{}};
+my $spec = {version=>1, atoms=>['Int'], field=>[qw(optional value)],
+    policy=>{slots=>['Int'], proof=>['Int'], brands=>['Int'], wrapper_ops=>{goto_expression=>'OP_GOTO'}},
+    nodes=>{pair=>[qw(left right)]}, native=>{}};
 my $first = Kataron::Dev::Contract::bindings($spec);
 $spec->{nodes}{pair} = [qw(right left)];
 my $second = Kataron::Dev::Contract::bindings($spec);
@@ -37,6 +39,12 @@ for my $bad (['a','a'], ['a?', 'b'], ['a*', 'b'], ['bad-field']) {
     ok $@, "invalid layout @$bad";
 }
 
+$spec->{nodes}{pair} = [qw(left right)];
+for my ($key, $bad) (slots=>['Unknown'], proof=>['Int','Int'], brands=>[], wrapper_ops=>{jump=>'not_an_op'}) {
+    local $spec->{policy}{$key} = $bad;
+    eval { Kataron::Dev::Contract::bindings($spec) };
+    ok $@, "reject invalid $key";
+}
 my $entry = ('a' x 64).'  M/MO/MOO/Dist-1.0.tar.gz';
 is scalar Kataron::Dev::TestDeps::entries($entry), 1;
 for my $bad ('', 'unverified', "$entry\n$entry", $entry =~ s@Dist@../Dist@r) {

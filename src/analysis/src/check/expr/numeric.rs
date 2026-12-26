@@ -83,7 +83,7 @@ impl Check<'_> {
                 let separator = delim.get("content");
                 return separator.contains('.')
                     && (self.numeric_text(*input)
-                        || self.body.facts.version_sources.contains(input.text()));
+                        || self.body.flow.facts.version_sources.contains(input.text()));
             }
         }
         if n.get("function") == "sprintf" {
@@ -109,9 +109,9 @@ impl Check<'_> {
             && let Some(pos) = self
                 .env
                 .get(&self.program.binding(left))
-                .and_then(|s| self.body.inputs.get(&s.def.start))
+                .and_then(|s| self.body.params.positions.get(&s.def.start))
         {
-            self.body.text_cases.insert(*pos);
+            self.body.params.text_cases.insert(*pos);
         }
         if matches!(
             op,
@@ -179,6 +179,7 @@ impl Check<'_> {
                     if comparison
                         && self
                             .body
+                            .tests
                             .version_calls
                             .contains(&(site.span().start, site.span().end))
                         || code_identity && matches!(t.defined(), Fn(_))
@@ -187,7 +188,7 @@ impl Check<'_> {
                         || site.kind() == "postinc_expression" && *t == Undef
                         || site.kind() == "hash_element_expression"
                             && site.first().is_some_and(|base| base.text() == "$ENV")
-                            && self.body.counters.contains(site.text())
+                            && self.body.tests.counters.contains(site.text())
                         || op == "+"
                             && n.get("left") == "0"
                             && field == "right"

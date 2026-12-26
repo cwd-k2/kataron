@@ -134,13 +134,13 @@ static XS(k_scalar_factory)
     MAGIC *factory = sv_magicv2_find_by_funcs((SV *)cv, K_FACTORY);
     if (!factory || items != 1) croak("Kataron: expected one constructor argument");
     SV *name = MgAUXSV(factory);
-    if (MgPRIV(factory) == 'u') {
+    if (!MgPRIV(factory)) {
         SV *plain = k_unwrap(aTHX_ name, ST(0));
         ST(0) = sv_2mortal(plain);
         XSRETURN(1);
     }
     SV *out = sv_2mortal(newSVsv(ST(0)));
-    const char *base = MgPRIV(factory) == 'I' ? K_TAG_INT : K_TAG_STR;
+    const char *base = k_brand_types[MgPRIV(factory) - 1];
     if (!k_accepts(aTHX_ base, out))
         croak("Kataron: %s expected %s\n", SvPV_nolen(name), base);
     /* Signed integer IDs fit in Magic's inline key. Retain scalar

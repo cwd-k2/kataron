@@ -1,7 +1,7 @@
 # Generated from perl/contract.json by kataron-dev contract. Do not edit.
 package Kataron::Contract;
 use v5.40;
-use constant ABI => '1-06e8c57df62ed436eb57dbe3156c05ae832abdd1c7fcdc343d04df23765ebc18';
+use constant ABI => '1-0a9cd6f6c3ea129ecf17640d411b33daac28ba787903822cfeada6c4a2474942';
 sub assert_abi ($id) { die "Kataron: descriptor ABI mismatch\n" unless $id eq ABI }
 sub is_any ($d) { $d->[0] eq 'Any' }
 sub is_int ($d) { $d->[0] eq 'Int' }
@@ -85,4 +85,5 @@ sub native_array (%fields) { @fields{qw(item)} }
 sub native_record (%fields) { @fields{qw(key optional value)} }
 sub native_refined (%fields) { @fields{qw(label)} }
 sub native_union (%fields) { @fields{qw(member)} }
+sub slot_type ($tag) { $tag =~ /\A(?:Int|Num|Str|Bool|Undef)\z/ }
 1;

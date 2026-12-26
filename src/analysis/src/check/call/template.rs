@@ -139,7 +139,7 @@ impl Check<'_> {
             }
             return builtins::contexts(scalar, list);
         }
-        self.body.uncertain = true;
+        self.body.effects.mark_unknown();
         self.out.emit(
             site.span(),
             "Unchecked",

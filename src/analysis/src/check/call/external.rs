@@ -48,7 +48,7 @@ impl Check<'_> {
             if matches!(test.get("operator"), "&&" | "||")
                 && let Some(v) = test.field("left").filter(|v| v.kind() == "scalar")
             {
-                self.body.numeric_tests.insert(v.span().start);
+                self.body.tests.numeric_tests.insert(v.span().start);
                 return Some(self.expr(root));
             }
         }
@@ -99,9 +99,9 @@ impl Check<'_> {
                 self.forget(&key);
                 if let Some(slot) = self.env.get_mut(&key) {
                     slot.current = weak;
-                    self.body.writes.extend(&slot.origins);
+                    self.body.flow.writes.extend(&slot.origins);
                 }
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 Undef
             }
             Behavior::Address => match arg {

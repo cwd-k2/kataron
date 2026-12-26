@@ -358,10 +358,13 @@ impl Check<'_> {
         }
     }
     pub(super) fn result(&mut self, n: Expr<'_>) -> Ty {
-        if n.kind() == "stub_expression" && n.text() == "()" && self.body.expected.is_none() {
+        if n.kind() == "stub_expression" && n.text() == "()" && self.body.result.expected.is_none()
+        {
             return builtins::contexts(Undef, Tuple(vec![]));
         }
-        if matches!(n.kind(), "array" | "array_deref_expression") && self.body.expected.is_none() {
+        if matches!(n.kind(), "array" | "array_deref_expression")
+            && self.body.result.expected.is_none()
+        {
             let list = self.list_value(n);
             return builtins::contexts(Int, list);
         }
@@ -417,7 +420,7 @@ impl Check<'_> {
             {
                 Some(Unknown)
             }
-            Tuple(_) if self.body.open_arguments && r.is_some_and(|src| src.text() == "@_") => {
+            Tuple(_) if self.body.params.open && r.is_some_and(|src| src.text() == "@_") => {
                 Some(Unknown)
             }
             Array(t) => Some(t.as_ref().clone().nullable()),
@@ -480,7 +483,7 @@ impl Check<'_> {
                                     .and_then(crate::extension::literal)
                                     == Some(""));
                     slot.current = value;
-                    self.body.facts.invalidate(var.text());
+                    self.body.flow.facts.invalidate(var.text());
                 }
                 continue;
             }
@@ -520,7 +523,7 @@ impl Check<'_> {
                 }
             }
             if var.kind() == "hash"
-                && self.body.open_arguments
+                && self.body.params.open
                 && r.is_some_and(|src| {
                     matches!(
                         src.text().split_whitespace().collect::<String>().as_str(),
@@ -528,7 +531,7 @@ impl Check<'_> {
                     )
                 })
             {
-                self.body.named_inputs.insert(var.span().start);
+                self.body.params.named.insert(var.span().start);
             }
             // Only paired components produced by a scientific-notation
             // split can use the subsequent sign/decimal normalization.

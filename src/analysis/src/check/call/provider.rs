@@ -55,7 +55,7 @@ impl Check<'_> {
                 }
             }
             Err(e) => {
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 self.out.emit(call.site.span(), "InvalidDerivation", e);
             }
         }

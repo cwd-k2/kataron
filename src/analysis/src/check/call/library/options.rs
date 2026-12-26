@@ -52,9 +52,9 @@ impl Check<'_> {
             self.forget(&key);
             if let Some(slot) = self.env.get_mut(&key) {
                 slot.current = slot.current.clone().join(value);
-                self.body.writes.extend(&slot.origins);
+                self.body.flow.writes.extend(&slot.origins);
             }
-            self.body.facts.invalidate(var.text());
+            self.body.flow.facts.invalidate(var.text());
         }
         Bool
     }

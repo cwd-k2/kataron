@@ -34,10 +34,10 @@ impl Check<'_> {
         }
         if site.kind() == "scalar" {
             let slot = self.env.get(&self.program.binding(site))?;
-            if self.body.stores.contains(&slot.def.start) || slot.current != Unknown {
+            if self.body.flow.stores.contains(&slot.def.start) || slot.current != Unknown {
                 return None;
             }
-            return self.body.inputs.get(&slot.def.start).copied();
+            return self.body.params.positions.get(&slot.def.start).copied();
         }
         self.body.direct_input(site)
     }
@@ -91,15 +91,15 @@ impl Check<'_> {
                 .map(|(site, t)| self.argument_kind(*site, t))
                 .collect(),
         };
-        self.body.demands.calls.insert(Demand {
+        self.body.params.demands.calls.insert(Demand {
             source: source.clone(),
             call: call.clone(),
         });
         source.steps.push(Step::Call(call));
         source.scalar = false;
         self.remember_projection(result, source);
-        self.body.uncertain = true;
-        self.body.facts = Default::default();
+        self.body.effects.mark_unknown();
+        self.body.flow.facts = Default::default();
         for (a, _) in args {
             self.escaped(*a, false);
         }
@@ -154,7 +154,7 @@ impl Check<'_> {
             } else if let Some(input) = key.and_then(|v| self.input_position(v))
                 && let Some(to) = self.input_position(*site)
             {
-                self.body.demands.numeric.insert((
+                self.body.params.demands.numeric.insert((
                     index::Tag {
                         input,
                         values: tag.values.clone(),
@@ -190,14 +190,18 @@ impl Check<'_> {
                     && let Some(source) = base.then(&path)
                     && source.can_extend()
                 {
-                    self.body.demands.calls.insert(Demand { source, call: op });
+                    self.body
+                        .params
+                        .demands
+                        .calls
+                        .insert(Demand { source, call: op });
                     continue;
                 }
             }
             missing.entry(i).or_default().insert(d.label());
         }
         for (i, members) in missing {
-            self.body.uncertain = true;
+            self.body.effects.mark_unknown();
             self.out.emit(
                 args.get(i).map_or(call, |p| p.0).span(),
                 "Unchecked",

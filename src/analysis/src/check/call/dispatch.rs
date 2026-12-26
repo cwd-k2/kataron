@@ -32,6 +32,7 @@ impl Check<'_> {
         let span = site.span();
         let class = self
             .body
+            .values
             .instances
             .get(&(span.start, span.end))
             .or_else(|| {
@@ -50,7 +51,7 @@ impl Check<'_> {
 
     pub(in crate::check) fn instance(&self, site: Expr<'_>) -> Option<Instance> {
         let span = site.span();
-        if let Some(class) = self.body.instances.get(&(span.start, span.end)) {
+        if let Some(class) = self.body.values.instances.get(&(span.start, span.end)) {
             return Some(class.clone());
         }
 
@@ -65,10 +66,10 @@ impl Check<'_> {
             }
         }
         if let Some(i) = self.body.direct_input(site) {
-            if let Some(name) = self.body.classes.get(i).filter(|s| !s.is_empty()) {
+            if let Some(name) = self.body.params.classes.get(i).filter(|s| !s.is_empty()) {
                 return Some(Instance::Fixed(name.clone()));
             }
-            if i == 0 && (self.body.definition.is_some() || self.body.callback_prefix == 0) {
+            if i == 0 && (self.body.definition.is_some() || self.body.callback.prefix == 0) {
                 return Some(Instance::Invocant);
             }
         }
@@ -86,9 +87,9 @@ impl Check<'_> {
         }
         let slot = self.env.get(&self.program.binding(site))?;
         if site.kind() == "scalar"
-            && !self.body.stores.contains(&slot.def.start)
-            && let Some(i) = self.body.inputs.get(&slot.def.start)
-            && let Some(name) = self.body.classes.get(*i).filter(|s| !s.is_empty())
+            && !self.body.flow.stores.contains(&slot.def.start)
+            && let Some(i) = self.body.params.positions.get(&slot.def.start)
+            && let Some(name) = self.body.params.classes.get(*i).filter(|s| !s.is_empty())
         {
             return Some(Instance::Fixed(name.clone()));
         }
@@ -97,13 +98,13 @@ impl Check<'_> {
             return Some(class.clone());
         }
         if site.kind() == "scalar"
-            && self.body.invocant == Some(slot.def.start)
-            && !self.body.stores.contains(&slot.def.start)
+            && self.body.params.invocant == Some(slot.def.start)
+            && !self.body.flow.stores.contains(&slot.def.start)
             // In a constructor declared to return Self the class string
             // is a dispatch receiver, but is not itself an instance.
             && (matches!(slot.current, Unknown | Var(_) | Record(_) | Open(..) | Hash(_))
                 || slot.current == Str
-                    && matches!(&self.body.expected, Some(Object(class)) if class == &self.pkg))
+                    && matches!(&self.body.result.expected, Some(Object(class)) if class == &self.pkg))
         {
             return Some(Instance::Invocant);
         }
@@ -128,7 +129,10 @@ impl Check<'_> {
     }
     pub(in crate::check) fn remember_instance(&mut self, site: Expr<'_>, class: Instance) {
         let span = site.span();
-        self.body.instances.insert((span.start, span.end), class);
+        self.body
+            .values
+            .instances
+            .insert((span.start, span.end), class);
     }
     pub(super) fn bless(&mut self, site: Expr<'_>, args: &[Expr<'_>]) {
         let class = match args.get(1) {
@@ -209,7 +213,7 @@ impl Check<'_> {
                         && !self
                             .env
                             .get(&self.program.binding(site))
-                            .is_some_and(|s| self.body.stores.contains(&s.def.start)) =>
+                            .is_some_and(|s| self.body.flow.stores.contains(&s.def.start)) =>
                 {
                     Some(self.pkg.clone())
                 }

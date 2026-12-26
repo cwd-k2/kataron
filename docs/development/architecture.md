@@ -192,7 +192,9 @@ Paths in each table are relative to the indicated directory.
 | `check/flow/caught.rs` | Give eval blocks and sort comparators independent returns while sharing lexical storage |
 | `check/flow/length.rs` and `check/flow/reference.rs` | Refine array bounds, string lengths and reference kinds on conditional paths |
 | `check/flow/relations.rs` and `check/flow/order.rs` | Track lexical dependencies and path-specific comparisons |
-| `check/mod.rs` | Checker state, lexical bindings and type expectations |
+| `check/mod.rs` | File-level dependencies, lexical bindings and the current inference frame |
+| `check/body.rs` | Define what a subroutine, closure or shared block inherits and what can escape. Separate parameter evidence, flow facts, callbacks, predicates and expression identities |
+| `check/results.rs` | Join reachable returns, preserve common projections and separate scalar and list exits |
 | `check/patterns.rs` | Check patterns and exhaustiveness |
 | `check/routine.rs` | Prepare captured bindings, bind parameters and summarize the body, including writes, call requirements, results and effects |
 | `check/slices.rs` | Share selector traversal between slice reads and writes |
@@ -215,7 +217,13 @@ Paths in each table are relative to the indicated directory.
 | `editor/src/navigation.rs` | Resolve bindings and validate all rename targets before returning edits |
 | `editor/src/fields.rs` | Resolve owner and field identities across declarations and uses |
 | `editor/src/highlight/` | Combine the Perl grammar’s highlight captures with declaration identities, lexical scopes and contract lexemes. Produce disjoint source byte ranges |
-| `emit/src/emit.rs` and `emit/src/schema.rs` | Lower contracts and local modules using resolved declarations and storage bounds |
+| `emit/src/emit.rs` | Validate the analysis and walk a compilation unit in source order |
+| `emit/src/edits.rs` | Apply byte-based edits for the emitter and generator, ordering closers, statement setup and openers at shared offsets |
+| `emit/src/emit/bundle.rs` | Assemble local module loading, standalone runtime sources and proof metadata |
+| `emit/src/emit/subroutine.rs` | Select a calling convention and emit wrappers, including projection and forwarding optimizations |
+| `emit/src/emit/assignment.rs` | Check declaration and assignment boundaries using analyzed storage types |
+| `emit/src/emit/terms.rs` | Lower data constructors, dictionaries and validation calls |
+| `emit/src/schema.rs` | Project resolved types into the generated wire format |
 | `emit/src/emit/native.rs` | Select eligible signatures and emit private CV and lexical metadata |
 | `emit/src/filter.rs` | Select the requested checks and generate the rest of the compilation unit |
 | `emit/src/generate.rs` | Materialize scalar splices from trusted compile-time generators |
@@ -301,6 +309,8 @@ Rust parses all source contracts, including those used by native execution. A te
 ### Runtime descriptor ownership
 
 `perl/contract.json` defines descriptor tags, field order, record pairs and packed native payloads. The final field may be optional (`?`) or a nonempty sequence (`*`). Run `perl tools/bin/kataron-dev contract` after editing it. Commit the resulting Rust constructors, Perl accessors and XS header together. Builds consume checked-in sources independently. The generated version and digest let installed modules reject incompatible emitters and XS builds before installing contracts.
+
+The same file defines which primitive types support slot attributes, Rust witnesses and scalar constructors independently. For example, `Undef` supports a slot check but cannot authorize a Rust witness. The policy generator also pairs syntax nodes with the Perl opcodes that require a checked wrapper. Rust examines the current function's syntax tree and skips nested subroutines. XS checks its actual compiled instructions before installing hooks. Keep both checks when adding a new operation. Exercise positive and negative cases in `perl/t/integration/dispatch.t`.
 
 The emitter uses resolved signatures. Standalone output embeds the portable boundary and its descriptor accessors. The native adapter supplies value categories, brands and primitive checks. An unsupported fast path delegates its subtree to the same matcher. Callback and tuple semantics stay in Perl.
 

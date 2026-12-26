@@ -1,5 +1,5 @@
 /* Generated from perl/contract.json by kataron-dev contract. Do not edit. */
-#define K_CONTRACT_ABI "1-06e8c57df62ed436eb57dbe3156c05ae832abdd1c7fcdc343d04df23765ebc18"
+#define K_CONTRACT_ABI "1-0a9cd6f6c3ea129ecf17640d411b33daac28ba787903822cfeada6c4a2474942"
 #define K_TAG_ANY "Any"
 #define K_TAG_INT "Int"
 #define K_TAG_NUM "Num"
@@ -56,3 +56,16 @@ enum { K_ARRAY_ITEM, K_ARRAY_WIDTH };
 enum { K_RECORD_KEY, K_RECORD_OPTIONAL, K_RECORD_VALUE, K_RECORD_WIDTH };
 enum { K_REFINED_LABEL, K_REFINED_WIDTH };
 enum { K_UNION_MEMBER, K_UNION_WIDTH };
+static bool k_requires_wrapper(unsigned op) {
+    return op == OP_PUSHDEFER ||
+           op == OP_GOTO ||
+           op == OP_SUBST ||
+           op == OP_ENTERTRYCATCH;
+}
+static const char *const k_brand_types[] = { K_TAG_INT, K_TAG_STR };
+/* Zero selects unwrap. Constructor IDs index this private table from one. */
+static unsigned k_brand_index(const char *kind) {
+    for (unsigned i = 0; i < C_ARRAY_LENGTH(k_brand_types); ++i)
+        if (strEQ(kind, k_brand_types[i])) return i + 1;
+    return 0;
+}

@@ -4,6 +4,7 @@ use super::{
     Local,
     ops::{self, Operand},
 };
+use crate::schema::proof_type;
 use kataron::{
     Report, Span,
     ir::{Op, Program},
@@ -43,7 +44,7 @@ impl<'a> Facts<'a> {
         if !f.annotated
             || f.minimum != sig.args.len()
             || !sig.requires.is_empty()
-            || !contract.clone().all(primitive)
+            || !contract.clone().all(proof_type)
         {
             return None;
         }
@@ -86,10 +87,6 @@ impl<'a> Facts<'a> {
     }
 }
 
-fn primitive(t: &Ty) -> bool {
-    matches!(t, Ty::Int | Ty::Num | Ty::Str | Ty::Bool)
-}
-
 struct Witness<'a, 's> {
     facts: &'a Facts<'a>,
     operands: HashMap<usize, Operand>,
@@ -111,7 +108,7 @@ impl<'a: 's, 's> Witness<'a, 's> {
     fn emit(&mut self, expr: Expr<'_>, bound: Option<&Ty>) -> Option<&'a Ty> {
         let actual = *self.facts.types.get(&expr.span())?;
         let target = bound.unwrap_or(actual);
-        if !primitive(actual) || !primitive(target) || target.accepts(actual) != Verdict::Ok {
+        if !proof_type(actual) || !proof_type(target) || target.accepts(actual) != Verdict::Ok {
             return None;
         }
         let ops = ops::encode(self.facts.program, expr, target, |e| {
@@ -171,7 +168,7 @@ impl<'a: 's, 's> Witness<'a, 's> {
         }
         let attr = match (var.contract(), declared) {
             (None, None) => "-".into(),
-            (Some(_), Some(ty)) if primitive(ty) => format!("KataronSlot({ty})"),
+            (Some(_), Some(ty)) if proof_type(ty) => format!("KataronSlot({ty})"),
             _ => return None,
         };
         let actual = self.stored_value(rhs, declared)?;

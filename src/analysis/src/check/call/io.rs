@@ -22,7 +22,7 @@ impl Check<'_> {
                 && "rwxoRWXOezsfdlpSbctugkTBMAC".contains(&name[1..]) =>
             {
                 if !args.first().is_some_and(|x| x.text() == "_") {
-                    self.body.facts.stat_cache = false;
+                    self.body.flow.facts.stat_cache = false;
                 }
                 let ty = match name {
                     "-s" => Int,
@@ -30,7 +30,7 @@ impl Check<'_> {
                     _ => Bool,
                 };
                 // Only _ reuses a proven stat. A second OS lookup can fail.
-                if self.body.facts.stat_cache {
+                if self.body.flow.facts.stat_cache {
                     ty
                 } else {
                     ty.nullable()

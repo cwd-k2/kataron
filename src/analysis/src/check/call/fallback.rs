@@ -22,9 +22,10 @@ impl Check<'_> {
             // requirement throws before the call can return.
             if name == "VERSION" && !spread && matches!(args.len(), 1 | 2) {
                 self.body
+                    .tests
                     .version_calls
                     .insert((n.span().start, n.span().end));
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 if args.len() == 2 {
                     self.observe(n, name, &Effects::label("Exn"));
                     return Str;
@@ -35,7 +36,7 @@ impl Check<'_> {
                 // UNIVERSAL::can returns an unbound code reference or undef.
                 // Retain the invocant parameter. No purity assumption for an
                 // external override, nor a fixed signature for dynamic names.
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 let target = effect_key
                     .and_then(|k| k.strip_suffix("::can"))
                     .zip(crate::extension::literal(args[1].0))
@@ -43,7 +44,7 @@ impl Check<'_> {
                 let loaded = target.is_some()
                     && n.field("invocant").is_some_and(|v| {
                         v.kind() == "bareword"
-                            && self.body.required_package.as_deref() == Some(v.text())
+                            && self.body.tests.required_package.as_deref() == Some(v.text())
                     });
                 let sig = target.map_or_else(
                     || crate::types::Sig {
@@ -64,11 +65,11 @@ impl Check<'_> {
                     && !spread
                     && let Some(class) = self.class_literal(args[1].0)
                 {
-                    self.body.isa_tests.insert(n.span().start, class);
+                    self.body.tests.isa_tests.insert(n.span().start, class);
                 }
                 // UNIVERSAL returns a truth value. An override outside this
                 // workspace may have effects, so never infer purity here.
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 return Bool;
             }
             if !spread
@@ -122,7 +123,7 @@ impl Check<'_> {
             "uc" | "lc" | "join" | "sprintf" | "ref" => Str,
             "scalar" => args.into_iter().last().map_or(Undef, |(_, v)| v),
             "die" | "exit" => {
-                self.body.exits |= name == "exit";
+                self.body.flow.exits |= name == "exit";
                 self.observe(n, name, &Effects::label("Exn"));
                 Never
             }
@@ -145,7 +146,7 @@ impl Check<'_> {
                     "Syntax",
                     "expected def, data, impl or where for a declaration",
                 );
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 Unknown
             }
             _ => self.unresolved(
@@ -164,8 +165,8 @@ impl Check<'_> {
         args: &[(Expr<'_>, Ty)],
         message: String,
     ) -> Ty {
-        self.body.uncertain = true;
-        self.body.facts = Default::default();
+        self.body.effects.mark_unknown();
+        self.body.flow.facts = Default::default();
         for (arg, _) in args {
             self.escaped(*arg, false);
         }

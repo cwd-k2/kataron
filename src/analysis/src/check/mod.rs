@@ -23,8 +23,10 @@ mod slices;
 use flow::order;
 mod patterns;
 mod refinement;
+mod results;
 use flow::relations;
 use relations::Relation;
+use results::Results;
 mod rules;
 pub(crate) mod terms;
 pub(crate) use refinement::decide;
@@ -49,84 +51,9 @@ struct Slot {
     current: Ty,
 }
 type Env = BTreeMap<Binding, Slot>;
-#[derive(Default, Copy, Clone, PartialEq)]
-enum Arguments {
-    #[default]
-    Original,
-    Shifted(usize, usize),
-    Modified,
-}
-#[derive(Default, Clone)]
-struct Body {
-    preview: bool,
-    exits: bool,
-    instances: BTreeMap<(usize, usize), index::Instance>,
-    result_class: Option<index::Instance>,
-    projections: BTreeMap<(usize, usize), index::Projection>,
-    result_path: Option<index::Projection>,
-    probe: Option<flow::nested::Probe>,
-    counters: BTreeSet<String>,
-    text_cases: BTreeSet<usize>,
-    optional_inputs: BTreeSet<usize>,
-    numeric_tests: BTreeSet<usize>,
-    digit_calls: BTreeSet<(usize, usize)>,
-    version_calls: BTreeSet<(usize, usize)>,
-    digit_result: Option<bool>,
-    isa_tests: BTreeMap<usize, String>,
-    conditional_input: Option<index::Tag>,
-    open_arguments: bool,
-    required_package: Option<String>,
-    invocant: Option<usize>,
-    classes: &'static [String],
-    routine: String,
-    definition: Option<usize>,
-    recursive: bool,
-    named_inputs: BTreeSet<usize>,
-    demands: index::Demands,
-    arguments: Arguments,
-    loop_exits: Vec<Vec<Env>>,
-    stores: BTreeSet<usize>,
-    callback_prefix: usize,
-    callback_inputs: BTreeMap<usize, Vec<Ty>>,
-    callbacks: BTreeMap<usize, BTreeMap<usize, Ty>>,
-    writes: BTreeSet<usize>,
-    expected: Option<Ty>,
-    facts: order::Facts,
-    inputs: BTreeMap<usize, usize>,
-    constraints: BTreeMap<usize, Ty>,
-    returns: Vec<Ty>,
-    scalar_exit: Option<Ty>,
-    effects: Effects,
-    sources: Vec<crate::rules::Step>,
-    uncertain: bool,
-}
-impl Body {
-    // Only the precise node consuming the argument has this identity.
-    // A chain may share its start byte, and a later index may differ.
-    fn direct_input(&self, site: Expr<'_>) -> Option<usize> {
-        if !self.open_arguments || !self.loop_exits.is_empty() {
-            return None;
-        }
-        let span = site.span();
-        match self.arguments {
-            Arguments::Shifted(start, end) if span == (start..end) => Some(0),
-            Arguments::Original => site.argument_index(),
-            _ => None,
-        }
-    }
-    fn change_arguments(&mut self, change: Arguments) {
-        if self.arguments == Arguments::Original {
-            self.arguments = change;
-        }
-    }
-    fn result_type(&self, tail: Ty) -> Ty {
-        let result = self.returns.iter().cloned().fold(tail, Ty::join);
-        match &self.scalar_exit {
-            Some(scalar) => builtins::contexts(scalar.clone(), result),
-            None => result,
-        }
-    }
-}
+mod body;
+use body::{Arguments, Body};
+
 struct Check<'a> {
     annotations: &'a index::Annotations,
     path: &'a str,
@@ -135,7 +62,6 @@ struct Check<'a> {
     hierarchy: &'a index::hierarchy::Hierarchy,
     idx: index::lookup::Lookup<'a>,
     names: &'a Names,
-    params: Vec<String>,
     rules: &'a crate::rules::Rules,
     constants: BTreeMap<String, Ty>,
     imports: BTreeMap<String, String>,
@@ -172,7 +98,7 @@ impl Check<'_> {
         })
     }
     fn define(&mut self, n: Expr<'_>, declared: Option<Ty>, current: Ty) {
-        self.body.facts.invalidate(n.text());
+        self.body.flow.facts.invalidate(n.text());
         let def = n.span();
         if let Some(bound) = declared {
             self.out.storage.insert(def.start, bound);
@@ -235,17 +161,17 @@ impl Check<'_> {
         let Some(slot) = self.env.get(&self.program.binding(n)) else {
             return;
         };
-        let Some(&i) = self.body.inputs.get(&slot.def.start) else {
+        let Some(&i) = self.body.params.positions.get(&slot.def.start) else {
             return;
         };
         if slot.numeric && *ty == Num {
             return;
         }
         if *ty == Num
-            && let Some(tag) = &self.body.conditional_input
+            && let Some(tag) = &self.body.tests.conditional_input
             && tag.input != i
         {
-            self.body.demands.numeric.insert((tag.clone(), i));
+            self.body.params.demands.numeric.insert((tag.clone(), i));
             self.out
                 .guarded_uses
                 .entry(slot.def.start)
@@ -258,7 +184,7 @@ impl Check<'_> {
             return;
         }
         let optional;
-        let ty = if self.body.optional_inputs.contains(&slot.def.start) {
+        let ty = if self.body.params.optional.contains(&slot.def.start) {
             optional = ty.clone().nullable();
             &optional
         } else {
@@ -266,6 +192,7 @@ impl Check<'_> {
         };
         if *ty != Unknown && !ty.uncertain() {
             self.body
+                .params
                 .constraints
                 .entry(i)
                 .and_modify(|old| {

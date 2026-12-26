@@ -56,6 +56,7 @@ impl Check<'_> {
             .find_map(|c| API.guarded_fields.get(c)?.get(&id.1))
         {
             self.body
+                .flow
                 .facts
                 .fields
                 .insert(id, spec.value(Some(&owner), 0, None));
@@ -92,6 +93,7 @@ impl Check<'_> {
         }
         if let Some(spec) = API.guarded_fields.get(&owner).and_then(|p| p.get(key)) {
             self.body
+                .flow
                 .facts
                 .fields
                 .insert((id, key.clone()), spec.value(Some(&owner), 0, None));
@@ -115,8 +117,8 @@ impl Check<'_> {
             self.interface_field(&owner, key)?
         } else {
             let slot = self.env.get(&self.element_binding(site, base))?;
-            if !self.body.named_inputs.contains(&slot.def.start)
-                || self.body.writes.contains(&slot.def.start)
+            if !self.body.params.named.contains(&slot.def.start)
+                || self.body.flow.writes.contains(&slot.def.start)
             {
                 return None;
             }

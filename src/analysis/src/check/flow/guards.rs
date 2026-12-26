@@ -32,7 +32,7 @@ impl Check<'_> {
             self.guard_field(cond);
         }
         if truth
-            && self.body.numeric_tests.contains(&cond.span().start)
+            && self.body.tests.numeric_tests.contains(&cond.span().start)
             && let Some(slot) = self.env.get_mut(&self.program.binding(cond))
         {
             slot.numeric = true;
@@ -78,7 +78,7 @@ impl Check<'_> {
             if captures::integer_guard(pattern)
                 && let Some(slot) = self.env.get_mut(&self.program.binding(input))
             {
-                if self.body.inputs.contains_key(&slot.def.start) {
+                if self.body.params.positions.contains_key(&slot.def.start) {
                     self.out
                         .guarded_uses
                         .entry(slot.def.start)
@@ -152,7 +152,7 @@ impl Check<'_> {
         if truth {
             self.apply_guard(cond);
             if matches!(cond.text(), "-e _" | "-f _" | "-r _" | "-d _") {
-                self.body.facts.stat_cache = true;
+                self.body.flow.facts.stat_cache = true;
             }
             if cond.get("operator") == "=~"
                 && cond
@@ -160,6 +160,7 @@ impl Check<'_> {
                     .is_some_and(|r| r.get("content").starts_with(r"^(\d+)\.(\d+)"))
             {
                 self.body
+                    .flow
                     .facts
                     .version_sources
                     .insert(cond.get("left").into());
@@ -189,9 +190,10 @@ impl Check<'_> {
                 .and_then(|v| self.env.get_mut(&self.program.binding(v)))
             && self
                 .body
-                .inputs
+                .params
+                .positions
                 .get(&slot.def.start)
-                .is_some_and(|i| self.body.text_cases.contains(i))
+                .is_some_and(|i| self.body.params.text_cases.contains(i))
             && slot.current == Num.join(Str)
         {
             slot.current = Num;

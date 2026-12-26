@@ -19,7 +19,6 @@ pub(crate) fn file(
         hierarchy: &scope.hierarchy,
         idx: index::lookup::Lookup::new(idx),
         names: &scope.packages["main"],
-        params: vec![],
         rules: scope.rules,
         constants: BTreeMap::new(),
         imports: BTreeMap::new(),

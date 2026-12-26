@@ -15,7 +15,7 @@ my %allowed = (
     'Boundary::Value' => [],
     Runtime => [qw(Kataron Contract Magic Runtime::Attributes Runtime::Boundary
                    Runtime::Plans Runtime::Scalar Runtime::Variants)],
-    'Runtime::Attributes' => [qw(Runtime::Plans Runtime::Boundary Runtime::Scalar Runtime::Registry)],
+    'Runtime::Attributes' => [qw(Contract Runtime::Plans Runtime::Boundary Runtime::Scalar Runtime::Registry)],
     'Runtime::Boundary' => [qw(Boundary Magic Runtime::Variants)],
     'Runtime::Descriptor' => ['Contract'],
     'Runtime::Optree' => [qw(Magic Runtime::Registry)],

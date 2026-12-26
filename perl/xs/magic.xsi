@@ -11,11 +11,12 @@ SV *
 _scalar_factory(SV *name, SV *operation)
     CODE:
         const char *kind = SvPV_nolen(operation);
-        if (!strEQ(kind, "Int") && !strEQ(kind, "Str") && !strEQ(kind, "unwrap"))
+        unsigned id = k_brand_index(kind);
+        if (!id && !strEQ(kind, "unwrap"))
             croak("Kataron: invalid scalar constructor operation");
         CV *handler = newXS(NULL, k_scalar_factory, __FILE__);
         MAGIC *mg = sv_magicv2_add((SV *)handler, K_FACTORY, 0, newSVsv(name));
-        MgPRIV(mg) = *kind;
+        MgPRIV(mg) = id;
         RETVAL = newRV_noinc((SV *)handler);
     OUTPUT:
         RETVAL

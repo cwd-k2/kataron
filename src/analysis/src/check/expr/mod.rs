@@ -52,7 +52,7 @@ impl Check<'_> {
                     _ => {
                         // A bareword may be an imported constant or a call.
                         // Quoted strings and autoquoted hash keys stay Str.
-                        self.body.uncertain = true;
+                        self.body.effects.mark_unknown();
                         self.out
                             .emit(n.span(), "Unchecked", format!("unresolved bareword {name}"));
                         Unknown
@@ -104,7 +104,7 @@ impl Check<'_> {
                         .is_some_and(|s| s.relation == Relation::DecimalPart)
                         && matches!(b.text(), r"s/^\+//" | r"s/^\-//" | r"s/^\./0./");
                     self.forget(&key);
-                    self.body.facts.invalidate(a.text());
+                    self.body.flow.facts.invalidate(a.text());
                     if decimal && let Some(slot) = self.env.get_mut(&key) {
                         slot.relation = Relation::DecimalPart;
                         slot.numeric = true;
@@ -119,9 +119,9 @@ impl Check<'_> {
                         .first()
                         .filter(|v| v.kind() == "bareword")
                         .map(|v| v.text().to_owned());
-                    let prior = std::mem::replace(&mut self.body.required_package, pkg);
+                    let prior = std::mem::replace(&mut self.body.tests.required_package, pkg);
                     let result = self.scalar(b);
-                    self.body.required_package = prior;
+                    self.body.tests.required_package = prior;
                     return result;
                 }
                 let short = matches!(op, "&&" | "and" | "||" | "or" | "//");
@@ -131,18 +131,18 @@ impl Check<'_> {
                 }
                 // A numeric use selected by another argument's literal
                 // tag must not impose a numeric type on every other tag.
-                let prior = self.body.conditional_input.clone();
+                let prior = self.body.tests.conditional_input.clone();
                 if matches!(op, "&&" | "and")
                     && let Some(tag) = self.input_tag(a)
                 {
-                    self.body.conditional_input = Some(tag);
+                    self.body.tests.conditional_input = Some(tag);
                 }
                 let right = if short && b.text() == "()" {
                     Undef
                 } else {
                     self.scalar(b)
                 };
-                self.body.conditional_input = prior;
+                self.body.tests.conditional_input = prior;
                 if right == Never
                     && matches!(op, "&&" | "and")
                     && a.get("function") == "push"
@@ -274,7 +274,7 @@ impl Check<'_> {
                 // Loading runs arbitrary module code, even for literal paths.
                 self.observe(n, "require", &Effects::label("IO"));
                 self.observe(n, "require", &Effects::label("Exn"));
-                self.body.uncertain = true;
+                self.body.effects.mark_unknown();
                 Bool
             }
             "require_version_expression" => {
@@ -348,9 +348,10 @@ impl Check<'_> {
             | "postfix_loop_expression" => self.iteration(n),
             "loopex_expression"
                 if matches!(n.text(), "last" | "next" | "redo")
-                    && !self.body.loop_exits.is_empty() =>
+                    && !self.body.flow.loop_exits.is_empty() =>
             {
                 self.body
+                    .flow
                     .loop_exits
                     .last_mut()
                     .unwrap()
@@ -367,9 +368,12 @@ impl Check<'_> {
                 let outer = std::mem::take(&mut self.body);
                 let tail = self.block(n.child("block").unwrap(), true);
                 let body = std::mem::replace(&mut self.body, outer);
-                self.body.uncertain = true;
-                self.body.writes.extend(body.writes.iter().copied());
-                body.result_type(tail).nullable()
+                self.body.effects.mark_unknown();
+                self.body
+                    .flow
+                    .writes
+                    .extend(body.flow.writes.iter().copied());
+                body.result.join_tail(tail).nullable()
             }
             "do_expression" if n.child("block").is_some() => {
                 self.block(n.child("block").unwrap(), false)
@@ -382,7 +386,7 @@ impl Check<'_> {
                     self.expr(x);
                 }
                 if n.kind().ends_with("_expression") {
-                    self.body.uncertain = true;
+                    self.body.effects.mark_unknown();
                     self.out
                         .emit(n.span(), "Unchecked", format!("cannot verify {}", n.kind()));
                 }
@@ -467,10 +471,10 @@ impl Check<'_> {
                 }
                 "eq" => {
                     let id = self.id_of(n.field("left")?)?;
-                    if self.body.stores.contains(&id) {
+                    if self.body.flow.stores.contains(&id) {
                         return None;
                     }
-                    let i = *self.body.inputs.get(&id)?;
+                    let i = *self.body.params.positions.get(&id)?;
                     if input.replace(i).is_some_and(|old| old != i) {
                         return None;
                     }

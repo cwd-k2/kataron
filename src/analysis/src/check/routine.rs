@@ -19,12 +19,11 @@ impl Check<'_> {
         }
         self.prepare_captures(siblings.is_some());
         let outer = std::mem::take(&mut self.body);
-        self.given.clone_from(&f.sig.requires);
-        self.params.clone_from(&f.sig.vars);
+        let assumptions = std::mem::replace(&mut self.given, f.sig.requires.clone());
         self.body.definition = Some(name.span().start);
         let infer_result = !f.annotated || n.header().is_some_and(|h| h.result.is_none());
         if !infer_result {
-            self.body.expected = Some(f.sig.ret.clone());
+            self.body.result.expected = Some(f.sig.ret.clone());
         }
 
         let params = index::params(n);
@@ -32,7 +31,7 @@ impl Check<'_> {
         for g in &self.given {
             if let crate::types::Judgment::Condition(s) = g {
                 for p in s.split("&&") {
-                    self.body.facts.add(p, true)
+                    self.body.flow.facts.add(p, true)
                 }
             }
         }
@@ -40,12 +39,14 @@ impl Check<'_> {
         let tail = self.block(block, true);
         self.summarize_inputs(f, name, &params);
         if infer_result {
-            index::infer::result_bound(f, self.body.result_type(tail), self.body.recursive);
+            index::infer::result_bound(f, self.body.result.join_tail(tail), self.body.recursive);
         }
-        if !f.annotated && f.sig.ret == Unknown && !f.widened && self.body.scalar_exit.is_none() {
+        if !f.annotated && f.sig.ret == Unknown && !f.widened && !self.body.result.has_scalar_exit()
+        {
             f.result_source = self
                 .body
-                .result_path
+                .result
+                .path
                 .take()
                 .filter(|p| !f.mutates.contains(&p.input))
                 .map(index::ResultSource::Path)
@@ -59,17 +60,16 @@ impl Check<'_> {
             f.result_source = None;
         }
         f.returns_digits = !f.annotated
-            && self.body.digit_result == Some(true)
+            && self.body.result.digits == Some(true)
             && lists::scalar_projection(f.sig.ret.clone()).defined() == Str;
         let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
         self.check_effects(name, id, bound);
         if !f.explicit_effects {
-            f.sig.effects = (!self.body.uncertain).then(|| std::mem::take(&mut self.body.effects));
+            f.sig.effects = std::mem::take(&mut self.body.effects).inferred();
         }
         self.symbol(name, Fn(Box::new(f.sig.clone())), f.def.clone(), true);
 
-        self.given.clear();
-        self.params.clear();
+        self.given = assumptions;
         self.body = outer;
         self.env = env;
     }
@@ -108,23 +108,23 @@ impl Check<'_> {
             && crate::source::is_interface(&f.def.file)
         {
             // A plain Perl body consumes the declared arguments through @_.
-            self.body.open_arguments = f.variadic;
-            self.body.invocant = index::implicit_parameters(n)
+            self.body.params.open = f.variadic;
+            self.body.params.invocant = index::implicit_parameters(n)
                 .first()
                 .map(|v| v.span().start);
             self.bind_arguments(name, &f.sig.args);
         }
         if n.child("signature").is_none() && !f.annotated {
-            self.body.classes = self.input_classes(name.text());
-            self.body.open_arguments = true;
+            self.body.params.classes = self.input_classes(name.text());
+            self.body.params.open = true;
             let vars = index::implicit_parameters(n);
-            self.body.invocant = vars.first().map(|v| v.span().start);
+            self.body.params.invocant = vars.first().map(|v| v.span().start);
             for (i, v) in vars.iter().enumerate() {
-                self.body.inputs.insert(v.span().start, i);
+                self.body.params.positions.insert(v.span().start, i);
             }
             if !f.sig.args.is_empty() {
                 let mut inputs = f.sig.args.clone();
-                for (ty, class) in inputs.iter_mut().zip(self.body.classes) {
+                for (ty, class) in inputs.iter_mut().zip(self.body.params.classes) {
                     if *ty == Unknown && !class.is_empty() {
                         *ty = Object(class.clone())
                     }
@@ -136,10 +136,10 @@ impl Check<'_> {
             if let Some(var) = param.child("scalar") {
                 let ty = f.sig.args.get(i).cloned().unwrap_or(Unknown);
                 if i == 0 {
-                    self.body.invocant = Some(var.span().start);
+                    self.body.params.invocant = Some(var.span().start);
                 }
                 if ty == Unknown && param.field("default").is_none() {
-                    self.body.inputs.insert(var.span().start, i);
+                    self.body.params.positions.insert(var.span().start, i);
                 }
                 if let Some(default) = param.field("default") {
                     let actual = self.expr(default);
@@ -156,6 +156,7 @@ impl Check<'_> {
             .enumerate()
             .filter_map(|(i, p)| {
                 self.body
+                    .flow
                     .writes
                     .contains(&p.child("scalar")?.span().start)
                     .then_some(i)
@@ -163,20 +164,21 @@ impl Check<'_> {
             .collect();
         f.mutates.extend(
             self.body
-                .inputs
+                .params
+                .positions
                 .iter()
-                .filter_map(|(site, pos)| self.body.writes.contains(site).then_some(*pos)),
+                .filter_map(|(site, pos)| self.body.flow.writes.contains(site).then_some(*pos)),
         );
-        for (&i, ty) in &self.body.constraints {
+        for (&i, ty) in &self.body.params.constraints {
             if let Some(arg) = f.sig.args.get_mut(i) {
-                *arg = if *ty == Num && self.body.text_cases.contains(&i) {
+                *arg = if *ty == Num && self.body.params.text_cases.contains(&i) {
                     Num.join(Str)
                 } else {
                     ty.clone()
                 }
             }
         }
-        f.demands = std::mem::take(&mut self.body.demands);
+        f.demands = std::mem::take(&mut self.body.params.demands);
         for d in &f.demands.calls {
             self.out
                 .requirements
@@ -184,6 +186,6 @@ impl Check<'_> {
                 .or_default()
                 .insert(format!("arg {}: {}", d.source.input + 1, d.label()));
         }
-        f.instance = self.body.result_class.take();
+        f.instance = self.body.result.class.take();
     }
 }

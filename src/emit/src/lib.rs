@@ -1,6 +1,7 @@
 //! Export a proof only when its inputs and operation can be matched
 //! against the live CV. Types come from the final analysis, never a second
 //! expression evaluator. No caller-provided assumptions cross this boundary.
+mod edits;
 mod emit;
 mod filter;
 mod generate;

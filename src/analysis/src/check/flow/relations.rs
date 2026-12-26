@@ -41,13 +41,17 @@ impl Check<'_> {
     }
     pub(in crate::check) fn forget(&mut self, key: &Binding) {
         if *key == Binding::Named("@_".into()) {
-            self.body.change_arguments(Arguments::Modified);
+            self.body.params.change_arguments(Arguments::Modified);
         }
         if let Some(s) = self.env.get_mut(key) {
             let id = s.def.start;
-            self.body.facts.fields.retain(|(owner, _), _| *owner != id);
-            if self.body.invocant == Some(id) {
-                self.body.invocant = None;
+            self.body
+                .flow
+                .facts
+                .fields
+                .retain(|(owner, _), _| *owner != id);
+            if self.body.params.invocant == Some(id) {
+                self.body.params.invocant = None;
             }
             s.witnesses = None;
             s.shape = None;
@@ -66,6 +70,7 @@ impl Check<'_> {
     }
     pub(in crate::check) fn digit_string(&self, node: Expr<'_>) -> bool {
         self.body
+            .tests
             .digit_calls
             .contains(&(node.span().start, node.span().end))
             || node.kind() == "scalar"

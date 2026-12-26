@@ -44,7 +44,10 @@ impl Value {
 impl Check<'_> {
     pub(in crate::check) fn remember_projection(&mut self, site: Expr<'_>, path: Projection) {
         let span = site.span();
-        self.body.projections.insert((span.start, span.end), path);
+        self.body
+            .values
+            .projections
+            .insert((span.start, span.end), path);
     }
 
     pub(in crate::check) fn projection(&self, site: Expr<'_>) -> Option<Projection> {
@@ -61,8 +64,8 @@ impl Check<'_> {
         let span = match site.kind() {
             "scalar" => {
                 let slot = self.env.get(&self.program.binding(site))?;
-                if self.body.stores.contains(&slot.def.start)
-                    || self.body.writes.contains(&slot.def.start)
+                if self.body.flow.stores.contains(&slot.def.start)
+                    || self.body.flow.writes.contains(&slot.def.start)
                 {
                     return None;
                 }
@@ -91,7 +94,11 @@ impl Check<'_> {
             }
             _ => site.span(),
         };
-        self.body.projections.get(&(span.start, span.end)).cloned()
+        self.body
+            .values
+            .projections
+            .get(&(span.start, span.end))
+            .cloned()
     }
     pub(super) fn open_projection(&self, site: Expr<'_>, ty: &Ty) -> Option<Projection> {
         if *ty != Unknown {
@@ -100,7 +107,12 @@ impl Check<'_> {
         self.projection(site).filter(|p| {
             p.can_extend()
                 && (!p.steps.is_empty()
-                    || self.body.classes.get(p.input).is_none_or(String::is_empty))
+                    || self
+                        .body
+                        .params
+                        .classes
+                        .get(p.input)
+                        .is_none_or(String::is_empty))
         })
     }
 
@@ -129,7 +141,7 @@ impl Check<'_> {
                     .field(key)
                     .or_else(|| {
                         let id = owner.filter(|_| i == 0)?;
-                        let ty = self.body.facts.fields.get(&(id, key.clone()))?;
+                        let ty = self.body.flow.facts.fields.get(&(id, key.clone()))?;
                         Some(Value::plain(ty.clone()))
                     })
                     .or_else(|| {
