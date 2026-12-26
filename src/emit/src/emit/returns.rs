@@ -12,7 +12,7 @@ pub(super) fn guard(edits: &mut Edits, body: Expr<'_>, check: String, tuple: boo
             | "anonymous_subroutine_expression"
             | "eval_expression"
             | "phase_statement" => continue,
-            "sort_expression" => {
+            "sort_expression" | "indirect_object" => {
                 pending.extend(
                     node.children()
                         .into_iter()

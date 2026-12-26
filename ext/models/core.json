@@ -386,6 +386,10 @@
     "Scalar::Util::refaddr": "address",
     "Scalar::Util::reftype": "class_name"
   },
+  "topic_blocks": {
+    "List::Util::first": "selected",
+    "List::Util::any List::Util::all List::Util::none List::Util::notall": "predicate"
+  },
   "function_models": {
     "Getopt::Long::GetOptions": "options",
     "JSON::PP::decode_json": "decode_json",

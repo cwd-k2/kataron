@@ -18,6 +18,7 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 | `scripts` | Check standalone scripts, audited diagnostics, annotations and short-read controls. |
 | `interfaces` | Check adjacent, paired and include-path interfaces against pinned releases. |
 | `catalog` | Check the external declaration catalog with and without upstream source. |
+| `boundary` | Replay a checkout client across CLI and LSP edits, provider removal and repair. |
 | `editor` | Time break/repair pairs in consumers and providers through the language server. |
 
 ## Dependencies

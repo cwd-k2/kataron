@@ -4,6 +4,13 @@ use std::{collections::BTreeMap, sync::LazyLock};
 mod model;
 pub use model::{CallSpec, Model, Operation};
 mod lookup;
+/// A block prototype followed by a list. The callback sees an aliased $_.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TopicBlock {
+    Selected,
+    Predicate,
+}
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Behavior {
@@ -30,6 +37,7 @@ pub struct Postcondition {
 pub struct Catalog {
     defaults: BTreeMap<String, Vec<String>>,
     behaviors: BTreeMap<String, Behavior>,
+    topic_blocks: BTreeMap<String, TopicBlock>,
     function_models: BTreeMap<String, Model>,
     method_models: BTreeMap<String, Model>,
     methods: Packages<Contract>,
@@ -92,6 +100,7 @@ static API: LazyLock<Catalog> = LazyLock::new(|| {
         let spec: Catalog = serde_json::from_str(data).expect("bundled interface");
         expand(&mut api.defaults, spec.defaults);
         expand(&mut api.behaviors, spec.behaviors);
+        expand(&mut api.topic_blocks, spec.topic_blocks);
         expand(&mut api.function_models, spec.function_models);
         expand(&mut api.method_models, spec.method_models);
         merge(&mut api.callback_tables, spec.callback_tables);

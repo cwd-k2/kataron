@@ -504,3 +504,77 @@ fn catalog_client_preserves_types_through_the_perl_include_path() {
         serde_json::from_str(include_str!("fixtures/ext/catalog.types.json")).unwrap();
     assert_eq!(vars, expected);
 }
+
+#[test]
+fn incomplete_providers_leave_unsupported_calls_open() {
+    let mut w = Workspace::default();
+    kataron_project::load(&mut w, Path::new("ext/lib")).unwrap();
+    w.insert(
+        "app.pl",
+        r#"
+use HTTP::Tiny;
+use HTTP::Status qw(status_message);
+use Mojo::URL;
+use Mojo::Util qw(trim);
+use Module::Runtime qw(module_notional_filename);
+my $status=status_message([]);
+my $filename=module_notional_filename([]);
+my $a=HTTP::Tiny->new->future_api();
+my $b=HTTP::Status::future_api();
+my $c=Mojo::URL->new->future_api();
+my $d=Mojo::Util::future_api();
+my $e=Module::Runtime::future_api();
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let app = &reports["app.pl"];
+    for name in ["$a", "$b", "$c", "$d", "$e"] {
+        inferred(app, name, "Unchecked");
+    }
+    assert_eq!(
+        app.issues().iter().map(|i| i.code).collect::<Vec<_>>(),
+        [
+            "TypeMismatch",
+            "TypeMismatch",
+            "Unchecked",
+            "Unchecked",
+            "Unchecked",
+            "Unchecked",
+            "Unchecked"
+        ],
+        "{:?}",
+        app.issues()
+    );
+}
+
+#[test]
+fn removing_each_catalog_provider_invalidates_only_supported_evidence() {
+    let mut w = Workspace::default();
+    let root = Path::new("ext/lib");
+    kataron_project::load(&mut w, root).unwrap();
+    w.insert("app.pl", include_str!("fixtures/ext/catalog.pl").into());
+    let mut s = w.snapshot();
+    let original = w.analyze();
+    for (file, name) in [
+        ("HTTP/Tiny.pt", "$body"),
+        ("HTTP/Status.pt", "$missing"),
+        ("Mojo/URL.pt", "$base"),
+        ("Mojo/Util.pt", "$sku"),
+        ("Module/Runtime.pt", "$adapter"),
+    ] {
+        let path = w
+            .docs
+            .keys()
+            .find(|key| key.ends_with(file))
+            .unwrap()
+            .clone();
+        let doc = w.docs.remove(&path).unwrap();
+        s.update(&w, &path);
+        inferred(&s.reports()["app.pl"], name, "Unchecked");
+        assert_eq!(s.reports(), &w.analyze(), "removed {file}");
+        w.docs.insert(path.clone(), doc);
+        s.update(&w, &path);
+        assert_eq!(s.reports(), &original, "restored {file}");
+    }
+}

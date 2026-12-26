@@ -5,7 +5,7 @@ use IPC::Open2;
 use JSON::PP qw(decode_json);
 use File::Temp;
 use POSIX ();
-use Kataron::Dev::IO qw(same read_file write_file);
+use Kataron::Dev::IO qw(same read_file write_file capture);
 
 sub serve ($socket) {
     my $line = <$socket> // die "No HTTP request\n";
@@ -82,6 +82,10 @@ sub batch ($listener, $statuses, @requests) {
     return map { $_->[1] } grep { $_->[0] < 300 } @results;
 }
 sub run ($args) {
+    my $lib = File::Temp->newdir;
+    write_file("$lib/Warehouse.pm", q{package Warehouse; sub lookup { +{amount=>1800, available=>8} } 1;});
+    same(capture($^X, "-Mblib=perl", "-I$lib", "-Iexample/checkout/lib", "tests/fixtures/checkout/order.pl"),
+        "4200\n", "ordinary Perl client with typed pricing");
     my $dir = File::Temp->newdir;
     local $ENV{CHECKOUT_DIR} = "$dir";
     my $ledger = "$dir/orders.tsv";

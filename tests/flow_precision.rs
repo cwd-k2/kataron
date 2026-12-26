@@ -205,3 +205,120 @@ fn captured_writes_use_one_invalidation_policy_across_operations() {
         );
     }
 }
+
+#[test]
+fn list_blocks_follow_the_import_and_preserve_context() {
+    let r = check(
+        r#"
+use List::Util qw(first any all none notall);
+my @numbers=(1,2);
+my $port=first { $_ > 100 } @numbers;
+if (defined $port) { my $hit=$port; }
+my $empty=first { 1 } ();
+my $word=first { length $_ } qw(a b);
+my @miss=first { 0 } ();
+my $one=any { $_ } @numbers;
+my $two=all { $_ } @numbers;
+my $three=none { $_ } @numbers;
+my $four=notall { $_ } @numbers;
+sub logged { my $p=first { print $_; return 0 } (1,2); return "done" }
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, ty) in [
+        ("$port", "Int | Undef"),
+        ("$hit", "Int"),
+        ("$empty", "Undef"),
+        ("$word", "Str | Undef"),
+        ("@miss", "Tuple<Undef>"),
+        ("logged", "[IO]() -> Str"),
+    ] {
+        has(&r, name, ty);
+    }
+    for name in ["$one", "$two", "$three", "$four"] {
+        has(&r, name, "Bool");
+    }
+    for import in ["", "use List::Util ();"] {
+        has(
+            &check(&format!("{import} my $missing=first {{ 1 }} (1,2);")),
+            "$missing",
+            "Unchecked",
+        );
+    }
+}
+
+#[test]
+fn list_blocks_track_aliases_even_on_an_early_return() {
+    let r = check(
+        r#"
+use List::Util qw(first);
+my @n=(1,2);
+my $x=first {$_='oops'; return 1} $n[0];
+my $bad=$n[0];
+my $good=$n[1];
+my $s={key=>2};
+my $v=first {$_='oops';1} $s->{key};
+my $k=$s->{key};
+my @a=(1,2);
+my @f=map { $_="bad"; $_ } @a;
+my $after_map=$a[1];
+my @b=(1,2);
+my @g=grep { $_="bad"; 1 } @b;
+my $after_grep=$b[0];
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    has(&r, "$x", "Int | Str | Undef");
+    has(&r, "$good", "Int");
+    for name in ["$bad", "$k", "$after_map", "$after_grep"] {
+        has(&r, name, "Int | Str");
+    }
+}
+
+#[test]
+fn aliased_callback_requires_effect_and_storage_evidence() {
+    let r = check(
+        r#"
+use List::Util qw(first any);
+sub ok[Pure]($p: Int | Undef): Int {return 0 unless defined $p; my $found=first {$_} $p; return $p}
+sub write[Pure]($p: Int | Undef): Int {return 0 unless defined $p; my $found=first {$_=undef; return 1} $p; return $p}
+sub unknown[Pure]() {my $v=any { mystery() } (1,2);1}
+sub invalid($ns: ArrayRef<Int>){my $x=first {$_="bad";1} @$ns;1}
+"#,
+    );
+    assert_eq!(
+        r.issues().iter().map(|i| i.code).collect::<Vec<_>>(),
+        [
+            "EffectMismatch",
+            "TypeMismatch",
+            "Unproven",
+            "Unchecked",
+            "TypeMismatch"
+        ],
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn callback_stores_survive_exiting_branches_but_require_a_possible_invocation() {
+    let r = check(
+        r#"
+use List::Util qw(first any);
+my $n=1;
+my $f=first { my $i=any {$_} qw(a b); my $outer=$_; 1 } $n;
+my $a=first { if ($_) { $n="oops";return 1 } 0 } (1,2);
+my $changed=$n;
+my $k=42;
+my $empty=first { $k="oops";1 } ();
+my $unchanged=$k;
+my $v=first { $_="bad";return 1 } (my $item=42);
+my $later=$item;
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    has(&r, "$outer", "Int");
+    has(&r, "$changed", "Int | Str");
+    has(&r, "$unchanged", "Int");
+    has(&r, "$later", "Int | Str");
+}

@@ -43,6 +43,7 @@ pub(super) struct Parameters {
 #[derive(Default, Clone)]
 pub(super) struct ControlFlow {
     pub(super) exits: bool,
+    pub(super) callback_stores: BTreeMap<usize, Ty>,
     pub(super) stores: BTreeSet<usize>,
     pub(super) writes: BTreeSet<usize>,
     pub(super) facts: order::Facts,
@@ -111,6 +112,7 @@ impl Body {
             routine: self.routine.clone(),
             params: self.params.shared_block(),
             flow: ControlFlow {
+                callback_stores: self.flow.callback_stores.clone(),
                 stores: self.flow.stores.clone(),
                 facts: self.flow.facts.clone(),
                 ..Default::default()
@@ -156,10 +158,27 @@ impl Parameters {
 }
 
 impl ControlFlow {
+    // Record values at the store itself. A return can remove the entire
+    // writing path from the environment at the normal end of a closure.
+    pub(super) fn track_captures(&mut self, env: &Env) {
+        self.callback_stores.extend(
+            env.values()
+                .filter(|s| !s.is_implicit())
+                .map(|s| (s.def.start, Never)),
+        );
+    }
+    pub(super) fn record_store(&mut self, id: usize, value: &Ty) {
+        if let Some(writes) = self.callback_stores.get_mut(&id) {
+            *writes = writes.clone().join(value.clone());
+        }
+    }
     pub(super) fn absorb(&mut self, inner: Self, merge_paths: bool) {
         self.exits |= inner.exits;
         self.writes.extend(inner.writes);
         self.stores.extend(inner.stores);
+        for (site, value) in inner.callback_stores {
+            self.record_store(site, &value);
+        }
         // A throwing path can skip stores. Success-only facts cannot escape.
         self.facts = if merge_paths {
             Default::default()

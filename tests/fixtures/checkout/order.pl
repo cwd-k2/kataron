@@ -1,0 +1,12 @@
+use strict;
+use warnings;
+use Warehouse;
+use Pricing;
+use List::Util qw(first);
+my $reply = Warehouse::lookup("MUG");
+my $price = $reply->{amount};
+my $match = first { $_ > 0 } $price;
+my $item = {sku => "MUG", price => $price, stock => $reply->{available}};
+my $quote = Pricing::quote($item, 2);
+my $total = $quote->{total};
+print "$total\n";

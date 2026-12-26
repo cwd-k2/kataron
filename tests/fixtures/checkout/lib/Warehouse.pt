@@ -1,0 +1,2 @@
+package Warehouse;
+sub lookup($sku: Str): +{ amount: Int, available: Int };

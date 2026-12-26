@@ -55,3 +55,10 @@ sub sorted(): Str {
     join ',', @numbers
 }
 say sorted();
+use List::Util qw(first);
+sub selected(): Str {
+    my @values = (1, 2);
+    my $picked = first { $_ = 'changed'; return 1 } @values;
+    return "$picked/@values";
+}
+say selected();

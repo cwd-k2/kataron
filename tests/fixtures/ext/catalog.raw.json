@@ -1,0 +1,16 @@
+{
+   "$adapter" : "Unchecked",
+   "$base" : "Unchecked",
+   "$body" : "Unchecked",
+   "$client" : "Unchecked",
+   "$failed" : "Bool",
+   "$filename" : "Unchecked",
+   "$message" : "Unchecked",
+   "$missing" : "Unchecked",
+   "$path" : "Str",
+   "$query" : "Unchecked",
+   "$response" : "Unchecked",
+   "$sku" : "Unchecked",
+   "$status" : "Unchecked",
+   "$url" : "Unchecked"
+}

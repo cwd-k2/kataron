@@ -103,6 +103,9 @@ impl Check<'_> {
                         .get(&key)
                         .is_some_and(|s| s.relation == Relation::DecimalPart)
                         && matches!(b.text(), r"s/^\+//" | r"s/^\-//" | r"s/^\./0./");
+                    if let Some(slot) = self.env.get(&key) {
+                        self.body.flow.record_store(slot.def.start, &Str);
+                    }
                     self.forget(&key);
                     self.body.flow.facts.invalidate(a.text());
                     if decimal && let Some(slot) = self.env.get_mut(&key) {

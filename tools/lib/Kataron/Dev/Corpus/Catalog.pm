@@ -23,6 +23,7 @@ sub run ($options) {
     die "Client diagnostics\n" if $raw->{errors} || $typed->{errors} || $typed->{unchecked};
     my ($before, $after) = map { $types->($_) } ($raw, $typed);
     same([sort keys %$before], [sort keys %$after], 'client declarations');
+    same($before, decode_json(read_file($client =~ s/\.pl$/.raw.json/r)), 'ordinary client types');
     same($after, decode_json(read_file($client =~ s/\.pl$/.types.json/r)), 'client types');
     my $known = grep { !/Unchecked/ } values %$before;
     my $count = keys %$after;

@@ -17,6 +17,9 @@ impl Catalog {
             |group| group.iter().map(String::as_str).collect(),
         )
     }
+    pub fn topic_block(&self, key: &str) -> Option<TopicBlock> {
+        self.topic_blocks.get(key).copied()
+    }
     pub fn model(&self, key: &str, method: bool) -> Option<Model> {
         let entries = if method {
             &self.method_models
@@ -88,7 +91,8 @@ mod tests {
         let custom: Catalog = serde_json::from_str(
             r#"{
             "function_models":{"Local::read":"decode_json"},
-            "method_models":{"Local::read":"position"}
+            "method_models":{"Local::read":"position"},
+            "topic_blocks":{"Search::find":"selected"}
         }"#,
         )
         .unwrap();
@@ -99,6 +103,10 @@ mod tests {
         assert!(matches!(
             custom.model("Local::read", true),
             Some(Model::Position)
+        ));
+        assert!(matches!(
+            custom.topic_block("Search::find"),
+            Some(TopicBlock::Selected)
         ));
         assert!(Catalog::bundled().model("Local::read", true).is_none());
         assert!(

@@ -135,6 +135,7 @@ The runner packages literal local dependencies and loads them in Perl's usual or
 
 The checker uses the import defaults and qualified call models in [the call catalog](https://github.com/cwd-k2/typist/tree/develop/ext/models). A local contract takes precedence. An explicit empty import list disables the implicit exports.
 
+- Imported `List::Util` block calls bind `$_` to a list element. `first` can return the element or `Undef`. `any`, `all`, `none` and `notall` return `Bool`. The analyzer propagates effects and possible writes through scalar, array and element inputs. A block can run zero times. Dynamic prototypes, arbitrary lvalue functions and exact short-circuit positions are outside this model.
 - `Getopt::Long` supports literal GetOptions specifications with scalar destinations. A destination retains its earlier alternative when the option can be absent. Aliases share one value type. Callback, collection and computed forms may remain unchecked.
 - `JSON::PP` supports the encode and decode functions and the basic codec methods. The analyzer recognizes simple ASCII JSON literals up to 64 KiB, including values tracked through lexical variables. Objects produce records, arrays join their element types and null produces `Undef`. A dynamic document has no inferred schema. Check its shape at the boundary before relying on its fields.
 - `File::Spec` and `File::Spec::Functions` share contracts for path components and context-dependent results. A path string supplies no evidence of filesystem existence.

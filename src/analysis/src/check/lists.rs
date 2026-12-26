@@ -306,7 +306,10 @@ impl Check<'_> {
     }
     pub(super) fn elements(&mut self, n: Option<Expr<'_>>) -> Ty {
         let Some(n) = n else { return Never };
-        match self.sequence(n.list()) {
+        self.sequence_element(n.list())
+    }
+    pub(super) fn sequence_element(&mut self, nodes: Vec<Expr<'_>>) -> Ty {
+        match self.sequence(nodes) {
             Tuple(xs) => xs.into_iter().fold(Never, Ty::join),
             Array(t) => *t,
             t => t,
@@ -574,49 +577,32 @@ impl Check<'_> {
         let (Some(input), Some(cb)) = (n.field("list"), n.field("callback")) else {
             return Unknown;
         };
-        let element = self.elements(Some(input));
-        let relation = self.iterator_relation(input);
-        let key = Binding::Named("$_".into());
-        let old = self.env.insert(
-            key.clone(),
-            Slot {
-                witnesses: None,
-                shape: None,
-                relation,
-                numeric: false,
-                origins: Default::default(),
-                def: cb.span(),
-                current: element.clone(),
-            },
-        );
-        let t = if n.text().starts_with("map") {
-            if cb.kind() == "block" {
-                let saved = self.env.clone();
-                let stmts = cb.children();
-                let ty = if let Some((last, prefix)) = stmts.split_last() {
-                    for stmt in prefix {
-                        self.expr(*stmt);
-                    }
-                    self.produced_element(if last.kind() == "expression_statement" {
-                        last.first().unwrap_or(*last)
+        let (element, t) = self.with_topic(cb, &input.list(), |checker| {
+            if n.text().starts_with("map") {
+                if cb.kind() == "block" {
+                    let saved = checker.env.clone();
+                    let stmts = cb.children();
+                    let ty = if let Some((last, prefix)) = stmts.split_last() {
+                        for stmt in prefix {
+                            checker.expr(*stmt);
+                        }
+                        checker.produced_element(if last.kind() == "expression_statement" {
+                            last.first().unwrap_or(*last)
+                        } else {
+                            *last
+                        })
                     } else {
-                        *last
-                    })
+                        Never
+                    };
+                    checker.restore_locals(saved);
+                    ty
                 } else {
-                    Never
-                };
-                self.restore_locals(saved);
-                ty
+                    checker.produced_element(cb)
+                }
             } else {
-                self.produced_element(cb)
+                checker.expr(cb)
             }
-        } else {
-            self.expr(cb)
-        };
-        self.env.remove(&key);
-        if let Some(s) = old {
-            self.env.insert(key, s);
-        }
+        });
         if n.text().starts_with("grep") {
             element.array()
         } else {

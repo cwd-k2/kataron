@@ -17,6 +17,9 @@ impl Check<'_> {
             .closure(n.kind() == "subroutine_declaration_statement");
         let outer = std::mem::replace(&mut self.body, callback);
         let env = self.env.clone();
+        if n.kind() == "anonymous_subroutine_expression" {
+            self.body.flow.track_captures(&env);
+        }
         let parameters = index::params(n);
         let annotation = n.header().and_then(|_| {
             self.annotations

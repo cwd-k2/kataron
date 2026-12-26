@@ -17,7 +17,14 @@ impl Check<'_> {
                 && (self.body.flow.writes.contains(&prior.def.start)
                     || self.body.flow.stores.contains(&prior.def.start))
             {
-                writes.insert(prior.def.start, after.current.clone());
+                let stored = self
+                    .body
+                    .flow
+                    .callback_stores
+                    .get(&prior.def.start)
+                    .cloned()
+                    .unwrap_or(Never);
+                writes.insert(prior.def.start, after.current.clone().join(stored));
             }
         }
         if !writes.is_empty() {

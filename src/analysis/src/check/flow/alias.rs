@@ -154,6 +154,7 @@ impl Check<'_> {
                 _ if element => slot.current = Unknown,
                 _ => slot.current = value.clone(),
             }
+            self.body.flow.record_store(slot.def.start, &slot.current);
         }
     }
     // A resolved writer preserves its storage contract, but a branch
@@ -175,6 +176,9 @@ impl Check<'_> {
         let ids = v.origins.clone();
         self.forget(&self.program.binding(arg));
         self.body.flow.writes.extend(&ids);
+        for id in &ids {
+            self.body.flow.record_store(*id, &Unknown);
+        }
         self.body.flow.facts = Default::default();
         for slot in self
             .env

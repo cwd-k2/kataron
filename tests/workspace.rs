@@ -245,3 +245,114 @@ fn explicit_contracts_survive_inference_and_invalid_interfaces_share_valid_input
     assert!(!reports["Bad.pt"].issues().is_empty());
     assert!(w.snapshot().workspace().docs["Bad.pt"].same_revision(&w.docs["Bad.pt"]));
 }
+
+#[test]
+fn callback_evidence_is_lexical_and_reversible() {
+    let mut w = Workspace::default();
+    let mut snapshot = w.snapshot();
+    for (import, block, ty, errors) in [
+        (true, "$_ > 0", "Int", 1),
+        (true, "$_='bad'; return 1", "Int | Str", 2),
+        // An unresolved call can also mutate its array argument.
+        (false, "$_ > 0", "Unchecked", 1),
+        (true, "$_ > 0", "Int", 1),
+    ] {
+        let prefix = if import {
+            "use List::Util qw(first);"
+        } else {
+            ""
+        };
+        w.insert("app.pl",format!("{prefix} my @xs=(1,2); my $found=first {{ {block} }} @xs; my $n=$xs[0]; my $checked:Int=$n; my $unrelated:Int='wrong';"));
+        snapshot.update(&w, "app.pl");
+        compare(&w, &snapshot, &["app.pl"]);
+        let r = &snapshot.reports()["app.pl"];
+        let inferred = |name: &str| {
+            r.symbols()
+                .iter()
+                .find(|s| s.declaration && s.name == name)
+                .unwrap()
+                .notation()
+        };
+        assert_eq!(inferred("$n"), ty);
+        assert_eq!(inferred("$found").contains("Unchecked"), !import);
+        assert_eq!(
+            r.issues()
+                .iter()
+                .filter(|d| d.code == "TypeMismatch")
+                .count(),
+            errors,
+            "{:?}",
+            r.issues()
+        );
+    }
+}
+
+#[test]
+fn changed_premises_cannot_reuse_an_old_judgment() {
+    // Each family goes through a valid program, a counterexample, missing
+    // evidence and repair. Keep a separate definite error in every revision.
+    let mut w = Workspace::default();
+    let mut s = w.snapshot();
+    for (template, good, bad, absent, invalid_code, missing_code) in [
+        (
+            "my $n:Int=VALUE; my $copy:Int=$n;",
+            "42",
+            "'no'",
+            "external()",
+            "TypeMismatch",
+            "Unchecked",
+        ),
+        (
+            "sub id<a: Type>($v:a):a { $v } my $xs:ArrayRef<Int>=[1]; my $r:ArrayRef<Num>=id(VALUE);",
+            "my_fresh()",
+            "$xs",
+            "external()",
+            "TypeMismatch",
+            "Unchecked",
+        ),
+        (
+            "use List::Util qw(any); sub p[Pure]() { my $ok=any { VALUE } (1,2); 1 }",
+            "1",
+            "print 1",
+            "external()",
+            "EffectMismatch",
+            "Unproven",
+        ),
+        (
+            "VALUE def result: IsSubtype<Cost, Num> = auto_prove();",
+            "def Cost: Type=Int;",
+            "def Cost: Type=Str;",
+            "",
+            "Unproven",
+            "InvalidType",
+        ),
+    ] {
+        for (value, expected) in [
+            (good, None),
+            (bad, Some(invalid_code)),
+            (absent, Some(missing_code)),
+            (good, None),
+        ] {
+            let code = template.replace("VALUE", value);
+            w.insert(
+                "main.pl",
+                format!("sub my_fresh():ArrayRef<Num> {{ [1] }} {code}\nmy $unrelated:Int='bad';"),
+            );
+            s.update(&w, "main.pl");
+            compare(&w, &s, &["main.pl"]);
+            let r = &s.reports()["main.pl"];
+            let mut codes: Vec<_> = r.issues().iter().map(|d| d.code).collect();
+            assert_eq!(
+                codes.pop(),
+                Some("TypeMismatch"),
+                "{code}: {:?}",
+                r.issues()
+            );
+            if let Some(expected) = expected {
+                assert!(codes.contains(&expected), "{code}: {:?}", r.issues());
+            } else {
+                assert!(codes.is_empty(), "{code}: {:?}", r.issues());
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 mod alias;
 mod mutation;
+mod topic;
 pub(super) use mutation::Mutation;
 mod backedge;
 mod callback;

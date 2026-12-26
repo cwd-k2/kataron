@@ -8,6 +8,8 @@ The CLI and LSP accept local and [installed declarations](../reference/extension
 
 The [optional interface collection](../reference/extensions.md#optional-interface-collection) covers five modules. On the [catalog fixture](../audit/perl-corpus.md#client-and-source-measurements) all 14 client variables have types without unknown components. Independent inference on unmodified sources also tracks direct positional projections into fresh records and arrays, block-local package scalars, and static configuration expressions.
 
+The [checkout review](../audit/checkout.md) follows an ordinary Perl client through an external declaration and typed pricing. Run `perl tools/bin/kataron-dev boundary` to compare CLI diagnostics and LSP edits, including writes through a list callback.
+
 ## Daily scripts
 
 Run `kataron check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/typist/tree/develop/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.

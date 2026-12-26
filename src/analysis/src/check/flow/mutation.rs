@@ -22,6 +22,7 @@ impl Check<'_> {
         self.invalidate_slot(key, name);
         if let Some(slot) = self.env.get_mut(key) {
             self.body.flow.stores.insert(slot.def.start);
+            self.body.flow.record_store(slot.def.start, &value);
             slot.current = value;
         }
     }
@@ -44,6 +45,7 @@ impl Check<'_> {
         if let Some(slot) = self.env.get_mut(&key) {
             self.body.flow.writes.extend(&slot.origins);
             self.body.flow.stores.insert(slot.def.start);
+            self.body.flow.record_store(slot.def.start, &value);
             slot.current = if possible {
                 slot.current.clone().join(value)
             } else {

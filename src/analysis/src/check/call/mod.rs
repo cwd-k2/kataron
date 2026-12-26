@@ -111,6 +111,16 @@ impl Check<'_> {
                 }
             }
         }
+        if plan.is_open()
+            && kind == Kind::Function
+            && let Some(operation) = plan
+                .key
+                .as_deref()
+                .and_then(|key| self.catalog.topic_block(key))
+            && let Some(block) = n.child("indirect_object").and_then(|v| v.child("block"))
+        {
+            return self.topic_callback(n, block, nodes, operation);
+        }
         if direct && plan.is_open() {
             if kind != Kind::Method && !self.imports.contains_key(name) {
                 if let Some(t) = self.builtin(n, name, nodes) {

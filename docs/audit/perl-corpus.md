@@ -14,6 +14,8 @@ For each function the probe checks a valid call, its inferred result and a bad a
 
 ## Client and source measurements
 
+See the [checkout review](checkout.md) for per-provider removal, obligations inside the implementation and client diagnostics after edits.
+
 Compare against [6b01948](https://github.com/cwd-k2/typist/commit/6b01948c10a058b5a15d53fab26ee71a92c51747) with project rules off. Use `perl tools/bin/kataron-dev catalog` for the [five optional interfaces](../reference/extensions.md#optional-interface-collection). The script accepts the same offline archive directory as the larger suites.
 
 The unchanged catalog client has 14 variables. Counting only declarations from the client file, 2 are complete with the default checker and 14 with `-Iext/lib`. Unchecked diagnostics fall from 11 to 0. Tests check the actual class names, status union, response fields, missing arguments, wrong receiver types and invalid form values. The client never runs during the check.
