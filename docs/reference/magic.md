@@ -38,7 +38,9 @@ say match($user, UserId => sub ($n) { $n });
 
 The argument must be a UserId with an integer payload. A consumed result must satisfy its return contract. A single-value contract, including `Any`, requires exactly one item in list context. Tuple returns require list context. A tuple reference is a single value. Void calls do not validate discarded results. A callback passed through a typed parameter is wrapped to check its arguments and consumed result. Generic variables share a binding environment for each call.
 
-The native backend uses a checked Perl wrapper for functions containing substitutions, `goto`, `try` or `defer`. A substitution such as `$value =~s/a/b/` keeps its argument and return checks regardless of spacing. Comments, literal text and operations inside a separate nested subroutine do not select this fallback for the enclosing function.
+Portable execution checks explicit returns and fallthrough values inside the original function. The caller's scalar, list or void context selects the evaluation path. The function keeps its own `__SUB__` and `caller` frame. Emitted units use the original source path and line numbers.
+
+The native backend uses the same inline Perl checks for functions containing substitutions, `goto`, `try` or `defer`. A substitution such as `$value =~s/a/b/` keeps its argument and return checks regardless of spacing. Comments, literal text and operations inside a separate nested subroutine do not select this fallback for the enclosing function.
 
 ### Recursive data and generic scalars
 

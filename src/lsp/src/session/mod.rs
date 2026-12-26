@@ -5,12 +5,15 @@ use kataron_project::rules::MANIFEST;
 mod buffers;
 mod diagnostics;
 mod sources;
+mod watches;
 use lsp_server::Notification;
 use std::path::Path;
+pub(super) use watches::Watches;
 impl Server {
     pub(super) fn initialize(c: &Connection, init: &Json) -> Result<Self> {
         let mut server = Server {
             inc: PerlPath::discover(&[]),
+            watches: Watches::new(&init["capabilities"]),
             ..Server::default()
         };
         if let Some(root) = init["rootUri"]
@@ -44,6 +47,7 @@ impl Server {
         // paths or replace an open buffer with its on-disk counterpart.
         let root = manifest.parent();
         let mut sources = false;
+        let mut providers = false;
         let mut rules = false;
         for change in params["changes"].as_array().into_iter().flatten() {
             let Some(path) = change["uri"].as_str().and_then(protocol::file_path) else {
@@ -53,8 +57,9 @@ impl Server {
             if !sources {
                 let file = protocol::canonical(&path);
                 let p = Path::new(&file);
-                sources = self.installed.contains(&file)
-                    || kataron::source::is_source(p) && root.is_some_and(|dir| p.starts_with(dir));
+                sources =
+                    kataron::source::is_source(p) && root.is_some_and(|dir| p.starts_with(dir));
+                providers |= !sources && self.installed.affected(&path);
             }
             if sources && rules {
                 break;
@@ -62,10 +67,12 @@ impl Server {
         }
         if sources {
             self.load_sources();
+        } else if providers {
+            self.resolve_installed();
         }
         if rules {
             self.reload(c)?;
-        } else if sources {
+        } else if sources || providers {
             self.analysis = self.ws.snapshot();
             self.publish_open(c, None)?;
         }

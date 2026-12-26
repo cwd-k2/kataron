@@ -1330,3 +1330,104 @@ fn installed_declarations_follow_unsaved_imports_and_path_changes() {
     assert_eq!(diags[3][0]["code"], "Unchecked", "{diags:?}");
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn watched_providers_follow_misses_precedence_and_recreation() {
+    use std::io::BufReader;
+    let dir = std::env::temp_dir().join(format!("kataron-watch-providers-{}", std::process::id()));
+    let root = dir.join("app");
+    let high = dir.join("first");
+    let low = dir.join("second");
+    for d in [&root, &high, &low] {
+        fs::create_dir_all(d).unwrap();
+    }
+    let app = root.join("order.pl");
+    let src = "use Pricing;\nmy $price = Pricing::unit();\nmy $total: Int = $price;";
+    fs::write(&app, src).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .arg("lsp")
+        .env("PERL5LIB", std::env::join_paths([&high, &low]).unwrap())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let url = |p: &std::path::Path| Url::from_file_path(p).unwrap().to_string();
+    let mut send = |mut msg: Value| {
+        msg["jsonrpc"] = json!("2.0");
+        let text = msg.to_string();
+        write!(input, "Content-Length: {}\r\n\r\n{}", text.len(), text).unwrap();
+    };
+    let mut receive =
+        || serde_json::to_value(Message::read(&mut output).unwrap().unwrap()).unwrap();
+    send(
+        json!({"id":1,"method":"initialize","params":{"rootUri":url(&root),"capabilities":{"workspace":{"didChangeWatchedFiles":{"dynamicRegistration":true,"relativePatternSupport":true}}}}}),
+    );
+    assert_eq!(receive()["id"], 1);
+    send(json!({"method":"initialized","params":{}}));
+    send(
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":url(&app),"version":1,"text":src}}}),
+    );
+    let mut registered = false;
+    let mut verify = |id: i32, change: Option<(&std::path::Path, i32)>, ty: &str| {
+        if let Some((path, event)) = change {
+            send(
+                json!({"method":"workspace/didChangeWatchedFiles","params":{"changes":[{"uri":url(path),"type":event}]}}),
+            );
+        }
+        send(
+            json!({"method":"textDocument/hover","id":id,"params":{"textDocument":{"uri":url(&app)},"position":{"line":1,"character":5}}}),
+        );
+        let mut diagnostics = None;
+        loop {
+            let msg = receive();
+            if msg["method"] == "client/registerCapability"
+                || msg["method"] == "client/unregisterCapability"
+            {
+                registered |= msg["params"]["registrations"][0]["registerOptions"]["watchers"]
+                    .as_array()
+                    .is_some_and(|w| {
+                        w.iter().any(|v| {
+                            v["globPattern"]["baseUri"] == url(&high)
+                                && v["globPattern"]["pattern"] == "Pricing.pt"
+                        })
+                    });
+                send(json!({"id":msg["id"],"result":null}));
+            } else if msg["id"] == id {
+                assert_eq!(
+                    msg["result"]["contents"]["value"],
+                    format!("$price: {ty}"),
+                    "{msg}"
+                );
+                break;
+            } else if msg["params"]["uri"] == url(&app) {
+                diagnostics = Some(msg["params"]["diagnostics"].clone());
+            }
+        }
+        let issues = diagnostics.expect("republished diagnostics");
+        match ty {
+            "Int" => assert_eq!(issues, json!([])),
+            "Str" => assert_eq!(issues[0]["code"], "TypeMismatch"),
+            _ => assert_eq!(issues[0]["code"], "Unchecked"),
+        }
+    };
+    let a = high.join("Pricing.pt");
+    let b = low.join("Pricing.pt");
+    verify(2, None, "Unchecked");
+    fs::write(&b, "package Pricing; sub unit(): Str;").unwrap();
+    verify(3, Some((&b, 1)), "Str");
+    fs::write(&a, "package Pricing; sub unit(): Int;").unwrap();
+    verify(4, Some((&a, 1)), "Int");
+    fs::remove_file(&a).unwrap();
+    verify(5, Some((&a, 3)), "Str");
+    fs::remove_file(&b).unwrap();
+    verify(6, Some((&b, 3)), "Unchecked");
+    fs::write(&a, "package Pricing; sub unit(): Str;").unwrap();
+    verify(7, Some((&a, 1)), "Str");
+    assert!(registered);
+    send(json!({"method":"shutdown","id":8,"params":null}));
+    send(json!({"method":"exit","params":null}));
+    assert!(child.wait().unwrap().success());
+    fs::remove_dir_all(dir).unwrap();
+}

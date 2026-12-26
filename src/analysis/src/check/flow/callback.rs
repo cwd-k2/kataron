@@ -58,12 +58,7 @@ impl Check<'_> {
             })
             .collect();
         for (key, t) in changed {
-            self.forget(&key);
-            self.body.flow.facts = Default::default();
-            if let Some(s) = self.env.get_mut(&key) {
-                self.body.flow.stores.insert(s.def.start);
-                s.current = t;
-            }
+            self.rebind(&key, None, t);
         }
     }
 }

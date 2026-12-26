@@ -4,7 +4,7 @@ mod json;
 mod options;
 use super::*;
 
-pub(super) use kataron_models::catalog::Model;
+use kataron_models::catalog::{Model, Operation};
 
 impl Check<'_> {
     pub(super) fn library_call(
@@ -14,8 +14,8 @@ impl Check<'_> {
         args: &[(Expr<'_>, Ty)],
         spread: bool,
     ) -> Ty {
-        use Model::*;
-        let (min, max) = model.arity();
+        let spec = model.contract(args.len());
+        let (min, max) = spec.arity;
         if spread {
             return self.unresolved(site, args, "library call depends on list expansion".into());
         }
@@ -37,67 +37,55 @@ impl Check<'_> {
             );
             return Unknown;
         }
-        match model {
-            NewFile | Position | Reposition | EndOfFile | CloseFile => {
-                self.observe(site, "file handle", &Effects::label("IO"));
-                match model {
-                    NewFile => {
-                        let Some(class) = site.field("invocant").filter(|v| v.kind() == "bareword")
-                        else {
-                            return self.unresolved(site, args, "dynamic handle class".into());
-                        };
-                        self.remember_instance(site, index::Instance::Fixed(class.text().into()));
-                        Named(class.text().into()).nullable()
+        if let Some((reason, effect)) = spec.effect {
+            self.observe(site, reason, &Effects::label(effect));
+        }
+        if let Some((expected, limit, label)) = spec.input {
+            for (arg, t) in args.iter().take(limit) {
+                self.check_arg(*arg, &expected, t, label);
+            }
+        }
+        match spec.operation {
+            Operation::Value(ty) => ty,
+            Operation::Constructor { nullable } => {
+                let Some(class) = site.field("invocant").filter(|v| v.kind() == "bareword") else {
+                    return self.unresolved(site, args, "dynamic constructor class".into());
+                };
+                self.remember_instance(site, index::Instance::Fixed(class.text().into()));
+                let ty = Named(class.text().into());
+                if nullable { ty.nullable() } else { ty }
+            }
+            Operation::Decode => {
+                let arg = args[0].0;
+                let text = crate::extension::literal(arg).or_else(|| {
+                    match self.env.get(&self.program.binding(arg))?.shape.as_deref()? {
+                        relations::Shape::Text(s) => Some(s.as_str()),
+                        _ => None,
                     }
-                    Position => Int,
-                    Reposition => {
-                        for (arg, t) in args {
-                            self.check_arg(*arg, &Num, t, "seek position");
-                        }
-                        Bool
-                    }
-                    _ => Bool,
-                }
+                });
+                text.and_then(json::decode).unwrap_or_else(|| {
+                    self.out.emit(
+                        arg.span(),
+                        "Unchecked",
+                        "JSON input has no statically known shape",
+                    );
+                    Unknown
+                })
             }
-            NewCodec => {
-                let class = site.get("invocant");
-                if site
-                    .field("invocant")
-                    .is_none_or(|v| v.kind() != "bareword")
-                {
-                    return self.unresolved(site, args, "dynamic codec constructor".into());
+            Operation::Options => {
+                let writes = match options::writes(args) {
+                    Ok(writes) => writes,
+                    Err(reason) => return self.unresolved(site, args, reason.into()),
+                };
+                for (var, ty) in writes {
+                    self.mutate_slot(
+                        var,
+                        self.program.binding(var),
+                        Mutation::Possible(ty),
+                        "option destination",
+                    );
                 }
-                self.remember_instance(site, index::Instance::Fixed(class.into()));
-                Named(class.into())
-            }
-            Options => self.options(site, args),
-            DecodeJson | EncodeJson => {
-                self.observe(site, "JSON codec", &Effects::label("Exn"));
-                let (arg, t) = &args[0];
-                if matches!(model, EncodeJson) {
-                    return Str;
-                }
-                self.check_arg(*arg, &Str, t, "JSON input");
-                self.json_input(*arg)
-            }
-            _ => {
-                if matches!(model, PathTemp | PathRelative) {
-                    self.observe(site, "filesystem path", &Effects::label("IO"));
-                }
-                for (arg, t) in args.iter().take(if matches!(model, PathSplit) {
-                    1
-                } else {
-                    args.len()
-                }) {
-                    self.check_arg(*arg, &Str.join(Num), t, "path component");
-                }
-                match model {
-                    PathTest => Bool,
-                    PathJoin if args.is_empty() => Undef,
-                    PathSplit => builtins::contexts(Str, Tuple(vec![Str; 3])),
-                    PathParts => builtins::contexts(Int, Str.array()),
-                    _ => Str,
-                }
+                Bool
             }
         }
     }

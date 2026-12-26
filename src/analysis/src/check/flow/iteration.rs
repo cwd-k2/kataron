@@ -235,16 +235,12 @@ impl Check<'_> {
             self.store_element(arg, &new);
         }
         if arg.kind() == "scalar" {
-            self.body.flow.facts.invalidate(arg.text());
-            let binding = self.program.binding(arg);
-            self.forget(&binding);
-            if let Some(bound) = self.binding_bound(&binding).cloned() {
-                self.check_arg(arg, &bound, &new, "increment")
-            }
-            if let Some(slot) = self.env.get_mut(&binding) {
-                slot.current = new.clone();
-                self.body.flow.writes.extend(&slot.origins);
-            }
+            self.mutate_slot(
+                arg,
+                self.program.binding(arg),
+                Mutation::Replace(new.clone()),
+                "increment",
+            );
         }
         if n.kind() == "postinc_expression" {
             old

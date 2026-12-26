@@ -28,26 +28,24 @@ sub checked ($class, $type,$vars,$label,$value) {
         for my $i (0..$#actual) {
             $actual[$i] = $class->checked($args->[$i],\%call,"$label callback argument $i",$actual[$i]);
         }
-        return $class->invoke($result,\%call,"$label callback result",sub { $value->(@actual) });
+        return $value->(@actual) unless defined wantarray;
+        return $class->result($result,\%call,"$label callback result",
+            wantarray ? $value->(@actual) : scalar $value->(@actual));
     };
 }
 
-sub invoke ($class, $type,$vars,$label,$body) {
-    # Any admits every value, but still promises one item in list context.
-    return $body->() if !defined(wantarray) || (!wantarray && Kataron::Contract::is_any($type));
-    if (Kataron::Contract::is_void($type)) { $body->(); return }
+# The caller evaluates the expression in its original CV and context.
+# Only completed values cross this boundary.
+sub result ($class, $type,$vars,$label,@result) {
+    return unless defined wantarray;
+    return if Kataron::Contract::is_void($type);
     if (Kataron::Contract::is_tuple($type)) {
         die "Kataron: $label requires list context\n" unless wantarray;
-        my @result = $body->();
         $class->check($type,\@result,$vars,$label);
         return @result;
     }
-    if (wantarray) {
-        my @result=$body->();
-        die "Kataron: $label expected one result\n" unless @result == 1;
-        return $class->checked($type,$vars,$label,$result[0]);
-    }
-    return $class->checked($type,$vars,$label,scalar $body->());
+    die "Kataron: $label expected one result\n" if wantarray && @result != 1;
+    return $class->checked($type,$vars,$label,$result[0]);
 }
 
 sub dispatch ($class, $value,%arms) {

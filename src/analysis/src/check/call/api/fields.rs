@@ -53,7 +53,7 @@ impl Check<'_> {
         if let Some(spec) = self
             .hierarchy
             .lineage(&owner)
-            .find_map(|c| API.guarded_fields.get(c)?.get(&id.1))
+            .find_map(|c| self.catalog.guarded_field(c, &id.1))
         {
             self.body
                 .flow
@@ -81,7 +81,7 @@ impl Check<'_> {
         let Some(owner) = self.receiver(site, &Unknown) else {
             return;
         };
-        let Some(key) = API.predicates.get(&owner).and_then(|p| p.get(name)) else {
+        let Some(key) = self.catalog.predicate(&owner, name) else {
             return;
         };
         if self
@@ -91,7 +91,7 @@ impl Check<'_> {
         {
             return;
         }
-        if let Some(spec) = API.guarded_fields.get(&owner).and_then(|p| p.get(key)) {
+        if let Some(spec) = self.catalog.guarded_field(&owner, key) {
             self.body
                 .flow
                 .facts
@@ -106,8 +106,8 @@ impl Check<'_> {
     ) -> Option<&'static String> {
         self.hierarchy
             .lineage(owner)
-            .find_map(|c| API.fields.get(c)?.get(key))
-            .or_else(|| API.fields.get(role(owner)?)?.get(key))
+            .find_map(|c| self.catalog.field(c, key))
+            .or_else(|| self.catalog.field(self.catalog.role(owner)?, key))
     }
     pub(in crate::check) fn field_class(&self, site: Expr<'_>) -> Option<Instance> {
         let base = site.first()?;
@@ -122,9 +122,8 @@ impl Check<'_> {
             {
                 return None;
             }
-            API.named
-                .get(&qualify(&self.pkg, &self.body.routine))?
-                .get(key)?
+            self.catalog
+                .named(&qualify(&self.pkg, &self.body.routine), key)?
         };
         Some(Instance::Fixed(class.clone()))
     }

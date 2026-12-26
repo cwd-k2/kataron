@@ -20,7 +20,7 @@ mod routine;
 mod lists;
 mod slices;
 
-use flow::order;
+use flow::{Mutation, order};
 mod patterns;
 mod refinement;
 mod results;
@@ -55,6 +55,7 @@ mod body;
 use body::{Arguments, Body};
 
 struct Check<'a> {
+    catalog: &'static kataron_models::catalog::Catalog,
     annotations: &'a index::Annotations,
     path: &'a str,
     program: &'a Program<'a>,

@@ -174,3 +174,70 @@ fn guarded_index_usage_does_not_impose_numeric_arguments_on_other_paths() {
     assert_eq!(r.issues()[0].code, "TypeMismatch");
     assert!(!r.issues()[0].message.contains("select_item"));
 }
+
+#[test]
+fn argument_consumption_is_independent_of_perl_spelling() {
+    for shift in [
+        "shift",
+        "shift()",
+        "shift ()",
+        "shift @_",
+        "shift  @_",
+        "shift(@_)",
+        "(shift @_)",
+        "CORE::shift(@_)",
+    ] {
+        let report = check(&format!(
+            r#"sub plus_one {{ my $x = {shift}; return $x + 1; }}
+my $n = plus_one("abc");"#
+        ));
+        assert!(
+            report.issues().iter().any(|d| d.code == "TypeMismatch"),
+            "{shift}: {:?}",
+            report.issues()
+        );
+        assert!(
+            report
+                .symbols()
+                .iter()
+                .any(|s| s.name == "$x" && s.declaration && s.notation() == "Num"),
+            "{shift}"
+        );
+    }
+    for other in ["shift @ARGV", "shift(@other)", "Other::shift(@_)"] {
+        let report = check(&format!("sub f {{ my $x = {other}; return $x + 1 }}"));
+        assert!(
+            !report
+                .symbols()
+                .iter()
+                .any(|s| s.name == "f" && s.notation().contains("(Num)")),
+            "{other}"
+        );
+    }
+}
+
+#[test]
+fn argument_sources_also_drive_constructor_and_polymorphic_results() {
+    for shift in ["shift", "shift  @_", "shift(@_)", "CORE::shift(@_)"] {
+        let r = check(&format!(
+            r#"
+package Order;
+sub new {{ my $class = {shift}; bless {{@_}}, $class }}
+package main;
+my $order=Order->new(cost=>42);
+my $cost=$order->{{cost}};
+sub mirror {{ my ($left,$right) = ({shift}, @_); return $right }}
+my $label=mirror(1,"ok");
+"#
+        ));
+        for (name, expected) in [("$cost", "Int"), ("$label", "Str")] {
+            assert!(
+                r.symbols()
+                    .iter()
+                    .any(|s| s.declaration && s.name == name && s.notation() == expected),
+                "{shift}: {name} {:?}",
+                r.issues()
+            );
+        }
+    }
+}

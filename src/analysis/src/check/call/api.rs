@@ -7,49 +7,10 @@ mod callbacks;
 use kataron_models::catalog;
 mod fields;
 pub(super) use catalog::Contract;
-use catalog::{API, Outcome};
-
-pub(in crate::check) fn defaults(module: &str) -> Vec<&'static str> {
-    API.defaults
-        .get(module)
-        .map(|names| names.iter().map(String::as_str).collect())
-        .unwrap_or_default()
-}
-pub(super) fn model(name: &str, method: bool) -> Option<library::Model> {
-    let entries = if method {
-        &API.method_models
-    } else {
-        &API.function_models
-    };
-    entries.get(name).copied()
-}
-pub(super) fn behavior(name: &str) -> Option<external::Behavior> {
-    API.behaviors.get(name).copied()
-}
-
-pub(in crate::check) fn imports<'a>(module: &str, name: &'a str) -> Vec<&'a str> {
-    if let Some(group) = API.tags.get(module).and_then(|d| d.get(name)) {
-        return group.iter().map(String::as_str).collect();
-    }
-    vec![name]
-}
-pub(super) fn builtin(name: &str) -> Option<&'static Contract> {
-    API.builtins.get(name)
-}
-fn role(class: &str) -> Option<&'static str> {
-    let (group, path) = class.split_once("::")?;
-    let (_, leaf) = path.rsplit_once("::")?;
-    API.roles
-        .get(&format!("{group}::*::{leaf}"))
-        .map(String::as_str)
-}
-pub(super) fn function(key: &str) -> Option<&'static Contract> {
-    let (package, name) = key.rsplit_once("::")?;
-    API.functions.get(package)?.get(name)
-}
+use catalog::Outcome;
 impl Check<'_> {
     pub(in crate::check) fn import_instance(&mut self, stmt: Expr<'_>) {
-        if let Some(class) = API.injects.get(stmt.get("module"))
+        if let Some(class) = self.catalog.injection(stmt.get("module"))
             && let Some(arg) = stmt.children().get(1)
             && let Some(var) = arg
                 .list()
@@ -64,21 +25,19 @@ impl Check<'_> {
             slot.current = Object(class.clone());
         }
     }
-    // HashBase constants preserve the exact key (including case and
-    // leading underscores). Never lowercase arbitrary Perl expressions.
     // These are positional conventions of library callbacks. Do not
     // associate a class with the spelling of a user's lexical variable.
     pub(in crate::check) fn input_classes(&self, name: &str) -> &'static [String] {
         self.hierarchy
             .lineage(&self.pkg)
-            .find_map(|class| API.parameters.get(class)?.get(name))
+            .find_map(|class| self.catalog.parameters(class, name))
             .map_or(&[], Vec::as_slice)
     }
     pub(in crate::check) fn known_function(&self, name: &str) -> bool {
-        builtin(name).is_some()
+        self.catalog.builtin(name).is_some()
             || self.imports.get(name).map_or_else(
-                || function(&qualify(&self.pkg, name)).is_some(),
-                |k| function(k).is_some(),
+                || self.catalog.function(&qualify(&self.pkg, name)).is_some(),
+                |k| self.catalog.function(k).is_some(),
             )
     }
     pub(super) fn api_method(&self, class: &str, method: &str) -> Option<&'static Contract> {
@@ -86,8 +45,11 @@ impl Check<'_> {
         self.hierarchy
             .lineage(class)
             .skip(usize::from(parent.is_some()))
-            .find_map(|pkg| API.methods.get(pkg)?.get(parent.unwrap_or(method)))
-            .or_else(|| API.methods.get(role(class)?)?.get(parent.unwrap_or(method)))
+            .find_map(|pkg| self.catalog.method(pkg, parent.unwrap_or(method)))
+            .or_else(|| {
+                self.catalog
+                    .method(self.catalog.role(class)?, parent.unwrap_or(method))
+            })
     }
     pub(super) fn interface_result(
         &mut self,
@@ -153,7 +115,7 @@ impl Check<'_> {
         else {
             return;
         };
-        if let Some(class) = API.refines.get(key)
+        if let Some(class) = self.catalog.refinement(key)
             && !self.idx.get(key).is_some_and(|f| f.annotated)
             && let Some(arg) = cond.field("arguments").filter(|n| n.kind() == "scalar")
             && let Some(slot) = self.env.get_mut(&self.program.binding(arg))
@@ -175,7 +137,7 @@ impl Check<'_> {
         ret: &mut Ty,
     ) {
         let key = qualify(class, name);
-        if let Some(required) = API.required.get(&key) {
+        if let Some(required) = self.catalog.required(&key) {
             for &i in required {
                 if args.get(i).is_none_or(|(_, t)| *t == Undef) {
                     self.out.emit(
@@ -186,7 +148,7 @@ impl Check<'_> {
                 }
             }
         }
-        let Some(rule) = API.non_null.get(&key) else {
+        let Some(rule) = self.catalog.postcondition(&key) else {
             return;
         };
         let Some((arg, actual)) = args.get(rule.input) else {

@@ -94,7 +94,7 @@ impl Emitter<'_> {
             if rhs.starts_with("+{")
                 && matches!(self.names.get(name).map(|d| &d.body), Some(Static(_)))
             {
-                return Ok(format!("sub {name} () {{ {} }}", erase_inline(rhs)));
+                return Ok(format!("sub {name} () {{ {} }}", erase_inline(rhs)?));
             }
         }
         if lhs.starts_with("impl")
@@ -103,12 +103,12 @@ impl Emitter<'_> {
             let var = format!("$__kataron_dict_{start}");
             self.dictionaries
                 .insert((self.pkg.to_owned(), key.into()), var.clone());
-            return Ok(format!("my {var} = {}", erase_inline(rhs)));
+            return Ok(format!("my {var} = {}", erase_inline(rhs)?));
         }
         Ok(String::new())
     }
 }
-fn erase_inline(raw: &str) -> String {
+fn erase_inline(raw: &str) -> Result<String, String> {
     let d = Document::new(format!("{raw};"));
     let mut e = Edits::default();
     if let Some(c) = d.root().contracts() {

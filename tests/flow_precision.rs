@@ -178,3 +178,30 @@ my $s = separated('a');
     has(&report, "$callback", "[Pure](...) -> Num");
     has(&report, "$s", "Str");
 }
+
+#[test]
+fn captured_writes_use_one_invalidation_policy_across_operations() {
+    for write in [
+        r#"$x = "new""#,
+        r#"($x) = ("new")"#,
+        "chomp $x",
+        r#"GetOptions("value=s"=>\$x)"#,
+    ] {
+        let r = check(&format!(
+            r#"use Getopt::Long;
+            my $x = 1;
+            my $cb = sub {{ {write} }};
+            my $before = $x;
+            $cb->();
+            my $after = $x;
+            my $bad: Int = $after;"#
+        ));
+        has(&r, "$before", "Int");
+        has(&r, "$after", "Int | Str");
+        assert!(
+            r.issues().iter().any(|d| d.code == "TypeMismatch"),
+            "{write}: {:?}",
+            r.issues()
+        );
+    }
+}

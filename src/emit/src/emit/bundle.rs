@@ -76,23 +76,20 @@ impl Output<'_> {
             }
             return Ok(format!("{prelude}{loader}\n{body}"));
         }
-        Ok(format!(
-            "use v5.40;\n{{\n{BOUNDARY}\n}}\n{loader}\n#line 1\n{body}"
-        ))
+        Ok(format!("use v5.40;\n{{\n{BOUNDARY}\n}}\n{loader}\n{body}"))
     }
     fn perl_unit(&self, path: &str, native: bool) -> Result<String, String> {
         let module = self.checked.docs.keys().position(|s| s == path).unwrap();
         let body = self.perl_body(path, native, module, 0)?;
-        if native {
-            if path.contains(['\n', '\r', '"']) {
-                return Err("invalid native source path".into());
-            }
-            return Ok(format!(
-                "use v5.40; {}#line 1 \"{path}\"\n{body}",
-                runtime_import(true)
-            ));
+        if path.contains(['\n', '\r', '"']) {
+            return Err("invalid source path".into());
         }
-        Ok(format!("use v5.40;\n#line 1\n{body}"))
+        let import = if native {
+            runtime_import(true)
+        } else {
+            String::new()
+        };
+        Ok(format!("use v5.40;\n{import}#line 1 \"{path}\"\n{body}"))
     }
     pub(crate) fn proof_prelude(&self, proofs: Vec<crate::RuntimeProof>) -> Result<String, String> {
         let mut prelude = String::new();

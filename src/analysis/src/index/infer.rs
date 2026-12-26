@@ -3,10 +3,12 @@ use super::*;
 use crate::types::Ty;
 
 pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
-    let vars = if n.child("signature").is_some() {
-        ps.iter().filter_map(|p| p.first()).collect()
+    let signature = n.child("signature").is_some();
+    let (vars, setup) = if signature {
+        (ps.iter().filter_map(|p| p.first()).collect(), 0)
     } else {
-        implicit_parameters(n)
+        let inputs = crate::ir::ParameterSetup::read(n);
+        (inputs.vars, inputs.statements)
     };
     let mut sig = Sig {
         implicit_args: false,
@@ -22,19 +24,6 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
     let stmts = block.children();
     let Some(result) = stmts.last().and_then(|n| n.first()) else {
         return sig;
-    };
-    let setup = if n.child("signature").is_some() {
-        0
-    } else if !vars.is_empty()
-        && vars[0].kind() == "scalar"
-        && stmts
-            .first()
-            .and_then(|s| s.first())
-            .is_some_and(|s| s.get("right") == "@_")
-    {
-        1
-    } else {
-        vars.len()
     };
     if stmts.len() != setup + 1 {
         return sig;
@@ -107,50 +96,7 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
 }
 
 pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
-    let mut vars = vec![];
-    let Some(body) = n.field("body") else {
-        return vars;
-    };
-    for stmt in body.children() {
-        if matches!(stmt.kind(), "comment" | "pod") {
-            continue;
-        }
-        let Some(assign) = stmt.first() else { break };
-        let Some(l) = assign.field("left") else { break };
-        if l.kind() != "variable_declaration" {
-            break;
-        }
-        if let Some(v) = l.field("variable") {
-            if v.kind() != "scalar"
-                || !matches!(assign.get("right"), "shift" | "shift()" | "shift @_")
-            {
-                break;
-            }
-            vars.push(v)
-        } else if matches!(assign.get("right"), "shift" | "shift()" | "shift @_")
-            && let [v] = l.children().as_slice()
-            && v.kind() == "scalar"
-        {
-            vars.push(*v)
-        } else if matches!(
-            assign
-                .get("right")
-                .split_whitespace()
-                .collect::<String>()
-                .as_str(),
-            "@_" | "(shift,@_)" | "(shift(),@_)"
-        ) {
-            vars.extend(
-                l.children()
-                    .into_iter()
-                    .take_while(|v| matches!(v.kind(), "scalar" | "undef_expression")),
-            );
-            break;
-        } else {
-            break;
-        }
-    }
-    vars
+    crate::ir::ParameterSetup::read(n).vars
 }
 
 // The only consumed argument must be the class, with the remainder
@@ -163,14 +109,7 @@ pub(crate) fn named_constructor(n: Expr<'_>) -> Option<ResultSource> {
     let [first, last] = stmts.as_slice() else {
         return None;
     };
-    let setup = first.first()?;
-    let var = setup.field("left")?.field("variable")?;
-    if setup.field("left")?.kind() != "variable_declaration"
-        || var.kind() != "scalar"
-        || !matches!(setup.get("right"), "shift" | "shift()" | "shift @_")
-    {
-        return None;
-    }
+    let var = crate::ir::ParameterSetup::single_shift(*first)?;
     let mut call = last.first()?;
     if call.kind() == "return_expression" {
         call = call.first()?
@@ -185,7 +124,7 @@ pub(crate) fn named_constructor(n: Expr<'_>) -> Option<ResultSource> {
     if class.text() != var.text()
         || payload.kind() != "anonymous_hash_expression"
         || payload.children().len() != 1
-        || payload.first()?.text() != "@_"
+        || !crate::ir::is_arguments(payload.first()?)
     {
         return None;
     }

@@ -55,7 +55,7 @@ pub fn materialize(
     }
     let source = format!(
         "use v5.40; use JSON::PP (); CHECK {{print qq(\\nKATARON-BUILD:),JSON::PP::encode_json(\\@Kataron::Build::values),qq(\\n)}}\n#line 1\n{}",
-        plan.apply(&doc.text)
+        plan.apply(&doc.text)?
     );
     let bytes = run(&source)?;
     let trace = bytes
@@ -97,5 +97,5 @@ pub fn materialize(
         }
         out.replace(site.clone(), group.join("; "));
     }
-    Ok(out.apply(&doc.text))
+    out.apply(&doc.text)
 }

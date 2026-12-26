@@ -54,7 +54,7 @@ impl Check<'_> {
                     return Unknown;
                 }
                 if items.is_empty() {
-                    return if self.body.params.open && array.is_none_or(|x| x.text() == "@_") {
+                    return if self.body.params.open && array.is_none_or(crate::ir::is_arguments) {
                         Unknown
                     } else {
                         Undef
@@ -130,7 +130,7 @@ impl Check<'_> {
                 *t
             }
             Array(t) => t.nullable(),
-            Unknown if array.is_none() || array.is_some_and(|x| x.text() == "@_") => Unknown,
+            Unknown if array.is_none_or(crate::ir::is_arguments) => Unknown,
             Unknown => {
                 self.out
                     .emit(n.span(), "Unchecked", "cannot establish array for removal");

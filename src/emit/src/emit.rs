@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 mod assignment;
 mod bundle;
 mod native;
+mod returns;
 mod subroutine;
 mod terms;
 
@@ -151,7 +152,7 @@ impl Output<'_> {
             };
             emitter.walk(node, 0, "+{}")?;
         }
-        let mut body = edits.apply(&doc.text);
+        let mut body = edits.apply(&doc.text)?;
         body.drain(..start);
         Ok(body)
     }

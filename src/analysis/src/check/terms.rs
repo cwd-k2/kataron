@@ -25,6 +25,7 @@ pub(crate) fn value(
     let program = Program::lower(&index::declarations(root, &statements), "", &compiled);
     let definitions = Index::new();
     let mut c = Check {
+        catalog: kataron_models::catalog::Catalog::bundled(),
         annotations: &index::Annotations::collect(root, &statements, |_| Some(names), vars),
         constants: Default::default(),
         path: "",

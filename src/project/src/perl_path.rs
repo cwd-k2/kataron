@@ -55,12 +55,23 @@ impl PerlPath {
     }
 
     pub(crate) fn find(&self, rel: &Path, extra: &[PathBuf]) -> Option<PathBuf> {
-        extra
-            .iter()
-            .chain(&self.dirs)
-            .map(|dir| dir.join(rel))
-            .find(|p| p.is_file())
-            .and_then(|p| p.canonicalize().ok())
+        self.lookup(rel, extra, |_| {})
+    }
+
+    fn lookup(
+        &self,
+        rel: &Path,
+        extra: &[PathBuf],
+        mut visit: impl FnMut(&Path),
+    ) -> Option<PathBuf> {
+        for dir in extra.iter().chain(&self.dirs) {
+            let candidate = dir.join(rel);
+            visit(&candidate);
+            if candidate.is_file() {
+                return candidate.canonicalize().ok();
+            }
+        }
+        None
     }
 }
 
@@ -120,19 +131,84 @@ pub fn interface_package(doc: &Document) -> Option<&str> {
         .map(|n| n.get("name"))
 }
 
+/// An import depends on its provider and every earlier miss. A newly
+/// created override must invalidate the same decision as deleting a hit.
+#[derive(Default)]
+pub struct Installed {
+    files: BTreeSet<String>,
+    candidates: BTreeSet<PathBuf>,
+}
+
+fn candidate_key(path: &Path) -> PathBuf {
+    // Resolve existing ancestors even if a package directory is still missing.
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    for parent in absolute.ancestors().skip(1) {
+        if let Ok(base) = parent.canonicalize() {
+            return base.join(absolute.strip_prefix(parent).unwrap());
+        }
+    }
+    absolute
+}
+
+impl Installed {
+    pub fn contains(&self, file: &str) -> bool {
+        self.files.contains(file)
+    }
+
+    pub fn candidates(&self) -> &BTreeSet<PathBuf> {
+        &self.candidates
+    }
+
+    pub fn affected(&self, path: &Path) -> bool {
+        self.candidates.contains(&candidate_key(path))
+            || self.files.contains(path.to_string_lossy().as_ref())
+            || path
+                .canonicalize()
+                .is_ok_and(|p| self.files.contains(p.to_string_lossy().as_ref()))
+    }
+
+    /// Re-resolve against local inputs and overlays only. On read failure
+    /// retain the previous providers and the paths that can repair them.
+    pub fn refresh(
+        &mut self,
+        ws: &mut Workspace,
+        inc: &PerlPath,
+        base: &Path,
+        open: impl Fn(&str) -> bool,
+    ) -> io::Result<()> {
+        let mut previous = BTreeMap::new();
+        for file in &self.files {
+            if !open(file)
+                && let Some(doc) = ws.docs.remove(file)
+            {
+                previous.insert(file.clone(), doc);
+            }
+        }
+        match load_installed(ws, inc, base) {
+            Ok(mut next) => {
+                next.files
+                    .extend(self.files.iter().filter(|p| open(p)).cloned());
+                *self = next;
+                Ok(())
+            }
+            Err(err) => {
+                ws.docs.append(&mut previous);
+                Err(err)
+            }
+        }
+    }
+}
+
 /// Run after all local inputs and editor overlays are known, so a local
 /// declaration wins even when its file name differs from the package.
-pub fn load_installed(
-    ws: &mut Workspace,
-    inc: &PerlPath,
-    base: &Path,
-) -> io::Result<BTreeSet<String>> {
+pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Result<Installed> {
     let local: BTreeSet<_> = ws
         .docs
         .iter()
         .filter(|(p, _)| is_interface(p))
         .filter_map(|(_, d)| interface_package(d).map(str::to_owned))
         .collect();
+    let mut candidates = BTreeSet::new();
     let mut searched = BTreeSet::new();
     let mut pending = Vec::new();
     let mut collect = |doc: &Document, inherited: &[PathBuf], pending: &mut Vec<_>| {
@@ -141,7 +217,12 @@ pub fn load_installed(
                 return;
             }
             let rel = PathBuf::from(name.replace("::", "/")).with_extension("pt");
-            if let Some(path) = inc.find(&rel, extra).filter(|p| is_interface(p)) {
+            if let Some(path) = inc
+                .lookup(&rel, extra, |p| {
+                    candidates.insert(candidate_key(p));
+                })
+                .filter(|p| is_interface(p))
+            {
                 pending.push((path, extra.to_vec()));
             }
         });
@@ -163,5 +244,5 @@ pub fn load_installed(
     }
     let files = loaded.keys().cloned().collect();
     ws.docs.append(&mut loaded);
-    Ok(files)
+    Ok(Installed { files, candidates })
 }

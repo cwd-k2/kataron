@@ -123,7 +123,7 @@ impl<'a> Check<'a> {
             plan.key = Some(key);
             return None;
         }
-        plan.interface = api::function(&key);
+        plan.interface = self.catalog.function(&key);
         plan.retry = self.rules.typed_calls(&key);
         plan.key = Some(key);
         if let Err(e) = self.provider_target(call, None, plan) {
@@ -198,7 +198,10 @@ impl<'a> Check<'a> {
             let source = self.lookup_qualified(receiver.text(), &key);
             source.is_some_and(|f| {
                 f.minimum == 0 && (f.instance.is_some() || matches!(f.sig.ret, Object(_)))
-            }) || (api::function(&key).is_some_and(api::Contract::factory)
+            }) || (self
+                .catalog
+                .function(&key)
+                .is_some_and(api::Contract::factory)
                 && !source.is_some_and(|f| f.annotated))
         };
         let recv = if factory {

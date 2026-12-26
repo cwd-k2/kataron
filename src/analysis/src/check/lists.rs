@@ -420,7 +420,7 @@ impl Check<'_> {
             {
                 Some(Unknown)
             }
-            Tuple(_) if self.body.params.open && r.is_some_and(|src| src.text() == "@_") => {
+            Tuple(_) if self.body.params.open && r.is_some_and(crate::ir::is_arguments) => {
                 Some(Unknown)
             }
             Array(t) => Some(t.as_ref().clone().nullable()),
@@ -473,17 +473,16 @@ impl Check<'_> {
                     self.check_arg(var, t, &value, "list assignment");
                 }
                 let was_numeric = self.env.get(&binding).is_some_and(|s| s.numeric);
-                self.forget(&binding);
+                let next_numeric = numeric.get(i) == Some(&true)
+                    || groups.get(i).is_some_and(|g| g.numeric)
+                    || was_numeric
+                        && (matches!(value, Num | Int)
+                            || r.and_then(|src| src.list().get(i).copied())
+                                .and_then(crate::extension::literal)
+                                == Some(""));
+                self.rebind(&binding, Some(var.text()), value);
                 if let Some(slot) = self.env.get_mut(&binding) {
-                    slot.numeric = numeric.get(i) == Some(&true)
-                        || groups.get(i).is_some_and(|g| g.numeric)
-                        || was_numeric
-                            && (matches!(value, Num | Int)
-                                || r.and_then(|src| src.list().get(i).copied())
-                                    .and_then(crate::extension::literal)
-                                    == Some(""));
-                    slot.current = value;
-                    self.body.flow.facts.invalidate(var.text());
+                    slot.numeric = next_numeric;
                 }
                 continue;
             }

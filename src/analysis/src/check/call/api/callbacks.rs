@@ -7,7 +7,7 @@ use super::{
 
 impl Check<'_> {
     pub(in crate::check) fn callback_rows(&mut self, name: &str, array: Expr<'_>) {
-        let Some(spec) = API.callback_tables.get(&self.pkg).and_then(|p| p.get(name)) else {
+        let Some(spec) = self.catalog.callback_table(&self.pkg, name) else {
             return;
         };
         for row in array.list() {
@@ -25,7 +25,7 @@ impl Check<'_> {
         args: &[Expr<'_>],
     ) {
         for class in self.hierarchy.lineage(owner) {
-            if let Some(spec) = API.listeners.get(class).and_then(|m| m.get(name)) {
+            if let Some(spec) = self.catalog.listener(class, name) {
                 self.stage_inputs(spec, Some(owner), args);
                 break;
             }

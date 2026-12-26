@@ -5,10 +5,7 @@ mod tokens;
 use kataron::{Document, Span, Workspace, workspace::Snapshot};
 use lsp_server::{Connection, Message, Response};
 use serde_json::{Value as Json, json};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    error::Error,
-};
+use std::{collections::BTreeMap, error::Error};
 mod protocol;
 mod session;
 use protocol::{offset, path, position, range, uri};
@@ -17,7 +14,8 @@ type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 struct Server {
     ws: Workspace,
     inc: PerlPath,
-    installed: BTreeSet<String>,
+    installed: kataron_project::Installed,
+    watches: session::Watches,
     manifest: Option<std::path::PathBuf>,
     analysis: Snapshot,
     open: BTreeMap<String, i64>,
@@ -33,6 +31,7 @@ pub fn serve() -> Result<()> {
         "documentSymbolProvider":true,"completionProvider":{"triggerCharacters":[":","{","<","|"]},"renameProvider":true,"inlayHintProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]}
     }))?;
     let mut server = Server::initialize(&c, &init)?;
+    server.sync_watches(&c)?;
     for msg in &c.receiver {
         match msg {
             Message::Request(r) => {
@@ -45,8 +44,11 @@ pub fn serve() -> Result<()> {
                 };
                 c.sender.send(response.into())?;
             }
-            Message::Notification(n) => server.notify(&c, n)?,
-            _ => {}
+            Message::Notification(n) => {
+                server.notify(&c, n)?;
+                server.sync_watches(&c)?;
+            }
+            Message::Response(r) => server.watches.acknowledge(r),
         }
     }
     drop(c);

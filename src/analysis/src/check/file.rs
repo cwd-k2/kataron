@@ -12,6 +12,7 @@ pub(crate) fn file(
 ) -> (Index, BTreeSet<String>) {
     let mut updates = Index::new();
     let mut c = Check {
+        catalog: kataron_models::catalog::Catalog::bundled(),
         annotations: &scope.annotations,
         path,
         program,
@@ -122,11 +123,11 @@ impl Check<'_> {
                 .defaults
                 .get(module)
                 .map(|names| names.iter().map(String::as_str).collect())
-                .unwrap_or_else(|| call::api::defaults(module)),
+                .unwrap_or_else(|| self.catalog.defaults(module)),
         };
         for name in names
             .into_iter()
-            .flat_map(|name| call::api::imports(module, name))
+            .flat_map(|name| self.catalog.imports(module, name))
         {
             if !scope.blocked.contains(&(n.span().start, name.into())) {
                 self.imports.insert(name.into(), qualify(module, name));

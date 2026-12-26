@@ -57,7 +57,7 @@ impl Check<'_> {
             self.check_arg(site, t, &insert, "splice replacement");
         }
         let (retained, removed) = match current {
-            Tuple(_) if source.text() == "@_" && self.body.params.open => {
+            Tuple(_) if crate::ir::is_arguments(source) && self.body.params.open => {
                 (Unknown.array(), Unknown.array())
             }
             Tuple(mut items) => {

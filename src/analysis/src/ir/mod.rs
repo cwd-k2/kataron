@@ -1,7 +1,9 @@
 //! One executable IR. Operands are ordered, with an origin for each node.
 //! The source frontend keeps exact sites for diagnostics and rule providers.
 //! The Perl frontend uses indices in a postorder stream until linking.
+mod arguments;
 mod perl;
+pub(crate) use arguments::{ParameterSetup, is_arguments};
 mod source;
 use crate::syntax::Expr;
 pub(crate) use perl::Compiled;

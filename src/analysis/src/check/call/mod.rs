@@ -116,7 +116,7 @@ impl Check<'_> {
                 if let Some(t) = self.builtin(n, name, nodes) {
                     return t;
                 }
-                plan.interface = plan.interface.or_else(|| api::builtin(name));
+                plan.interface = plan.interface.or_else(|| self.catalog.builtin(name));
             }
             if let Some(t) = self.assumed_call(n, name, nodes) {
                 return t;
@@ -188,13 +188,14 @@ impl Check<'_> {
             nodes,
             kind,
         } = call;
-        let open = spread || self.body.params.open && nodes.iter().any(|v| v.text() == "@_");
+        let open =
+            spread || self.body.params.open && nodes.iter().copied().any(crate::ir::is_arguments);
         let explicit = call.explicit(&args);
         if matches!(plan.target, Target::Open)
             && let Some(model) = plan
                 .key
                 .as_deref()
-                .and_then(|key| api::model(key, kind == Kind::Method))
+                .and_then(|key| self.catalog.model(key, kind == Kind::Method))
         {
             return self.library_call(n, model, explicit, open);
         }

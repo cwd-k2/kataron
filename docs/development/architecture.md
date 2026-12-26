@@ -150,6 +150,7 @@ Paths in each table are relative to the indicated directory.
 | `index/results.rs` | Represent finite argument evidence, call requirements and result paths without retaining syntax nodes or caller types |
 | `ir/mod.rs` | Common executable instructions, operands and binding identities for a document |
 | `ir/perl.rs` | Lower Perl postorder records and link complete bodies to source sites |
+| `ir/arguments.rs` | Interpret parameter consumption from lowered calls for indexing, constructor recognition and body analysis |
 | `ir/source.rs` | Lower Tree-sitter expressions and retain source sites |
 | `signature/` | Parse types, binders, propositions and effect expressions |
 | `source.rs` | Classify source paths and expose shared literal and symbol operations |
@@ -172,6 +173,7 @@ Paths in each table are relative to the indicated directory.
 | `check/call/demands.rs` | Collect member and callback requirements, remap argument positions through wrappers and report validation failures |
 | `check/call/dispatch.rs` | Track object class separately from structural storage |
 | `check/call/fallback.rs` | Handle remaining Perl operations and report unresolved calls |
+| `check/call/library/` | Apply model contracts to evaluated arguments. JSON and option decoders return facts and proposed writes without access to the checker |
 | `check/call/io.rs` | Model stream and file operations with IO effects |
 | `check/call/mod.rs` | Schedule receiver lookup, argument evaluation, rule selection and application |
 | `check/call/named.rs` | Named arguments in function and class calls |
@@ -188,6 +190,7 @@ Paths in each table are relative to the indicated directory.
 | `check/field.rs` | Suggest unambiguous literal field edits without changing the type judgment. The LSP translates the byte span into a UTF-16 edit |
 | `check/file.rs` | Traverse statements in source order, restore package scopes and publish indexed definitions |
 | `check/flow/` | Scope, branch refinements, joins, return count and reachability |
+| `check/flow/mutation.rs` | Invalidate scalar evidence, distinguish rebinding from mutation and publish writes to captured slots |
 | `check/flow/backedge.rs` | Preview resizing loops and widen changing element types at loop entry |
 | `check/flow/caught.rs` | Give eval blocks and sort comparators independent returns while sharing lexical storage |
 | `check/flow/length.rs` and `check/flow/reference.rs` | Refine array bounds, string lengths and reference kinds on conditional paths |
@@ -209,9 +212,12 @@ Paths in each table are relative to the indicated directory.
 | Module | Responsibility |
 | --- | --- |
 | `project/src/load.rs` | Read a source or a recursive directory tree |
-| `project/src/perl_path.rs` | Resolve installed interfaces after local declarations and unsaved buffers |
+| `project/src/perl_path.rs` | Resolve installed interfaces after local declarations and unsaved buffers. Track each selected file and earlier lookup misses |
 | `project/src/providers.rs` | Find siblings and local imports. Only the Perl filter follows installed Kataron-enabled implementations |
 | `project/src/rules.rs` | Read bounded files for the shared rule parser and replay verifier |
+| `lsp/src/session/watches.rs` | Translate provider dependencies into client file registrations and release obsolete registrations |
+| `models/src/catalog/lookup.rs` | Expose read-only queries over private manifest tables |
+| `models/src/catalog/model.rs` | Select argument constraints, effects and result operations together. Every model must select an explicit contract |
 | `models/src/catalog.rs` and `models/src/providers.rs` | Decode bundled call and provider facts once |
 | `editor/src/inspect.rs` and `editor/src/completion.rs` | Select signatures, explanations, hints and completion candidates |
 | `editor/src/navigation.rs` | Resolve bindings and validate all rename targets before returning edits |
@@ -220,7 +226,8 @@ Paths in each table are relative to the indicated directory.
 | `emit/src/emit.rs` | Validate the analysis and walk a compilation unit in source order |
 | `emit/src/edits.rs` | Apply byte-based edits for the emitter and generator, ordering closers, statement setup and openers at shared offsets |
 | `emit/src/emit/bundle.rs` | Assemble local module loading, standalone runtime sources and proof metadata |
-| `emit/src/emit/subroutine.rs` | Select a calling convention and emit wrappers, including projection and forwarding optimizations |
+| `emit/src/emit/subroutine.rs` | Select a calling convention and emit entry checks, including projection and forwarding optimizations |
+| `emit/src/emit/returns.rs` | Guard explicit returns and fallthrough values inside the original Perl frame. Nested functions, eval blocks and sort comparators own their exits |
 | `emit/src/emit/assignment.rs` | Check declaration and assignment boundaries using analyzed storage types |
 | `emit/src/emit/terms.rs` | Lower data constructors, dictionaries and validation calls |
 | `emit/src/schema.rs` | Project resolved types into the generated wire format |
@@ -310,7 +317,7 @@ Rust parses all source contracts, including those used by native execution. A te
 
 `perl/contract.json` defines descriptor tags, field order, record pairs and packed native payloads. The final field may be optional (`?`) or a nonempty sequence (`*`). Run `perl tools/bin/kataron-dev contract` after editing it. Commit the resulting Rust constructors, Perl accessors and XS header together. Builds consume checked-in sources independently. The generated version and digest let installed modules reject incompatible emitters and XS builds before installing contracts.
 
-The same file defines which primitive types support slot attributes, Rust witnesses and scalar constructors independently. For example, `Undef` supports a slot check but cannot authorize a Rust witness. The policy generator also pairs syntax nodes with the Perl opcodes that require a checked wrapper. Rust examines the current function's syntax tree and skips nested subroutines. XS checks its actual compiled instructions before installing hooks. Keep both checks when adding a new operation. Exercise positive and negative cases in `perl/t/integration/dispatch.t`.
+The same file defines which primitive types support slot attributes, Rust witnesses and scalar constructors independently. For example, `Undef` supports a slot check but cannot authorize a Rust witness. The policy generator also pairs syntax nodes with the Perl opcodes that require inline Perl checks. Rust examines the current function's syntax tree and skips nested subroutines. XS checks its actual compiled instructions before installing hooks. Keep both checks when adding a new operation. Exercise positive and negative cases in `perl/t/integration/dispatch.t`.
 
 The emitter uses resolved signatures. Standalone output embeds the portable boundary and its descriptor accessors. The native adapter supplies value categories, brands and primitive checks. An unsupported fast path delegates its subtree to the same matcher. Callback and tuple semantics stay in Perl.
 

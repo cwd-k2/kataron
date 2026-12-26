@@ -1,15 +1,7 @@
 use super::*;
 impl Check<'_> {
     pub(in crate::check) fn edit_string(&mut self, site: Expr<'_>, key: Binding) {
-        if let Some(ty) = self.binding_bound(&key).cloned() {
-            self.check_arg(site, &ty, &Str, "string mutation");
-        }
-        self.forget(&key);
-        if let Some(slot) = self.env.get_mut(&key) {
-            self.body.flow.writes.extend(&slot.origins);
-            // A no-match edit can leave its operand untouched.
-            slot.current = slot.current.clone().join(Str);
-        }
+        self.mutate_slot(site, key, Mutation::Possible(Str), "string mutation");
         self.body.flow.facts = Default::default();
     }
     pub(super) fn assign(&mut self, n: Expr<'_>, l: Expr<'_>, r: Expr<'_>, operator: &str) -> Ty {
@@ -132,7 +124,6 @@ impl Check<'_> {
             self.store_element(l, &t);
             return t;
         }
-        self.body.flow.facts.invalidate(l.text());
         if self.env.contains_key(&binding) {
             let next = if let Some(want) = declared {
                 self.check_arg(r, &want, &t, "assignment");
@@ -157,7 +148,7 @@ impl Check<'_> {
             {
                 self.remember_instance(r, identity);
             }
-            self.forget(&binding);
+            self.rebind(&binding, Some(l.text()), next);
             if operator == "=" {
                 self.relate(l, r);
             }
@@ -166,10 +157,11 @@ impl Check<'_> {
             if accumulator {
                 slot.relation = Relation::Accumulator;
             }
-            self.body.flow.stores.insert(slot.def.start);
-            slot.current = next;
+
             self.read(l);
             self.alias(l, r);
+        } else {
+            self.body.flow.facts.invalidate(l.text());
         }
         t
     }

@@ -1,5 +1,6 @@
 use v5.40;
 use Test::More;
+use Config;
 use lib 't/lib';
 use KataronTest::Script;
 
@@ -16,4 +17,21 @@ say join ',', map { Kataron::Magic::elision($_) // 'none' } (\&exact, \&width);
 say scalar @{Kataron::Magic::pads(\&scaled)};
 PL
 }
+
+# The same absolute file is read by all entry points. Include one function
+# requiring portable checks even when native dispatch is available.
+open my $frames, '<', 't/fixtures/frames.pl' or die $!;
+my $program = do { local $/; <$frames> };
+my $plain = run($program);
+is_deeply $plain, [0, "main::identity\n$file\n6\n1\n1\n4\nmain::delegating\n"
+    . ("V\nS\n42\nL\n42\n" x 2) . "1\n2\n5\n1\n2\n1,2\n", ''], 'original Perl frames and contexts';
+{
+    local $ENV{PERL5LIB} = join $Config{path_sep}, 'blib/lib', 'blib/arch';
+    for my $flags ([], $magic ? (['--native']) : ()) {
+        my $actual = KataronTest::Process::run('', $checker, 'run', @$flags, $file);
+        is_deeply $actual, $plain, "CLI preserves frames and contexts (@$flags)";
+    }
+}
+is_deeply run($program =~ s/use Kataron;/use Kataron qw(:runtime);/r),
+    $plain, 'import filter preserves frames and contexts';
 done_testing;

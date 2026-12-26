@@ -20,10 +20,10 @@ impl Emitter<'_> {
             self.bind_native(n, name, &sig)?;
             return Ok("($Kataron::Runtime::current // +{})".into());
         }
-        self.bind_wrapper(n, body, name, &sig, has_result)
+        self.bind_inline(n, body, name, &sig, has_result)
     }
 
-    fn bind_wrapper(
+    fn bind_inline(
         &mut self,
         n: Expr<'_>,
         body: Expr<'_>,
@@ -68,12 +68,18 @@ impl Emitter<'_> {
             {
                 before += &fast
             }
-            before += &format!(
-                "return {rt}->invoke({},{env},'{name} return',sub {{ ",
+            let tuple = matches!(sig.ret, Tuple(_));
+            if tuple {
+                before += &format!(
+                    "die \"Kataron: {name} return requires list context\\n\" if defined(wantarray) && !wantarray; "
+                );
+            }
+            let check = format!(
+                "{rt}->result({},{env},'{name} return'",
                 descriptor(&sig.ret, self.checked)?
             );
-            self.edits
-                .wrap(range.start + 1..range.end - 1, before, " }); ")
+            self.edits.at(range.start + 1, before);
+            super::returns::guard(self.edits, body, check, tuple);
         } else {
             self.edits.at(range.start + 1, before)
         }

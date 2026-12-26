@@ -12,12 +12,13 @@ impl Check<'_> {
                 .get(key)
                 .or_else(|| self.idx.get(&qualify(&self.pkg, name)))
                 .is_some_and(|f| {
-                    f.annotated || !matches!(api::behavior(key), Some(Behavior::NumericGuard))
+                    f.annotated
+                        || !matches!(self.catalog.behavior(key), Some(Behavior::NumericGuard))
                 })
         {
             return None;
         }
-        api::behavior(key)
+        self.catalog.behavior(key)
     }
     pub(in crate::check) fn assumed_call(
         &mut self,
@@ -93,14 +94,7 @@ impl Check<'_> {
             Behavior::Weaken => {
                 let key = self.program.binding(args[0]);
                 let weak = arg.clone().nullable();
-                if let Some(bound) = self.binding_bound(&key).cloned() {
-                    self.check_arg(args[0], &bound, &weak, "weak reference");
-                }
-                self.forget(&key);
-                if let Some(slot) = self.env.get_mut(&key) {
-                    slot.current = weak;
-                    self.body.flow.writes.extend(&slot.origins);
-                }
+                self.mutate_slot(args[0], key, Mutation::Replace(weak), "weak reference");
                 self.body.effects.mark_unknown();
                 Undef
             }

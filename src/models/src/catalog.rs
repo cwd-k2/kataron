@@ -1,29 +1,9 @@
 //! Decode the bundled manifests once. No source or flow state is needed.
 use kataron_types::{Ty, Ty::*};
 use std::{collections::BTreeMap, sync::LazyLock};
-#[derive(Clone, Copy, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Model {
-    Options,
-    DecodeJson,
-    EncodeJson,
-    NewCodec,
-    NewFile,
-    Position,
-    Reposition,
-    EndOfFile,
-    CloseFile,
-    PathJoin,
-    PathDirectory,
-    PathTest,
-    PathSplit,
-    PathParts,
-    PathTriple,
-    PathConstant,
-    PathTemp,
-    PathUnary,
-    PathRelative,
-}
+mod model;
+pub use model::{CallSpec, Model, Operation};
+mod lookup;
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Behavior {
@@ -38,24 +18,6 @@ pub enum Behavior {
     Predicate,
 }
 
-impl Model {
-    pub fn arity(self) -> (usize, usize) {
-        use Model::*;
-        match self {
-            Options => (0, usize::MAX),
-            DecodeJson | EncodeJson | PathUnary => (1, 1),
-            PathJoin | PathDirectory => (0, usize::MAX),
-            PathTest | PathParts => (1, 1),
-            NewCodec => (0, 0),
-            NewFile => (0, 3),
-            Position | EndOfFile | CloseFile => (0, 0),
-            Reposition => (2, 2),
-            PathTriple => (3, 3),
-            PathConstant | PathTemp => (0, 0),
-            PathRelative | PathSplit => (1, 2),
-        }
-    }
-}
 #[derive(Clone, serde::Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Postcondition {
@@ -66,26 +28,26 @@ pub struct Postcondition {
 #[derive(serde::Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Catalog {
-    pub defaults: BTreeMap<String, Vec<String>>,
-    pub behaviors: BTreeMap<String, Behavior>,
-    pub function_models: BTreeMap<String, Model>,
-    pub method_models: BTreeMap<String, Model>,
-    pub methods: Packages<Contract>,
-    pub functions: Packages<Contract>,
-    pub callback_tables: Packages<Callback>,
-    pub listeners: Packages<Callback>,
-    pub parameters: Packages<Vec<String>>,
-    pub fields: Packages<String>,
-    pub predicates: Packages<String>,
-    pub guarded_fields: Packages<Contract>,
-    pub named: Packages<String>,
-    pub injects: BTreeMap<String, String>,
-    pub roles: BTreeMap<String, String>,
-    pub refines: BTreeMap<String, String>,
-    pub non_null: BTreeMap<String, Postcondition>,
-    pub required: BTreeMap<String, Vec<usize>>,
-    pub tags: Packages<Vec<String>>,
-    pub builtins: BTreeMap<String, Contract>,
+    defaults: BTreeMap<String, Vec<String>>,
+    behaviors: BTreeMap<String, Behavior>,
+    function_models: BTreeMap<String, Model>,
+    method_models: BTreeMap<String, Model>,
+    methods: Packages<Contract>,
+    functions: Packages<Contract>,
+    callback_tables: Packages<Callback>,
+    listeners: Packages<Callback>,
+    parameters: Packages<Vec<String>>,
+    fields: Packages<String>,
+    predicates: Packages<String>,
+    guarded_fields: Packages<Contract>,
+    named: Packages<String>,
+    injects: BTreeMap<String, String>,
+    roles: BTreeMap<String, String>,
+    refines: BTreeMap<String, String>,
+    non_null: BTreeMap<String, Postcondition>,
+    required: BTreeMap<String, Vec<usize>>,
+    tags: Packages<Vec<String>>,
+    builtins: BTreeMap<String, Contract>,
 }
 
 #[derive(Clone, serde::Deserialize)]
@@ -118,7 +80,7 @@ fn merge<V: Clone>(into: &mut Packages<V>, groups: Packages<V>) {
         expand(into.entry(package).or_default(), entries);
     }
 }
-pub static API: LazyLock<Catalog> = LazyLock::new(|| {
+static API: LazyLock<Catalog> = LazyLock::new(|| {
     let mut api = Catalog::default();
     for data in [
         include_str!("../../../ext/models/core.json"),
