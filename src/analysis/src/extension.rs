@@ -16,7 +16,7 @@ pub(crate) struct Library {
 pub(crate) type Libraries = BTreeMap<String, Library>;
 
 pub(crate) fn library(root: Expr<'_>) -> Option<&str> {
-    if !root.contracts().is_some_and(|c| !c.terms.is_empty())
+    if root.contracts().is_none_or(|c| c.terms.is_empty())
         && !root
             .children()
             .into_iter()

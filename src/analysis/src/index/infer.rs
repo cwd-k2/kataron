@@ -85,7 +85,7 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
     for (i, v) in vars.iter().enumerate() {
         if used.contains(v.text())
             && v.kind() == "scalar"
-            && !ps.get(i).is_some_and(|p| p.field("default").is_some())
+            && ps.get(i).is_none_or(|p| p.field("default").is_none())
         {
             let var = format!("T{}", i + 1);
             sig.vars.push(var.clone());

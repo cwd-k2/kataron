@@ -59,13 +59,12 @@ impl Check<'_> {
                     }
                 }
             }
-            Op::String(_)
-                if n.kind() == "autoquoted_bareword"
-                    && n.text().starts_with('-')
-                    && let Some(t) = self.constant(n.text()[1..].trim()) =>
-            {
-                t.clone()
-            }
+            Op::String(_) if n.kind() == "autoquoted_bareword" => n
+                .text()
+                .strip_prefix('-')
+                .and_then(|name| self.constant(name.trim()))
+                .cloned()
+                .unwrap_or(Str),
             Op::String(_) => Str,
             Op::Undef => Undef,
             Op::Bool(_) => Bool,
@@ -458,7 +457,7 @@ impl Check<'_> {
             }
             items = rest;
         }
-        let mut known = items.len() % 2 == 0;
+        let mut known = items.len().is_multiple_of(2);
         for pair in items.chunks(2) {
             let key = crate::extension::literal(pair[0]);
             if key.is_none() {

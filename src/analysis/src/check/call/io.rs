@@ -21,7 +21,7 @@ impl Check<'_> {
                 && name.starts_with('-')
                 && "rwxoRWXOezsfdlpSbctugkTBMAC".contains(&name[1..]) =>
             {
-                if !args.first().is_some_and(|x| x.text() == "_") {
+                if args.first().is_none_or(|x| x.text() != "_") {
                     self.body.flow.facts.stat_cache = false;
                 }
                 let ty = match name {

@@ -17,7 +17,7 @@ impl Check<'_> {
         };
         self.body.effects.mark_unknown();
         let mut seen = BTreeSet::new();
-        let mut dynamic = args.len() % 2 != 0;
+        let mut dynamic = !args.len().is_multiple_of(2);
         for pair in args.chunks(2) {
             let Some((key, value)) = literal(pair[0]).zip(pair.get(1)) else {
                 dynamic = true;

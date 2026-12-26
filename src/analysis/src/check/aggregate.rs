@@ -209,15 +209,14 @@ impl Check<'_> {
             // Only unbounded lvalues can acquire their first reference.
             container = if n.kind() == "array_element_expression" {
                 Never.array()
+            } else if (write || probe)
+                && n.field("key").and_then(crate::extension::literal).is_some()
+            {
+                Record(Default::default())
             } else {
-                if (write || probe) && n.field("key").and_then(crate::extension::literal).is_some()
-                {
-                    Record(Default::default())
-                } else {
-                    // A computed first store starts an empty hash. The
-                    // write joins its value into the element type below.
-                    Hash(Box::new(if write { Never } else { Unknown }))
-                }
+                // A computed first store starts an empty hash. The
+                // write joins its value into the element type below.
+                Hash(Box::new(if write { Never } else { Unknown }))
             };
             if let Some(slot) = self.env.get_mut(&binding) {
                 slot.current = container.clone();

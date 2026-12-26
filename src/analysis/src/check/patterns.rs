@@ -103,7 +103,7 @@ impl Check<'_> {
         Fn(Box::new(sig))
     }
     pub(super) fn match_arms(&mut self, n: Expr<'_>, args: &[Expr<'_>]) -> Ty {
-        if args.len() < 3 || args.len() % 2 == 0 {
+        if args.len() < 3 || args.len().is_multiple_of(2) {
             self.out.emit(
                 n.span(),
                 "InvalidMatch",

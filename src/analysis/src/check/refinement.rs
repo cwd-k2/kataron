@@ -70,7 +70,7 @@ impl Check<'_> {
             {
                 test = test.replace("scalar @$_", &instruction.inputs.len().to_string());
             }
-            crate::ir::Op::HashRef if instruction.inputs.len() % 2 == 0 => {
+            crate::ir::Op::HashRef if instruction.inputs.len().is_multiple_of(2) => {
                 let mut fields = BTreeMap::new();
                 for pair in instruction.inputs.as_chunks::<2>().0 {
                     let key = crate::extension::literal(pair[0])?;
