@@ -45,6 +45,18 @@ impl<'a> Checked<'a> {
             .map_while(move |(k, f)| Some((k.strip_prefix(&prefix)?, &f.sig)))
     }
 
+    /// Source bodies keep their own locations even when a .pt supplies the
+    /// public signature. Exclude forward declarations and synthetic members.
+    pub fn definitions(&self) -> impl Iterator<Item = (&str, String, crate::Span)> {
+        self.batch.scopes.iter().flat_map(|(&file, scope)| {
+            scope.sites.iter().filter_map(move |&(package, site)| {
+                site.field("body")?;
+                let name = index::qualify(package, site.field("name")?.text());
+                Some((file, name, site.span()))
+            })
+        })
+    }
+
     /// Pair each declaration with its actual definition, including its location.
     pub fn routines(&self, file: &str) -> impl Iterator<Item = Routine<'_>> {
         self.batch.scopes[file]

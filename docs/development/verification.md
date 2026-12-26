@@ -63,7 +63,7 @@ PERL5LIB=perl/blib/lib:perl/blib/arch "$KATARON_BIN" run --native --strict examp
 perl tools/bin/kataron-dev checkout
 ```
 
-Use `cargo test --locked --workspace --exclude kataron-tools`, `cargo test --locked --test cli --test standalone --test invariants --test executable` and `cargo test --locked --test tools standalone_` for the standalone subset. The incremental benchmark is `cargo run --locked --release --example bench_workspace -- 500`.
+Use `cargo test --locked --workspace --exclude kataron-tools`, `cargo test --locked --test cli --test gradual --test standalone --test invariants --test executable` and `cargo test --locked --test tools standalone_` for the standalone subset. The incremental benchmark is `cargo run --locked --release --example bench_workspace -- 500`.
 
 ## Validation
 

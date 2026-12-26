@@ -50,6 +50,8 @@ To try the extension without installing it, omit `make install` and run `perl -M
 
 ## Using Kataron
 
+For [gradual adoption](docs/reference/tools.md#strict-checks-in-a-mixed-project), run `kataron check --root . --strict-path lib/Billing` or select one function with `--strict-sub Invoice::total`. Both keep existing callers in the analysis. Use `--baseline` with a previous JSON report to distinguish existing findings from regressions.
+
 - [Commands and editor setup](docs/reference/tools.md) cover `kataron check`, `run`, `emit`, `fmt`, proofs and `lsp`. The [VS Code client](editors/vscode/) starts the server automatically.
 - [Syntax](docs/reference/syntax.md), [types](docs/reference/types.md), [effects](docs/reference/effects.md) and [proofs](docs/reference/constraints.md) describe the language.
 - [External type declarations](docs/reference/extensions.md) can live beside Perl files or on Perl's search path. The [optional collection](ext/) is available with `-Iext/lib`.

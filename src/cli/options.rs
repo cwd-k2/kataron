@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 #[derive(Default)]
 pub(super) struct Display {
-    pub strict: bool,
     pub json: bool,
     pub verbose: bool,
     pub types: bool,
@@ -15,6 +14,9 @@ pub(super) struct Display {
 #[derive(Default)]
 pub(super) struct Options {
     pub display: Display,
+    pub strict: bool,
+    pub selection: super::policy::Selection,
+    pub baseline: Option<PathBuf>,
     pub paths: Vec<PathBuf>,
     pub include: Vec<String>,
     pub stdin: bool,
@@ -80,7 +82,16 @@ pub(super) fn parse(
                 .ok_or_else(|| format!("{arg} needs a value"))
         };
         match flag {
-            "--strict" => opts.display.strict = true,
+            "--strict" => opts.strict = true,
+            "--strict-path" => opts.selection.paths.push(value()?.into()),
+            "--strict-sub" => {
+                opts.selection.subs.insert(value()?);
+            }
+            "--baseline" => {
+                if opts.baseline.replace(value()?.into()).is_some() {
+                    return Err("--baseline needs a single JSON report".into());
+                }
+            }
             "--types" => opts.display.types = true,
             "--json" => opts.display.json = true,
             "--explain" => opts.display.explain = true,
@@ -105,7 +116,15 @@ pub(super) fn parse(
             _ => unreachable!("validated command option"),
         }
     }
-    if opts.runtime_only && (!opts.native || opts.display.strict) {
+    if opts.strict && (!opts.selection.is_empty() || opts.baseline.is_some()) {
+        return Err(
+            "--strict cannot be combined with --strict-path, --strict-sub or --baseline".into(),
+        );
+    }
+    if opts.stdin && opts.baseline.is_some() {
+        return Err("--baseline requires filesystem inputs".into());
+    }
+    if opts.runtime_only && (!opts.native || opts.strict) {
         return Err("--runtime-only requires --native without --strict".into());
     }
     if matches!(command, Run | Emit | Materialize | Fmt)

@@ -41,7 +41,9 @@ fn every_public_command_has_scoped_help() {
         );
         let usage = String::from_utf8(output.stdout).unwrap();
         assert!(usage.contains(&format!("Usage: kataron {name}")));
-        assert_eq!(usage.contains("--types"), name == "check");
+        for flag in ["--types", "--strict-path", "--strict-sub", "--baseline"] {
+            assert_eq!(usage.contains(flag), name == "check");
+        }
         assert_eq!(usage.contains("--native"), matches!(name, "run" | "emit"));
     }
 }
@@ -53,6 +55,10 @@ fn invalid_commands_and_options_fail_before_loading_sources() {
         &["--strict", "example/generics.pl"],
         &["check", "--native", "-"],
         &["run", "--types", "-"],
+        &["run", "--strict-sub", "main::x", "-"],
+        &["runtime-proofs", "--baseline", "old.json", "."],
+        &["check", "--baseline", "old.json", "-"],
+        &["check", "--strict", "--baseline", "old.json"],
         &["emit", "--runtime-only", "-"],
         &["fmt", "--json", "-"],
         &["verify"],

@@ -12,9 +12,15 @@ The [checkout review](../audit/checkout.md) follows an ordinary Perl client thro
 
 ## Partial adoption
 
-The [boundary fixture](https://github.com/cwd-k2/kataron/blob/main/tests/fixtures/checkout/order.pl) calls typed pricing code from an ordinary Perl script without importing Kataron. `kataron check --strict` treats every `Unchecked` diagnostic in the loaded workspace as an error. Selecting fewer inputs can omit callers that depend on the changed API. The [large application acceptance case](../roadmap/overview.md#add-one-feature-to-a-large-perl-application) requires checking those callers while distinguishing unrelated existing findings. This remains open.
+[Scoped checks](../reference/tools.md#strict-checks-in-a-mixed-project) keep the entire workspace in the analysis. Use `--strict-path` for a module or directory and `--strict-sub` for one function. A previous JSON report can distinguish legacy findings from regressions in unchanged callers. The [CLI tests](https://github.com/cwd-k2/kataron/blob/main/tests/gradual.rs) include a repair that offsets a new error in the total count, a relocated checkout and an unresolved call in a neighboring subroutine.
 
-The [mixed-module test](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/gradual.t) runs an unchanged Perl caller before, during and after annotating one subroutine. The [direct execution path](../reference/tools.md#direct-execution) uses the Perl extension with the checker unavailable. Plain `use Kataron;` reads annotations without enforcing them. To validate dynamic inputs at runtime, `use Kataron ':runtime';` also requires the checker at compile time.
+In a trial against [Test-More at 38b0e20](https://github.com/Test-More/test-more/tree/38b0e20ff712d39e01e443a4d736ef73bf0a2c06), the unmodified `lib` tree contained 200 files. The checker reported 983 unresolved sites and four type mismatches. These counts describe findings, not confirmed upstream defects.
+
+A separate typed module added `Test2::EventLabel::label(Str, Int)`, joining its inputs with the existing `Test2::Util::ipc_separator()`. An ordinary Perl caller passed `("checkout", 42)`. Checking both additions alongside `lib` with the original report as baseline retained all 987 findings and reported zero new errors. Changing the second parameter to `Str` produced one error at the unchanged caller. Restoring `Int` reproduced the original mixed report. Direct execution printed `checkout~42` on Perl 5.40.1. The four upstream Util test files passed 74 tests.
+
+This trial covers a small addition alongside a real library. The [large application acceptance case](../roadmap/overview.md#add-one-feature-to-a-large-perl-application) still requires a production feature and the application's full suite.
+
+The [mixed-module test](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/gradual.t) runs an unchanged Perl caller before, during and after annotating one subroutine. The [direct execution path](../reference/tools.md#direct-execution) uses the Perl extension with the checker unavailable. Plain `use Kataron;` reads annotations without enforcing them. To validate dynamic inputs at runtime, `use Kataron ':runtime';` also requires the checker at compile time. The test verifies that an invalid argument from a plain caller fails before the first write.
 
 ## Small projects
 

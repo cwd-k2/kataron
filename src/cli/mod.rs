@@ -1,7 +1,9 @@
+mod baseline;
 mod command;
 mod execute;
 mod filter;
 mod options;
+mod policy;
 mod proof;
 mod report;
 
@@ -65,6 +67,9 @@ fn transform(command: Command, opts: &Options) -> Result<u8, String> {
 fn analyze(command: Command, opts: Options) -> Result<u8, String> {
     let Options {
         display,
+        strict,
+        selection,
+        baseline,
         mut paths,
         include,
         stdin,
@@ -84,7 +89,6 @@ fn analyze(command: Command, opts: Options) -> Result<u8, String> {
         )),
         _ => None,
     };
-    let strict = display.strict;
     let mut ws = Workspace::default();
     if let Some(input) = perl_ops {
         let bytes = std::fs::read(&input).map_err(|e| format!("{input}: {e}"))?;
@@ -166,5 +170,18 @@ fn analyze(command: Command, opts: Options) -> Result<u8, String> {
         }
         return execute::run(file, &src, &include, &program_args);
     }
-    report::write(&ws, display, command == RuntimeProofs)
+    let root = base.canonicalize().map_err(|e| e.to_string())?;
+    let baseline = baseline
+        .map(|file| baseline::Baseline::load(&file, &root))
+        .transpose()?;
+    let mut policy = policy::Policy::new(strict, baseline);
+    let (reports, proofs) = if command == RuntimeProofs {
+        let (reports, proofs) = kataron_emit::analyze_runtime(&ws);
+        (reports, Some(proofs))
+    } else {
+        let (reports, resolved) = ws.analyze_with(|checked| policy.select(checked, selection));
+        resolved?;
+        (reports, None)
+    };
+    Ok(report::write(&ws, reports, display, proofs, policy, &root))
 }

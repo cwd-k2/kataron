@@ -24,7 +24,7 @@ Use a complete application with multiple entry points, shared modules, persisten
 
 ### Add one feature to a large Perl application
 
-Choose an existing application with an upstream test suite. Keep the existing entry point, build and deployment process. Implement a new feature in Kataron and call it from ordinary Perl. Let it call an existing untyped service. Start with a module and separately test an addition within a mixed file. Existing callers must be able to use the feature without importing Kataron themselves.
+The [Test-More trial](../current/status.md#partial-adoption) exercises scoped checks and caller regressions against an existing library. For the application milestone, choose an existing application with an upstream test suite. Keep the existing entry point, build and deployment process. Implement a new feature in Kataron and call it from ordinary Perl. Let it call an existing untyped service. Start with a module and separately test an addition within a mixed file. Existing callers must be able to use the feature without importing Kataron themselves.
 
 | Change to test | Required outcome |
 | --- | --- |

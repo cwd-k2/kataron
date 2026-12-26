@@ -1,0 +1,203 @@
+//! Exercise gradual adoption through the public CLI, including its exit status.
+use serde_json::Value;
+use std::{fs, path::PathBuf, process::Command};
+
+struct Project(PathBuf);
+
+impl Project {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("kataron-{name}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn write(&self, path: &str, contents: &str) {
+        let path = self.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
+    }
+
+    fn check(&self, options: &[&str], status: i32) -> Value {
+        let out = Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .current_dir(&self.0)
+            .args(["check", "--json", "--no-project-rules"])
+            .args(options)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(status), "{options:?}: {out:?}");
+        if status == 2 {
+            assert!(out.stdout.is_empty() && !out.stderr.is_empty());
+            return Value::Null;
+        }
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn a_strict_body_keeps_legacy_neighbors_and_callers_in_the_solve() {
+    let p = Project::new("body");
+    p.write(
+        "lib/Invoice.pm",
+        r#"package Invoice;
+sub legacy { missing() }
+{
+    use Kataron;
+    sub total($n: Int): Int { $n * 2 }
+}
+1;"#,
+    );
+    p.write("order.pl", "use Invoice; my $total = Invoice::total(21);");
+    let selected = ["--strict-sub", "Invoice::total", "--types"];
+    let report = p.check(&selected, 0);
+    assert_eq!(report["files"], 2);
+    assert_eq!(report["unchecked"], 1);
+    assert_eq!(report["diagnostics"][0]["severity"], "hint");
+    assert_eq!(
+        report["types"],
+        p.check(&["--strict", "--types"], 1)["types"]
+    );
+    p.check(&["--strict-path", "lib/Invoice.pm"], 1);
+    p.check(
+        &[
+            "--strict-sub",
+            "Invoice::legacy",
+            "--strict-sub",
+            "Invoice::total",
+        ],
+        1,
+    );
+
+    p.write(
+        "order.pl",
+        "use Invoice; my $total = Invoice::total('bad');",
+    );
+    let broken = p.check(&selected, 1);
+    assert_eq!(broken["errors"], 1);
+    assert!(
+        broken["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["file"].as_str().unwrap().ends_with("order.pl")
+                && d["code"] == "TypeMismatch")
+    );
+}
+
+#[test]
+fn paths_are_component_scoped_and_never_add_inputs() {
+    let p = Project::new("paths");
+    p.write(
+        "lib/New/Feature.pm",
+        "package New::Feature; sub add { 42 } 1;",
+    );
+    p.write(
+        "lib/Newer/Old.pm",
+        "package Newer::Old; sub pending { missing() } 1;",
+    );
+    let report = p.check(&["--strict-path", "lib/./New"], 0);
+    assert_eq!(report["unchecked"], 1);
+    p.check(
+        &["--strict-path", "lib/New", "--strict-path", "lib/Newer"],
+        1,
+    );
+    p.check(&["--strict-path", "lib/Newer", "lib/New"], 2);
+    p.check(&["--strict-path", "typo"], 2);
+    p.check(&["--strict-sub", "New::Feature::absent"], 2);
+    p.check(&["--strict-sub", "New::Feature::add", "--strict"], 2);
+}
+
+#[test]
+fn baseline_follows_a_checkout_but_never_waives_selected_code_or_new_call_errors() {
+    let old = Project::new("before");
+    let now = Project::new("after");
+    for p in [&old, &now] {
+        p.write("lib/Old.pm", "package Old; sub pending { missing() } 1;");
+        p.write(
+            "lib/Fee.pm",
+            "package Fee; sub rate($n: Int): Int { $n } 1;",
+        );
+        p.write("order.pl", "use Fee; my $rate = Fee::rate(21);");
+        p.write("legacy.pl", "my $old: Int = 'bad';");
+    }
+    let before = old.check(&[], 1);
+    now.write("before.json", &before.to_string());
+    let options = ["--baseline", "before.json", "--strict-path", "lib/Fee.pm"];
+    let clean = now.check(&options, 0);
+    assert_eq!(clean["existing"], 2);
+    assert_eq!(clean["errors"], 0);
+    assert!(
+        clean["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["existing"] == true)
+    );
+
+    for selector in [
+        ["--strict-sub", "Old::pending"],
+        ["--strict-path", "legacy.pl"],
+    ] {
+        let report = now.check(&["--baseline", "before.json", selector[0], selector[1]], 1);
+        assert_eq!(report["errors"], 1);
+        assert_eq!(report["existing"], 1);
+    }
+
+    // Fix one old error and break an unchanged caller. The net count is zero.
+    now.write("legacy.pl", "my $old: Int = 1;");
+    now.write(
+        "lib/Fee.pm",
+        "package Fee; sub rate($n: Str): Str { $n } 1;",
+    );
+    let broken = now.check(&options, 1);
+    assert_eq!(broken["errors"], 1);
+    assert_eq!(broken["existing"], 1);
+    let problem = broken["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["severity"] == "error")
+        .unwrap();
+    assert!(problem["file"].as_str().unwrap().ends_with("order.pl"));
+    assert!(problem["origin"].as_str().unwrap().contains("Fee::rate"));
+    now.write(
+        "lib/Fee.pm",
+        "package Fee; sub rate($n: Int): Int { $n } 1;",
+    );
+    now.check(&options, 0);
+}
+
+#[test]
+fn a_new_unchecked_call_is_not_an_existing_hint_at_the_same_position() {
+    let p = Project::new("baseline");
+    p.write("old.pl", "before();");
+    p.write("before.json", &p.check(&[], 0).to_string());
+    p.write("old.pl", "latest();");
+    let report = p.check(&["--baseline", "before.json"], 1);
+    assert_eq!(report["errors"], 1);
+    assert_eq!(report["unchecked"], 1);
+    p.write("before.json", "{}");
+    p.check(&["--baseline", "before.json"], 2);
+}
+
+#[test]
+fn a_sidecar_cannot_move_the_selected_body_out_of_its_source_file() {
+    let p = Project::new("sidecar");
+    p.write("Legacy.pt", "package Legacy; sub load(): Int;");
+    let options = ["--strict-sub", "Legacy::load"];
+    p.check(&options, 2);
+    p.write(
+        "Legacy.pm",
+        "package Legacy; sub load { my $ignored = missing(); 42 } 1;",
+    );
+    let report = p.check(&options, 1);
+    let issue = &report["diagnostics"][0];
+    assert!(issue["file"].as_str().unwrap().ends_with("Legacy.pm"));
+    assert_eq!(issue["code"], "Unchecked");
+    assert_eq!(issue["severity"], "error");
+}

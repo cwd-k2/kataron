@@ -33,7 +33,7 @@ run = [
 description = "Check the core libraries and standalone tools without XS"
 run = [
   "cargo test --locked --workspace --lib --tests --exclude kataron-tools",
-  "cargo test --locked -p kataron-tools --test cli --test standalone --test invariants --test executable",
+  "cargo test --locked -p kataron-tools --test cli --test gradual --test standalone --test invariants --test executable",
   "cargo test --locked -p kataron-tools --test tools standalone_",
 ]
 

@@ -1,11 +1,23 @@
-//! Render analysis results and apply the CLI exit status policy.
-use super::options::Display;
-use kataron::Workspace;
+//! Render analysis results without changing the underlying diagnostics.
+use super::{
+    baseline::Finding,
+    options::Display,
+    policy::{Outcome, Policy},
+};
+use kataron::{Reports, Workspace};
 use serde_json::json;
+use std::path::Path;
 
-pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u8, String> {
+pub(super) fn write(
+    ws: &Workspace,
+    reports: Reports,
+    display: Display,
+    proofs: Option<Vec<kataron_emit::RuntimeProof>>,
+    mut policy: Policy,
+    root: &Path,
+) -> u8 {
+    let runtime = proofs.is_some();
     let Display {
-        strict,
         json,
         verbose,
         types,
@@ -16,11 +28,7 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
     let mut errors = 0;
     let mut unchecked = 0;
     let mut records = vec![];
-    let (reports, proofs) = if runtime {
-        kataron_emit::analyze_runtime(ws)
-    } else {
-        (ws.analyze(), vec![])
-    };
+    let mut existing = 0;
     let incomplete = reports.values().any(|r| !r.inference_complete());
     for (path, report) in reports {
         if verbose {
@@ -112,45 +120,61 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
             }
         }
         for d in report.issues() {
-            let origin = report.origin(d).and_then(|s| {
-                let (l, c) = ws.docs.get(&s.def.file)?.position(s.def.span.start);
-                Some(format!(
-                    "{}:{}:{} {}: {}",
-                    s.def.file,
-                    l + 1,
-                    c + 1,
-                    s.name,
-                    s.notation()
-                ))
-            });
-            let hint = d.code == "Unchecked";
-            if hint {
-                unchecked += 1
+            let finding = Finding::new(&path, doc, d);
+            let outcome = policy.classify(&finding, d.span.start, report.inference_complete());
+            if finding.unchecked() {
+                unchecked += 1;
             }
-            if !hint || strict {
-                errors += 1
+            match outcome {
+                Outcome::Error => errors += 1,
+                Outcome::Existing => existing += 1,
+                Outcome::Hint => {}
             }
-            let (line, col) = doc.position(d.span.start);
-            let (end, ec) = doc.position(d.span.end);
+            if outcome != Outcome::Error && !json && !verbose {
+                continue;
+            }
+            let origin = || {
+                report.origin(d).and_then(|s| {
+                    let (l, c) = ws.docs.get(&s.def.file)?.position(s.def.span.start);
+                    Some(format!(
+                        "{}:{}:{} {}: {}",
+                        s.def.file,
+                        l + 1,
+                        c + 1,
+                        s.name,
+                        s.notation()
+                    ))
+                })
+            };
             if json {
-                records.push(json!({"file":path,"line":line+1,"column":col+1,"endLine":end+1,"endColumn":ec+1,"code":d.code,"message":d.message,"severity":if hint&&!strict{"hint"}else{"error"}}));
-                if let Some(src) = origin {
-                    records.last_mut().unwrap()["origin"] = json!(src)
+                let mut record = json!(finding);
+                record["severity"] = json!(if outcome == Outcome::Error {
+                    "error"
+                } else {
+                    "hint"
+                });
+                if outcome == Outcome::Existing {
+                    record["existing"] = json!(true);
                 }
-            } else if !hint || strict || verbose {
+                if let Some(src) = origin() {
+                    record["origin"] = json!(src);
+                }
+                records.push(record);
+            } else {
+                let prefix = if outcome == Outcome::Existing {
+                    "[existing] "
+                } else {
+                    ""
+                };
                 let message = format!(
-                    "{}:{}:{} [{}] {}",
-                    path,
-                    line + 1,
-                    col + 1,
-                    d.code,
-                    d.message
+                    "{prefix}{path}:{}:{} [{}] {}",
+                    finding.line, finding.column, d.code, d.message
                 );
                 if runtime {
                     eprintln!("{message}")
                 } else {
                     println!("{message}");
-                    if explain && let Some(src) = origin {
+                    if explain && let Some(src) = origin() {
                         println!("    declared at {src}")
                     }
                 }
@@ -158,7 +182,10 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
         }
     }
     if json {
-        let mut output = json!({"files":ws.docs.len(),"errors":errors,"unchecked":unchecked,"diagnostics":records});
+        let mut output = json!({"root":root,"files":ws.docs.len(),"errors":errors,"unchecked":unchecked,"diagnostics":records});
+        if existing > 0 {
+            output["existing"] = json!(existing);
+        }
         if incomplete {
             output["inferenceComplete"] = json!(false);
         }
@@ -169,14 +196,21 @@ pub(super) fn write(ws: &Workspace, display: Display, runtime: bool) -> Result<u
             output["types"] = symbols.into()
         }
         println!("{output}")
-    } else if verbose || unchecked > 0 {
+    } else if verbose || unchecked > 0 || existing > 0 {
+        let suffix = if existing > 0 {
+            format!(", {existing} existing")
+        } else {
+            String::new()
+        };
         eprintln!(
-            "{} files, {errors} errors, {unchecked} unchecked",
+            "{} files, {errors} errors, {unchecked} unchecked{suffix}",
             ws.docs.len()
-        )
+        );
     }
-    if runtime && errors == 0 {
+    if let Some(proofs) = proofs
+        && errors == 0
+    {
         println!("{}", json!({"version":2,"functions":proofs}));
     }
-    Ok(u8::from(errors != 0))
+    u8::from(errors != 0)
 }

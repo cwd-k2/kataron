@@ -27,7 +27,7 @@ Use `-` for standard input with `check`, `run`, `emit`, `fmt` and `materialize`.
 - `--explain` prints proof steps and links call errors to the callee declaration where available. With `--json` it adds an `evidence` array. Diagnostics can also include an `origin`.
 - `kataron fmt FILE` prints source with spacing normalized after colons and commas in simple annotation ranges. Complex expressions, quoted text, comments and multiline ranges are left alone.
 - `--verbose` includes unverified expressions. `--strict` makes each such diagnostic an error. Exit status 0 means no reported errors, 1 means diagnostics failed the check, 2 means a usage or I/O failure.
-- `--json` emits a single object with files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
+- `--json` emits a single object with root, files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
 
 The [rule provider guide](../rules/providers.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](../development/phases.md) for staging and [proofs](../rules/providers.md#proofs-and-trust) for `kataron prove` and `kataron verify`.
 
@@ -70,6 +70,31 @@ describes a use of the variable within the body. It imposes no precondition
 on callers and cannot justify a later read after reassignment.
 
 Use `--verbose` during adoption and `--strict` to require all reported checks to succeed. JSON and the language server expose unchecked sites even when the CLI hides hints. Static analysis inserts no casts or runtime guards. Use the standalone runner for inline contracts.
+
+### Strict checks in a mixed project
+
+Load the whole project so the checker can see callers outside the feature. Then select which code must be strict. For example, from the project directory:
+
+```sh
+kataron check --root . --strict-path lib/Billing --strict-sub Invoice::total
+```
+
+- `--strict-path PATH` selects a loaded file or the loaded files under a directory. Paths are relative to the working directory. The selector does not load additional files.
+- `--strict-sub Package::name` selects the signature and body of a named subroutine, including one in a lexical block. Use `main::name` in a script. A forward declaration alone does not match.
+- Repeat either option to take the union. Each must match at least one loaded target. A missing target exits with status 2.
+- Inside the selection, `Unchecked` fails the check. Outside it, definite errors still fail and `Unchecked` remains advisory. Incomplete workspace inference fails a scoped check. Selectors affect CLI reporting only. The editor still shows the original diagnostics.
+
+To keep existing errors visible without blocking unrelated work, save a report **before** adding the feature. Keep the same inputs, checker version and rules between runs. In a shell with `set -e`, allow exit 1 for the reference run only. Review the report before adopting it.
+
+```sh
+kataron check --root . --json > before.json || test "$?" = 1
+# After adding the new module
+kataron check --root . --strict-path lib/Billing --baseline before.json
+```
+
+With `--baseline`, **every new diagnostic** outside the selection also fails, including a new `Unchecked` or a mismatch in an unchanged caller. Inside the selection, even a matching old diagnostic fails. The CLI compares the file, full source range, code and message once per occurrence. Files inside the recorded root move with the checkout. Other paths stay absolute. Moving a line or changing the message may require reviewing a finding again. A matching diagnostic does not establish that the underlying code is safe.
+
+The summary counts existing findings. `--verbose` lists them as `[existing]`. JSON retains them as hints with `existing: true` and counts only blocking diagnostics in `errors`. The `unchecked` count includes all unresolved sites. Use a report with a `root` from a filesystem run. These options are specific to `check`, cannot be combined with global `--strict` and never change runtime validation, inference or proof generation.
 
 ## Direct execution
 

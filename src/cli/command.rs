@@ -131,6 +131,18 @@ impl Spec {
 
 const OPTIONS: &[(&str, &str)] = &[
     ("--strict", "Fail on Unchecked as well as errors"),
+    (
+        "--strict-path PATH",
+        "Require strict checks in a loaded file or directory (repeatable)",
+    ),
+    (
+        "--strict-sub NAME",
+        "Require strict checks in a qualified subroutine (repeatable)",
+    ),
+    (
+        "--baseline FILE",
+        "Fail on new findings compared with a previous JSON report",
+    ),
     ("--types", "List declaration types"),
     ("--explain", "Include evidence and diagnostic origins"),
     ("--json", "Write a JSON report"),
@@ -154,6 +166,7 @@ impl Command {
     pub fn accepts(self, option: &str) -> bool {
         match option {
             "--strict" => matches!(self, Check | Prove | Verify | Run | Emit | RuntimeProofs),
+            "--strict-path" | "--strict-sub" | "--baseline" => self == Check,
             "--types" | "--json" | "--explain" => self == Check,
             "--verbose" | "--perl-ops" => matches!(self, Check | RuntimeProofs),
             "--native" | "--runtime-only" => matches!(self, Run | Emit),
