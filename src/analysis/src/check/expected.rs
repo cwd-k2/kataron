@@ -2,8 +2,41 @@
 //! synthesized types of literal children so their effects are counted once.
 use super::*;
 
+// A map callback has already restored its lexical bindings and topic.
+// Reuse its cached values, without imposing constraints in the outer scope.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Current,
+    Mapped,
+}
+
 impl Check<'_> {
     pub(super) fn check_arg(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
+        self.check_value(n, want, got, context, Scope::Current)
+    }
+
+    pub(super) fn check_element(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
+        self.check_list_item(n, want, got, context, Scope::Current)
+    }
+
+    fn check_list_item(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str, scope: Scope) {
+        if *got != Never
+            && let Some(outputs) = lists::map_outputs(n)
+            && !outputs.is_empty()
+            && outputs
+                .iter()
+                .all(|item| self.array_items.contains_key(&item.id()))
+        {
+            for item in outputs {
+                let ty = self.array_items[&item.id()].clone();
+                self.check_list_item(item, want, &ty, context, Scope::Mapped);
+            }
+        } else {
+            self.check_value(n, want, got, context, scope)
+        }
+    }
+
+    fn check_value(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str, scope: Scope) {
         let n = if n.kind() == "unary_expression" && n.text().starts_with('+') {
             n.first().unwrap_or(n)
         } else {
@@ -23,7 +56,8 @@ impl Check<'_> {
             }
             _ => want,
         };
-        if let Object(expected) = want
+        if scope == Scope::Current
+            && let Object(expected) = want
             && self.has_dispatch_class(n, expected)
         {
             return;
@@ -31,21 +65,19 @@ impl Check<'_> {
         match (n.kind(), want, got) {
             (_, Intersection(members), _) => {
                 for member in members {
-                    self.check_arg(n, member, got, context)
+                    self.check_value(n, member, got, context, scope)
                 }
             }
-            (_, Constraint(base, p), _) if want != got => self.refinement(n, base, p, got, context),
+            (_, Constraint(base, p), _) if scope == Scope::Current && want != got => {
+                self.refinement(n, base, p, got, context)
+            }
             ("parenthesized_expression", Array(elem), Array(actual)) => {
                 self.expect(n, elem, actual, context)
             }
             ("anonymous_array_expression", Array(elem), Array(_)) => {
                 for item in n.first().map_or_else(Vec::new, Expr::list) {
-                    let actual = self
-                        .array_items
-                        .get(&item.span().start)
-                        .cloned()
-                        .unwrap_or(Unknown);
-                    self.check_arg(item, elem, &actual, context);
+                    let actual = self.array_items.get(&item.id()).cloned().unwrap_or(Unknown);
+                    self.check_list_item(item, elem, &actual, context, scope);
                 }
             }
             (
@@ -62,21 +94,23 @@ impl Check<'_> {
                     .collect::<BTreeMap<_, _>>();
                 if let Hash(elem) = want {
                     for (key, (ty, _)) in actual {
-                        self.check_arg(
+                        self.check_value(
                             values.get(key.as_str()).copied().unwrap_or(n),
                             elem,
                             ty,
                             context,
+                            scope,
                         );
                     }
                 } else if let Record(fields) = want {
                     for (key, (ty, optional)) in fields {
                         if let Some((got, _)) = actual.get(key) {
-                            self.check_arg(
+                            self.check_value(
                                 values.get(key.as_str()).copied().unwrap_or(n),
                                 ty,
                                 got,
                                 &format!("{context}.{key}"),
+                                scope,
                             );
                         } else if !optional {
                             self.out.emit(
@@ -88,6 +122,7 @@ impl Check<'_> {
                     }
                 }
             }
+            _ if scope == Scope::Mapped => self.compare_value(n, want, got, context),
             _ => self.expect(n, want, got, context),
         }
     }

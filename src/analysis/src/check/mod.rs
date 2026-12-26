@@ -210,6 +210,11 @@ impl Check<'_> {
         if *got == Unknown {
             self.constrain(n, want)
         }
+        self.compare_value(n, want, got, context)
+    }
+    // A value already synthesized in another scope can be checked here,
+    // but must not constrain a binding in the current environment.
+    fn compare_value(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str) {
         match crate::subtype::check(got, want, &self.given, None) {
             Verdict::Ok => {}
             Verdict::Error => self.out.emit(

@@ -39,6 +39,7 @@ impl Target {
 pub(super) struct Resolution<'a> {
     pub target: Target,
     pub scalar_first: bool,
+    pub open_class_result: bool,
     pub method_symbol: Option<usize>,
     pub key: Option<String>,
     pub owner: Option<String>,
@@ -278,6 +279,14 @@ impl<'a> Check<'a> {
             member.sig.ret = Unknown;
             member.sig.effects = None;
         }
+        plan.open_class_result = !factory
+            && receiver.kind() == "bareword"
+            && plan.owner.as_deref() == Some(receiver.text())
+            && crate::source::identifier(name)
+            && !f.annotated
+            && f.sig.ret == Unknown
+            && member.instance.is_none()
+            && plan.interface.is_none();
         if let Some(key) = n.field("method") {
             plan.method_symbol = Some(self.out.symbols.len());
             self.symbol(key, Fn(Box::new(member.sig.clone())), f.def.clone(), false)

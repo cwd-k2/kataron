@@ -69,6 +69,10 @@ A plain subroutine whose entire body is `return target(@_)` or `target(@_)` can 
 
 A pattern, the text input to `split` or a file test can stringify a plain array or hash reference. A known reference can produce an `Unchecked` hint at the operand or a corresponding call argument. A direct use of an unchanged open parameter can propagate through unambiguous calls before a control-flow decision. This observation imposes no `Str` constraint. Numbers, explicit interpolation and known objects do not trigger this hint. See the [application examples](../audit/projects.md#first-missing-premise).
 
+## Mapped elements
+
+For a fresh array reference passed to an `ArrayRef<Int>` parameter, `[map { $_ ? $unknown : [] } @rows]` can yield two independent findings. The checker reports the unverified value at `$unknown` and a type mismatch at `[]`. It uses the types recorded while evaluating the callback. List items and the two arms of a final conditional can be checked separately. An empty list contributes no values. A `grep` predicate selects input elements and a scalar `map` returns a count. Neither supplies mapped elements to this check. Once a mutable array reference has been stored, its own storage type applies.
+
 ## Identity
 
 `def Id: Type = Int;` shares the representation and identity of `Int`. Use `data UserId = UserId(Int);` for a distinct identity, then use [match](syntax.md#constructors-and-matching) to extract its payload. A refinement restricts accepted values without creating a separate constructor.

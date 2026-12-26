@@ -39,3 +39,49 @@ target/debug/kataron check --strict --types --rules example/extension/kataron.ru
 perl tools/bin/kataron-dev test-native
 PERL5LIB="$(perl tools/bin/kataron-dev test-deps | tail -1)" local/perl/bin/perl -Iexample/extension example/extension/inventory.pl
 ```
+
+## Generated writers and mapped elements
+
+Compare [0c82aa6](https://github.com/cwd-k2/kataron/commit/0c82aa6e81eb09fc6a5006cdeda1c86016d5a9fe) with the revision adding this section. Run the following on the latter with Perl 5.40+.
+
+```sh
+cargo build --release --locked
+perl tools/bin/kataron-dev projects --baseline /path/to/0c82aa6/kataron
+perl tools/bin/kataron-dev accessors
+```
+
+The first command after the build retains the [plain and sparse boundary comparison](projects.md#review-of-the-17-plain-misses). The second uses [a trusted Perl generator](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/accessors.pl). The generator explicitly selects two declaration forms and interprets the exact strings `ArrayRef[Int]` and `ArrayRef[Str]` under the canonical scalar policy. It also supplies one singleton result. These are project assumptions. The checker never loads the downloaded code, runs a factory or removes a runtime validator. The original suite's 30 edits and its 13 plain detections remain a separate measure.
+
+### App-CSV 0.08
+
+The [pinned release](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/projects.json) includes the module and `bin/csv`. Its `BEGIN` block builds a writable attribute helper via a typeglob. The generator registers that helper only in `App::CSV`, following `use Moose`, with the exact `isa` and literal `cmd_aliases` options. The source supplies the attribute name and type. The existing object rules provide the reader, writer and constructor parameter.
+
+The module already has two numeric argument errors at 147:51 and 150:51. The following table describes the additional evidence at the two writes to `columns`.
+
+| Temporary variant | Mapped call at 184:25 | Existing array at 213:22 |
+| --- | --- | --- |
+| Original | `Num` does not establish `Int` | `ArrayRef<Num>` does not establish `ArrayRef<Int>` |
+| Original result mutation | `ArrayRef<Never> \| Num` | Array of that union |
+| Explicit integer conversion on both branches | Accepted | Accepted |
+| Empty array reference on one branch of the integer control | `ArrayRef<Never> \| Int` | Array of that union |
+| Helper name changed on the column declaration | Writer unavailable | Writer unavailable |
+
+The original numeric result is too broad to guarantee the setter contract. There is no evidence here of an actual fractional value. Counting the two errors again for the original mutation would inflate the detection rate. The integer control isolates the injected reference and verifies both repairs. The mapped error moves from the start of `map` at column 19 to the producing call at column 25. The already materialized array keeps its own storage type.
+
+### MooseX-App 1.43
+
+We selected [two modules](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/accessors.json) and the valid, invalid and changed-declaration cases before reading their diagnostics. The first run exposed a missing premise. The caller in `Role/Base.pm` gets the receiver through `ParsedArgv->instance()`. The object profile alone types a direct `new` control but cannot infer the singleton's class. This case informed the class-call extension and is now regression coverage.
+
+The additional assumption assigns `MooseX::App::ParsedArgv` to the result of that literal, zero-argument class call. The actual argument read from the external hints hash remains unverified. In the temporary edits below the original receiver expression stays in place.
+
+| Edit | Result at the caller |
+| --- | --- |
+| Map two strings through the identity expression | Accepted |
+| Return an empty array reference from the map | `TypeMismatch` at 30:40 on `[]` |
+| Disable the attribute declaration while the bad call stays open | Unresolved method at 30:5 |
+| Restore the declaration | Original error at 30:40 |
+| Supply a nested literal directly | Error at 30:34 |
+| Change the element declaration to `Int` with the valid string map open | Error at 30:40 on `$_` |
+| Restore `Str` | Accepted |
+
+The runner compares fresh CLI reports with every open LSP buffer over seven App-CSV states and twelve MooseX-App states, including both direct constructor controls. It checks exact error multisets, receiver types and retention of source declarations. Separate tests cover metadata, unknown alternatives alongside definite bad values, duplicate keys, nested maps, empty input, scalar map counts, argument checks and conflicting results. Role composition and general Moose support remain open.

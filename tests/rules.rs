@@ -314,3 +314,137 @@ fn declaration_prototypes_belong_to_explicit_imports() {
         assert!(Rules::parse([invalid.to_string().as_bytes()]).is_err());
     }
 }
+
+#[test]
+fn class_result_fills_only_the_unresolved_literal_method_call() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Cache.pm",
+        r#"package Cache;
+my $held = external();
+sub fetch($class) { $held }
+sub fixed { 42 }
+sub typed($class): Int { 1 }
+"#
+        .into(),
+    );
+    w.insert(
+        "main.pl",
+        r#"
+my $literal = Cache->fetch();
+my $function = Cache::fetch('Cache');
+my $key = 'Cache'; my $dynamic = $key->fetch();
+my $fixed = Cache->fixed();
+my $typed = Cache->typed();
+my $extra = Cache->fetch(1);
+"#
+        .into(),
+    );
+    let mut snapshot = w.snapshot();
+    let mut clauses: Vec<_> = ["fetch", "fixed", "typed"]
+        .into_iter()
+        .map(|name| {
+            json!({
+                "name":name, "head":["result","Str"], "body":[["class_call","Cache",name,"0"]]
+            })
+        })
+        .collect();
+    let manifest =
+        |rows: &[serde_json::Value]| rules(&json!({"version":2,"rules":rows}).to_string());
+    w.set_rules(manifest(&clauses));
+    snapshot.update(&w, "Cache.pm");
+    assert_eq!(snapshot.reports(), &w.analyze());
+    let client = &snapshot.reports()["main.pl"];
+    let ty = |name: &str| {
+        client
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap()
+            .notation()
+    };
+    assert_eq!(ty("$literal"), "Str");
+    for name in ["$function", "$dynamic", "$extra"] {
+        assert_eq!(ty(name), "Unchecked", "{name}");
+    }
+    for name in ["$fixed", "$typed"] {
+        assert_eq!(ty(name), "Int");
+    }
+    assert!(client.issues().iter().any(|d| d.code == "ArityMismatch"));
+    clauses.push(
+        json!({"name":"other","head":["result","Int"],"body":[["class_call","Cache","fetch","0"]]}),
+    );
+    w.set_rules(manifest(&clauses));
+    assert!(codes(&w).contains(&"InvalidDerivation"));
+    w.set_rules(Rules::default());
+    snapshot.update(&w, "Cache.pm");
+    assert_eq!(snapshot.reports(), &w.analyze());
+    assert!(
+        snapshot.reports()["main.pl"]
+            .symbols()
+            .iter()
+            .any(|s| s.name == "$literal" && s.notation() == "Unchecked")
+    );
+    let forged = json!({"version":2,"rules":[{"name":"spoof","head":["class_call","Cache","fetch","0"],"body":[]} ]});
+    assert!(Rules::parse([forged.to_string().as_bytes()]).is_err());
+}
+
+#[test]
+fn project_helpers_require_exact_package_import_and_option_evidence() {
+    let generator = Command::new("perl")
+        .args([
+            "-Iperl/lib",
+            "-e",
+            r#"
+use Kataron::Provider::Objects ();
+use Kataron::Rules qw(add_rule rules_json);
+UNITCHECK {
+    Kataron::Provider::Objects::attribute_helper('Cart', 'My::DSL', 'option', 'rw', 'label');
+    Kataron::Provider::Objects::attribute_helper('Cart', 'My::DSL', 'readonly', 'ro');
+    add_rule 'ints', [object_constraint => 'My::DSL', [str => 'Ints'], [array => 'Int']],
+        [object_candidate => 'My::DSL', [str => 'Ints']];
+}
+print rules_json();
+"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(generator.status.success(), "{generator:?}");
+    let mut w = Workspace::default();
+    w.set_rules(Rules::parse([generator.stdout.as_slice()]).unwrap());
+    let source = r#"package Cart;
+use My::DSL;
+option ids => (label => 'id', isa => 'Ints');
+readonly fixed => (isa => 'Ints');
+sub save {
+ my ($self)=@_;
+ $self->ids([map { $_ } 1,2]);
+ $self->ids([map { [] } 1,2]);
+ $self->fixed([1]);
+}
+"#;
+    w.insert("Cart.pm", source.into());
+    let original = w.analyze();
+    let issues = original["Cart.pm"].issues();
+    assert_eq!(
+        issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch", "ArityMismatch"],
+        "{issues:?}"
+    );
+    assert_eq!(&source[issues[0].span.clone()], "[]");
+    for changed in [
+        source.replace("package Cart", "package Other"),
+        source.replace("use My::DSL;", ""),
+        source.replace("label => 'id'", "label => $variable"),
+        source.replace("label => 'id'", "label => 'id', label => 'duplicate'"),
+        source.replace("label => 'id'", "label => 'id', coerce => 1"),
+        source.replace("label => 'id'", "title => 'id'"),
+    ] {
+        w.insert("Cart.pm", changed);
+        let cs = codes(&w);
+        assert!(
+            cs.contains(&"Unchecked") && !cs.contains(&"TypeMismatch"),
+            "{cs:?}"
+        );
+    }
+}

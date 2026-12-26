@@ -161,19 +161,49 @@ impl Rules {
                 return Err("ambiguous signature".into());
             }
         }
-        for row in db.rows("result") {
-            let [t] = row else {
-                return Err("bad result conclusion".into());
-            };
-            if model.result.replace(decode(t, names)?).is_some() {
-                return Err("ambiguous result".into());
-            }
-        }
+        model.result = unique_result(&db, names)?;
         model.modeled = db.rows("recognize").next().is_some()
             || model.result.is_some()
             || model.signature.is_some();
         Ok(model)
     }
+
+    // Class methods have their own observations. A function of the same
+    // qualified name can have different argument and result conventions.
+    pub(crate) fn class_result(
+        &self,
+        class: &str,
+        method: &str,
+        arity: usize,
+        names: &Names,
+    ) -> Result<Option<Ty>> {
+        if !self.needs.contains("class_call") {
+            return Ok(None);
+        }
+        let db = self.evaluate(vec![vec![
+            "class_call".into(),
+            class.into(),
+            method.into(),
+            Atom(arity.to_string()),
+        ]])?;
+        if let Some([msg]) = db.rows("reject").next() {
+            return Err(msg.text()?.into());
+        }
+        unique_result(&db, names)
+    }
+}
+
+fn unique_result(db: &super::Database, names: &Names) -> Result<Option<Ty>> {
+    let mut result = None;
+    for row in db.rows("result") {
+        let [t] = row else {
+            return Err("bad result conclusion".into());
+        };
+        if result.replace(decode(t, names)?).is_some() {
+            return Err("ambiguous result".into());
+        }
+    }
+    Ok(result)
 }
 
 fn observations(key: &str, args: &[Expr<'_>], typed: Option<&[(Expr<'_>, Ty)]>) -> Vec<super::Row> {

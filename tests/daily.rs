@@ -1536,3 +1536,62 @@ my $e=-f qx{echo foo};
     assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(&r, &[("@a", "Array<Str>"), ("@d", "Array<Str>")]);
 }
+
+#[test]
+fn map_outputs_retain_their_own_sites_and_uncertainty() {
+    let src = r#"
+sub take($ids: ArrayRef<Int>): Int { 1 }
+sub give { my $x=shift; take([map { $_ ? $x : [] } 1,2]); }
+take([map { 3; (1, [], 4) } 1,2]);
+take([map { 1; $_ ? 1 : [] } 1,2]);
+take([map { [] } ()]);
+take([map { $_ ? () : (1,2) } 1,2]);
+take([map { ('a',3) } 1,2]);
+take([grep { [] } 1,2]);
+"#;
+    let r = analyze(src);
+    let sites = r
+        .issues()
+        .iter()
+        .map(|d| (d.code, &src[d.span.clone()]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        sites,
+        [
+            ("Unchecked", "$x"),
+            ("TypeMismatch", "[]"),
+            ("TypeMismatch", "[]"),
+            ("TypeMismatch", "[]"),
+            ("TypeMismatch", "'a'")
+        ],
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn map_preserves_fresh_arrays_and_nested_and_empty_lists() {
+    let src = r#"
+sub many($v: ArrayRef<ArrayRef<Num>>) { }
+my $count: Int = map { [] } 1,2;
+many([map { [1] } 1,2]);
+many([map { [] } 1,2]);
+sub ids($v: ArrayRef<Int>) { }
+ids([map { map { $_ ? [] : 2 } $_ } 1,2]);
+ids([map { $_ ? () : (1,2) } 1,2]);
+my @ids: Array<Int> = (1,2);
+push @ids, map { (1,'bad') } 1,2;
+"#;
+    let r = analyze(src);
+    let sites = r
+        .issues()
+        .iter()
+        .map(|d| (d.code, &src[d.span.clone()]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        sites,
+        [("TypeMismatch", "[]"), ("TypeMismatch", "'bad'")],
+        "{:?}",
+        r.issues()
+    );
+}

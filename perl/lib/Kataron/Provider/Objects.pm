@@ -2,10 +2,33 @@ package Kataron::Provider::Objects;
 use v5.40;
 use Kataron::Rules qw(add_rule add_fact);
 
+sub profile_id ($mode, $label) { "object/$mode/$label" }
+
+# Trusted project declarations can describe a shorthand without executing
+# its factory. Only the exact package, framework and literal metadata match.
+# Reuse the ordinary optional profile for validation, accessors and new.
+sub attribute_helper ($class, $framework, $keyword, $mode, @metadata) {
+    die "Invalid helper name\n" unless $keyword =~ /\A[A-Za-z_]\w*\z/;
+    die "Invalid helper scope\n" if grep { !/\A[A-Za-z_]\w*(?:::\w+)*\z/ } ($class, $framework);
+    die "Expected ro or rw\n" unless $mode eq 'ro' || $mode eq 'rw';
+    my %seen;
+    my @pairs = ([isa => '?constraint']);
+    for my $key (@metadata) {
+        die "Invalid metadata key $key\n" if $key !~ /\A[A-Za-z_]\w*\z/ || $seen{$key}++
+            || $key =~ /\A(?:is|isa|coerce|required|default|lazy|builder|reader|writer|accessor|init_arg)\z/;
+        push @pairs, [$key => [str => "?meta_$key"]];
+    }
+    my $id = join '/', 'object/helper', $class, $framework, $keyword;
+    my @site = ([declaration => $class, $keyword], [use => $framework], [arg => 0, [str => '?name']]);
+    add_rule "$id/recognize", ['recognize'], @site;
+    add_rule "$id/options", [object_options => $class, '?name', $framework, '?constraint',
+        profile_id($mode, 'optional'), 'identity'], @site, [pairs => 1, [sort { $a->[0] cmp $b->[0] } @pairs]];
+}
+
 # Model syntax independently of constraint libraries. Rules supplied by the
 # project resolve object_constraint and, for coercing attributes, object_input.
 sub profile ($mode, $label, $required, $initialized, @extra) {
-    my $id = "object/$mode/$label";
+    my $id = profile_id($mode, $label);
     my @pairs = sort { $a->[0] cmp $b->[0] }
         [is => [str => $mode]], [isa => '?constraint'], @extra;
     my $conversion = grep { $_->[0] eq 'coerce' } @extra;

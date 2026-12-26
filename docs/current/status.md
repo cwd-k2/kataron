@@ -14,6 +14,8 @@ The [checkout review](../audit/checkout.md) follows an ordinary Perl client thro
 
 The [B2 review](../audit/projects.md#review-of-the-17-plain-misses) checks 30 deliberate defects across ten distributions and 40 files. Ordinary Perl produces a hard error in 13 cases and an advisory about possible reference stringification in five more. Twelve cases have neither finding. One annotated boundary per distribution detects all 30 as errors. In a [separate App-Rad client](../audit/projects.md#forwarded-boundary-in-app-rad), a fixed argument contract also reaches callers through a direct `@_` wrapper. Run `perl tools/bin/kataron-dev projects` to compare both versions and replay edits in a running language server.
 
+The [generated writer review](../audit/objects.md#generated-writers-and-mapped-elements) is an independent opt-in comparison. Selected declarations in App-CSV and MooseX-App supply element types to fresh mapped arguments. When a callback returns several values the checker can locate the offending expression even alongside an unknown item. A trusted provider must specify the helper and validator semantics. MooseX-App also needs a class-call result for its singleton. Run `perl tools/bin/kataron-dev accessors` to reproduce the 19 editor states.
+
 ## Daily scripts
 
 Run `kataron check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/kataron/tree/main/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.

@@ -31,7 +31,7 @@ impl Check<'_> {
                 && !flexible
             {
                 for item in &items {
-                    self.check_arg(*x, elem, item, name)
+                    self.check_element(*x, elem, item, name)
                 }
             }
             added.extend(items);

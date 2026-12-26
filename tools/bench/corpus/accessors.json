@@ -1,0 +1,6 @@
+{
+   "archive" : "M/MA/MAROS/MooseX-App-1.43.tar.gz",
+   "sha256" : "c3460feb033a47d57b3c76d66547eb7f4e6772312798c7e8029e6aabaa678487",
+   "extra" : [],
+   "only" : [ "lib/MooseX/App/ParsedArgv.pm", "lib/MooseX/App/Role/Base.pm" ]
+}

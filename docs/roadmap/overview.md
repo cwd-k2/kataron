@@ -8,14 +8,14 @@ The [checkout review](../audit/checkout.md) records executable evidence for A1, 
 
 The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. Role composition, framework inheritance and independent version selection remain open.
 
-## Status after the boundary review
+## Status after the generated writer review
 
 Keep the three tracks and their ordering. Separate evaluation of contract enforcement from evaluation of inference on unchanged Perl. The [third review](../audit/projects.md#third-application-review) detected all 30 injected defects across the combined suite with one boundary per project. In plain Perl all ten bad uses were detected, but only three of the other 20 edits. A boundary can specify intent that no caller or operation in the program establishes.
 
 | Track | Evidence in hand | Remaining acceptance work |
 | --- | --- | --- |
 | A | A1 has executable checks for the reviewed subset. A2 has a [scalar fragment](../audit/guarded-returns.md) and interpreter comparisons. | Extend the argument to records, mutable locations and exceptions before generalizing to A3. Maintain runtime and proof invalidation tests throughout. |
-| B | The [17 plain misses](../audit/projects.md#first-missing-premise) have paired controls and a review of missing evidence. Five have conversion hints. App-Rad exercises removal and repair through an alias. | Test a generated accessor whose declared element constraint must reach a mapped result. Repeat the comparison on unseen clients before closing B2. |
+| B | The [17 plain misses](../audit/projects.md#first-missing-premise) have paired controls. The [writer review](../audit/objects.md#generated-writers-and-mapped-elements) checks two applications with explicit provider evidence. | Preserve diagnostics across mapped outputs and test call-site evidence for numeric helpers in a fresh project. Measure unassisted inference separately. |
 | C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Exercise role composition and inherited generated methods in providers. C3 still needs independent version selection, conflicts, provenance and offline replay. |
 
 ## How to judge progress
@@ -72,7 +72,7 @@ The [first B2 application review](../audit/projects.md) covers three discovery p
 
 The [boundary review](../audit/projects.md#review-of-the-17-plain-misses) keeps the two evaluations separate. Direct and forwarded contracts must reject the same invalid input. In ordinary Perl, report hard errors, new conversion hints and unresolved cases separately. Keep the valid controls and the full editor replay.
 
-App-CSV supplies a concrete remaining B2 case. The setter's element type is written in the program, but a generated helper and a map separate it from the producer. Exercise this with the C2 provider work. Require a diagnostic at the invalid input, acceptance of valid elements and removal of stale evidence when the declaration changes. Keep the other application assumptions explicit. Reserve a fresh multi-module comparison before tuning these rules.
+The [App-CSV and MooseX-App checks](../audit/objects.md#generated-writers-and-mapped-elements) cover generated setters, invalid elements, repairs and removal of declaration evidence. The real singleton call required an additional result assumption, so MooseX-App is now a regression case. Both applications still expose uncertainty. In particular, knowing that a helper returns a number does not prove an integer result. For the next B2 comparison, reserve a new client before tuning. Check integral, fractional and unknown arguments to the same numeric helper. Preserve unknown and fractional cases when specializing the result of an integral call.
 
 Record both outcomes and every change to errors or hints. Continue to select evaluation inputs and edits before inspecting their diagnostics. A project used for tuning moves to regression coverage.
 

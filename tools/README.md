@@ -16,6 +16,7 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 | `docs` | Highlight Kataron examples with the language server, then build the temporary Markdown tree with MkDocs. |
 | `libraries` | Check original and annotated releases, retained findings, guarded copies, consumers and incorrect returns. |
 | `scripts` | Check standalone scripts, audited diagnostics, annotations and short-read controls. |
+| `accessors` | Check [generated writers](../docs/audit/objects.md#generated-writers-and-mapped-elements) and replay mapped inputs, changed element types and removed declarations. |
 | `projects` | Compare [small applications](../docs/audit/projects.md) in ordinary Perl and with one annotated boundary. Replay defects and repairs in the LSP. |
 | `interfaces` | Check adjacent, paired and include-path interfaces against pinned releases. |
 | `catalog` | Check the external declaration catalog with and without upstream source. |
@@ -25,7 +26,7 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 
 ## Dependencies
 
-Use Perl 5.36+ for the tool suite. Example rules and checkout require Perl 5.40+. Build XS with that same interpreter for checkout. Architecture checks use Git and Cargo. Corpus probes use Archive::Tar, tar with xz support and curl for online downloads. The documentation build uses MkDocs 1.6 and Material. Its highlighting uses the same semantic token legend as the editor.
+Use Perl 5.36+ for the tool suite. Example rules, accessors and checkout require Perl 5.40+. Build XS with that same interpreter for checkout. Architecture checks use Git and Cargo. Corpus probes use Archive::Tar, tar with xz support and curl for online downloads. The documentation build uses MkDocs 1.6 and Material. Its highlighting uses the same semantic token legend as the editor.
 
 The corpus and docs commands default to `target/release/kataron`. Build with `cargo build --release --locked` or select an executable with `--binary PATH`. Use a build with the default LSP feature for docs, editor and library LSP checks.
 
@@ -34,6 +35,7 @@ prove -Itools/lib tools/t
 perl tools/bin/kataron-dev libraries --archives /path/to/downloads --lsp --runs 2
 perl tools/bin/kataron-dev libraries --survey --baseline /path/to/previous/kataron --requirements-audit target/changes.csv
 perl tools/bin/kataron-dev scripts --archives /path/to/downloads
+perl tools/bin/kataron-dev accessors
 perl tools/bin/kataron-dev projects --baseline /path/to/previous/kataron
 ```
 

@@ -368,7 +368,7 @@ impl Check<'_> {
                     t
                 }
             };
-            self.array_items.insert(n.span().start, elem);
+            self.array_items.insert(n.id(), elem);
         }
         if spread != Never {
             slots.into_iter().fold(spread, Ty::join).array()
@@ -606,36 +606,58 @@ impl Check<'_> {
         let (Some(input), Some(cb)) = (n.field("list"), n.field("callback")) else {
             return Unknown;
         };
+        let is_map = n.text().starts_with("map");
         let (element, t) = self.with_topic(cb, &input.list(), |checker| {
-            if n.text().starts_with("map") {
-                if cb.kind() == "block" {
-                    let saved = checker.env.clone();
-                    let stmts = cb.children();
-                    let ty = if let Some((last, prefix)) = stmts.split_last() {
-                        for stmt in prefix {
-                            checker.expr(*stmt);
-                        }
-                        checker.produced_element(if last.kind() == "expression_statement" {
-                            last.first().unwrap_or(*last)
-                        } else {
-                            *last
-                        })
-                    } else {
-                        Never
-                    };
-                    checker.restore_locals(saved);
-                    ty
-                } else {
-                    checker.produced_element(cb)
-                }
-            } else {
-                checker.expr(cb)
+            if !is_map {
+                return checker.expr(cb);
             }
+            if cb.kind() != "block" {
+                return checker.produced_element(cb);
+            }
+            let Some((prefix, output)) = map_block(cb) else {
+                return Never;
+            };
+            let saved = checker.env.clone();
+            for stmt in prefix {
+                checker.expr(stmt);
+            }
+            let result = checker.produced_element(output);
+            checker.restore_locals(saved);
+            result
         });
-        if n.text().starts_with("grep") {
-            element.array()
-        } else {
-            t.array()
-        }
+        if is_map { t.array() } else { element.array() }
+    }
+}
+
+// A map block emits only the final expression, in list context.
+fn map_block(callback: Expr<'_>) -> Option<(Vec<Expr<'_>>, Expr<'_>)> {
+    let mut statements = callback.children();
+    let last = statements.pop()?;
+    let value = if last.kind() == "expression_statement" {
+        last.first().unwrap_or(last)
+    } else {
+        last
+    };
+    Some((statements, value))
+}
+
+// Match the lists evaluated by produced_element. The per-expression cache
+// keeps alternatives that would be lost when joined with an unknown item.
+pub(super) fn map_outputs(n: Expr<'_>) -> Option<Vec<Expr<'_>>> {
+    if n.kind() != "map_grep_expression" || !n.text().starts_with("map") {
+        return None;
+    }
+    let callback = n.field("callback")?;
+    let output = if callback.kind() == "block" {
+        map_block(callback)?.1
+    } else {
+        callback
+    };
+    if output.kind() == "conditional_expression" {
+        let mut items = output.field("consequent")?.list();
+        items.extend(output.field("alternative")?.list());
+        Some(items)
+    } else {
+        Some(output.list())
     }
 }

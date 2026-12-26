@@ -33,6 +33,7 @@ sub extract ($case, $root, $offline) {
     my $tar = Archive::Tar->new;
     $tar->read("$tmp", 1) or die $tar->error;
     my %extra = map { $_ => 1 } $case->{extra}->@*;
+    my %only = map { $_ => 1 } ($case->{only} // [])->@*;
     my @paths;
     for my $file ($tar->get_files) {
         next unless $file->is_file;
@@ -40,6 +41,7 @@ sub extract ($case, $root, $offline) {
         die "Unsafe tar member $name\n" if $name =~ m{^/|(?:^|/)\.\.(?:/|$)|\\};
         next unless $name =~ s{^[^/]+/}{};
         next unless $name =~ m{^lib/.*\.pm$} || $extra{$name};
+        next if %only && !$only{$name};
         my $path = "$root/$name";
         make_path(dirname($path));
         write_file($path, $file->get_content);

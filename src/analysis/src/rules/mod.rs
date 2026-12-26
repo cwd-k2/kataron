@@ -91,6 +91,7 @@ impl Rules {
                     | "arg"
                     | "pairs"
                     | "call"
+                    | "class_call"
                     | "literal"
                     | "type"
                     | "arity"

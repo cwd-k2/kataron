@@ -175,6 +175,22 @@ impl Check<'_> {
                     .insert((n.span().start, n.span().end));
             }
             self.specialize_result(call, &mut plan, &args);
+            if plan.open_class_result
+                && !plan.recursive
+                && let (Some(class), Target::Checked(target)) = (&plan.owner, &mut plan.target)
+                && target.sig.ret == Unknown
+            {
+                // Fill only the result slot. Preserve the source signature,
+                // effects, argument checks and navigation target.
+                match self
+                    .rules
+                    .class_result(class, name, call.explicit(&args).len(), self.names)
+                {
+                    Ok(Some(value)) => target.sig.ret = value,
+                    Ok(None) => {}
+                    Err(error) => self.out.emit(n.span(), "InvalidDerivation", error),
+                }
+            }
             if let Target::Checked(target) = &mut plan.target
                 && target.sig.ret == Unknown
                 && let Some(spec) = plan.interface

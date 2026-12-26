@@ -59,6 +59,7 @@ Each local analysis starts from the closed theory and observations for just one 
 | `[arg, index, value]` | Declaration argument represented by `[str, text]`, `[number, text]`, `[bareword, name]`, `[array_literal, ...]`, `[apply, function, ...]` or `[opaque, kind]` |
 | `[pairs, offset, pairs]` | Exact suffix of unique literal keys, sorted into a list of key/value pairs. Offset must be constant in the premise. |
 | `[call, qualified_name]`, `[arity, count]`, `[literal, index, text]` | Named function call, fixed argument count and literal strings |
+| `[class_call, package, method, count]` | Literal class dispatch to an existing unannotated source method with an unresolved result. Count excludes the receiver and must be statically known. |
 | `[callback_effect, index, label]`, `[callback_row, index, term]` | Known callback labels and the complete symbolic row. Omitted for unknown effects. |
 | `[type, index, term]` | Synthesized argument type. Unknown, Void and Never are omitted. List expansion suppresses positional observations. |
 
@@ -132,3 +133,26 @@ Version 2 JSON contains `version`, `rules` and optional `goals`. Each rule has `
 | kataron lsp | Workspace root's kataron.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
 
 Replacement invalidates the workspace including open buffers. Removal clears the model. Invalid manifests produce InvalidRules in the editor and exit status 2 in the CLI. The combined manifest limit is 1 MiB. Each solve allows 4,096 rows and 100,000 rule and join checks. Each clause has at most 16 premises. Judgments allow 32 entries including the relation, nesting depth 24 and 8,192 total nodes plus string bytes. Exceeding a limit is an error. Proof files for replay are limited to 16 MiB.
+
+## Project-specific attribute helpers
+
+A project can describe a helper installed by a factory without loading the factory. Register it during rule generation and supply a separate interpretation of each supported validator.
+
+```perl
+use v5.40;
+use Kataron::Rules qw(add_rule write_rules);
+use Kataron::Provider::Objects ();
+
+UNITCHECK {
+    Kataron::Provider::Objects::attribute_helper('Cart', 'My::DSL', 'option', 'rw', 'label');
+    add_rule 'cart/ints', [object_constraint => 'My::DSL', [str => 'Ints'], [array => 'Int']],
+        [object_candidate => 'My::DSL', [str => 'Ints']];
+    add_rule 'cart/current', [result => [named => 'Cart']],
+        [class_call => 'Cart', 'current', 0];
+}
+write_rules();
+```
+
+This profile accepts `option ids => (label => 'ids', isa => 'Ints')` in `Cart` after `use My::DSL`. The first four arguments are the owning package, framework, helper name and mode (`ro` or `rw`). Each remaining argument names a mandatory literal string option assumed to have no bearing on storage or validation. Keys may appear in any order. Additional, duplicate or computed options cannot establish a binding. The generated optional constructor parameter and nullable reader share the existing object profile. Only `rw` accepts a write. Register a helper only when these assumptions describe its real behavior.
+
+The last rule supplies the successful result of `Cart->current()`. The checker retains the source's argument checks and effects. It consults this observation only for a literal class receiver with an unresolved return after local specialization, outside recursion and catalog overrides. An explicit signature, a scalar receiver, a call to `Cart::current()` or an unresolved list length cannot select that result. Conflicting results produce `InvalidDerivation`. A project that makes no such assumption can omit this rule. The [writer review](../audit/objects.md#generated-writers-and-mapped-elements) records where the two kinds of evidence were necessary.

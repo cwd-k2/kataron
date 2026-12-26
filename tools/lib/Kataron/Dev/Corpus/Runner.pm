@@ -15,9 +15,10 @@ sub sample ($pid) {
     while (<$fh>) { return 0 + $1 if /^VmHWM:\s+(\d+)/ }
     return undef;
 }
-sub invoke ($binary, $files, $include) {
+sub invoke ($binary, $files, $include, $rules = undef) {
     my $output = File::Temp->new;
     my @flags = map { "-I$_" } @$include;
+    push @flags, '--rules', $rules if defined $rules;
     my $start = clock_gettime(CLOCK_MONOTONIC);
     my $pid = fork // die "fork: $!";
     unless ($pid) {
@@ -50,8 +51,8 @@ sub validate ($report, $exit, $files, $interfaces) {
     die "Inference exhausted\n" unless $report->{inferenceComplete} // 1;
     return $report;
 }
-sub check ($binary, $files, $interfaces = [], $include = []) {
-    my ($bytes, $exit) = invoke($binary, $files, $include);
+sub check ($binary, $files, $interfaces = [], $include = [], $rules = undef) {
+    my ($bytes, $exit) = invoke($binary, $files, $include, $rules);
     return validate(decode_json($bytes), $exit, $files, $interfaces);
 }
 sub measure ($options, $files) {
