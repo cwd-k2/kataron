@@ -426,5 +426,101 @@
       ],
       "sha256" : "3cd5b845f72225082aa22185737471f710231d729cd401e8c9ff8be3d6d5f0af",
       "signature" : "(Str, Str | Undef) -> Str"
+   },
+   {
+      "archive" : "P/PT/PTC/App-CLI-0.52.tar.gz",
+      "boundary" : [ "sub loc_text {\n    my $self = shift;\n    my $buf  = shift;", "sub loc_text($self, $buf: Str): Str {" ],
+      "errors" : [],
+      "extra" : [],
+      "files" : 6,
+      "group" : "holdout",
+      "module" : "lib/App/CLI/Command.pm",
+      "observations" : [
+         [ 205, "$out", "Str" ],
+         [ 201, "loc_text", "(Unchecked, Unchecked) -> Str", "(Unchecked, Str) -> Str" ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [ "return $out;", "my $bad = $out->{text}; return $out;" ],
+            "expected" : [
+               [ 224, 15, "TypeMismatch", "cannot index Str" ]
+            ],
+            "kind" : "misuse"
+         },
+         {
+            "edit" : [ "print $self->loc_text($buf);", "print $self->loc_text([]);" ],
+            "expected" : [
+               [ 71, 35, "TypeMismatch", "argument 2 of loc_text: expected Str, got ArrayRef<Never>" ]
+            ],
+            "file" : "lib/App/CLI/Command/Help.pm",
+            "kind" : "argument",
+            "raw" : []
+         },
+         {
+            "edit" : [ "return $out;", "return [$out];" ],
+            "expected" : [
+               [ 224, 12, "TypeMismatch", "return: expected Str, got ArrayRef<Str>" ]
+            ],
+            "kind" : "result",
+            "raw" : []
+         }
+      ],
+      "sha256" : "52bd43f555913cc2ffd6405f9951d2aabd46af63d701d9b5e346a6332709f0ce",
+      "signature" : "(Unchecked, Str) -> Str"
+   },
+   {
+      "archive" : "L/LE/LEONT/App-ModuleBuildTiny-0.051.tar.gz",
+      "boundary" : [ "sub distfilename {\n\tmy $distname = shift;", "sub distfilename($distname: Str): Str {" ],
+      "errors" : [
+         [ 476, 8, "TypeMismatch", "cannot index Int", "lib/App/ModuleBuildTiny.pm" ],
+         [ 48, 13, "TypeMismatch", "numeric operand: expected Num, got Num | Undef" ]
+      ],
+      "extra" : [ "script/mbtiny" ],
+      "files" : 3,
+      "group" : "holdout",
+      "module" : "lib/App/ModuleBuildTiny/Dist.pm",
+      "observations" : [
+         [ 60, "$filename", "Str" ],
+         [ 237, "$filename", "Str" ],
+         [ 474, "$item", "Int", "Int", "lib/App/ModuleBuildTiny.pm" ]
+      ],
+      "repairs" : [
+         [ "-M $destination > -M $source", "(-M $destination // die) > (-M $source // die)" ],
+         [
+            "my $item = grep { $_->[0] eq lc $key } @config_items;\n\t\t\tdie \"No such known key $key\" if not $item;\n\t\t\tif ($item->[2]",
+            "my ($item) = grep { $_->[0] eq lc $key } @config_items;\n\t\t\tdie \"No such known key $key\" if not $item;\n\t\t\tif ($item->[2]",
+            "lib/App/ModuleBuildTiny.pm"
+         ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [ "my $podname = $filename =~", "my $bad = $filename->{path}; my $podname = $filename =~" ],
+            "expected" : [
+               [ 238, 12, "TypeMismatch", "cannot index Str" ]
+            ],
+            "kind" : "misuse"
+         },
+         {
+            "edit" : [ "my $filename = distfilename($distname);\n\tdie", "my $filename = distfilename([]);\n\tdie" ],
+            "expected" : [
+               [ 60, 30, "TypeMismatch", "argument 1 of distfilename: expected Str, got ArrayRef<Never>" ]
+            ],
+            "kind" : "argument",
+            "raw" : []
+         },
+         {
+            "edit" : [
+               "return catfile('lib', split /-/, $distname) . '.pm';",
+               "return [catfile('lib', split /-/, $distname) . '.pm'];"
+            ],
+            "expected" : [
+               [ 55, 9, "TypeMismatch", "return: expected Str, got ArrayRef<Str>" ]
+            ],
+            "kind" : "result",
+            "raw" : []
+         }
+      ],
+      "sha256" : "348e1a4106421853fd639fbee6dbd8b36d7c457716d5634a515cb4a10e4a3ee8",
+      "signature" : "(Str) -> Str"
    }
 ]

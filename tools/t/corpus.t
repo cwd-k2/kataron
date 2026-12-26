@@ -1,5 +1,7 @@
 use v5.36;
 use Test::More;
+use File::Temp;
+use Kataron::Dev::IO qw(read_file write_file);
 use Kataron::Dev::Corpus::Audit qw(excess ledger);
 use Kataron::Dev::Corpus::Requirements qw(compare);
 use Kataron::Dev::Corpus::Runner;
@@ -60,4 +62,36 @@ for my $messages ([], ['other'], [('cannot verify Num') x 2]) {
 }
 eval { Kataron::Dev::Corpus::Audit::verify_hints('b', ['new'], {prior_unchecked=>0}) };
 like $@, qr/New hint/, 'other sites still reject new hints';
+
+{
+    my $dir = File::Temp->newdir;
+    my @paths = ("$dir/A.pm", "$dir/B.pm");
+    my %included = map { $_ => 1 } @paths;
+    write_file($_, 'broken') for @paths;
+    my $case = {archive=>'pair', module=>'A.pm',
+        repairs=>[['broken','fixed'],['broken','fixed','B.pm']]};
+    my $report = sub {
+        return {unchecked=>0, diagnostics=>[map { +{%$issue, file=>$_} }
+            grep { read_file($_) eq 'broken' } @paths]};
+    };
+    my @states;
+    my $record = sub ($file, $text, $result) {
+        push @states, [$file,$text,scalar $result->{diagnostics}->@*];
+    };
+    my $apply = sub ($file, $text) {
+        write_file($file, $text);
+        my $next = $report->();
+        $record->($file, $text, $next);
+        return $next;
+    };
+    Kataron::Dev::Corpus::Projects::repair($case, $dir, \%included, $report->(), $apply, $record);
+    is_deeply \@states, [
+        [$paths[0],'fixed',1], [$paths[1],'fixed',0],
+        [$paths[1],'broken',1], [$paths[0],'broken',2],
+    ], 'replay repairs and restores in dependency order';
+    is_deeply [map { read_file($_) } @paths], [qw(broken broken)], 'restore both original files';
+    eval { Kataron::Dev::Corpus::Projects::repair($case, $dir, \%included,
+        $report->(), sub { $empty }, $record) };
+    like $@, qr/expected/, 'a repair cannot erase another module error';
+}
 done_testing;

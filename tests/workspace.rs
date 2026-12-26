@@ -376,3 +376,32 @@ fn editing_only_the_guard_invalidates_call_results() {
         );
     }
 }
+
+#[test]
+fn guard_only_edits_cross_a_reordered_wrapper_without_rechecking_unrelated_code() {
+    let mut w = Workspace::default();
+    let model = |condition: &str| {
+        format!("package Catalog; sub find {{ my ($id)=@_; return unless {condition}; 'book' }}")
+    };
+    w.insert("Catalog.pm", model("defined $id"));
+    w.insert(
+        "Adapter.pm",
+        "package Adapter; sub lookup { my ($tag,$id)=@_; return Catalog::find($id) }".into(),
+    );
+    w.insert(
+        "reader.pl",
+        "my $title: Str=Adapter::lookup('id',0); my $bad: Int='bad';".into(),
+    );
+    w.insert("other.pl", "my $unrelated=1;".into());
+    let mut s = w.snapshot();
+    assert_eq!(s.reports()["reader.pl"].issues().len(), 1);
+    for condition in ["$id", "defined $id"] {
+        w.insert("Catalog.pm", model(condition));
+        s.update(&w, "Catalog.pm");
+        compare(&w, &s, &["Catalog.pm", "Adapter.pm", "reader.pl"]);
+        assert_eq!(
+            s.reports()["reader.pl"].issues().len(),
+            if condition == "$id" { 2 } else { 1 }
+        );
+    }
+}

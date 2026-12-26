@@ -46,6 +46,10 @@ nav:
       - Backend and inference: audit/backend.md
       - Released scripts: audit/scripts.md
       - Small applications: audit/projects.md
+      - Guarded scalar returns: audit/guarded-returns.md
+      - Checkout and callbacks: audit/checkout.md
+      - DBI and call context: audit/database.md
+      - Objects and validators: audit/objects.md
       - Acceptance suite: audit/perl-corpus.md
       - Additional distributions: audit/survey.md
   - Roadmap:

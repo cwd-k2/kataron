@@ -8,6 +8,16 @@ The [checkout review](../audit/checkout.md) records executable evidence for A1, 
 
 The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. Role composition, framework inheritance and independent version selection remain open.
 
+## Status after the third application review
+
+Keep the three tracks and their ordering. Separate evaluation of contract enforcement from evaluation of inference on unchanged Perl. The [third review](../audit/projects.md#third-application-review) detected all 30 injected defects across the combined suite with one boundary per project. In plain Perl all ten bad uses were detected, but only three of the other 20 edits. A boundary can specify intent that no caller or operation in the program establishes.
+
+| Track | Evidence in hand | Remaining acceptance work |
+| --- | --- | --- |
+| A | A1 has executable checks for the reviewed subset. A2 has a [scalar fragment](../audit/guarded-returns.md) and interpreter comparisons. | Extend the argument to records, mutable locations and exceptions before generalizing to A3. Maintain runtime and proof invalidation tests throughout. |
+| B | B1 has caller and edit regressions. B2 covers ten distributions. The latest two were held out from inference changes. | Classify the 17 plain misses by the first missing premise. Check a fresh multi-module edit where useful evidence must cross a real wrapper. |
+| C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Exercise role composition and inherited generated methods in providers. C3 still needs independent version selection, conflicts, provenance and offline replay. |
+
 ## How to judge progress
 
 Define the expected behavior and its counterexamples before changing the analyzer. Keep the reasoning and the tests together. Use [corpus measurements](../audit/perl-corpus.md#client-and-source-measurements) to locate changes for review. Aggregate counts cannot establish completion. A soundness fix may legitimately expose more uncertainty. Retain the fix and explain the changed sites.
@@ -58,7 +68,14 @@ For an inference comparison, keep bundled definitions, input versions, flags and
 
 **B2. Test generalization.** Reserve unseen scripts and multi-module applications before tuning. Compare ordinary source, sparse boundary annotations and deliberately invalid variants. Report results separately from B1. Require detection of every seeded defect in the supported subset, no unexplained regressions and agreement between CLI and editor after edits. Keep the [daily scripts](../current/status.md#daily-scripts) clean in strict mode, including their inferred declarations.
 
-The [first B2 application review](../audit/projects.md) covers three discovery projects and two reserved projects. One reserved project motivated a further correction. All five are now regression cases. The [second review](../audit/projects.md#second-application-review) adds three applications. All nine new boundary defects were detected. Five remained undetected without contracts. B2 remains open. Reserve fresh multi-module inputs, keep the evaluation cases out of tuning and check changes to guards across module boundaries.
+The [first B2 application review](../audit/projects.md) covers three discovery projects and two reserved projects. One reserved project motivated a further correction. All five are now regression cases. The [second review](../audit/projects.md#second-application-review) adds three applications. All nine new boundary defects were detected. Five remained undetected without contracts. The [third review](../audit/projects.md#third-application-review) adds two multi-module distributions. A separate three-file test edits only a guard behind an argument-reordering wrapper. The held-out cases did not distinguish the two analyzer revisions. B2 remains open.
+
+Use two separate checks for the rest of B2.
+
+* For declared boundaries, keep every existing detection at its intended site. Replay removal and repair across modules. Include a fresh client whose contract is separated from its use by a wrapper.
+* For ordinary Perl, trace each miss to a demonstrated restriction in the program, a missing library definition or an interface assumption absent from the source. With an observable restriction, retain a failing example and verify the repair. Where intent alone distinguishes the variants, document the minimal contract and test a valid alternative. Keep unclassified cases open.
+
+Record both outcomes and every change to errors or hints. Continue to select evaluation inputs and edits before inspecting their diagnostics. A project used for tuning moves to regression coverage.
 
 ## C. External libraries
 

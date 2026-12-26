@@ -75,6 +75,34 @@ sub observe ($case, $root, $mode, $report) {
     }
 }
 
+# Repair one module at a time. Each intermediate state must retain the
+# errors in the other modules. Undo in reverse order for the editor replay.
+sub repair ($case, $root, $included, $clean, $analyze, $record) {
+    my %edits;
+    for my $change ($case->{repairs}->@*) {
+        my ($old, $new, $rel) = @$change;
+        my $file = "$root/" . ($rel // $case->{module});
+        die "Missing repair source $file\n" unless $included->{$file};
+        push $edits{$file}->@*, [$old, $new];
+    }
+    my $report = $clean;
+    my @undo;
+    for my $file (sort keys %edits) {
+        my $text = read_file($file);
+        push @undo, [$file, $text, $report];
+        $text = replace_once($text, @$_) for $edits{$file}->@*;
+        my $remaining = errors($report, sub ($d) { $d->{file} ne $file });
+        $report = $analyze->($file, $text);
+        same(errors($report), $remaining, "$file repair");
+    }
+    same(errors($report), {}, "$case->{archive} repairs");
+    for my $previous (reverse @undo) {
+        write_file($previous->[0], $previous->[1]);
+        $record->(@$previous);
+    }
+    return $report->{unchecked};
+}
+
 sub exercise ($options, $case) {
     my $root = File::Temp->newdir;
     my $files = extract($case, $root, $options->{archives});
@@ -89,7 +117,11 @@ sub exercise ($options, $case) {
     my ($name) = $header =~ /^sub (\w+)\(/ or die "Missing boundary\n";
     # Preserve line numbers across the two versions of the module.
     my $typed = replace_once($raw, $old, $header . ("\n" x ($old =~ tr/\n//)));
-    my %expected = map { key($path, @$_) => 1 } $case->{errors}->@*;
+    my %expected;
+    for my $issue ($case->{errors}->@*) {
+        my $file = "$root/" . ($issue->[4] // $case->{module});
+        $expected{key($file, @$issue[0..3])}++;
+    }
     my %out = (archive => basename($case->{archive}), group => $case->{group}, files => scalar @$files);
     my ($original, @edits);
     my $record = sub ($file, $text, $report) {
@@ -128,14 +160,8 @@ sub exercise ($options, $case) {
             write_file($file, $source);
             $record->($file, $source, $clean);
         }
-        if ($clean->{errors}) {
-            my $fixed = $text;
-            $fixed = replace_once($fixed, @$_) for $case->{repairs}->@*;
-            my $after = $analyze->($path, $fixed);
-            same(errors($after), {}, "$path repairs");
-            $row->{repair_hints} = $after->{unchecked};
-            $record->($path, $text, $clean);
-        }
+        $row->{repair_hints} = repair($case, $root, \%included, $clean, $analyze, $record)
+            if $clean->{errors};
     }
     # Replay unsaved buffers over the original files. Reading the edited
     # module from disk instead of the open document must fail the comparison.

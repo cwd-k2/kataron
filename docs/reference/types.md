@@ -59,7 +59,9 @@ A successful `while (my ($key, $value) = each %rows)` establishes that a pair wa
 
 Use `exists` to test key presence and `defined` to test the observed value. A write through an alias can invalidate either observation.
 
-For an unannotated subroutine beginning with parameter unpacking and `return unless defined $input`, a known defined argument can exclude that early exit. The checker requires defined scalar results on the other paths. A second nullable exit, a write before the guard or a later argument that could change the first prevents specialization. An omitted argument supplies no evidence.
+For an unannotated subroutine beginning with parameter unpacking and `return unless defined $input`, a known defined argument can exclude that early exit. A single-return block and `return if !defined $input` also work. An explicit `return undef` is allowed. Testing truth instead of definedness would also reject zero and the empty string, so it supplies no such guarantee.
+
+An unannotated wrapper that immediately returns the call can pass this condition to its own caller, even if it reorders parameters. A second nullable exit, an intervening assignment, an ambiguous argument position or a later argument that could change an earlier one prevents specialization. An omitted argument supplies no evidence. See [guarded scalar returns](../audit/guarded-returns.md) for the scope of the argument.
 
 ## Identity
 

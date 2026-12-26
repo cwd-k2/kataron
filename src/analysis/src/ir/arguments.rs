@@ -58,6 +58,55 @@ impl<'a> ParameterSetup<'a> {
         (var.kind() == "scalar" && shift(right)).then_some(var)
     }
 
+    // Match only an exit on an undefined input. A block must have a
+    // single return and no alternative, just like the postfix form.
+    pub fn defined_guard(&self, program: &super::Program<'_>, first: Expr<'_>) -> Option<usize> {
+        let guard = program.instruction(first);
+        let Op::Branch {
+            inverted,
+            statement,
+        } = guard.op
+        else {
+            return None;
+        };
+        let [test, exit] = guard.inputs.as_slice() else {
+            return None;
+        };
+        let exit = if statement {
+            let block = program.instruction(*exit);
+            let [only] = block.inputs.as_slice() else {
+                return None;
+            };
+            *only
+        } else {
+            *exit
+        };
+        if exit.kind() != "return_expression"
+            || exit.first().is_some_and(|e| e.kind() != "undef_expression")
+        {
+            return None;
+        }
+        let condition = program.instruction(*test);
+        let check = if inverted {
+            condition
+        } else {
+            let (Op::Unary("!" | "not"), [inner]) = (condition.op, condition.inputs.as_slice())
+            else {
+                return None;
+            };
+            program.instruction(*inner)
+        };
+        let [var] = check.inputs.as_slice() else {
+            return None;
+        };
+        if check.op != Op::Builtin("defined") || var.kind() != "scalar" {
+            return None;
+        }
+        self.vars
+            .iter()
+            .rposition(|v| program.binding(*v) == program.binding(*var))
+    }
+
     pub fn read(n: Expr<'a>) -> Self {
         let mut setup = Self::default();
         let Some(body) = n.field("body") else {

@@ -13,13 +13,6 @@ pub(super) struct Results {
 }
 
 impl Results {
-    // A bare return has no list slots. Specialize only when the entry
-    // guard is the sole nullable exit and the other exits are scalars.
-    pub(super) fn defined_after_guard(&self) -> bool {
-        matches!(self.returns.as_slice(), [Undef, rest @ ..]
-            if !rest.is_empty() && rest.iter().all(|t| *t == Never || t.definitely_defined()))
-    }
-
     // Retain only facts shared by all reachable return sites.
     pub(super) fn record(
         &mut self,
@@ -86,6 +79,27 @@ impl Results {
 }
 
 impl Check<'_> {
+    // A single direct return can transfer a callee's condition. A local
+    // guard must be the first action after unpacking and the only nullable exit.
+    pub(super) fn defined_input(&self, sub: Expr<'_>, block: Expr<'_>) -> Option<usize> {
+        let setup = crate::ir::ParameterSetup::read(sub);
+        let body = self.program.instruction(block);
+        let statements = body.inputs.get(setup.statements..)?;
+        if let [only] = statements {
+            let call = match self.program.instruction(*only).op {
+                Op::Return => only.first()?,
+                _ => *only,
+            };
+            return self.body.values.defined_calls.get(&call.id()).copied();
+        }
+        if !matches!(self.body.result.returns.as_slice(), [Undef, rest @ ..]
+            if !rest.is_empty() && rest.iter().all(|t| *t == Never || t.definitely_defined()))
+        {
+            return None;
+        }
+        setup.defined_guard(self.program, *statements.first()?)
+    }
+
     // A list is flattened at the boundary. Checking its elements does not
     // grant write access to an array reference owned by the callee.
     pub(super) fn check_context_result(&mut self, at: Expr<'_>, expected: &Ty, actual: Ty) {

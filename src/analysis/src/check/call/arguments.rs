@@ -26,7 +26,10 @@ impl Check<'_> {
                 args.push((x, value));
                 continue;
             }
-            if (lists::spread_node(x) || x.kind() == "hash") && name != "scalar" {
+            // Parentheses inside an argument list do not impose scalar
+            // context. Expand the group once before checking later slots.
+            let group = x.kind() == "parenthesized_expression" && x.list().len() != 1;
+            if (group || lists::spread_node(x) || x.kind() == "hash") && name != "scalar" {
                 let list = self.list_value(x);
                 positions.expand(args, x, list, resolved);
                 continue;

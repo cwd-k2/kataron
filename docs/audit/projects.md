@@ -77,7 +77,7 @@ We chose the three releases before reading diagnostics. App-CSV and App-pmdeps w
 
 Each case includes the executable and its module. App-rainbarf keeps most logic in the executable. These six files test a smaller range of module interactions than the first round. No application code, OS probes or remote API calls were run.
 
-The combined suite now covers eight applications and 31 files. The CLI detected 11 of the 24 injected defects in plain Perl and 24 with a single annotated boundary per application. A live language server matched the CLI over 136 buffer states, including restored sources and removal of annotations. These counts describe this regression suite only.
+The first two rounds cover eight applications and 31 files. The CLI detected 11 of the 24 injected defects in plain Perl and 24 with a single annotated boundary per application. A live language server matched the CLI over 136 buffer states, including restored sources and removal of annotations. These counts describe this regression suite only.
 
 ### Changes to inference
 
@@ -93,3 +93,29 @@ The ten remaining diagnostics are unresolved obligations. App-CSV needs evidence
 ### Library cross-check
 
 The [CGI survey](survey.md#review-of-list-length-in-cgi) found two former errors that now require evidence. The checker no longer assumes that a list with unknown length is missing all but its first slot. The audit checks both remaining hints at their exact locations.
+
+## Third application review
+
+Compare the revision introducing this section with [75c8d69](https://github.com/cwd-k2/kataron/commit/75c8d69df643399c0a2491fa9450c15bd96d2e99). Run `perl tools/bin/kataron-dev projects --binary target/release/kataron --baseline /path/to/75c8d69/kataron`. The runner checks published releases in temporary directories. It never executes the applications. All upstream changes described below are temporary edits for measurement.
+
+We selected two multi-module distributions and wrote the contracts and three edits per project after reading the source but before inspecting the diagnostics. We froze the analyzer changes before evaluating these inputs. Both releases are now regression cases. The runner gained support for existing errors and repairs in separate files. It checks intermediate states, undo in reverse order and the complete diagnostics in open buffers against a fresh CLI run.
+
+| Release | Files | Boundary | Errors, both modes | Hints, plain / typed | Detected, plain / typed | Buffer states |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| App-CLI 0.52 | 6 | `Command::loc_text` | 0 | 41 / 43 | 1 / 3 | 15 |
+| App-ModuleBuildTiny 0.051 | 3 | `Dist::distfilename` | 2 | 190 / 192 | 1 / 3 | 23 |
+
+The same six edits produced the same detection results on the baseline. Each plain program rejected indexing a string as a record. The annotated programs also rejected a reference passed in place of text and a reference returned instead of text. App-CLI's bad argument is in the inherited call in `Command/Help.pm`, separate from the declaration. Neither application demonstrates an increase in detection from the new guard rules.
+
+### Original findings in App-ModuleBuildTiny
+
+* In `lib/App/ModuleBuildTiny.pm` line 474 the configuration setter assigns scalar `grep` to `$item`. On a match this is a count. Line 476 indexes it as an array reference. A minimal Perl reproduction under strict references failed on both tested interpreters. Binding the first match with a one-slot list repairs this use. The other scalar count near line 535 is only used as a presence test and remains valid.
+* In `Dist.pm` line 48, the numeric comparison uses two file ages. A prior existence test cannot guarantee a subsequent file operation will succeed. The control checks both results for definedness. This finding identifies an unresolved possibility. We observed no filesystem failure in the application.
+
+The first repair leaves the other file's outstanding error intact. Together they remove both errors in either mode. The original files and diagnostics return on undo.
+
+### Coverage and interpretation
+
+The combined suite contains 40 files, 30 injected defects and 174 buffer states. The plain checker detects 10 of 10 misuses, 2 of 10 bad arguments, 1 of 9 changed results and 0 of 1 changed field. With one boundary per distribution it detects all 30. The sample is deliberately constructed around a boundary. These ratios do not estimate real-world recall.
+
+Separate tests isolate the analyzer change. In `tests/workspace.rs`, the definition, wrapper and consumer are in three files. Changing only the definedness guard to a truth test changes the consumer's judgment while preserving an independent error. Reverting the edit restores the result. A fourth file stays outside the rechecked set. [Guarded scalar returns](guarded-returns.md) describes the interpreter comparisons and exclusions.

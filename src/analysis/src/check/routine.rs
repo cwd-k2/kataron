@@ -67,7 +67,7 @@ impl Check<'_> {
             && !f.annotated
             && !self.body.recursive
             && matches!(&f.sig.ret, Union(xs) if xs.contains(&Undef))
-            && self.body.result.defined_after_guard()
+            && !self.body.result.has_scalar_exit()
         {
             f.result_source = self
                 .defined_input(n, block)
@@ -93,41 +93,6 @@ impl Check<'_> {
         self.given = assumptions;
         self.body = outer;
         self.env = env;
-    }
-
-    // Only the parameter prologue may precede the guard. In particular
-    // an intervening assignment could make the tested value unrelated.
-    fn defined_input(&self, sub: Expr<'_>, block: Expr<'_>) -> Option<usize> {
-        let setup = crate::ir::ParameterSetup::read(sub);
-        let body = self.program.instruction(block);
-        let guard = self
-            .program
-            .instruction(*body.inputs.get(setup.statements)?);
-        let [test, exit] = guard.inputs.as_slice() else {
-            return None;
-        };
-        if !matches!(
-            guard.op,
-            Op::Branch {
-                inverted: true,
-                statement: false
-            }
-        ) || exit.kind() != "return_expression"
-            || exit.first().is_some()
-        {
-            return None;
-        }
-        let test = self.program.instruction(*test);
-        let [var] = test.inputs.as_slice() else {
-            return None;
-        };
-        if test.op != Op::Builtin("defined") || var.kind() != "scalar" {
-            return None;
-        }
-        setup
-            .vars
-            .iter()
-            .rposition(|v| self.program.binding(*v) == self.program.binding(*var))
     }
 
     fn prepare_captures(&mut self, nested: bool) {

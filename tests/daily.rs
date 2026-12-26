@@ -1298,3 +1298,135 @@ need([]);
         ["Unchecked", "Unchecked", "TypeMismatch", "TypeMismatch"]
     );
 }
+
+#[test]
+fn forwarded_guards_follow_positions_and_require_a_single_exit() {
+    let r = analyze(
+        r#"
+package Lookup;
+sub label { my ($tag,$key)=@_; return unless defined $key; return 'text' }
+sub inverse { my ($key)=@_; return if !defined $key; 'text' }
+sub block { my $key=shift; unless (defined $key) { return undef } 'text' }
+sub positive { my $key=shift; return if defined $key; 'text' }
+sub other { my $key=shift; unless (defined $key) { return } else { return undef if $key } 'text' }
+package Bridge;
+sub forward { my ($id,$extra)=@_; return Lookup::label('tag',$id) }
+sub twice { my ($unused,$value)=@_; Bridge::forward($value, 0) }
+sub rewrite { my $id=shift; $id=undef; Lookup::label('tag',$id) }
+sub alternative { my $id=shift; return undef if $id; Lookup::label('tag',$id) }
+sub missing { my $id=shift; Lookup::label($id) }
+package main;
+my $a=Bridge::forward(0, 1);
+my $b=Bridge::twice(undef, '');
+my $c=Bridge::twice(0, undef);
+my $d=Bridge::forward(shift, 0);
+my $e=Bridge::rewrite(0);
+my $f=Bridge::alternative(1);
+my $g=Bridge::missing(1);
+my $h=Lookup::inverse('');
+my $i=Lookup::block(0);
+my $j=Lookup::positive(0);
+my $k=Lookup::other('yes');
+my $bad: Int=Bridge::twice(undef, 3);
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$a", "Str"),
+            ("$b", "Str"),
+            ("$h", "Str"),
+            ("$i", "Str"),
+            ("$c", "Str | Undef"),
+            ("$d", "Str | Undef"),
+            ("$e", "Str | Undef"),
+            ("$f", "Str | Undef"),
+            ("$g", "Str | Undef"),
+            ("$j", "Str | Undef"),
+            ("$k", "Str | Undef"),
+        ],
+    );
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
+}
+
+#[test]
+fn guard_specialization_needs_an_unambiguous_argument_slot() {
+    let r = analyze(
+        r#"
+sub label {my ($tag,$key)=@_; return unless defined $key; 'text'}
+sub absent {return unless shift; 'tag'}
+my $nested = label(undef, (undef,1));
+my $short = label(absent(0), 1);
+my $zero = label('tag', 0);
+my $v=1;
+sub first {my ($key,$other)=@_; return unless defined $key; 'text'}
+my $write = first($v, ($v=undef, 2));
+sub need($a: Int,$b: Int,$c: Int) { $c }
+need(1, ('bad',3));
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$nested", "Str | Undef"),
+            ("$short", "Str | Undef"),
+            ("$zero", "Str"),
+            ("$write", "Str | Undef"),
+        ],
+    );
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
+}
+
+// Generate ordinary Perl only. Compare declared scalar result types with the
+// interpreter, including false-but-defined inputs and reversed guard polarity.
+#[test]
+fn guarded_scalar_fragment_agrees_with_perl() {
+    for (guard, defined_guard) in [
+        ("return unless defined $x", true),
+        ("return undef unless defined $x", true),
+        ("return if !defined $x", true),
+        ("unless (defined $x) { return }", true),
+        ("return unless $x", false),
+        ("return if defined $x", false),
+    ] {
+        let mut source = format!(
+            "sub leaf {{my ($x)=@_; {guard}; 'v'}}\n\
+             sub flip {{my ($tag,$x)=@_; return leaf($x)}}\n\
+             sub via {{my $x=shift; flip(9,$x)}}\n"
+        );
+        let mut checks = vec![];
+        for arg in ["undef", "0", "''", "'ok'"] {
+            for call in [
+                format!("leaf({arg})"),
+                format!("flip(9,{arg})"),
+                format!("via({arg})"),
+            ] {
+                let var = format!("$r{}", checks.len());
+                source.push_str(&format!("my {var}={call};\n"));
+                checks.push((var, defined_guard && arg != "undef"));
+            }
+        }
+        let report = analyze(&source);
+        assert!(report.issues().is_empty(), "{guard}: {:?}", report.issues());
+        for (var, _) in &checks {
+            source.push_str(&format!("print defined({var}) ? {var} : '-';\n"));
+        }
+        let run = Command::new("perl").args(["-e", &source]).output().unwrap();
+        assert!(
+            run.status.success(),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        assert_eq!(run.stdout.len(), checks.len());
+        for ((var, certain), observed) in checks.iter().zip(run.stdout) {
+            let ty = if *certain { "Str" } else { "Str | Undef" };
+            types(&report, &[(var, ty)]);
+            assert!(
+                observed == b'v' || (!certain && observed == b'-'),
+                "{guard}: {var} as {ty}"
+            );
+        }
+    }
+}

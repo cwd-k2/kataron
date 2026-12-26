@@ -72,6 +72,8 @@ pub(super) struct Predicates {
 
 #[derive(Default, Clone)]
 pub(super) struct Values {
+    // Only the direct return of this exact call can forward its condition.
+    pub(super) defined_calls: BTreeMap<usize, usize>,
     pub(super) instances: BTreeMap<(usize, usize), index::Instance>,
     pub(super) projections: BTreeMap<(usize, usize), index::Projection>,
 }
