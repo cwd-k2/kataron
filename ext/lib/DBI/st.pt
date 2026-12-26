@@ -1,0 +1,9 @@
+package DBI::st;
+our @EXPORT_OK = qw(Statement Cell);
+def Statement: Type = Self;
+# Standard scalar columns. Drivers returning objects need a local definition.
+def Cell: Type = Str | Num | Undef;
+
+sub fetchrow_array[IO | Exn | State]($self: Self): Context<Cell, Array<Cell>>;
+sub fetchrow_arrayref[IO | Exn | State]($self: Self): ArrayRef<Cell> | Undef;
+sub fetchrow_hashref[IO | Exn | State]($self: Self, $name: Str = undef): HashRef<Cell> | Undef;

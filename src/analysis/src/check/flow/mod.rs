@@ -296,11 +296,8 @@ impl Check<'_> {
             let prior = self.env.clone();
             // Early returns inside either arm are also context-specific.
             let start = self.body.result.count();
-            let list = self.list_value(yes);
-            let list = self
-                .body
-                .result
-                .finish_arm(start, list, lists::list_projection);
+            let list = self.list_arm(yes);
+            let list = self.body.result.finish_arm(start, list, lists::return_list);
             let left = std::mem::replace(&mut self.env, prior.clone());
             let scalar = self.scalar(rest[0]);
             let scalar = self
@@ -401,8 +398,8 @@ impl Check<'_> {
             );
             let list = self.body.result.finish_arm(
                 prior_returns,
-                lists::list_projection(a.clone()),
-                lists::list_projection,
+                lists::return_list(a.clone()),
+                lists::return_list,
             );
             self.merge(base, left, self.env.clone(), &a, &b);
             let result = builtins::contexts(scalar, list);

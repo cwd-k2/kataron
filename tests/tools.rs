@@ -1431,3 +1431,69 @@ fn watched_providers_follow_misses_precedence_and_recreation() {
     assert!(child.wait().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn context_changes_in_open_interfaces_recompute_both_projections() {
+    let dir = std::env::temp_dir().join(format!("kataron-context-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let api = Url::from_file_path(dir.join("Stock.pt"))
+        .unwrap()
+        .to_string();
+    let app = Url::from_file_path(dir.join("order.pl"))
+        .unwrap()
+        .to_string();
+    let original = "package Stock; sub lookup(): Context<Int, Tuple<Str, Int>>;";
+    fs::write(dir.join("Stock.pt"), original).unwrap();
+    let client =
+        "my $units=Stock::lookup();\nmy ($sku,$price)=Stock::lookup();\nmy $required:Int=$price;";
+    let mut msgs = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":Url::from_directory_path(&dir).unwrap().to_string()}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":app,"version":1,"languageId":"perl","text":client}}}),
+    ];
+    for version in 0..3 {
+        if version == 1 {
+            msgs.push(json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":api,"version":1,"languageId":"perl","text":"package Stock; sub lookup(): Context<Str, Tuple<Str, Str>>;"}}}));
+        } else if version == 2 {
+            msgs.push(
+                json!({"method":"textDocument/didClose","params":{"textDocument":{"uri":api}}}),
+            );
+        }
+        for (line, column) in [(0, 5), (1, 11)] {
+            msgs.push(json!({"id":10+version*2+line,"method":"textDocument/hover","params":{"textDocument":{"uri":app},"position":{"line":line,"character":column}}}));
+        }
+    }
+    msgs.push(json!({"id":100,"method":"shutdown","params":null}));
+    msgs.push(json!({"method":"exit","params":null}));
+    for m in &mut msgs {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&msgs);
+    fs::remove_dir_all(dir).unwrap();
+    for (id, want) in [
+        (10, "$units: Int"),
+        (11, "$price: Int"),
+        (12, "$units: Str"),
+        (13, "$price: Str"),
+        (14, "$units: Int"),
+        (15, "$price: Int"),
+    ] {
+        let reply = replies.iter().find(|r| r["id"] == id).unwrap();
+        assert!(
+            reply["result"]["contents"]["value"]
+                .as_str()
+                .is_some_and(|s| s.contains(want)),
+            "{reply}"
+        );
+    }
+    let issues: Vec<_> = replies
+        .iter()
+        .filter(|m| m["params"]["uri"] == app)
+        .map(|m| &m["params"]["diagnostics"])
+        .collect();
+    assert_eq!(issues.len(), 3);
+    assert_eq!(issues[0], &json!([]));
+    assert_eq!(issues[1][0]["code"], "TypeMismatch");
+    assert_eq!(issues[1][0]["range"]["start"]["line"], 2);
+    assert_eq!(issues[2], issues[0]);
+}

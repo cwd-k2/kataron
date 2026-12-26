@@ -39,22 +39,30 @@ impl Emitter<'_> {
             if matches!(t, Unknown | Any) {
                 continue;
             }
-            let v = param
+            let param = param
                 .child("scalar")
-                .ok_or("expected scalar parameter")?
-                .text();
+                .or_else(|| param.child("array"))
+                .ok_or("expected scalar or array parameter")?;
+            let label = param.text();
+            let rest = param.kind() == "array";
+            let value = if rest {
+                let item = format!("$__kataron_item_{start}");
+                before += &format!("for my {item} ({label}) {{ ");
+                item
+            } else {
+                label.to_owned()
+            };
+            let ty = descriptor(t, self.checked)?;
             if let Fn(_) = t {
                 before += &format!(
-                    "{v}={rt}->checked({},{env},'{name} argument {v}',{v}); ",
-                    descriptor(t, self.checked)?
+                    "{value}={rt}->checked({ty},{env},'{name} argument {label}',{value}); "
                 );
-                continue;
+            } else {
+                before += &format!("{rt}->check({ty},{value},{env},'{name} argument {label}'); ");
             }
-            before += &format!(
-                "{rt}->check({},{v},{env},'{} argument {v}'); ",
-                descriptor(t, self.checked)?,
-                name
-            );
+            if rest {
+                before += "} ";
+            }
         }
         for g in &sig.requires {
             if let kataron::types::Judgment::Condition(p) = g {

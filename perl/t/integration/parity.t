@@ -34,4 +34,17 @@ is_deeply $plain, [0, "main::identity\n$file\n6\n1\n1\n4\nmain::delegating\n"
 }
 is_deeply run($program =~ s/use Kataron;/use Kataron qw(:runtime);/r),
     $plain, 'import filter preserves frames and contexts';
+
+my $rest = <<'PL';
+use v5.40;
+use Kataron;
+sub count_items(@items: Int): Int { scalar @items }
+say count_items();
+say count_items(1, 2, 3);
+eval { say count_items(1, 2, 'bad') };
+say "rejected" if $@ =~ /argument \@items expected Int/;
+PL
+runs $rest, "0\n3\n3\n", 'ordinary execution leaves a slurpy parameter unchecked';
+runs $rest =~ s/use Kataron;/use Kataron qw(:runtime);/r,
+    "0\n3\nrejected\n", 'runtime checks every argument, including later slurpy elements';
 done_testing;

@@ -20,10 +20,9 @@ impl Check<'_> {
             }
             plan.target = match (model.signature, model.result) {
                 (Some(sig), inferred) => Target::Checked(Signature {
-                    positional: false,
+                    tail: Tail::Fixed,
                     minimum: sig.args.len(),
                     sig,
-                    variadic: false,
                     inferred: inferred.map(Box::new),
                 }),
                 (None, Some(t)) => Target::Result(t),

@@ -23,6 +23,16 @@ pub(super) fn scalar_projection(t: Ty) -> Ty {
     }
 }
 
+// Raw expression results use Array for a reference. A variable-length
+// list reaches a return edge as Context(_, Array), retaining expansion.
+// Preserve this distinction before the two arms of wantarray are combined.
+pub(super) fn return_list(t: Ty) -> Ty {
+    match t {
+        value @ Array(_) => Tuple(vec![value]),
+        other => list_projection(other),
+    }
+}
+
 // Join alternatives by slot in list context, preserving missing positions.
 // An array reference is one value even if it contains multiple elements.
 pub(super) fn list_projection(t: Ty) -> Ty {
@@ -185,6 +195,10 @@ impl Check<'_> {
             (Tuple(xs), Some(Array(_))) => xs.into_iter().fold(Never, Ty::join).array(),
             (t, _) => t,
         }
+    }
+    pub(super) fn list_arm(&mut self, n: Expr<'_>) -> Ty {
+        let (ty, expands) = self.list_item(n);
+        if expands { ty } else { return_list(ty) }
     }
     pub(super) fn list_value(&mut self, n: Expr<'_>) -> Ty {
         self.list_item(n).0

@@ -2,19 +2,35 @@ package Kataron::Dev::Corpus::Catalog;
 use v5.36;
 use Cwd qw(abs_path);
 use File::Find;
+use File::Path qw(make_path);
+use File::Basename qw(dirname);
 use File::Temp;
 use Kataron::Dev::IO qw(read_file write_file same);
 use JSON::PP qw(decode_json);
 use Kataron::Dev::Corpus::Source qw(dataset member extract);
 use Kataron::Dev::Corpus::Runner qw(check);
-use Kataron::Dev::Corpus::Audit qw(errors);
+use Kataron::Dev::Corpus::Audit qw(errors key);
 
-sub run ($options) {
-    my $lib = abs_path('ext/lib');
-    my $client = abs_path('tests/fixtures/ext/catalog.pl');
-    my $binary = $options->{binary};
-    my @pt;
-    find({no_chdir => 1, wanted => sub { push @pt, $_ if /\.pt$/ }}, $lib);
+# Distributions and packages need not have a one-to-one correspondence.
+sub sources ($cases, $root, $archives) {
+    my %pins = map { $_->{package} => $_ } dataset('releases')->@*;
+    my ($perl) = grep { $_->{url} =~ m{/perl-} } dataset('scripts')->@*;
+    my %loaded;
+    for my $source (map { $_->{sources}->@* } @$cases) {
+        if (my $member = $source->{core}) {
+            my $path = "$root/$source->{file}";
+            make_path(dirname($path));
+            write_file($path, member($perl, $archives, $member));
+        } elsif (!$loaded{$source->{release}}++) {
+            my $pin = $pins{$source->{release}} // die "Missing pin for $source->{release}\n";
+            extract($pin, $root, $archives);
+        }
+    }
+}
+
+sub exercise ($case, $root, $lib, $binary) {
+    my $client = abs_path("tests/fixtures/ext/$case->{client}.pl");
+    my @pt = map { "$lib/$_" } map { $_->{interfaces}->@* } $case->{sources}->@*;
     my $types = sub ($report) {
         return { map { $_->{name} => $_->{type} } grep { $_->{file} eq $client } $report->{types}->@* };
     };
@@ -27,24 +43,34 @@ sub run ($options) {
     same($after, decode_json(read_file($client =~ s/\.pl$/.types.json/r)), 'client types');
     my $known = grep { !/Unchecked/ } values %$before;
     my $count = keys %$after;
-    say "Client declarations complete $known/$count -> $count/$count, Unchecked $raw->{unchecked} -> $typed->{unchecked}";
-    my $root = File::Temp->newdir;
-    for my $case (dataset('releases')->@*) {
-        extract($case, $root, $options->{archives}) if $case->{package} =~ /^(?:Mojo::Collection|HTTP::Status|Module::Runtime)$/;
-    }
-    my ($perl) = grep { $_->{url} =~ m{/perl-} } dataset('scripts')->@*;
-    write_file("$root/lib/HTTP/Tiny.pm", member($perl, $options->{archives}, 'cpan/HTTP-Tiny/lib/HTTP/Tiny.pm'));
-    my @modules;
-    for my $pt (sort @pt) {
-        my $pm = $pt =~ s{^\Q$lib\E}{$root/lib}r =~ s/\.pt$/.pm/r;
+    say "$case->{client} declarations complete $known/$count -> $count/$count, Unchecked $raw->{unchecked} -> $typed->{unchecked}";
+    my (@modules, %expected);
+    for my $source ($case->{sources}->@*) {
+        my $pm = "$root/$source->{file}";
         push @modules, $pm;
         my $original = check($binary, [$pm]);
-        my $paired = check($binary, [$pm, $pt]);
-        same(errors($paired), errors($original), $pm);
-        say "$pm errors $paired->{errors}, Unchecked $original->{unchecked} -> $paired->{unchecked}";
+        my $paired = check($binary, [$pm, map { "$lib/$_" } $source->{interfaces}->@*]);
+        my $expected = errors($original);
+        $expected->{key($pm, @$_)}++ for @{$source->{obligations} // []};
+        same(errors($paired), $expected, $pm);
+        %expected = (%expected, %$expected);
+        say "$pm errors $original->{errors} -> $paired->{errors}, Unchecked $original->{unchecked} -> $paired->{unchecked}";
     }
     my $combined = check($binary, [$client, @modules], \@pt, [$lib]);
-    die "Combined diagnostics\n" if $combined->{errors} || grep { $_->{file} eq $client } $combined->{diagnostics}->@*;
+    same(errors($combined), \%expected, 'combined obligations');
+    die "Combined client diagnostics\n" if grep { $_->{file} eq $client } $combined->{diagnostics}->@*;
     same($types->($combined), $after, 'combined client types');
+}
+
+sub run ($options) {
+    my $lib = abs_path('ext/lib');
+    my $cases = dataset('catalog');
+    my @found;
+    find({no_chdir => 1, wanted => sub { push @found, $_ if /\.pt$/ }}, $lib);
+    my @registered = map { "$lib/$_" } map { $_->{interfaces}->@* } map { $_->{sources}->@* } @$cases;
+    same([sort @found], [sort @registered], 'registered interfaces');
+    my $root = File::Temp->newdir;
+    sources($cases, $root, $options->{archives});
+    exercise($_, $root, $lib, $options->{binary}) for @$cases;
 }
 1;

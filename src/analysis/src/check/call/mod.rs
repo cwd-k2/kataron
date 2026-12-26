@@ -20,7 +20,8 @@ mod splice;
 mod template;
 use super::*;
 use crate::{index::Function, types::Sig};
-use resolve::{Resolution, Signature, Target};
+use arguments::Positions;
+use resolve::{Resolution, Signature, Tail, Target};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -135,7 +136,8 @@ impl Check<'_> {
         if let Some(owner) = plan.owner.as_deref() {
             self.listener_inputs(owner, name, nodes);
         }
-        let Some(spread) = self.arguments(name, nodes, plan.target.signature(), &mut args) else {
+        let Some(positions) = self.arguments(name, nodes, plan.target.signature(), &mut args)
+        else {
             return Never;
         };
         if kind == Kind::Callback
@@ -153,7 +155,7 @@ impl Check<'_> {
             self.out.emit(n.span(), "InvalidDerivation", error);
             return Unknown;
         }
-        if !spread {
+        if matches!(positions, Positions::Exact) {
             if plan.returns_digits {
                 self.body
                     .tests
@@ -182,16 +184,17 @@ impl Check<'_> {
         {
             sig.ret.clone_from(&target.sig.ret);
         }
-        self.finish_call(call, plan, args, spread)
+        self.finish_call(call, plan, args, positions)
     }
 
     fn finish_call(
         &mut self,
         call: Call<'_, '_>,
         plan: Resolution<'_>,
-        args: Vec<(Expr<'_>, Ty)>,
-        spread: bool,
+        mut args: Vec<(Expr<'_>, Ty)>,
+        positions: Positions,
     ) -> Ty {
+        let spread = matches!(positions, Positions::Prefix(_));
         let Call {
             site: n,
             name,
@@ -232,15 +235,16 @@ impl Check<'_> {
                 t
             }
             Target::Checked(mut target) => {
-                if !spread {
-                    if plan.numeric_context
-                        && let Some(class) = plan.owner.as_deref()
-                    {
-                        self.apply_postconditions(n, class, name, &args, &mut target.sig.ret);
-                    }
-                    if let Some(req) = plan.demands {
-                        self.check_demands(n, req, &args, plan.recursive);
-                    }
+                if let Positions::Prefix(count) = positions {
+                    // The suffix was evaluated, but no longer has stable parameter indices.
+                    args.truncate(count);
+                } else if plan.numeric_context
+                    && let Some(class) = plan.owner.as_deref()
+                {
+                    self.apply_postconditions(n, class, name, &args, &mut target.sig.ret);
+                }
+                if let Some(req) = plan.demands {
+                    self.check_demands(n, req, &args, positions, plan.recursive);
                 }
                 self.apply_call(
                     n,

@@ -25,7 +25,13 @@ impl Ty {
     pub fn notation(&self) -> String {
         match self {
             Unknown => "Unchecked".into(),
-            Context(s, l) => format!("scalar {} / list {}", s.notation(), l.notation()),
+            Context(s, l) => {
+                let list = match l.as_ref() {
+                    Array(elem) => format!("Array<{}>", elem.notation()),
+                    other => other.notation(),
+                };
+                format!("scalar {} / list {list}", s.notation())
+            }
             Storage(t) => match &**t {
                 Array(e) => format!("Array<{}>", e.notation()),
                 Hash(e) => format!("Hash<{}>", e.notation()),

@@ -1,5 +1,11 @@
 //! Evaluate each argument exactly once. None means evaluation terminated.
 use super::*;
+#[derive(Clone, Copy)]
+pub(super) enum Positions {
+    Exact,
+    Prefix(usize),
+}
+
 impl Check<'_> {
     pub(super) fn arguments<'s>(
         &mut self,
@@ -7,27 +13,20 @@ impl Check<'_> {
         nodes: &[Expr<'s>],
         resolved: Option<&Signature>,
         args: &mut Vec<(Expr<'s>, Ty)>,
-    ) -> Option<bool> {
-        let mut spread = false;
+    ) -> Option<Positions> {
+        let mut positions = Positions::Exact;
         let mut deferred = vec![];
         for &x in nodes {
             if (lists::spread_node(x) || x.kind() == "hash") && name != "scalar" {
-                if let Tuple(ts) = self.list_value(x) {
-                    args.extend(ts.into_iter().map(|t| (x, t)));
-                    continue;
-                }
-                // An expansion after the entire checked prefix of an
-                // open Perl signature has no arity or positional obligation.
-                if !resolved.is_some_and(|target| {
-                    target.variadic
-                        && args.len() >= target.minimum.max(target.sig.args.len())
-                        && target.sig.requires.is_empty()
-                }) {
-                    spread = true;
-                }
+                let list = self.list_value(x);
+                positions.expand(args, x, list, resolved);
                 continue;
             }
-            let expected = resolved.and_then(|target| target.sig.args.get(args.len()));
+            let expected = if matches!(positions, Positions::Exact) {
+                resolved.and_then(|target| target.parameter(args.len()))
+            } else {
+                None
+            };
             let actual = if x.kind() == "anonymous_array_expression"
                 && matches!(expected, Some(TupleRef(_)))
             {
@@ -73,13 +72,13 @@ impl Check<'_> {
             if actual == Never {
                 return None;
             }
-            let actual = if let Context(_, list) = actual {
-                *list
-            } else {
-                actual
-            };
-            if let Tuple(ts) = actual {
-                args.extend(ts.into_iter().map(|t| (x, t)));
+            if matches!(actual, Context(..) | Tuple(_)) {
+                match lists::list_projection(actual) {
+                    list @ (Tuple(_) | Array(_) | Unknown) => {
+                        positions.expand(args, x, list, resolved)
+                    }
+                    single => args.push((x, single)),
+                }
             } else {
                 args.push((x, actual));
             }
@@ -87,7 +86,7 @@ impl Check<'_> {
         if let Some(Signature { sig, .. }) = resolved {
             for (index, site, cb) in deferred {
                 let mut known = Bindings::new();
-                if !spread {
+                if matches!(positions, Positions::Exact) {
                     for ((_, got), want) in args.iter().zip(&sig.args) {
                         if *got != Unknown {
                             want.bind(got, &mut known);
@@ -102,6 +101,69 @@ impl Check<'_> {
                 args[index].1 = self.closure(site, &params);
             }
         }
-        Some(spread)
+        Some(positions)
+    }
+}
+
+impl Signature {
+    fn parameter(&self, index: usize) -> Option<&Ty> {
+        self.sig.args.get(index).or_else(|| {
+            if self.tail == Tail::Repeated {
+                self.sig.args.last()
+            } else {
+                None
+            }
+        })
+    }
+}
+
+impl Positions {
+    // An absent slot in an exact call is missing. Beyond a spread it may
+    // be present, and is covered by the unresolved expansion instead.
+    pub(super) fn is_determined(self, index: usize) -> bool {
+        match self {
+            Self::Exact => true,
+            Self::Prefix(n) => index < n,
+        }
+    }
+
+    // A finite tuple contributes exact slots. An unbounded list can only
+    // be checked positionally once it reaches a homogeneous or open tail.
+    fn expand<'s>(
+        &mut self,
+        args: &mut Vec<(Expr<'s>, Ty)>,
+        site: Expr<'s>,
+        list: Ty,
+        resolved: Option<&Signature>,
+    ) {
+        if let Tuple(items) = list {
+            args.extend(items.into_iter().map(|t| (site, t)));
+            return;
+        }
+        if matches!(self, Self::Prefix(_)) {
+            return;
+        }
+        if let Some(target) = resolved
+            && target.sig.requires.is_empty()
+            && args.len() >= target.minimum
+        {
+            let count = target.sig.args.len();
+            match target.tail {
+                Tail::Open | Tail::Positional if args.len() >= count => return,
+                // A spread may be empty, so it cannot supply a generic witness.
+                Tail::Repeated
+                    if args.len() >= count.saturating_sub(1) && target.sig.vars.is_empty() =>
+                {
+                    let element = match list {
+                        Array(t) => *t,
+                        _ => Unknown,
+                    };
+                    args.push((site, element));
+                    return;
+                }
+                _ => {}
+            }
+        }
+        *self = Self::Prefix(args.len());
     }
 }

@@ -6,7 +6,7 @@ The CLI and editor check ordinary Perl without building the project. The [langua
 
 The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. Definition packages and version selection remain on the [roadmap](../roadmap/ecosystem.md).
 
-The [optional interface collection](../reference/extensions.md#optional-interface-collection) covers five modules. On the [catalog fixture](../audit/perl-corpus.md#client-and-source-measurements) all 14 client variables have types without unknown components. Independent inference on unmodified sources also tracks direct positional projections into fresh records and arrays, block-local package scalars, and static configuration expressions.
+The [optional interface collection](../reference/extensions.md#optional-interface-collection) covers the five original modules and [DBI](../audit/database.md). On the [catalog fixture](../audit/perl-corpus.md#client-and-source-measurements) all 14 client variables have types without unknown components. Independent inference on unmodified sources also tracks direct positional projections into fresh records and arrays, block-local package scalars, and static configuration expressions.
 
 The [checkout review](../audit/checkout.md) follows an ordinary Perl client through an external declaration and typed pricing. Run `perl tools/bin/kataron-dev boundary` to compare CLI diagnostics and LSP edits, including writes through a list callback.
 

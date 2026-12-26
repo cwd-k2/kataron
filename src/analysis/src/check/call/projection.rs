@@ -254,7 +254,7 @@ impl Check<'_> {
         if plan.recursive
             || target.sig.ret != Unknown
             || args.len() < target.minimum
-            || (!target.variadic && args.len() > target.sig.args.len())
+            || (target.tail == Tail::Fixed && args.len() > target.sig.args.len())
         {
             return;
         }

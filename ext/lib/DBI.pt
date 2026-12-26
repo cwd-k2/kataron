@@ -1,0 +1,5 @@
+package DBI;
+use DBI::db qw(Database);
+# Handle creation can fail even when subsequent method calls are checked.
+sub connect[IO | Exn | State]($class: Str, $dsn: Str | Undef = undef, @options: Any): Database | Undef;
+sub connect_cached[IO | Exn | State]($class: Str, $dsn: Str | Undef = undef, @options: Any): Database | Undef;

@@ -136,6 +136,7 @@ impl Check<'_> {
         call: Expr<'_>,
         demands: &index::Demands,
         args: &[(Expr<'_>, Ty)],
+        positions: Positions,
         recursive: bool,
     ) {
         let mut missing: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
@@ -144,6 +145,9 @@ impl Check<'_> {
                 continue;
             };
             if matches!(ty, Int | Num | Bool) || self.numeric_text(*site) {
+                continue;
+            }
+            if !positions.is_determined(tag.input) {
                 continue;
             }
             let key = args.get(tag.input).map(|a| a.0);
@@ -174,6 +178,9 @@ impl Check<'_> {
         }
         for d in &demands.calls {
             let i = d.source.input;
+            if !positions.is_determined(i) {
+                continue;
+            }
             if let Some((site, ty)) = args.get(i) {
                 let path = self.rebase_path(&d.source, args);
                 let mut op = d.call.clone();

@@ -22,7 +22,11 @@ impl Check<'_> {
         let assumptions = std::mem::replace(&mut self.given, f.sig.requires.clone());
         self.body.definition = Some(name.span().start);
         let infer_result = !f.annotated || n.header().is_some_and(|h| h.result.is_none());
-        if !infer_result {
+        // A paired interface is checked after the body has split the
+        // wantarray branches. No single expected type applies to both.
+        let contextual = !infer_result && matches!(f.sig.ret, Context(..));
+        self.body.result.contextual = contextual;
+        if !infer_result && !contextual {
             self.body.result.expected = Some(f.sig.ret.clone());
         }
 
@@ -38,7 +42,10 @@ impl Check<'_> {
 
         let tail = self.block(block, true);
         self.summarize_inputs(f, name, &params);
-        if infer_result {
+        if contextual {
+            let actual = self.body.result.join_tail(tail);
+            self.check_context_result(name, &f.sig.ret, actual);
+        } else if infer_result {
             index::infer::result_bound(f, self.body.result.join_tail(tail), self.body.recursive);
         }
         if !f.annotated && f.sig.ret == Unknown && !f.widened && !self.body.result.has_scalar_exit()
@@ -146,6 +153,11 @@ impl Check<'_> {
                     self.check_arg(default, &ty, &actual, "default argument")
                 }
                 self.define(var, Some(ty.clone()), ty);
+            } else if let Some(var) = param.child("array")
+                && let Some(elem) = f.sig.args.get(i).filter(|t| **t != Unknown)
+            {
+                let array = elem.clone().array();
+                self.define(var, Some(array.clone()), array);
             }
         }
     }

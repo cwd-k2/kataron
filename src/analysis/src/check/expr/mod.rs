@@ -199,7 +199,11 @@ impl Check<'_> {
             Op::HashRef => self.record(args.to_vec()),
             Op::Return => {
                 let val = n.first();
-                let t = val.map_or(Undef, |e| self.result(e));
+                let t = match val {
+                    Some(e) => self.result(e),
+                    None if self.body.result.contextual => builtins::contexts(Undef, Tuple(vec![])),
+                    None => Undef,
+                };
                 self.check_result(val, n, &t, true);
                 Never
             }

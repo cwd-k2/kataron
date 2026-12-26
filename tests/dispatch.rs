@@ -253,7 +253,7 @@ my @chain = Node->parents;
         .find(|s| s.name == "parents" && s.declaration)
         .unwrap();
     assert!(
-        f.notation().contains("list ArrayRef<Unchecked>"),
+        f.notation().contains("list Array<Unchecked>"),
         "{}",
         f.notation()
     );

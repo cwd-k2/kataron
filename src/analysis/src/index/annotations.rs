@@ -15,6 +15,7 @@ pub struct Annotations {
 }
 impl Annotations {
     pub(crate) fn collect<'a>(
+        path: &str,
         root: Expr<'_>,
         statements: &[(&str, Expr<'_>)],
         lookup: impl std::ops::Fn(&str) -> Option<&'a Names>,
@@ -33,7 +34,8 @@ impl Annotations {
             while let Some((n, mut vars)) = stack.pop() {
                 let at = n.span().start;
                 if let Some(h) = n.header() {
-                    let sig = contract::signature(h, names, &vars);
+                    let sig =
+                        contract::signature(h, names, &vars, crate::source::is_interface(path));
                     if let Ok(s) = &sig {
                         vars.extend_from_slice(&s.vars);
                     }

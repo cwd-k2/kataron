@@ -6,6 +6,8 @@ The [current support page](../current/status.md) describes shipped behavior. The
 
 The [checkout review](../audit/checkout.md) records executable evidence for A1, B1 and C1 and the first List::Util cases of C2. The joint test includes removal and repair in a running editor. Formal soundness, blind evaluation and independent distribution remain open.
 
+The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. Object validators and independent version selection remain open.
+
 ## How to judge progress
 
 Define the expected behavior and its counterexamples before changing the analyzer. Keep the reasoning and the tests together. Use [corpus measurements](../audit/perl-corpus.md#client-and-source-measurements) to locate changes for review. Aggregate counts cannot establish completion. A soundness fix may legitimately expose more uncertainty. Retain the fix and explain the changed sites.

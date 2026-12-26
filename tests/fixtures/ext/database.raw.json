@@ -1,0 +1,9 @@
+{
+   "$amount" : "Unchecked",
+   "$cost" : "Unchecked",
+   "$dbh" : "Object<DBI::db>",
+   "$first" : "Unchecked",
+   "$present" : "Unchecked",
+   "$sku" : "Unchecked",
+   "@row" : "Array<Unchecked>"
+}

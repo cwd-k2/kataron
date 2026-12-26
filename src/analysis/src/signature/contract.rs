@@ -204,7 +204,7 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
     result.extend(p.obligations);
     Ok(result)
 }
-pub fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Sig> {
+pub fn signature(h: &Header, names: &Names, outer: &[String], interface: bool) -> Parse<Sig> {
     let mut binders = vec![];
     let mut derived = vec![];
     for group in &h.binders {
@@ -241,8 +241,15 @@ pub fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Sig> {
             requires.extend(goals(clause, names, &scope)?)
         }
     }
-    let mut parse_type = |s: &str| -> Parse<Ty> {
-        let (ty, goals) = constrained(s, names, &scope)?;
+    let mut parse_type = |s: &str, result: bool| -> Parse<Ty> {
+        let mut p = parser(s, names, &scope);
+        let ty = if interface && result {
+            p.interface_result()?
+        } else {
+            p.contract()?
+        };
+        p.end()?;
+        let goals = p.obligations;
         for goal in goals {
             if !requires.contains(&goal) {
                 requires.push(goal)
@@ -257,14 +264,14 @@ pub fn signature(h: &Header, names: &Names, outer: &[String]) -> Parse<Sig> {
         .args
         .iter()
         .map(|arg| match arg {
-            Some(s) => input(parse_type(s)?),
+            Some(s) => input(parse_type(s, false)?),
             None => Ok(Unknown),
         })
         .collect::<Parse<_>>()?;
     let ret = h
         .result
         .as_ref()
-        .map(|s| parse_type(s))
+        .map(|s| parse_type(s, true))
         .transpose()?
         .unwrap_or(Unknown);
     let effects = h
@@ -292,6 +299,27 @@ fn input(t: Ty) -> Parse<Ty> {
     }
 }
 impl Parser<'_> {
+    // Context is a return convention, never a value that can escape into
+    // a parameter, a record field or a runtime validator.
+    fn interface_result(&mut self) -> Parse<Ty> {
+        let start = self.s;
+        if !self.eat("Context") || !self.eat("<") {
+            self.s = start;
+            return self.contract();
+        }
+        let scalar = input(self.contract()?)?;
+        if matches!(scalar, Tuple(_)) {
+            return Err("Context requires one scalar result".into());
+        }
+        self.need(",")?;
+        let list = match self.contract()? {
+            Storage(t) if matches!(*t, Array(_)) => *t,
+            t @ Tuple(_) => t,
+            _ => return Err("Context requires Array or Tuple in list context".into()),
+        };
+        self.need(">")?;
+        Ok(kataron_types::contexts(scalar, list))
+    }
     fn qualified(&mut self) -> Parse<String> {
         let mut name = self.name()?;
         while self.eat("::") {

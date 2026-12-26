@@ -578,3 +578,271 @@ fn removing_each_catalog_provider_invalidates_only_supported_evidence() {
         assert_eq!(s.reports(), &original, "restored {file}");
     }
 }
+
+#[test]
+fn contextual_results_specialize_per_use_and_check_both_implementation_arms() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Inventory.pt",
+        r#"
+package Inventory;
+our @EXPORT_OK=qw(find tokens);
+sub find[IO](): Context<Int, Tuple<Str, Int>>;
+sub tokens<a: Type>[Pure]($v:a): Context<a, Array<a>>;
+"#
+        .into(),
+    );
+    w.insert(
+        "app.pl",
+        r#"
+use Inventory qw(find tokens);
+my $n=find();
+my ($sku,$count)=find();
+my $word=tokens("red");
+my @ids=tokens(1);
+sub take($a:Str,$b:Int): Int { return $b }
+my $ok=take(find());
+sub discarded {find(); 1}
+sub wrap { return find() }
+my @w=wrap();
+"#
+        .into(),
+    );
+    let good = r#"package Inventory;
+sub find { wantarray ? ("sku",42) : 1 }
+sub tokens { my ($v)=@_; return $v unless wantarray; return ($v,$v); }
+"#;
+    let mut s = w.snapshot();
+    for (text, error) in [
+        (good.to_string(), None),
+        (good.replace(": 1", ": 'oops'"), Some("scalar return")),
+        (good.replace("42", "'oops'"), Some("list return")),
+        (good.replace("($v,$v)", "($v,'oops')"), Some("list element")),
+        (good.to_string(), None),
+    ] {
+        w.insert("Inventory.pm", text);
+        s.update(&w, "Inventory.pm");
+        assert_eq!(s.reports(), &w.analyze());
+        let reports = s.reports();
+        let issues = reports["Inventory.pm"].issues();
+        if let Some(context) = error {
+            assert!(
+                issues
+                    .iter()
+                    .any(|i| i.code == "TypeMismatch" && i.message.contains(context)),
+                "{issues:?}"
+            );
+        } else {
+            assert!(issues.is_empty(), "{issues:?}");
+        }
+        let app = &reports["app.pl"];
+        assert!(app.issues().is_empty(), "{:?}", app.issues());
+        for (name, ty) in [
+            ("$n", "Int"),
+            ("$sku", "Str"),
+            ("$count", "Int"),
+            ("$word", "Str"),
+            ("@ids", "Array<Int>"),
+            ("$ok", "Int"),
+            ("discarded", "[IO]() -> Int"),
+            ("@w", "Tuple<Str, Int>"),
+        ] {
+            inferred(app, name, ty);
+        }
+    }
+}
+
+#[test]
+fn contextual_conventions_do_not_become_storage_or_runtime_contracts() {
+    for result in [
+        "Context<Tuple<Int,Str>, Array<Str>>",
+        "Context<Int, ArrayRef<Int>>",
+        "Context<Void, Tuple<Str>>",
+        "Context<Int>",
+        "Context<Int, Array<Str>> | Undef",
+    ] {
+        let mut w = Workspace::default();
+        w.insert("Local.pt", format!("package Local; sub f(): {result};"));
+        assert!(
+            w.analyze()["Local.pt"]
+                .issues()
+                .iter()
+                .any(|d| d.code == "InvalidSignature"),
+            "{result}"
+        );
+    }
+    for (path, code) in [
+        (
+            "Local.pt",
+            "package Local; sub f($x:Context<Str, Tuple<Int>>): Int;",
+        ),
+        ("app.pl", "sub f(): Context<Str, Tuple<Int>> {1}"),
+    ] {
+        let mut w = Workspace::default();
+        w.insert(path, code.into());
+        assert!(
+            w.analyze()[path]
+                .issues()
+                .iter()
+                .any(|d| d.code == "InvalidSignature")
+        );
+    }
+}
+
+#[test]
+fn flattened_arguments_retain_element_contracts_and_possible_arity() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Source.pt",
+        "package Source; sub values<a: Type>($v:a): Context<a, Array<a>>;".into(),
+    );
+    w.insert(
+        "app.pl",
+        r#"
+sub strings(@items: Str) { my $first=$items[0]; 1 }
+sub pair($x:Str,$y:Str): Int { 1 }
+strings(Source::values('ok'));
+strings(Source::values(42));
+strings('ok', 'fine', 3);
+pair(Source::values('ok'));
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let app = &reports["app.pl"];
+    inferred(app, "$first", "Str | Undef");
+    assert_eq!(
+        app.issues().iter().map(|i| i.code).collect::<Vec<_>>(),
+        ["TypeMismatch", "TypeMismatch", "Unchecked"],
+        "{:?}",
+        app.issues()
+    );
+    assert!(app.issues()[1].message.contains("argument 3"));
+    assert!(app.issues()[2].message.contains("list expansion"));
+}
+
+#[test]
+fn database_rows_keep_missing_values_and_effects() {
+    let mut w = Workspace::default();
+    kataron_project::load(&mut w, Path::new("ext/lib")).unwrap();
+    w.insert("app.pl", include_str!("fixtures/ext/database.pl").into());
+    let reports = w.analyze();
+    let expected: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("fixtures/ext/database.types.json")).unwrap();
+    assert!(reports.values().all(|r| r.issues().is_empty()));
+    for (name, ty) in expected {
+        inferred(&reports["app.pl"], &name, &ty);
+    }
+    w.insert(
+        "app.pl",
+        r#"
+use DBI; use DBI::db qw(Database);
+my $dbh=DBI->connect("dbi:Sponge:");
+die unless defined $dbh;
+my $st=$dbh->prepare("select id,price");
+die unless defined $st;
+my @items=$st->fetchrow_array;
+my $value=$dbh->selectrow_array($st);
+my $price:Int=$items[1];
+my $wrong=$dbh->selectrow_array(42);
+my $refs=$dbh->selectrow_arrayref($st);
+sub discard($db: Database) { $db->selectrow_array("select 1"); 1 }
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let app = &reports["app.pl"];
+    inferred(app, "@items", "Array<Num | Str | Undef>");
+    inferred(app, "$value", "Num | Str | Undef");
+    inferred(app, "$refs", "ArrayRef<Num | Str | Undef> | Undef");
+    inferred(app, "discard", "[Exn | IO | State](Object<DBI::db>) -> Int");
+    assert_eq!(
+        app.issues().iter().map(|i| i.code).collect::<Vec<_>>(),
+        ["TypeMismatch", "TypeMismatch"],
+        "{:?}",
+        app.issues()
+    );
+}
+
+#[test]
+fn list_results_distinguish_an_array_reference_from_its_contents() {
+    for (expr, accepts_ref) in [
+        ("wantarray ? [42] : 0", true),
+        ("return 0 unless wantarray; [42]", true),
+        ("if (wantarray) { return [42] } else { return 0 }", true),
+        ("my @items=(42); wantarray ? @items : 0", false),
+        (
+            "my @items=(42); return 0 unless wantarray; return @items",
+            false,
+        ),
+    ] {
+        for (list, expected) in [
+            ("Tuple<ArrayRef<Int>>", accepts_ref),
+            ("Array<Int>", !accepts_ref),
+        ] {
+            let mut w = Workspace::default();
+            w.insert(
+                "Local.pt",
+                format!("package Local; sub fetch(): Context<Int, {list}>;"),
+            );
+            w.insert("Local.pm", format!("package Local; sub fetch {{ {expr} }}"));
+            let reports = w.analyze();
+            let issues = reports["Local.pm"].issues();
+            if expected {
+                assert!(issues.is_empty(), "{expr} {list} {issues:?}");
+            } else {
+                assert!(
+                    issues.iter().any(|d| d.code == "TypeMismatch"),
+                    "{expr} {list} {issues:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unknown_spread_keeps_obligations_on_the_fixed_prefix() {
+    let mut w = Workspace::default();
+    w.insert(
+        "app.pl",
+        r#"
+sub pair($x:Str, $y:Int): Int { 1 }
+sub notify { my ($sink, $msg) = @_; $sink->send($msg) }
+pair(42, split /,/, $ENV{DATA});
+pair(split(/,/, $ENV{DATA}), 42);
+notify("not an object", split /,/, $ENV{DATA});
+notify(split /,/, $ENV{DATA});
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let issues = reports["app.pl"].issues();
+    // The last 42 can be in either slot. Only the first 42 is certainly wrong.
+    assert_eq!(
+        issues.iter().filter(|i| i.code == "TypeMismatch").count(),
+        1,
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.message.contains("argument 1 of pair")),
+        "{issues:?}"
+    );
+    assert_eq!(
+        issues
+            .iter()
+            .filter(|i| i.message.contains("supports send/1"))
+            .count(),
+        1,
+        "{issues:?}"
+    );
+    assert_eq!(
+        issues
+            .iter()
+            .filter(|i| i.message.contains("list expansion"))
+            .count(),
+        4,
+        "{issues:?}"
+    );
+}

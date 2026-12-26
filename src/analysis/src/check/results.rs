@@ -6,6 +6,7 @@ pub(super) struct Results {
     returns: Vec<Ty>,
     scalar_exit: Option<Ty>,
     pub(super) digits: Option<bool>,
+    pub(super) contextual: bool,
     pub(super) expected: Option<Ty>,
     pub(super) path: Option<index::Projection>,
     pub(super) class: Option<index::Instance>,
@@ -71,8 +72,55 @@ impl Results {
     pub(super) fn join_tail(&self, tail: Ty) -> Ty {
         let result = self.returns.iter().cloned().fold(tail, Ty::join);
         match &self.scalar_exit {
-            Some(scalar) => builtins::contexts(scalar.clone(), result),
+            Some(scalar) => builtins::contexts(scalar.clone(), lists::return_list(result)),
             None => result,
+        }
+    }
+}
+
+impl Check<'_> {
+    // A list is flattened at the boundary. Checking its elements does not
+    // grant write access to an array reference owned by the callee.
+    pub(super) fn check_context_result(&mut self, at: Expr<'_>, expected: &Ty, actual: Ty) {
+        let Context(scalar, list) = expected else {
+            unreachable!()
+        };
+        let (one, many) = match actual {
+            Never => return,
+            Union(arms) => {
+                for arm in arms {
+                    self.check_context_result(at, expected, arm);
+                }
+                return;
+            }
+            Context(s, l) => (lists::scalar_projection(*s), lists::list_projection(*l)),
+            Tuple(items) => (items.last().cloned().unwrap_or(Undef), Tuple(items)),
+            Unknown => (Unknown, Unknown),
+            other => (other.clone(), Tuple(vec![other])),
+        };
+        self.expect(at, scalar, &one, "scalar return");
+        self.check_list_result(at, list, many);
+    }
+
+    fn check_list_result(&mut self, at: Expr<'_>, expected: &Ty, actual: Ty) {
+        match (expected, actual) {
+            (_, Never) => {}
+            (_, Union(arms)) => {
+                for arm in arms {
+                    self.check_list_result(at, expected, arm);
+                }
+            }
+            (Array(want), Array(got)) => self.expect(at, want, &got, "list element"),
+            (Array(want), Tuple(items)) => {
+                for item in items {
+                    self.expect(at, want, &item, "list element");
+                }
+            }
+            (Array(want), got) => self.expect(at, want, &got, "list element"),
+            (Tuple(_), Array(_) | Unknown) => self.expect(at, expected, &Unknown, "list return"),
+            (Tuple(_), got @ Tuple(_)) => self.expect(at, expected, &got, "list return"),
+            (Tuple(_), got) => self.expect(at, expected, &Tuple(vec![got]), "list return"),
+            _ => unreachable!("a list result is an array or tuple"),
         }
     }
 }

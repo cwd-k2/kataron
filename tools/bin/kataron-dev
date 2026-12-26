@@ -23,6 +23,7 @@ my %commands = (
     libraries    => ['Corpus::Libraries', qw(baseline=s lsp survey runs=i requirements-audit=s)],
     interfaces   => ['Corpus::Interfaces'],
     catalog      => ['Corpus::Catalog'],
+    database     => ["Database"],
     boundary     => ['Corpus::Checkout'],
     editor       => ['Corpus::Editor', qw(edits=i budget-ms=f)],
 );

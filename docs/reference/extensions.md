@@ -70,6 +70,14 @@ In a `.pt` file, `Self` names an instance of the declaring package. It says whic
 
 In a declaration such as `sub get($self: Self, $url: Str, $options: HashRef<Any> = undef): Response;`, the trailing `= undef` marks an argument that the caller may omit. A supplied argument is checked against its own type. To accept an explicit `undef`, include `Undef` in that type. No default expression runs. Required positional arguments precede optional ones.
 
+### Context-dependent results
+
+For a named sub, `@items: Str` in the final parameter position checks each remaining argument. In its body `@items` has type `Array<Str>`. Access to an arbitrary index can also return `Undef`. With `:runtime`, even later elements are checked on entry.
+
+A bodyless sub in a `.pt` file may declare `Context<S, L>` as its entire result. For example, `sub lookup[IO](): Context<Int, Tuple<Str, Int>>;` gives an integer to a scalar caller and a string followed by an integer to a list caller. `Context<Str | Undef, Array<Str>>` permits an empty list. A variable-length list can supply a typed slurpy array. A fixed argument count still needs evidence of its length.
+
+The list component must be `Tuple<...>` or `Array<T>`. Use `Tuple<ArrayRef<T>>` for a single array reference. Context is a calling convention restricted to interface results. Parameters, storage, runtime validators and executable sub declarations cannot use it as a value type. Both branches share the same effect annotation. A discarded result retains the effects.
+
 ### Optional interface collection
 
 Check a client from the repository root with `kataron check --strict --types -Iext/lib tests/fixtures/ext/catalog.pl`. For the language server, add the absolute path of `ext/lib` to `PERL5LIB` before starting `kataron lsp`. The collection has no global activation or automatic version selection. Pin the upstream version separately.
@@ -81,6 +89,9 @@ Check a client from the repository root with `kataron check --strict --types -Ie
 | Mojo::URL | Mojolicious 9.55 | Construction, parsing, cloning, absolute URLs and serialization |
 | Mojo::Util | Mojolicious 9.55 | Selected text, escaping, naming, comparison and time functions |
 | Module::Runtime | 0.018 | Module names, specifications, file names and loading helpers |
+| DBI, DBI::db, DBI::st | DBI 1.656 | Connection, statement preparation and single-row reads in scalar, list and void context |
+
+The [database profile](../audit/database.md) assumes numeric, text and NULL columns. Use `kataron check --strict --types -Iext/lib tests/fixtures/ext/database.pl`. Check the connection before dereferencing it. A scalar result may be undefined even when the call succeeded. The profile keeps IO, state and possible exceptions visible, including when the result is ignored.
 
 These are partial contracts. Export lists may mention functions without a signature. They describe which imports are allowed. HTTP::Tiny constructor options remain open. The response status can be text or an integer. The client converts it with `int` before calling the integer predicate. The low-level `request` method can return an exception hash for which only `status` was checked, so the collection makes no record guarantee for that entry point. See the [corpus comparison](../audit/perl-corpus.md#client-and-source-measurements).
 

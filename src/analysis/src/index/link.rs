@@ -26,7 +26,7 @@ pub(crate) fn link<'a>(
         }
         idx.insert(id, f);
     }
-    let annotations = Annotations::collect(root, &statements, |pkg| packages.get(pkg), &[]);
+    let annotations = Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
     let projected = crate::rules::project(rules, path, root, &packages[primary], idx, out);
     let bodies: std::collections::BTreeSet<_> = items
         .iter()

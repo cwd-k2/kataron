@@ -1,0 +1,25 @@
+[
+  {
+    "client": "catalog",
+    "sources": [
+      {"file": "lib/HTTP/Status.pm", "release": "HTTP::Status", "interfaces": ["HTTP/Status.pt"]},
+      {"file": "lib/HTTP/Tiny.pm", "core": "cpan/HTTP-Tiny/lib/HTTP/Tiny.pm", "interfaces": ["HTTP/Tiny.pt"]},
+      {"file": "lib/Module/Runtime.pm", "release": "Module::Runtime", "interfaces": ["Module/Runtime.pt"]},
+      {"file": "lib/Mojo/URL.pm", "release": "Mojo::Collection", "interfaces": ["Mojo/URL.pt"]},
+      {"file": "lib/Mojo/Util.pm", "release": "Mojo::Collection", "interfaces": ["Mojo/Util.pt"]}
+    ]
+  },
+  {
+    "client": "database",
+    "sources": [
+      {
+        "file": "DBI.pm", "release": "DBI::Util::CacheMemory",
+        "interfaces": ["DBI.pt", "DBI/db.pt", "DBI/st.pt"],
+        "obligations": [
+          [581, 5, "Unproven", "cannot establish the effect bound"],
+          [594, 5, "Unproven", "cannot establish the effect bound"]
+        ]
+      }
+    ]
+  }
+]

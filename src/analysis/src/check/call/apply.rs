@@ -16,10 +16,9 @@ impl Check<'_> {
         call: Application<'_, '_>,
     ) -> Ty {
         let Signature {
-            positional,
+            tail,
             minimum: min,
-            sig,
-            variadic,
+            mut sig,
             inferred,
         } = target;
         let Application {
@@ -31,6 +30,11 @@ impl Check<'_> {
         } = call;
         let name = if name.is_empty() { "callback" } else { name };
         if spread {
+            let partial = sig.subst(&Bindings::new());
+            self.check_inputs(name, &args, &partial.args, numeric_context, parameters);
+            if let Some(effects) = &sig.effects {
+                self.observe(n, name, effects);
+            }
             self.body.effects.mark_unknown();
             if !sig.requires.is_empty() {
                 self.out.emit(
@@ -44,9 +48,9 @@ impl Check<'_> {
                 "Unchecked",
                 "argument count depends on list expansion",
             );
-            return sig.ret.subst(&Bindings::new());
+            return partial.ret;
         }
-        if args.len() < min || (!variadic && args.len() > sig.args.len()) {
+        if args.len() < min || (tail == Tail::Fixed && args.len() > sig.args.len()) {
             self.out.emit(
                 n.span(),
                 "ArityMismatch",
@@ -56,6 +60,11 @@ impl Check<'_> {
                     args.len()
                 ),
             )
+        }
+        if tail == Tail::Repeated
+            && let Some(last) = sig.args.last().cloned()
+        {
+            sig.args.resize(args.len().max(sig.args.len()), last);
         }
         // Only the outer signature binds variables. In a callback its
         // free variables are rigid parameters of the enclosing function.
@@ -68,7 +77,7 @@ impl Check<'_> {
             }
             // Reading beyond @_ yields undef. Explicit optional arguments
             // may have a different default, and a spread returned above.
-            if positional {
+            if tail == Tail::Positional {
                 for absent in sig.args.iter().skip(args.len()) {
                     absent.bind(&Undef, &mut bindings);
                 }
@@ -111,30 +120,7 @@ impl Check<'_> {
                 self.out.require(n.span(), goal, &self.given);
             }
         }
-        for (i, ((node, actual), expected)) in args.iter().zip(&applied.args).enumerate() {
-            // An inferred numeric demand can use the same digit evidence as
-            // arithmetic at the call site. Explicit contracts still check storage.
-            if numeric_context
-                && *expected == Num
-                && actual.defined() == *actual
-                && self.numeric_text(*node)
-            {
-                continue;
-            }
-            let specialized;
-            let expected = if let Constraint(base, p) = expected {
-                specialized = Constraint(base.clone(), order::apply(p, parameters, &args));
-                &specialized
-            } else {
-                expected
-            };
-            self.check_arg(
-                *node,
-                expected,
-                actual,
-                &format!("argument {} of {name}", i + 1),
-            )
-        }
+        self.check_inputs(name, &args, &applied.args, numeric_context, parameters);
         for i in mutates {
             if let Some((arg, actual)) = args.get(i) {
                 // The write summary describes named parameters and local
@@ -177,5 +163,39 @@ impl Check<'_> {
             };
         }
         applied.ret
+    }
+
+    fn check_inputs(
+        &mut self,
+        name: &str,
+        args: &[(Expr<'_>, Ty)],
+        expected: &[Ty],
+        numeric_context: bool,
+        parameters: &[String],
+    ) {
+        for (i, ((node, actual), expected)) in args.iter().zip(expected).enumerate() {
+            // An inferred numeric demand can use the same digit evidence as
+            // arithmetic at the call site. Explicit contracts still check storage.
+            if numeric_context
+                && *expected == Num
+                && actual.defined() == *actual
+                && self.numeric_text(*node)
+            {
+                continue;
+            }
+            let specialized;
+            let expected = if let Constraint(base, p) = expected {
+                specialized = Constraint(base.clone(), order::apply(p, parameters, args));
+                &specialized
+            } else {
+                expected
+            };
+            self.check_arg(
+                *node,
+                expected,
+                actual,
+                &format!("argument {} of {name}", i + 1),
+            )
+        }
     }
 }

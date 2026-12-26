@@ -1,0 +1,9 @@
+{
+   "$amount" : "Num | Str | Undef",
+   "$cost" : "Num | Str | Undef",
+   "$dbh" : "Object<DBI::db> | Undef",
+   "$first" : "Num | Str | Undef",
+   "$present" : "Num | Str",
+   "$sku" : "Num | Str | Undef",
+   "@row" : "Array<Num | Str | Undef>"
+}

@@ -10,10 +10,18 @@ pub(super) enum Target {
     Result(Ty),
     Checked(Signature),
 }
+// Only an explicit array parameter repeats its element contract.
+// Positional reads from @_ describe a prefix, never the remaining values.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Tail {
+    Fixed,
+    Open,
+    Positional,
+    Repeated,
+}
 pub(super) struct Signature {
-    pub positional: bool,
     pub minimum: usize,
-    pub variadic: bool,
+    pub tail: Tail,
     pub sig: Sig,
     pub inferred: Option<Box<Ty>>,
 }
@@ -55,9 +63,16 @@ impl<'a> Resolution<'a> {
         self.demands = Some(&f.demands);
         self.result_source = f.result_source.as_ref();
         self.target = Target::Checked(Signature {
-            positional: !f.annotated && f.variadic && f.parameters.is_empty(),
+            tail: if !f.variadic {
+                Tail::Fixed
+            } else if !f.annotated && f.parameters.is_empty() {
+                Tail::Positional
+            } else if f.annotated && f.parameters.last().is_some_and(|p| p.starts_with('@')) {
+                Tail::Repeated
+            } else {
+                Tail::Open
+            },
             minimum: f.minimum,
-            variadic: f.variadic,
             sig,
             inferred: None,
         });
@@ -163,9 +178,8 @@ impl<'a> Check<'a> {
             _ => return Target::Open,
         };
         Target::Checked(Signature {
-            positional: false,
+            tail: if variadic { Tail::Open } else { Tail::Fixed },
             minimum: if variadic { 0 } else { sig.args.len() },
-            variadic,
             sig,
             inferred: None,
         })
