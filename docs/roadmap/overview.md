@@ -8,6 +8,34 @@ The [checkout review](../audit/checkout.md) records executable evidence for A1, 
 
 The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. Role composition, framework inheritance and independent version selection remain open.
 
+## Adoption goals
+
+Kataron has two independent acceptance cases. Both use the same type judgments. They differ in which code a team commits to checking strictly. Neither case has passed at project scale yet.
+
+### Build a medium-sized application
+
+Use a complete application with multiple entry points, shared modules, persistence and external calls. An initial test size is 10,000–50,000 lines of application code across 50–200 modules. Record the actual size separately from dependencies and tests.
+
+- Run the application's own tests and strict checking in CI. Require complete inference, no type errors and no unresolved obligations inside the typed application. Inspect exported types for unknown components. Replacing unknowns with `Any` does not establish a contract.
+- Trace external data through validation, domain logic, storage and output. Exercise polymorphic collections, mutable aliases, callbacks, effects and exceptions together. Check that missing data, a bad element and an unexpected write each fail at the appropriate boundary.
+- Change a shared type used by many modules. Verify all affected consumers, restore the type and compare incremental diagnostics and symbols with fresh analysis. Record cold time, peak memory, files rechecked and edit p95. The [one-consumer benchmark](../reviews/editor.md) cannot establish this result.
+
+### Add one feature to a large Perl application
+
+Choose an existing application with an upstream test suite. Keep the existing entry point, build and deployment process. Implement a new feature in Kataron and call it from ordinary Perl. Let it call an existing untyped service. Start with a module and separately test an addition within a mixed file. Existing callers must be able to use the feature without importing Kataron themselves.
+
+| Change to test | Required outcome |
+| --- | --- |
+| An unrelated legacy module already contains unresolved calls | Keep those findings visible. The feature can pass CI without annotating unrelated modules. |
+| The feature introduces a type error or an unresolved obligation inside the selected scope | Fail CI even when the rest of the file or project remains untyped. Report the affected expression in the editor. |
+| The new code consumes an unknown service result | Require evidence before treating it as a domain value. Exercise a malformed response at runtime. A declaration alone cannot justify skipping validation. |
+| An existing Perl caller passes an invalid value to the new API | Report a statically visible mismatch at the caller. Reject an invalid dynamic argument before the feature writes state. |
+| A change to the typed API breaks an unchanged caller | Fail the feature check even when the diagnostic is outside the edited files. Compare against the same checkout before the change. |
+| A dependency, declaration or guard changes | Invalidate affected conclusions and proofs. The editor and CI must agree after removal and repair. |
+| The team expands coverage or rolls back the feature | Check a second module without weakening the first. Restore the original behavior and test results on rollback. |
+
+Track pre-existing findings separately from regressions. A net count can conceal one newly broken caller behind an unrelated repair. Test the transition from the original checkout, through the addition and a breaking edit, to repair and rollback. Report the source changes required outside the feature and any added runtime dependencies.
+
 ## Status after the generated writer review
 
 Keep the three tracks and their ordering. Separate evaluation of contract enforcement from evaluation of inference on unchanged Perl. The [third review](../audit/projects.md#third-application-review) detected all 30 injected defects across the combined suite with one boundary per project. In plain Perl all ten bad uses were detected, but only three of the other 20 edits. A boundary can specify intent that no caller or operation in the program establishes.
@@ -85,6 +113,8 @@ Record both outcomes and every change to errors or hints. Continue to select eva
 **C3. Select and update definitions independently.** Verify version selection, conflicts, provenance and invalidation in CLI and LSP. A clean workspace must reproduce the same selection offline. Defer CPAN packaging. See [distribution and coverage](ecosystem.md).
 
 ## Joint acceptance
+
+Use the checkout example as a focused regression for both [adoption goals](#adoption-goals). Report the two application-scale results separately.
 
 After A1, B1 and C1, exercise one checkout path with an ordinary Perl client, a typed application boundary and an external dependency. Track the amount from a response field through a variable to the order total. Test a missing field, a wrong type, a callback write and a removed declaration. Verify the diagnostic site, hover, definition and repair against a fresh CLI run. Keep the existing [HTTP checkout](../current/status.md#checkout-example) and [editor latency checks](../reviews/editor.md) passing.
 

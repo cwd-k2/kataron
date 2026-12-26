@@ -10,6 +10,12 @@ The [optional interface collection](../reference/extensions.md#optional-interfac
 
 The [checkout review](../audit/checkout.md) follows an ordinary Perl client through an external declaration and typed pricing. Run `perl tools/bin/kataron-dev boundary` to compare CLI diagnostics and LSP edits, including writes through a list callback.
 
+## Partial adoption
+
+The [boundary fixture](https://github.com/cwd-k2/kataron/blob/main/tests/fixtures/checkout/order.pl) calls typed pricing code from an ordinary Perl script without importing Kataron. `kataron check --strict` treats every `Unchecked` diagnostic in the loaded workspace as an error. Selecting fewer inputs can omit callers that depend on the changed API. The [large application acceptance case](../roadmap/overview.md#add-one-feature-to-a-large-perl-application) requires checking those callers while distinguishing unrelated existing findings. This remains open.
+
+Static checking and [runtime validation](../reference/magic.md) are separate. Direct execution with `use Kataron;` alone leaves checks off. Exercise invalid inputs from untyped callers with runtime checks enabled.
+
 ## Small projects
 
 The [B2 review](../audit/projects.md#review-of-the-17-plain-misses) checks 30 deliberate defects across ten distributions and 40 files. Ordinary Perl produces a hard error in 13 cases and an advisory about possible reference stringification in five more. Twelve cases have neither finding. One annotated boundary per distribution detects all 30 as errors. In a [separate App-Rad client](../audit/projects.md#forwarded-boundary-in-app-rad), a fixed argument contract also reaches callers through a direct `@_` wrapper. Run `perl tools/bin/kataron-dev projects` to compare both versions and replay edits in a running language server.
