@@ -50,8 +50,12 @@ depends = ["perl"]
 dir = "perl"
 run = ["../local/perl/bin/perl Makefile.PL", "make"]
 
+[tasks.portable]
+depends = ["build"]
+run = "perl tools/bin/kataron-dev test-portable"
+
 [tasks.test]
-depends = ["build", "test-deps", "lint", "layout"]
+depends = ["portable", "test-deps", "lint", "layout"]
 env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}", KATARON_BIN = "{{config_root}}/target/debug/kataron" }
 run = [
   "perl tools/bin/kataron-dev test-native",

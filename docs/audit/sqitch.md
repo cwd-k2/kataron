@@ -53,6 +53,10 @@ Maximum child RSS was 52,824 KiB. These are end-to-end command measurements with
 
 A separate repeat of the shared edit experiment measured 734 ms cold and 959 ms edit p95. It rechecked 40 files and peaked at 64,512 KiB. Five extra diagnostics appeared on the broken revision and disappeared on repair. This measures agreement with full analysis while the original 2,260 findings remain.
 
-## CI evidence
+## Reproducing the local gate
+
+With an existing Git checkout containing the pinned commit, run `perl tools/bin/kataron-dev sqitch --source ../sqitch`. The local command requires the dependencies listed by upstream for runtime and tests, SQLite, DBD::SQLite, XML::Tiny and YAML::Tiny. Run it only with a trusted checkout. It exports a temporary tree and runs upstream Perl independently of the analyzer. The strict report stays under the Cargo target directory. The temporary source paths in that report expire at process exit.
+
+## Historical CI evidence
 
 The [acceptance run](https://github.com/cwd-k2/kataron/actions/runs/52014408993) executed both jobs on the dedicated branch. The application job passed 7,896 tests in 52 files in 20 seconds. The static job reproduced 27 mismatches, 17 unknown fields and 2,216 unchecked sites. The shared edit added five missing methods and repair restored the initial result. The fresh comparisons passed with 40 files rechecked per edit, 897 ms cold and 699 ms edit p95. Strict checking exited 1, leaving the workflow red and the report available as an artifact.

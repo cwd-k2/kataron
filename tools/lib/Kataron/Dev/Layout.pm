@@ -8,6 +8,8 @@ sub problem ($path) {
     my ($owner, $rest) = split '/', $path, 2;
     return $root{$owner} ? undef : 'unowned root file' unless defined $rest;
     return 'unowned top-level directory' unless $owners{$owner};
+    return 'only documentation deployment belongs in Actions'
+        if $path =~ m{^\.github/workflows/} && $rest ne 'workflows/docs.yml';
     return 'generated output or downloaded archive' if
         $path =~ m{/(?:target|blib|node_modules|__pycache__|\.ruff_cache|\.venv)/|\.(?:vsix|pyc|o|so|tar|gz|xz)$};
     return 'rules belong with examples and fixtures' if $path =~ /\.rules\.json$/ && $path !~ m{^(?:example|tests/fixtures)/};

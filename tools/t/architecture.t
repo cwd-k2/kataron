@@ -3,12 +3,12 @@ use Test::More;
 use Kataron::Dev::Layout;
 use Kataron::Dev::Architecture;
 
-for my $file (qw(Cargo.toml ext/models/web.json src/syntax/native/scan.c perl/t/integration/orders.t tools/hooks/pre-commit tools/hooks/pre-push
+for my $file (qw(.github/workflows/docs.yml Cargo.toml ext/models/web.json src/syntax/native/scan.c perl/t/integration/orders.t tools/hooks/pre-commit tools/hooks/pre-push
         example/extension/kataron.rules.json ext/lib/Net/Client.pt tools/bench/workspace.rs
         tests/fixtures/daily/cost.pl tools/lib/Kataron/Dev/IO.pm tools/t/archive.t)) {
     ok !Kataron::Dev::Layout::problem($file), $file;
 }
-for my $file (qw(kataron.rules.json ext/lib/core.json ext/models/X.pt src/analysis/web.json
+for my $file (qw(.github/workflows/tests.yaml kataron.rules.json ext/lib/core.json ext/models/X.pt src/analysis/web.json
         new-root/model.json src/measure.py editors/vscode/out/kataron.vsix src/demo/kataron.rules.json
         tools/archive.pl tools/hooks/post-checkout tools/lib/Kataron/Runtime.pm)) {
     ok Kataron::Dev::Layout::problem($file), "reject $file";

@@ -10,6 +10,8 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 | `perl` | Build or verify the isolated Magic v2 interpreter under `local/perl`. |
 | `contract` | Generate the Rust, Perl and XS bindings from `perl/contract.json`. Use `--check` for a read-only comparison. |
 | `test-deps` | Prepare the Magic interpreter and build the verified archives in `tools/deps/perl.lock`. Use `--archives DIR` for offline input. |
+| `test-portable` | Clean MakeMaker products and run the portable suite with the invoking Perl. |
+| `sqitch` | Export the pinned commit from `--source DIR`, compare shared edits, preserve the strict report and execute the upstream suite with SQLite. |
 | `test-native` | Build XS and run all native tests with the locked test libraries. Requires the local interpreter and debug CLI. Accepts `--archives DIR`. |
 | `rules` | Generate example rules in a fresh Perl compilation phase. Use `--output PATH` for a disposable copy. |
 | `checkout` | Exercise the CGI over loopback with concurrent retries and competing purchases. |

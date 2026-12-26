@@ -19,21 +19,23 @@ sub snapshot ($tree, $verify) {
     checked(qw(git read-tree), $tree);
     checked(qw(git checkout-index -a), "--prefix=$dir/");
     chdir $dir or die $!;
-    my $ok = eval { $verify->($root); 1 };
+    my $ok = eval { $verify->(); 1 };
     my $error = $@;
     chdir $root or die $!;
     die $error unless $ok;
 }
 
-sub layout () {
-    checked($^X, 'tools/bin/kataron-dev', 'layout');
-    checked($^X, 'tools/bin/kataron-dev', 'architecture');
-    checked(qw(prove -Itools/lib tools/t));
+sub lint ($tree) {
+    snapshot($tree, sub {
+        local $ENV{CARGO_NET_OFFLINE} = 'true';
+        checked($^X, 'tools/bin/kataron-dev', 'layout');
+        checked(qw(cargo fmt --all --check));
+    });
 }
 
 sub pre_commit () {
     chomp(my $tree = capture(qw(git write-tree)));
-    snapshot($tree, sub ($root) { layout() });
+    lint($tree);
 }
 
 sub push_trees ($input) {
@@ -50,13 +52,6 @@ sub push_trees ($input) {
 }
 
 sub pre_push () {
-    for my $tree (push_trees(\*STDIN)) {
-        snapshot($tree, sub ($root) {
-            layout();
-            local @INC = (getcwd() . '/tools/lib', @INC);
-            require Kataron::Dev::RuntimeTests;
-            Kataron::Dev::RuntimeTests::verify($root);
-        });
-    }
+    lint($_) for push_trees(\*STDIN);
 }
 1;

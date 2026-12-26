@@ -16,6 +16,8 @@ my %commands = (
     checkout     => ['Checkout'],
     perl         => ['Interpreter'],
     "test-native" => ["RuntimeTests", "archives=s"],
+    "test-portable" => ["RuntimeTests"],
+    sqitch       => ["Sqitch", "source=s"],
     "test-deps"  => ["TestDeps", "archives=s"],
     rules        => ['ExampleRules', 'output=s'],
     docs         => ['Docs', 'binary=s'],
@@ -47,13 +49,14 @@ my ($module, @spec) = $commands{$command}->@*;
 unshift @spec, qw(binary=s archives=s) if $module =~ /^Corpus::/;
 my %options;
 GetOptionsFromArray(\@ARGV, \%options, @spec) && !@ARGV or die "Invalid $command arguments\n";
-for my $key (qw(binary archives baseline requirements-audit output)) {
+for my $key (qw(binary archives baseline requirements-audit output source)) {
     next unless defined $options{$key};
     $options{$key} = File::Spec->rel2abs($options{$key});
 }
 chdir "$RealBin/../.." or die $!;
 $options{binary} //= abs_path('.') . '/target/release/kataron';
 $| = 1;
+$options{portable} = 1 if $command eq 'test-portable';
 my $path = $module =~ s{::}{/}gr;
 require "Kataron/Dev/$path.pm";
 "Kataron::Dev::$module"->can('run')->(\%options);

@@ -742,39 +742,24 @@ flowchart TD
 
 ## 24 · Build, verification and publication
 
-The repository has separate Rust, Perl and development checks. Push workflows run Depot, portable and native checks and documentation deployment. Sqitch acceptance runs manually and on its dedicated branch. Its strict gate remains open.
+[Local verification](local.md) separates lightweight Git hooks, explicit test commands and documentation publication.
 
 ```mermaid
 flowchart TD
-    A["Repository"]
-    B["Cargo"]
-    C["Rust tests"]
-    D["MakeMaker"]
-    E["Perl tests"]
-    F["Dev tools"]
-    G["Layout and ABI"]
-    H["Depot workflow"]
-    I["Docs workflow"]
-    J["MkDocs"]
-    K["Pages"]
-    A --> B
-    B --> C
-    A --> D
-    D --> E
-    A --> F
-    F --> G
-    A --> H
-    H --> C
-    H --> E
-    A --> L["Sqitch acceptance workflow"]
-    L --> M["Upstream tests"]
-    L --> N["Strict and incremental checks"]
-    A --> I
-    I --> J
-    J --> K
+    A[Staged index] --> C[Disposable tree]
+    B[Outgoing tips] --> C
+    C --> D[Layout and rustfmt]
+    E[Local test] --> F[Portable XS]
+    F --> G[Clean and rebuild Magic XS]
+    G --> H[Rust workspace and Depot]
+    G --> I[Examples and HTTP]
+    E --> J[Architecture and Clippy]
+    K[Local Sqitch command] --> L[SQLite suite]
+    K --> M[Strict and revision oracle]
+    N[Documentation changes] --> O[MkDocs and Pages]
 ```
 
-`Cargo.toml` · `perl/Makefile.PL` · `tools/bin/kataron-dev` · `tools/lib/Kataron/Dev/Docs.pm` · `.github/workflows/depot.yml` · `.github/workflows/docs.yml` · `.github/workflows/sqitch.yml` · `tests/depot.rs`
+`tools/lib/Kataron/Dev/Hooks.pm` · `tools/lib/Kataron/Dev/RuntimeTests.pm` · `tools/lib/Kataron/Dev/Sqitch.pm` · `tools/lib/Kataron/Dev/Docs.pm` · `.github/workflows/docs.yml` · `tests/depot.rs`
 
 ## 25 · Pairing implementation and interface
 

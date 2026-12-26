@@ -23,7 +23,7 @@ chomp(my $tree = capture(qw(git write-tree)));
 write_file('src/input.rs', 'fn main() {}');
 write_file('src/missing.md', 'unstaged');
 eval {
-    Kataron::Dev::Hooks::snapshot($tree, sub ($dir) {
+    Kataron::Dev::Hooks::snapshot($tree, sub {
         ok !-e 'src/missing.md', 'untracked file cannot mask a missing target';
         Kataron::Dev::Layout::run({});
     });
@@ -36,7 +36,7 @@ checked(qw(git add src/input.rs));
 my $good = capture(qw(git write-tree));
 chomp $good;
 write_file('src/input.rs', 'include_str!("broken.md");');
-Kataron::Dev::Hooks::snapshot($good, sub ($dir) {
+Kataron::Dev::Hooks::snapshot($good, sub {
     Kataron::Dev::Layout::run({});
     is read_file('src/input.rs'), 'fn main() {}', 'ignore broken unstaged edit';
 });

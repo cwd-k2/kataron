@@ -40,6 +40,7 @@ nav:
       - Verification: development/verification.md
   - Reviews:
       - Package contracts and system diagrams: reviews/packages.md
+      - Local verification and analysis boundaries: reviews/local.md
       - Construction and revisions: reviews/construction.md
       - Editor: reviews/editor.md
   - Audit:
