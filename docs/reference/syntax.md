@@ -241,6 +241,8 @@ Run this example with Mouse installed and the Perl `class` feature enabled. The 
 
 The true branch of `isa` selects the matching class. The remaining alternatives flow into the false branch. A missing return for a remaining class in a typed function is reported as `NonExhaustive`. Use `match` with quoted, fully qualified class names for exact package dispatch.
 
+An annotated reader with no explicit arguments can be called on a union when every arm has a compatible receiver and a known return type. The checker specializes each signature and combines the return types and effects. Narrow first for methods with required arguments, mutations or outstanding premises. An explicitly typed match handler must accept the object for its arm.
+
 ## Named and anonymous functions
 
 ```kataron

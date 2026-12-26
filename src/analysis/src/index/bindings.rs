@@ -46,6 +46,7 @@ pub(crate) fn bind<'a>(
     let statements = root.module_items();
     let items = declarations(root, &statements);
     let mut packages = BTreeMap::new();
+    let referenced = classes::referenced(root, libs);
     for pkg in std::iter::once("main").chain(
         statements
             .iter()
@@ -57,7 +58,7 @@ pub(crate) fn bind<'a>(
         }
         let mut names = extension::imports(root, pkg, libs, out);
         rules.imports(root, pkg, &mut names, out);
-        classes::import(root, pkg, libs, &mut names);
+        classes::import(pkg, libs, &referenced, &mut names);
         packages.insert(pkg.to_owned(), names);
     }
     for &(pkg, n) in &items {
@@ -82,7 +83,6 @@ pub(crate) fn bind<'a>(
         }
     }
 
-    classes::layouts(path, &items, &mut packages, out);
     Bindings {
         packages,
         items,

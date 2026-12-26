@@ -1,5 +1,7 @@
 # Architecture
 
+The [package review and structural diagrams](../reviews/packages.md) trace source discovery, binding, inference, execution, incremental changes and verification.
+
 Use the [architecture review guide](architecture-review.md) to check how these responsibilities change during development.
 
 The Rust library is the only static checker. The Perl distribution links the shared C scanner into a small XS extension. The Rust library builds that scanner independently through Cargo. The extension has no Rust dependency. Static analysis never imports the program it reads.
@@ -141,7 +143,7 @@ Paths in each table are relative to the indicated directory.
 | `index/bindings.rs` and `index/link.rs` | Bind static declarations and link executable routines in separate phases |
 | `index/annotations.rs` | Resolve annotations in package and lexical binder scope, preserving implicit slots |
 | `report.rs` | Provide read-only queries over diagnostics, symbols, storage and proofs |
-| `index/` | Package and function indexing. `contract.rs` collects aliases, `classes.rs` binds instance types and layouts, and `classes/attributes.rs` projects field declarations into method signatures |
+| `index/` | Package and function indexing. `contract.rs` collects aliases, `classes.rs` binds package identities, `classes/layouts.rs` owns private representations, `classes/attributes.rs` reads fields and `classes/members.rs` merges member projections with provider results |
 | `index/generated.rs` | Index static builder declarations from `ext/models/providers.json` separately from ordinary package functions |
 | `index/hierarchy.rs` | Collect literal parents and MRO preferences, select an order and record reads of inherited and missing methods |
 | `index/hierarchy/order.rs` | Compute depth-first and C3 linearizations independently and reject cycles or inconsistent precedence |

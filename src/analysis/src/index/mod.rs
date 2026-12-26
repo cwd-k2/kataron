@@ -92,6 +92,7 @@ pub(crate) use link::link;
 pub(crate) struct Scope<'a> {
     pub sites: Vec<(&'a str, Expr<'a>)>,
     pub annotations: Annotations,
+    pub layouts: std::sync::Arc<classes::Layouts>,
     pub packages: BTreeMap<String, Names>,
     pub blocked: std::collections::BTreeSet<(usize, String)>,
     pub hierarchy: std::sync::Arc<hierarchy::Hierarchy>,

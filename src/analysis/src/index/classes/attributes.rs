@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 pub(crate) fn framework(name: &str) -> bool {
     providers::PROVIDERS.attributes.contains_key(name)
 }
-struct Attribute<'a> {
+pub(super) struct Attribute<'a> {
     name: &'a str,
     input: Option<&'a str>,
     reader: Option<&'a str>,
@@ -15,12 +15,9 @@ struct Attribute<'a> {
     initialized: bool,
     ty: Ty,
 }
-fn field<'a>(node: Expr<'a>, names: &Names) -> Option<Attribute<'a>> {
+pub(super) fn field<'a>(node: Expr<'a>, annotations: &Annotations) -> Option<Attribute<'a>> {
+    let scalar = node.native_field()?;
     let var = node.field("left").unwrap_or(node);
-    if var.kind() != "variable_declaration" || !var.text().starts_with("field ") {
-        return None;
-    }
-    let scalar = var.child("scalar")?;
     let name = scalar.text().strip_prefix('$')?;
     let mut a = Attribute {
         name,
@@ -29,9 +26,7 @@ fn field<'a>(node: Expr<'a>, names: &Names) -> Option<Attribute<'a>> {
         writer: None,
         required: node.field("right").is_none(),
         initialized: true,
-        ty: names
-            .get(&format!("#field:{}", scalar.text()))
-            .map_or(Unknown, |d| d.body.clone()),
+        ty: annotations.variable(scalar.span().start).unwrap_or(Unknown),
     };
     if let Some(attrs) = var.child("attrlist") {
         for attr in attrs.children() {
@@ -45,7 +40,7 @@ fn field<'a>(node: Expr<'a>, names: &Names) -> Option<Attribute<'a>> {
     }
     Some(a)
 }
-fn literal_attr<'a>(
+pub(super) fn literal_attr<'a>(
     call: Expr<'a>,
     names: &Names,
     named_constraints: bool,
@@ -118,119 +113,39 @@ fn literal_attr<'a>(
             _ => return None,
         }
     }
-    if a.ty == Unknown && fields(names).and_then(|f| f.get(name)).is_none() {
-        return None;
-    }
     Some(a)
 }
-pub(in crate::index) fn members(
-    path: &str,
-    statements: &[(&str, Expr<'_>)],
-    packages: &BTreeMap<String, Names>,
-    idx: &mut Index,
-    out: &mut Report,
-    projected: &mut BTreeSet<usize>,
-) {
-    let mut constructors = BTreeMap::<&str, Fields>::new();
-    let mut native = BTreeSet::new();
-    let mut frameworks = BTreeMap::new();
-    let mut custom = BTreeSet::new();
-    for &(pkg, n) in statements {
-        if n.native_class() {
-            native.insert(pkg);
-            constructors.entry(pkg).or_default();
-        }
-        if n.kind() == "use_statement"
-            && let Some(model) = providers::PROVIDERS.attributes.get(n.get("module"))
-        {
-            frameworks.insert(pkg, model);
-        }
-        if n.get("name") == "BUILDARGS" {
-            custom.insert(pkg);
-        }
-        if n.kind() != "expression_statement" {
-            continue;
-        }
-        let Some(call) = n.first() else { continue };
-        if frameworks.contains_key(pkg) && finalizes_class(call) {
-            projected.insert(call.span().start);
-            continue;
-        }
-        let names = &packages[pkg];
-        let Some(class) = names.get("__PACKAGE__") else {
-            continue;
-        };
-        let at = call.span().start;
-        let attr = if native.contains(pkg) {
-            field(call, names)
-        } else if frameworks.contains_key(pkg) {
-            if call.get("function") == "extends"
-                && call
-                    .field("arguments")
-                    .and_then(extension::literal)
-                    .is_some()
-            {
-                projected.insert(at);
-                continue;
-            }
-            if call.get("function") != "has" {
-                continue;
-            }
-            literal_attr(call, names, frameworks[pkg].named_constraints)
-        } else {
-            continue;
-        };
-        let Some(mut a) = attr else { continue };
-        if let Some((ty, _)) = fields(names).and_then(|fs| fs.get(a.name)) {
-            if a.ty != Unknown && a.ty != *ty {
+impl Attribute<'_> {
+    pub(super) fn resolve_type(
+        &mut self,
+        layouts: &Layouts,
+        pkg: &str,
+        call: Expr<'_>,
+        out: &mut Report,
+    ) -> bool {
+        if let Some((ty, _)) = layouts.fields(pkg).and_then(|fs| fs.get(self.name)) {
+            if self.ty != Unknown && self.ty != *ty {
                 out.emit(
                     call.span(),
                     "TypeMismatch",
-                    format!("conflicting attribute type for {}", a.name),
+                    format!("conflicting attribute type for {}", self.name),
                 )
             }
-            a.ty = ty.clone()
+            self.ty = ty.clone()
+        } else if self.ty == Unknown && !layouts.is_native(pkg) {
+            return false;
         }
-        // Check agreement even if an explicit rule installed the accessor.
-        if !projected.insert(at) {
-            continue;
-        }
-        a.install(path, call.span(), pkg, class, idx, &mut constructors);
+        true
     }
-    for (pkg, fields) in constructors {
-        if custom.contains(pkg) {
-            continue;
-        }
-        let Some(class) = packages[pkg].get("__PACKAGE__") else {
-            continue;
-        };
-        let binding = idx.entry(format!("#named:{pkg}::new")).or_insert_with(|| {
-            let mut f = objects::binding(path, 0..0);
-            f.generated = Some(Accessor::Constructor);
-            f.sig.args = vec![Record(Fields::new())];
-            f.sig.ret = class.body.clone();
-            f
-        });
-        if binding.generated == Some(Accessor::Constructor)
-            && let Some(Record(inputs)) = binding.sig.args.first_mut()
-        {
-            binding.sig.vars = class.params.clone();
-            for (name, ty) in fields {
-                inputs.entry(name).or_insert(ty);
-            }
-        }
-    }
-}
 
-impl Attribute<'_> {
-    fn install<'p>(
+    pub(super) fn install(
         self,
         path: &str,
         span: crate::Span,
-        pkg: &'p str,
+        pkg: &str,
         class: &Definition,
         idx: &mut Index,
-        constructors: &mut BTreeMap<&'p str, Fields>,
+        inputs: &mut Fields,
     ) {
         let a = self;
         let mut template = objects::binding(path, span);
@@ -239,10 +154,7 @@ impl Attribute<'_> {
         template.sig.implicit_args = false;
         template.sig.vars = class.params.clone();
         if let Some(input) = a.input {
-            constructors
-                .entry(pkg)
-                .or_default()
-                .insert(input.into(), (a.ty.clone(), !a.required || a.initialized));
+            inputs.insert(input.into(), (a.ty.clone(), !a.required || a.initialized));
         }
         if let Some(reader) = a.reader {
             let mut f = template.clone();
@@ -269,13 +181,4 @@ impl Attribute<'_> {
             idx.insert(format!("#method:{pkg}::{writer}"), f);
         }
     }
-}
-fn finalizes_class(call: Expr<'_>) -> bool {
-    call.get("method") == "make_immutable"
-        && call.field("invocant").is_some_and(|meta| {
-            meta.get("method") == "meta"
-                && meta.get("invocant") == "__PACKAGE__"
-                && meta.field("arguments").is_none()
-        })
-        && call.field("arguments").is_none()
 }

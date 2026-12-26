@@ -42,7 +42,7 @@ impl Annotations {
                 let at = n.span().start;
                 if let Some(h) = n.header() {
                     let local;
-                    let scope = if h.result.as_deref() == Some("__CLASS__")
+                    let scope = if h.returns_receiver()
                         || h.args
                             .first()
                             .is_some_and(|t| t.as_deref() == Some("__CLASS__"))

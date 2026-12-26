@@ -31,6 +31,11 @@ fn bind<'a>(
         });
     }
 
+    let mut layouts = index::classes::Layouts::default();
+    for (path, bound) in &bindings {
+        layouts.collect(path, bound, reports.entry(path.clone()).or_default());
+    }
+    libraries.layouts = Arc::new(layouts);
     (libraries, bindings)
 }
 

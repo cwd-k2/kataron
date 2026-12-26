@@ -22,9 +22,7 @@ impl Check<'_> {
         let assumptions = std::mem::replace(&mut self.given, f.sig.requires.clone());
         self.body.definition = Some(name.span().start);
         self.body.native_method = n.native_method();
-        self.body.late_result = n
-            .header()
-            .is_some_and(|h| h.result.as_deref() == Some("__CLASS__"));
+        self.body.late_result = n.returns_receiver();
         let infer_result = !f.annotated || n.header().is_some_and(|h| h.result.is_none());
         // A paired interface is checked after the body has split the
         // wantarray branches. No single expected type applies to both.
@@ -193,15 +191,13 @@ impl Check<'_> {
                 self.bind_arguments(name, &inputs);
             }
         }
+        // Native method signatures omit the receiver in Perl, but dispatch
+        // and mutation summaries use the full argument list.
         for (i, param) in params.iter().enumerate() {
+            let i = i + usize::from(n.native_method());
             if let Some(var) = param.child("scalar") {
-                let ty = f
-                    .sig
-                    .args
-                    .get(i + usize::from(n.native_method()))
-                    .cloned()
-                    .unwrap_or(Unknown);
-                if i == 0 && !n.native_method() {
+                let ty = f.sig.args.get(i).cloned().unwrap_or(Unknown);
+                if i == 0 {
                     self.body.params.invocant = Some(var.span().start);
                 }
                 if ty == Unknown && param.field("default").is_none() {
@@ -230,9 +226,16 @@ impl Check<'_> {
                     .flow
                     .writes
                     .contains(&p.child("scalar")?.span().start)
-                    .then_some(i)
+                    .then_some(i + usize::from(self.body.native_method))
             })
             .collect();
+        if self.body.native_method
+            && (!self.body.flow.stores.is_disjoint(&self.field_sites)
+                || !self.body.flow.writes.is_disjoint(&self.field_sites))
+        {
+            f.mutates.insert(0);
+            self.observe(name, "field write", &Effects::label("State"));
+        }
         f.mutates.extend(
             self.body
                 .params

@@ -246,6 +246,20 @@ impl<'a> Expr<'a> {
     pub fn native_class(self) -> bool {
         self.node.kind() == "class_statement"
     }
+    /// Return the declared field, independently of an optional initializer.
+    pub fn native_field(self) -> Option<Self> {
+        let decl = self.field("left").unwrap_or(self);
+        if decl.kind() == "variable_declaration"
+            && decl.text().split_whitespace().next() == Some("field")
+        {
+            decl.child("scalar")
+        } else {
+            None
+        }
+    }
+    pub fn returns_receiver(self) -> bool {
+        self.header().is_some_and(Header::returns_receiver)
+    }
     pub fn native_method(self) -> bool {
         self.node.kind() == "method_declaration_statement"
     }

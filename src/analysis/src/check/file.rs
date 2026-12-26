@@ -12,6 +12,8 @@ pub(crate) fn file(
 ) -> (Index, BTreeSet<String>) {
     let mut updates = Index::new();
     let mut c = Check {
+        field_sites: Default::default(),
+        layouts: &scope.layouts,
         catalog: kataron_models::catalog::Catalog::bundled(),
         annotations: &scope.annotations,
         path,
@@ -48,6 +50,14 @@ pub(crate) fn file(
             vec![item]
         };
         for (i, n) in stmts.iter().copied().enumerate() {
+            if n.kind() == "expression_statement"
+                && c.layouts.is_native(&c.pkg)
+                && let Some(node) = n.first()
+                && let Some(field) = node.native_field()
+            {
+                c.declare_field(field, node.field("right"));
+                continue;
+            }
             match n.kind() {
                 "package_statement" if n.child("block").is_none() => {
                     c.pkg = n.get("name").into();
@@ -121,6 +131,24 @@ pub(crate) fn file(
 }
 
 impl Check<'_> {
+    /// Use a normal lexical slot so bound checks, captures and shadowing
+    /// share the same rules as local variables. The default runs per object.
+    fn declare_field(&mut self, field: Expr<'_>, default: Option<Expr<'_>>) {
+        let declared = self.annotation(field).or_else(|| {
+            self.layouts
+                .fields(&self.pkg)?
+                .get(field.text().strip_prefix('$')?)
+                .map(|(ty, _)| ty.clone())
+        });
+        let initial = default.map(|v| self.scalar(v));
+        if let (Some(want), Some(value), Some(site)) = (&declared, &initial, default) {
+            self.check_arg(site, want, value, "field initializer");
+        }
+        let ty = declared.clone().or(initial).unwrap_or(Unknown);
+        self.field_sites.insert(field.span().start);
+        self.define(field, declared, ty);
+    }
+
     fn imports_from(&mut self, n: Expr<'_>, scope: &index::Scope<'_>) {
         self.import_instance(n);
         let module = n.get("module");

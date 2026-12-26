@@ -11,6 +11,11 @@ pub struct Header {
     pub premises: Vec<String>,
     pub args: Vec<Option<String>>,
 }
+impl Header {
+    pub fn returns_receiver(&self) -> bool {
+        self.result.as_deref() == Some("__CLASS__")
+    }
+}
 #[derive(Clone, Default)]
 pub struct Contracts {
     pub subs: BTreeMap<usize, Header>,

@@ -272,10 +272,19 @@ impl<'a> Check<'a> {
             self.receiver(receiver, &recv)
         };
 
-        if nodes.is_empty() && matches!(recv, Union(_)) && self.boolean_cases(&recv, name).is_some()
+        if nodes.is_empty()
+            && let Some(cases) = self.union_readers(&recv, name)
         {
-            self.body.effects.mark_unknown();
-            return Some(Bool);
+            let mut result = Never;
+            for (_, sig) in cases {
+                if let Some(effects) = sig.effects {
+                    self.observe(n, name, &effects)
+                } else {
+                    self.body.effects.mark_unknown()
+                }
+                result = result.join(sig.ret);
+            }
+            return Some(result);
         }
         plan.interface = pkg.as_deref().and_then(|cls| self.api_method(cls, name));
         plan.key = pkg.as_ref().map(|pkg| qualify(pkg, name));

@@ -9,7 +9,7 @@ impl Emitter<'_> {
         if self.native
             && n.kind() == "variable_declaration"
             // Perl class fields accept only field attributes, not lexical Magic.
-            && !n.text().starts_with("field ")
+            && n.native_field().is_none()
             && let Some(v) = n
                 .field("variable")
                 .filter(|v| v.kind() == "scalar" && v.contract().is_some())

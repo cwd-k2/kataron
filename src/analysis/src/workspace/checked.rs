@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub struct Checked<'a> {
     pub docs: &'a BTreeMap<String, Document>,
     pub reports: &'a Reports,
+    pub(super) layouts: &'a index::classes::Layouts,
     pub(super) resolved: &'a Index,
     pub(super) batch: &'a inference::Batch<'a>,
 }
@@ -40,15 +41,7 @@ impl<'a> Checked<'a> {
     /// Only an explicit hash layout supports structural validation. Native
     /// class fields and external interfaces have opaque representations.
     pub fn layout(&self, name: &str, args: &[crate::types::Ty]) -> Option<crate::types::Ty> {
-        self.batch.scopes.values().find_map(|scope| {
-            let names = scope.packages.get(name)?;
-            if names.contains_key("#native") {
-                return None;
-            }
-            let params = &names.get("#layout")?.params;
-            let map = params.iter().cloned().zip(args.iter().cloned()).collect();
-            Some(names.get("#fields")?.body.subst(&map))
-        })
+        self.layouts.hash_layout(name)?.specialize(args)
     }
 
     /// Source bodies keep their own locations even when a .pt supplies the

@@ -31,6 +31,7 @@ impl Snapshot {
                 &mut next,
                 &mut report,
                 bound,
+                &self.libraries.layouts,
                 &ws.rules,
             );
             (scope, report)
@@ -240,7 +241,15 @@ impl Snapshot {
                 let bound = bindings.remove(path).unwrap_or_else(|| {
                     index::bind(path, doc.root(), out, &self.libraries, &ws.rules)
                 });
-                index::link(path, doc.root(), &mut declarations, out, bound, &ws.rules)
+                index::link(
+                    path,
+                    doc.root(),
+                    &mut declarations,
+                    out,
+                    bound,
+                    &self.libraries.layouts,
+                    &ws.rules,
+                )
             };
             scope.hierarchy = self.hierarchy.clone();
             scope.defaults = self.defaults.clone();

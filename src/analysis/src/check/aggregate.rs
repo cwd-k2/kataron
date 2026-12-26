@@ -230,9 +230,13 @@ impl Check<'_> {
             self.scalar(base)
         };
         if container.class_name() == Some(self.pkg.as_str())
-            && let Some(layout) = self.names.get("#fields")
+            && let Some(layout) = self.layouts.hash_layout(&self.pkg)
+            && let Some(fields) = layout.specialize(match &container {
+                Generic(_, args) => args,
+                _ => &[],
+            })
         {
-            container = layout.body.clone()
+            container = fields;
         }
         if (flexible || base.kind() == "array_element_expression" && !self.env.contains_key(&root))
             && !direct

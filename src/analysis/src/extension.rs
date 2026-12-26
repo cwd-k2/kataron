@@ -16,6 +16,7 @@ pub(crate) struct Library {
 #[derive(Default)]
 pub(crate) struct Libraries {
     pub classes: Names,
+    pub layouts: std::sync::Arc<index::classes::Layouts>,
     pub modules: BTreeMap<String, Library>,
 }
 impl Libraries {

@@ -280,18 +280,12 @@ impl Check<'_> {
                         index::Instance::Fixed(name) => name.as_str(),
                         index::Instance::Invocant => &self.pkg,
                     };
-                    if let Some(class) = self.names.get(pkg).or_else(|| {
-                        (pkg == self.pkg)
-                            .then(|| self.names.get("#layout"))
-                            .flatten()
-                    }) {
-                        let mut substitutions = Bindings::new();
-                        if let Some(layout) = self.idx.get(&format!("#layout:{pkg}")) {
-                            layout.sig.ret.bind(&target, &mut substitutions);
-                            let layout = layout.sig.ret.subst(&substitutions);
-                            self.check_arg(args[0], &layout, &target, "blessed fields");
+                    if let Some(layout) = self.layouts.hash_layout(pkg) {
+                        let (instance, fields) = layout.construct(&target);
+                        if let Some(fields) = fields {
+                            self.check_arg(args[0], &fields, &target, "blessed fields");
                         }
-                        return Some(class.body.subst(&substitutions));
+                        return Some(instance);
                     }
                 }
                 Some(target)

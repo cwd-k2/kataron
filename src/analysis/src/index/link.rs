@@ -6,27 +6,24 @@ pub(crate) fn link<'a>(
     idx: &mut Index,
     out: &mut Report,
     bound: Bindings<'a>,
+    layouts: &std::sync::Arc<classes::Layouts>,
     rules: &'a crate::rules::Rules,
 ) -> Scope<'a> {
     let Bindings {
-        mut packages,
+        packages,
         items,
         statements,
     } = bound;
-    classes::native_fields(&statements, &mut packages, out);
-    for (pkg, ns) in &packages {
-        if let Some(layout) = ns.get("#fields")
-            && !ns.contains_key("#native")
-        {
-            let mut binding = objects::binding(path, 0..0);
-            binding.sig.ret = layout.body.clone();
-            idx.insert(format!("#layout:{pkg}"), binding);
-        }
-    }
     let annotations = Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
     let (mut projected, pending) =
         crate::rules::project(rules, path, &statements, &packages, idx, out);
-    classes::members(path, &statements, &packages, idx, out, &mut projected);
+    classes::Members {
+        path,
+        packages: &packages,
+        layouts,
+        annotations: &annotations,
+    }
+    .project(&statements, idx, out, &mut projected);
     for span in pending {
         if projected.insert(span.start) {
             out.emit(span, "Unchecked", "no matching declaration rule");
@@ -120,7 +117,7 @@ pub(crate) fn link<'a>(
         if !explicit_effects && n.field("body").is_some() {
             sig.effects = Some(Default::default());
         }
-        let dynamic = n.header().and_then(|h| h.result.as_deref()) == Some("__CLASS__");
+        let dynamic = n.returns_receiver();
         if dynamic && !n.native_method() && ps.first().and_then(|p| p.child("scalar")).is_none() {
             out.emit(name.span(), "InvalidType", "__CLASS__ requires a receiver");
         }
@@ -130,7 +127,7 @@ pub(crate) fn link<'a>(
                 minimum += 1;
             } else if let Some(receiver) = ps.first().and_then(|p| p.first())
                 && let Some(t @ Unknown) = sig.args.first_mut()
-                && (typed || packages[pkg].contains_key("#fields"))
+                && (typed || layouts.fields(pkg).is_some())
             {
                 match receiver.text() {
                     "$self" => *t = class.body.clone(),
@@ -192,6 +189,7 @@ pub(crate) fn link<'a>(
     Scope {
         sites: items,
         annotations,
+        layouts: layouts.clone(),
         hierarchy: Default::default(),
         defaults: Default::default(),
         packages,

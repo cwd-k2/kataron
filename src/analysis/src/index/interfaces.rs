@@ -29,7 +29,8 @@ pub(crate) fn attach(idx: &mut Index, contracts: Index, reports: &mut Reports) -
 fn conflicts(source: &Function, contract: &Function) -> bool {
     let arity = contract.sig.args.len();
     if source.annotated {
-        source.sig.args != contract.sig.args
+        source.instance != contract.instance
+            || source.sig.args != contract.sig.args
             || source.sig.ret != contract.sig.ret
             || source.sig.vars != contract.sig.vars
             || source.sig.requires != contract.sig.requires

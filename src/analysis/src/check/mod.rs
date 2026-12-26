@@ -66,6 +66,8 @@ struct Check<'a> {
     hierarchy: &'a index::hierarchy::Hierarchy,
     idx: index::lookup::Lookup<'a>,
     names: &'a Names,
+    field_sites: BTreeSet<usize>,
+    layouts: &'a index::classes::Layouts,
     rules: &'a crate::rules::Rules,
     constants: BTreeMap<String, Ty>,
     imports: BTreeMap<String, String>,
@@ -134,13 +136,11 @@ impl Check<'_> {
     fn read(&mut self, n: Expr<'_>) -> Ty {
         let key = self.program.binding(n);
         let Some(slot) = self.env.get(&key) else {
-            if self.body.native_method {
-                if n.text() == "$self" {
-                    return self.names["__PACKAGE__"].body.clone();
-                }
-                if let Some(ty) = self.names.get(&format!("#field:{}", n.text())) {
-                    return ty.body.clone();
-                }
+            if self.body.native_method
+                && n.text() == "$self"
+                && let Some(owner) = self.names.get("__PACKAGE__")
+            {
+                return owner.body.clone();
             }
             return self.incoming(&key);
         };

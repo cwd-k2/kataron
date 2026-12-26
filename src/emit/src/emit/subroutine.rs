@@ -16,7 +16,7 @@ impl Emitter<'_> {
     ) -> Result<String, String> {
         let sig = self.annotations.signature(n.span().start)?;
         let name = n.field("name").map_or("closure", Expr::text);
-        if self.native && !late_result(n) && native::eligible(n, body, &sig) {
+        if self.native && !n.returns_receiver() && native::eligible(n, body, &sig) {
             self.bind_native(n, name, &sig)?;
             return Ok("($Kataron::Runtime::current // +{})".into());
         }
@@ -82,7 +82,7 @@ impl Emitter<'_> {
                     "die \"Kataron: {name} return requires list context\\n\" if defined(wantarray) && !wantarray; "
                 );
             }
-            let result = if late_result(n) {
+            let result = if n.returns_receiver() {
                 // Capture the original invocant before the method can rebind it.
                 let class = if n.native_method() {
                     "__CLASS__".to_owned()
@@ -190,9 +190,4 @@ fn single_value(block: Expr<'_>) -> Option<Expr<'_>> {
         return item.first();
     }
     Some(item)
-}
-
-fn late_result(n: Expr<'_>) -> bool {
-    n.header()
-        .is_some_and(|h| h.result.as_deref() == Some("__CLASS__"))
 }

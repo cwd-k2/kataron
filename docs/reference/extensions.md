@@ -68,6 +68,8 @@ Run `kataron check --strict --types app.pl`. Both `$price` and `$available` have
 
 In a `.pt` file, `__PACKAGE__` denotes an instance of the declaring package. A receiver-dependent constructor can declare `sub new($class: Str): __CLASS__;`. An opaque contract such as `def __PACKAGE__<T: Type>: Type;` introduces type parameters without promising access to storage. No executable code is installed in the package.
 
+An implementation and its interface may each declare one package contract. An opaque interface preserves a private layout from the implementation. When both sides specify a layout, the declarations must agree. A receiver-dependent return and a fixed package return are distinct contracts, even when the declaring classes are identical.
+
 The optional `ext/lib/results.pt` and `ext/lib/Result/*.pt` describe the single-value `ok` and `err` API from `results` 0.006. With `-Iext/lib` the checker infers `Int` for `ok(42)->unwrap`. On a union, `is_ok` and `is_err` narrow the receiver because the method contracts give opposite Boolean refinements (`Bool { $_ }` and `Bool { !$_ }`). The method names have no special meaning. List results and dynamically chosen implementations are outside this contract.
 
 In a declaration such as `sub get($self: __PACKAGE__, $url: Str, $options: HashRef<Any> = undef): Response;`, the trailing `= undef` marks an argument that the caller may omit. A supplied argument is checked against its own type. To accept an explicit `undef`, include `Undef` in that type. No default expression runs. Required positional arguments precede optional ones.

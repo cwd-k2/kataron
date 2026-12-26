@@ -38,7 +38,9 @@ nav:
       - Architecture review: development/architecture-review.md
       - Compilation phases: development/phases.md
       - Verification: development/verification.md
-  - Reviews: reviews/editor.md
+  - Reviews:
+      - Package contracts and system diagrams: reviews/packages.md
+      - Editor: reviews/editor.md
   - Audit:
       - Caller requirements: audit/requirements.md
       - Method results: audit/results.md

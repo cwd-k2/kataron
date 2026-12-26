@@ -2,29 +2,21 @@
 //! narrowing evidence. Every arm must declare its observable truth value.
 use super::*;
 impl Check<'_> {
-    pub(in crate::check) fn boolean_cases(&self, ty: &Ty, name: &str) -> Option<Vec<(Ty, bool)>> {
-        let Union(arms) = ty else { return None };
-        arms.iter()
-            .map(|ty| {
-                let method = self.hierarchy.resolve(&self.idx, ty.class_name()?, name)?;
-                if !method.annotated
-                    || method.minimum > 1
-                    || method.sig.args.first()?.class_name().is_none()
-                {
-                    return None;
-                }
-                let Constraint(base, p) = &method.sig.ret else {
+    fn boolean_cases(&self, ty: &Ty, name: &str) -> Option<Vec<(Ty, bool)>> {
+        self.union_readers(ty, name)?
+            .into_iter()
+            .map(|(ty, sig)| {
+                let Constraint(base, p) = sig.ret else {
                     return None;
                 };
-                if **base != Bool {
+                if *base != Bool {
                     return None;
                 }
-                let truth = match p.as_str() {
-                    "$_" => true,
-                    "!$_" => false,
-                    _ => return None,
-                };
-                Some((ty.clone(), truth))
+                match p.as_str() {
+                    "$_" => Some((ty, true)),
+                    "!$_" => Some((ty, false)),
+                    _ => None,
+                }
             })
             .collect()
     }

@@ -21,12 +21,19 @@ impl Check<'_> {
             self.body.flow.track_captures(&env);
         }
         let parameters = index::params(n);
-        let annotation = n.header().and_then(|_| {
+        let mut annotation = n.header().and_then(|_| {
             self.annotations
                 .signature(n.span().start)
                 .map_err(|e| self.out.emit(n.span(), "InvalidSignature", e))
                 .ok()
         });
+        if let Some(sig) = &mut annotation {
+            for (param, expected) in sig.args.iter_mut().zip(params) {
+                if *param == Unknown {
+                    *param = expected.clone();
+                }
+            }
+        }
         let mut args = vec![];
         let scope = annotation.as_ref().map(|sig| {
             if parameters.len() != sig.args.len() {
@@ -155,8 +162,10 @@ impl Check<'_> {
                     .emit(pair[1].span(), "InvalidArm", "expected a subroutine");
                 continue;
             }
-            if let Fn(sig) = self.closure(pair[1], &[object]) {
-                if sig.args.len() != 1 {
+            if let Fn(sig) = self.closure(pair[1], std::slice::from_ref(&object)) {
+                if let [parameter] = sig.args.as_slice() {
+                    self.check_arg(pair[1], parameter, &object, "match handler argument");
+                } else {
                     self.out.emit(
                         pair[1].span(),
                         "ArityMismatch",

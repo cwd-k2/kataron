@@ -37,7 +37,7 @@ impl Check<'_> {
         let args = ir.inputs.as_slice();
         match ir.op {
             Op::Number(text) => numeric::literal(text),
-            Op::String("__CLASS__") if self.names.contains_key("#native") => Str,
+            Op::String("__CLASS__") if self.layouts.is_native(&self.pkg) => Str,
             Op::String(name) if n.kind() == "bareword" => {
                 if let Some(t) = self.constant(name) {
                     return t.clone();

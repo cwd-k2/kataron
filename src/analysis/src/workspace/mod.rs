@@ -79,6 +79,7 @@ impl Workspace {
                     target,
                     out,
                     bindings.remove(path).unwrap(),
+                    &libraries.layouts,
                     rules,
                 ),
             );
@@ -111,6 +112,7 @@ impl Workspace {
         };
         batch.solve(&mut idx, &mut dependencies, &mut reports, supplied);
         let result = inspect(&Checked {
+            layouts: &libraries.layouts,
             docs,
             reports: &reports,
             resolved: &idx,
