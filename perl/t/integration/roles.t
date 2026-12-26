@@ -1,6 +1,13 @@
 use v5.40;
 use Test::More;
-plan skip_all => 'requires Mouse and Moo' unless eval { require Mouse; require Moo; 1 };
+BEGIN {
+    for my $file (qw(Mouse.pm Moo.pm)) {
+        next if eval { require $file; 1 };
+        plan skip_all => "$file is optional"
+            if !$ENV{KATARON_REQUIRE_FRAMEWORKS} && $@ =~ /^Can't locate \Q$file\E in/;
+        die $@;
+    }
+}
 
 {
     package RoleTest::Measure;
@@ -55,6 +62,6 @@ PERL
     my $got = eval $code;
     is $@, '', "$provider applies modifiers to inherited methods";
     is $got, 42, "$provider around replaces the result";
-    is_deeply [sort @order], [qw(after around before go)], "$provider invokes each modifier once";
+    is_deeply \@order, [qw(before around go after)], "$provider applies the enclosing modifiers in order";
 }
 done_testing;
