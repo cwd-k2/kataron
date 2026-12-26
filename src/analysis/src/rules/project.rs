@@ -1,68 +1,19 @@
 //! Translate source observations into ordinary typed bindings. One isolated
 //! context per statement prevents accidental joins between unrelated sites.
-use super::{Result, Rules, Term, Term::*, identifier};
+use super::{
+    Result, Rules,
+    Term::List,
+    identifier,
+    observations::{Imports, declaration},
+};
 use crate::{
     Location, Report,
-    extension::literal,
     index::{Function, Index},
+    source::qualify,
     syntax::Expr,
     types::{Fields, Names, Sig, Ty, Ty::*},
 };
 use std::collections::{BTreeMap, BTreeSet};
-
-fn value(n: Expr<'_>, depth: u8) -> Term {
-    if let Some(s) = literal(n) {
-        return List(vec!["str".into(), s.into()]);
-    }
-    if n.kind() == "number" {
-        return List(vec!["number".into(), n.text().into()]);
-    }
-    if depth < 8 && !n.get("function").is_empty() {
-        let mut parts = vec!["apply".into(), n.get("function").into()];
-        if let Some(args) = n.field("arguments") {
-            parts.extend(args.list().into_iter().map(|a| value(a, depth + 1)))
-        }
-        return List(parts);
-    }
-    List(vec!["opaque".into(), n.kind().into()])
-}
-fn observations(
-    offsets: &BTreeSet<usize>,
-    pkg: &str,
-    modules: &BTreeSet<&str>,
-    name: &str,
-    args: &[Expr<'_>],
-) -> Vec<Vec<Term>> {
-    let mut facts = vec![vec!["declaration".into(), pkg.into(), name.into()]];
-    for m in modules {
-        facts.push(vec!["use".into(), (*m).into()]);
-    }
-    for (i, n) in args.iter().enumerate() {
-        facts.push(vec!["arg".into(), Atom(i.to_string()), value(*n, 0)])
-    }
-    // A canonical list of literal key/value pairs allows exact order-independent
-    // matching. Project only the suffixes requested by the loaded program.
-    for &start in offsets {
-        let Some(tail) = args.get(start..) else {
-            continue;
-        };
-        let flat = tail.iter().flat_map(|n| n.list()).collect::<Vec<_>>();
-        if flat.len() % 2 != 0 {
-            continue;
-        }
-        let mut map = BTreeMap::new();
-        if flat.as_chunks::<2>().0.iter().all(|pair| {
-            literal(pair[0]).is_some_and(|k| map.insert(k, value(pair[1], 0)).is_none())
-        }) {
-            let pairs = map
-                .into_iter()
-                .map(|(k, v)| List(vec![k.into(), v]))
-                .collect();
-            facts.push(vec!["pairs".into(), Atom(start.to_string()), List(pairs)])
-        }
-    }
-    facts
-}
 
 fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
     Function {
@@ -192,42 +143,45 @@ fn apply(
 pub(crate) fn project(
     rules: &Rules,
     path: &str,
-    root: Expr<'_>,
-    names: &Names,
+    statements: &[(&str, Expr<'_>)],
+    names: &BTreeMap<String, Names>,
     idx: &mut Index,
     out: &mut Report,
 ) -> BTreeSet<usize> {
     let mut consumed = BTreeSet::new();
-    if !["declaration", "arg", "use", "pairs"]
+    if !["declaration", "arg", "use", "imported", "pairs"]
         .iter()
         .any(|k| rules.needs.contains(*k))
     {
         return consumed;
     }
-    let mut pkg = "main";
-    let mut modules = BTreeSet::new();
+    let locals = statements
+        .iter()
+        .filter(|(_, n)| n.kind() == "subroutine_declaration_statement")
+        .map(|(pkg, n)| qualify(pkg, n.get("name")))
+        .collect();
+    let mut imports = BTreeMap::<&str, Imports>::new();
     let mut params = NamedParams::new();
-    for n in root.children() {
+    for &(pkg, n) in statements {
         match n.kind() {
-            "package_statement" => {
-                pkg = n.get("name");
-                modules.clear();
-            }
-            "use_statement" => {
-                modules.insert(n.get("module"));
-            }
+            "use_statement" => imports.entry(pkg).or_default().observe(n),
             "expression_statement" if !n.declaration() => {
                 let Some(call) = n.first().filter(|x| !x.get("function").is_empty()) else {
                     continue;
                 };
                 let args = call.field("arguments").map(Expr::list).unwrap_or_default();
-                let input =
-                    observations(&rules.offsets, pkg, &modules, call.get("function"), &args);
+                let input = declaration(
+                    rules,
+                    pkg,
+                    imports.entry(pkg).or_default().facts(pkg, &locals),
+                    call.get("function"),
+                    &args,
+                );
                 let result = rules.evaluate(input).and_then(|db| {
                     if let Some(row) = db.rows("reject").next() {
                         return Err(format!("rejected: {row:?}"));
                     }
-                    let matched = apply(&db, path, pkg, &args, names, idx, &mut params)?;
+                    let matched = apply(&db, path, pkg, &args, &names[pkg], idx, &mut params)?;
                     if !matched && db.rows("recognize").next().is_some() {
                         out.emit(call.span(), "Unchecked", "no matching declaration rule");
                         return Ok(true);

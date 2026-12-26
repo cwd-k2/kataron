@@ -1,6 +1,7 @@
 //! The rule engine is independent of its source-language bindings.
 mod calls;
 use kataron_logic as logic;
+mod observations;
 mod project;
 mod source;
 use crate::{
@@ -41,6 +42,7 @@ pub struct Rules {
     needs: BTreeSet<String>,
     typed_targets: calls::TypedTargets,
     offsets: BTreeSet<usize>,
+    unary_imports: BTreeSet<String>,
     emits: bool,
 }
 use crate::source::identifier;
@@ -85,6 +87,7 @@ impl Rules {
                     | "callback_row"
                     | "declaration"
                     | "use"
+                    | "imported"
                     | "arg"
                     | "pairs"
                     | "call"
@@ -106,6 +109,22 @@ impl Rules {
                         return Err("effect requires one uppercase label in a fact".into());
                     }
                     Some(1)
+                }
+                "unary_import" => {
+                    let [_, module, name] = c.head.as_slice() else {
+                        return Err("expected unary_import(module, name)".into());
+                    };
+                    if !c.body.is_empty()
+                        || !crate::source::module_name(module.text()?)
+                        || !identifier(name.text()?)
+                    {
+                        return Err(
+                            "unary_import requires a literal module and symbol in a fact".into(),
+                        );
+                    }
+                    self.unary_imports
+                        .insert(crate::source::qualify(module.text()?, name.text()?));
+                    Some(2)
                 }
                 "result" | "reject" => Some(1),
                 "signature" | "fallback" => Some(2),

@@ -1497,3 +1497,70 @@ fn context_changes_in_open_interfaces_recompute_both_projections() {
     assert_eq!(issues[1][0]["range"]["start"]["line"], 2);
     assert_eq!(issues[2], issues[0]);
 }
+
+#[test]
+fn generated_reader_loses_its_type_when_the_validator_import_changes() {
+    let dir = std::env::temp_dir().join(format!("kataron-reader-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("kataron.rules.json"),
+        include_bytes!("../example/extension/kataron.rules.json"),
+    )
+    .unwrap();
+    let uri = |file: &str| Url::from_file_path(dir.join(file)).unwrap().to_string();
+    let model = uri("Inventory.pm");
+    let app = uri("app.pl");
+    let original = "package Inventory; use Moo; use Types::Standard qw(Int);\nhas units=>(is=>'ro',isa=>Int,required=>1);";
+    let src = "my $item=Inventory->new(units=>3);\nmy $units=$item->units;\nmy $error:Int='wrong';";
+    let mut msgs = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":Url::from_directory_path(&dir).unwrap().to_string()}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":model,"version":1,"languageId":"perl","text":original}}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":app,"version":1,"languageId":"perl","text":src}}}),
+    ];
+    for version in 1..=3 {
+        if version > 1 {
+            let code = if version == 2 {
+                original.replace("Types::Standard", "Other")
+            } else {
+                original.into()
+            };
+            msgs.push(json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":model,"version":version},"contentChanges":[{"text":code}]}}));
+        }
+        for (method, column) in [("hover", 6), ("definition", 18)] {
+            msgs.push(json!({"id":version*10+column,"method":format!("textDocument/{method}"),"params":{"textDocument":{"uri":app},"position":{"line":1,"character":column}}}));
+        }
+    }
+    msgs.push(json!({"id":100,"method":"shutdown","params":null}));
+    msgs.push(json!({"method":"exit","params":null}));
+    for m in &mut msgs {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&msgs);
+    fs::remove_dir_all(dir).unwrap();
+    let answer = |id: i32| &replies.iter().find(|r| r["id"] == id).unwrap()["result"];
+    assert!(
+        answer(16).to_string().contains("$units: Int"),
+        "{replies:?}"
+    );
+    assert!(answer(26).to_string().contains("$units: Unchecked"));
+    assert_eq!(answer(16), answer(36));
+    assert_eq!(answer(38), &Value::Null);
+    assert_eq!(answer(28)["uri"], model);
+    assert_eq!(answer(28), answer(48));
+    let diagnostics: Vec<_> = replies
+        .iter()
+        .filter(|m| m["params"]["uri"] == app)
+        .map(|m| &m["params"]["diagnostics"])
+        .collect();
+    assert_eq!(diagnostics.len(), 3);
+    assert_eq!(diagnostics[0][0]["code"], "TypeMismatch");
+    assert!(
+        diagnostics[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "TypeMismatch")
+    );
+    assert_eq!(diagnostics[0], diagnostics[2]);
+}

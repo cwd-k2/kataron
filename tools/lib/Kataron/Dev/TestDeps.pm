@@ -58,7 +58,7 @@ sub verify ($perl, $lib) {
             die "Dependency outside locked prefix: $name\n"
                 unless index($INC{$name} // '', "$ENV{PERL5LIB}/") == 0;
         }
-    }, qw(Moo.pm Mouse.pm Sub/Quote.pm Class/Method/Modifiers.pm Role/Tiny.pm Module/Build.pm ExtUtils/Config.pm ExtUtils/InstallPaths.pm ExtUtils/Helpers.pm Module/Build/Tiny.pm Devel/CheckCompiler.pm Module/Build/XSUtil.pm));
+    }, qw(Moo.pm Mouse.pm Exporter/Tiny.pm Type/Tiny.pm Types/Standard.pm Type/Params.pm Sub/Quote.pm Class/Method/Modifiers.pm Role/Tiny.pm Module/Build.pm ExtUtils/Config.pm ExtUtils/InstallPaths.pm ExtUtils/Helpers.pm Module/Build/Tiny.pm Devel/CheckCompiler.pm Module/Build/XSUtil.pm));
 }
 
 sub prepare ($root, $archives = undef) {

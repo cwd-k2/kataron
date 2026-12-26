@@ -313,6 +313,10 @@ At CHECK, Perl validates the required fields of the complete response before dis
 
 Rust parses all source contracts, including those used by native execution. A temporary buffer masks annotation ranges without changing byte offsets. Tree-sitter verifies their positions and the editor retains the original text. Literal declarations go to the index. Only explicit materialization runs a trusted generator.
 
+### Optional object integration
+
+`src/analysis/src/rules/observations.rs` collects package-local imports and literal expression shapes. `rules/project.rs` binds validated conclusions in the declaring package. The Perl modules under `perl/lib/Kataron/Provider/` produce portable rules from a trusted build. Project mappings stay in the generator. `Kataron::Adapter::TypeTiny` is a separately loaded runtime module using the existing contract matcher. The default loader has no dependency on providers, adapters or frameworks. See the [integration review](../audit/objects.md).
+
 ### Runtime descriptor ownership
 
 `perl/contract.json` defines descriptor tags, field order, record pairs and packed native payloads. The final field may be optional (`?`) or a nonempty sequence (`*`). Run `perl tools/bin/kataron-dev contract` after editing it. Commit the resulting Rust constructors, Perl accessors and XS header together. Builds consume checked-in sources independently. The generated version and digest let installed modules reject incompatible emitters and XS builds before installing contracts.

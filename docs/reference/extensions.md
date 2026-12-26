@@ -159,9 +159,33 @@ A capture in a supported literal pattern is a string. A successful match can est
 
 ## Object systems
 
-`example/extension/Local/Objects.pm` is a Perl provider for a small subset of Moo and Mouse declarations. It recognizes literal attribute names and option patterns. One rule produces a method signature, another a named constructor parameter. A read-only attribute gets a getter. A writable attribute also accepts an updated value. An optional attribute can return undef.
+The [inventory script](https://github.com/cwd-k2/typist/blob/develop/example/extension/inventory.pl) uses a plain [Moo class](https://github.com/cwd-k2/typist/blob/develop/example/extension/LineItem.pm). Check from the repository root with the supplied manifest. No Perl module is loaded during analysis.
 
-The provider owns these framework conventions. The shared analyzer supplies source observations, checks named arguments, resolves methods and records definition sites. The included manifest suffices for static analysis. Actually running the framework example requires its optional modules. Dynamic option lists and arbitrary validators need their own rules. See the [provider interface](../rules/providers.md#source-interface).
+```sh
+kataron check --strict --types --rules example/extension/kataron.rules.json example/extension
+```
+
+| Attribute | Accepted constructor input | Successful read |
+| --- | --- | --- |
+| `sku` | Required `Str` | `Str`, read only |
+| `quantity` | Required `Int \| Str` | `Int` after conversion and validation |
+| `discount` | Optional `Int` | `Int` with a checked default |
+| `note` | Optional `Str \| Undef` | `Str \| Undef` |
+| `tags` | Optional `ArrayRef<Str>` | `ArrayRef<Str>` from a lazy builder. An indexed read may be absent. |
+
+The writable quantity method takes the same input as the constructor. The provider describes the input category. The converter checks the digit format and range at runtime and can throw. The static result describes a successful return. A validator on a reference checks its contents when invoked. It cannot enforce later writes through another alias.
+
+The [provider guide](../rules/providers.md#framework-adapters) explains how to select a constraint library and register conversion inputs. The project maps selected Types::Standard names under a canonical scalar convention. These assumptions cannot authorize skipping checks. For instance, Types::Standard rejects `'1e2'` as an integer and accepts `undef` as a boolean. Kataron's runtime makes the opposite decisions. The project omits the standard boolean mapping.
+
+### Using the Kataron validator at runtime
+
+```perl
+use Moo;
+use Kataron::Adapter::TypeTiny qw(kataron_type);
+has units => (is => 'rw', isa => kataron_type('Int'), required => 1);
+```
+
+`kataron_type` creates a Type::Tiny constraint backed by the portable Kataron matcher. Pass it directly to Moo or Type::Params. For Mouse, import `mouse_type` from the same adapter and write `isa => mouse_type(kataron_type('Int'))`. Wrapping an existing constraint such as `mouse_type(Int)` retains the original Type::Tiny check. The adapter is optional. It accepts primitive value names and never invokes the compiler. The example provider recognizes `Int`, `Num`, `Str`, `Bool` and `Undef` in this form. See the [object integration audit](../audit/objects.md) for supported options and exclusions.
 
 ## Dispatch and contextual inputs
 

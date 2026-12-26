@@ -13,6 +13,7 @@ BEGIN { say 'after' }
 CHECK { say 'check' }
 die if exists $INC{'Kataron/Checked.pm'} || exists $INC{'Kataron/Runtime.pm'};
 die if $0 ne __FILE__ || __LINE__ != 6;
+die if grep { exists $INC{$_} } qw(Type/Tiny.pm Moo.pm Mouse.pm Kataron/Provider/Objects.pm Kataron/Adapter/TypeTiny.pm);
 my $bad: Int = id('wrong');
 say $bad;
 say $ARGV[0];

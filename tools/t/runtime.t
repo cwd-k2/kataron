@@ -51,4 +51,10 @@ for my $bad ('', 'unverified', "$entry\n$entry", $entry =~ s@Dist@../Dist@r) {
     eval { Kataron::Dev::TestDeps::entries($bad) };
     ok $@, 'fail closed on malformed or duplicate lock entries';
 }
+for my ($owner, $dep) (qw(Provider/Objects Runtime Provider/TypeTiny Checked
+                         Adapter/TypeTiny Compiler Boundary Adapter::TypeTiny)) {
+    my $name = $owner =~ s{/}{::}gr;
+    ok Kataron::Dev::Architecture::Runtime::perl_edges("perl/lib/Kataron/$owner.pm",
+        "package Kataron::$name; use Kataron::$dep ();"), "reject $name dependency on $dep";
+}
 done_testing;

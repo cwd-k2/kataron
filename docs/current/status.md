@@ -55,8 +55,8 @@ Ordinary `use Kataron;` reads the syntax and leaves type checks off. Executable 
 
 The CLI and LSP already share a [Rust analyzer](../development/architecture.md) and can
 read source and rule manifests without running Perl. The current
-[Moo and Mouse example](../reference/extensions.md#object-systems) covers a limited
-set of literal attribute declarations. Neither a custom interpreter nor a
+[Moo and Mouse example](../reference/extensions.md#object-systems) covers a
+[tested subset](../audit/objects.md) of Type::Tiny constraints, conversions, defaults and lazy builders. Neither a custom interpreter nor a
 framework adapter should be a prerequisite for the standalone experience.
 
 The first acceptance case is `tests/fixtures/standalone`. Run `kataron check --strict --types --root tests/fixtures/standalone`. Run `cargo test --locked --test standalone` for inference and contract checks and `cargo test --locked --test tools standalone_` for CLI and LSP integration. Neither suite requires a custom interpreter.

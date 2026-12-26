@@ -10,7 +10,6 @@ pub(crate) fn link<'a>(
 ) -> Scope<'a> {
     let Bindings {
         packages,
-        primary,
         items,
         statements,
         constructors,
@@ -27,7 +26,7 @@ pub(crate) fn link<'a>(
         idx.insert(id, f);
     }
     let annotations = Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
-    let projected = crate::rules::project(rules, path, root, &packages[primary], idx, out);
+    let projected = crate::rules::project(rules, path, &statements, &packages, idx, out);
     let bodies: std::collections::BTreeSet<_> = items
         .iter()
         .filter(|(_, n)| n.field("body").is_some())

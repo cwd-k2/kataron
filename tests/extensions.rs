@@ -150,3 +150,141 @@ fn arithmetic_forgets_evidence() {
     );
     assert_eq!(codes(&ws), ["Unproven", "Unproven"]);
 }
+
+#[test]
+fn object_inputs_and_successful_reads_have_separate_contracts() {
+    let mut w = setup(include_str!("../example/extension/inventory.pl"));
+    w.insert(
+        "LineItem.pm",
+        include_str!("../example/extension/LineItem.pm").into(),
+    );
+    w.insert(
+        "Local/Quantity.pm",
+        include_str!("../example/extension/Local/Quantity.pm").into(),
+    );
+    let reports = w.analyze();
+    assert!(
+        reports.values().all(|r| r.issues().is_empty()),
+        "{reports:?}"
+    );
+    for (name, ty) in [
+        ("$line", "LineItem"),
+        ("$sku", "Str"),
+        ("$quantity", "Int"),
+        ("$updated", "Int"),
+        ("$discount", "Int"),
+        ("$note", "Str | Undef"),
+        ("$tags", "ArrayRef<Str>"),
+        ("$tag", "Str | Undef"),
+    ] {
+        let symbol = reports["a.pl"]
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap();
+        assert_eq!(symbol.notation(), ty, "{name}");
+    }
+    w.insert(
+        "a.pl",
+        r#"
+use LineItem;
+my $line = LineItem->new(sku => 'MUG', quantity => '003');
+LineItem->new(sku => 'MUG');
+$line->quantity([]);
+$line->sku(2);
+my $text: Str=$line->quantity;
+my $empty: Str=$line->note;
+LineItem->new(sku=>'x',quantity => 1,tags=>[{}]);
+"#
+        .into(),
+    );
+    assert_eq!(
+        codes(&w),
+        [
+            "MissingField",
+            "TypeMismatch",
+            "ArityMismatch",
+            "TypeMismatch",
+            "TypeMismatch",
+            "TypeMismatch"
+        ]
+    );
+}
+
+#[test]
+fn nested_constraints_keep_scope_and_invalidate_when_imports_change() {
+    let types = r#"package Shelf;
+use Moo;
+use Types::Standard qw(ArrayRef Maybe HashRef Int);
+has stock => (is=>'ro', isa=>ArrayRef[Maybe[HashRef[Int]]], required=>1);
+package Basket;
+use Mouse;
+use Types::Standard qw(Int);
+use Kataron::Adapter::TypeTiny qw(mouse_type kataron_type);
+has units => (is=>'rw', isa=>mouse_type(Int), required=>1);
+has stock => (is=>'ro', isa=>mouse_type(kataron_type('Int')), required=>1);"#;
+    let mut w = setup(
+        r#"my $s=Shelf->new(stock=>[{x=>1},undef]);
+my $stock=$s->stock;
+my $b=Basket->new(units=>1,stock=>10);
+my $n:Int=$b->units;
+my $m:Int=$b->stock;
+my $unrelated:Int='oops';"#,
+    );
+    w.insert("Shop.pm", types.into());
+    let mut s = w.snapshot();
+    let original = s.reports().clone();
+    assert_eq!(codes(&w), ["TypeMismatch"]);
+    assert!(
+        original["a.pl"]
+            .symbols()
+            .iter()
+            .any(|v| v.name == "$stock" && v.notation() == "ArrayRef<HashRef<Int> | Undef>")
+    );
+    for edit in [
+        types.replace("ArrayRef Maybe", "ArrayRef"),
+        types.replace("ArrayRef Maybe HashRef Int", "ArrayRef Maybe HashRef"),
+        types.replace("use Moo;", "use Moo; use Other qw(Int);"),
+        types.replace("use Moo;", "use Moo; sub Int { 3 }"),
+        types.replace("use Moo;", "use Moo; sub ArrayRef { 3 }"),
+    ] {
+        w.insert("Shop.pm", edit);
+        s.update(&w, "Shop.pm");
+        assert_eq!(s.reports(), &w.analyze());
+        assert!(
+            s.reports()["Shop.pm"]
+                .issues()
+                .iter()
+                .any(|i| i.code == "Unchecked")
+        );
+        let app = &s.reports()["a.pl"];
+        assert!(app.issues().iter().any(|i| i.code == "TypeMismatch"));
+        assert!(
+            app.symbols()
+                .iter()
+                .any(|v| v.name == "$stock" && v.notation() == "Unchecked")
+        );
+        w.insert("Shop.pm", types.into());
+        s.update(&w, "Shop.pm");
+        assert_eq!(s.reports(), &original);
+    }
+}
+
+#[test]
+fn unsupported_validators_and_options_do_not_grant_reader_types() {
+    for clause in [
+        "isa=>Bool",
+        "isa=>'Int'",
+        "isa=>Int(1)",
+        "isa=>Maybe[Int,Str]",
+        "isa=>ArrayRef([Int],required=>1)",
+        "isa=>Int,coerce=>sub { 1 }",
+        "isa=>Int,isa=>Str",
+        "isa=>Int,trigger=>sub { die }",
+    ] {
+        let w = setup(&format!(
+            "package Example; use Moo;use Types::Standard qw(Int Bool Str Maybe ArrayRef);has name=>(is=>'ro',{clause});"
+        ));
+        assert_eq!(codes(&w), ["Unchecked"], "{clause}");
+    }
+}

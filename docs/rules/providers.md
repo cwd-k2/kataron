@@ -54,8 +54,9 @@ Each local analysis starts from the closed theory and observations for just one 
 
 | Observation | Meaning |
 | --- | --- |
-| `[declaration, package, function]`, `[use, module]` | Top-level call and preceding use statements in this package segment |
-| `[arg, index, value]` | Declaration argument represented by `[str, text]`, `[number, text]`, `[apply, function, ...]` or `[opaque, kind]` |
+| `[declaration, package, function]`, `[use, module]` | Top-level call and preceding use statements in the current package |
+| `[imported, module, name]` | A unique explicit literal import preceding this site. A local sub or a conflicting explicit import removes this observation. Dynamic requests do not grant it. |
+| `[arg, index, value]` | Declaration argument represented by `[str, text]`, `[number, text]`, `[bareword, name]`, `[array_literal, ...]`, `[apply, function, ...]` or `[opaque, kind]` |
 | `[pairs, offset, pairs]` | Exact suffix of unique literal keys, sorted into a list of key/value pairs. Offset must be constant in the premise. |
 | `[call, qualified_name]`, `[arity, count]`, `[literal, index, text]` | Named function call, fixed argument count and literal strings |
 | `[callback_effect, index, label]`, `[callback_row, index, term]` | Known callback labels and the complete symbolic row. Omitted for unknown effects. |
@@ -64,6 +65,7 @@ Each local analysis starts from the closed theory and observations for just one 
 | Conclusion | Meaning |
 | --- | --- |
 | `[alias, module, name, expression]` | Closed type alias for signatures and explicit qw imports |
+| `[unary_import, module, name]` | Ground provider fact for a scalar unary prototype. When matching `pairs`, only the first operand of an unparenthesized call to that import belongs to it. Explicit parentheses always win. |
 | `[define, name, types, return, minimum, origin]` | Bind a function in the current package. Types is a list including the receiver for methods. Origin identifies the source argument for navigation. |
 | `[parameter, function, key, type, mode, return, origin]` | Add a required or optional named argument to a function or class call |
 | `[signature, module, expression]`, `[fallback, module, expression]` | Select a signature in the module's type environment. A matching signature takes priority over the fallback. |
@@ -77,7 +79,21 @@ Express static aliases with `add_fact 'count', [alias => 'Settings', 'Count', 'I
 
 ## Framework adapters
 
-The project provider in `example/extension/Local/Objects.pm` declares framework and wrapper names as facts. Perl loops generate exact option patterns. Separate clauses derive accessors and constructor arguments. The Rust engine never interprets framework names or attribute options. A different DSL can produce a named argument without any accessor.
+Load `Kataron::Provider::Objects` and `Kataron::Provider::TypeTiny` in the trusted generator. The first module matches literal Moo and Mouse attribute options and produces named constructor parameters and reader or writer signatures. The second resolves validator expressions. Neither requires a framework or Type::Tiny to generate rules. The example project in `example/extension/Local/Objects.pm` supplies mappings and conversion assumptions.
+
+```perl
+use Kataron::Rules qw(add_fact add_rule);
+use Kataron::Provider::Objects ();
+use Kataron::Provider::TypeTiny ();
+UNITCHECK {
+    add_fact 'warehouse/units', [tiny_export => 'Warehouse::Checks', 'Units', 'Int'];
+    add_rule 'warehouse/parse',
+        [object_input => 'Moo', [apply => 'parse_units'], 'Int', 'Int | Str'],
+        [imported => 'Warehouse::Checks', 'parse_units'];
+}
+```
+
+This describes `use Warehouse::Checks qw(Units parse_units)` followed by `has units => (is => 'rw', isa => Units, coerce => parse_units(), required => 1)`. The converter accepts strings or integers and the validator checks the resulting integer. The generator author is responsible for testing these assumptions. Unregistered converters leave the declaration unchecked. A different DSL can produce a named argument without any accessor.
 
 ```perl
 use Kataron::Rules qw(add_rule);

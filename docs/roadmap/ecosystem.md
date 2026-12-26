@@ -74,6 +74,8 @@ Use three small integrations to exercise different kinds of Perl behavior.
    scalar result cannot promise the first column across drivers. Discarding
    the result still preserves database and exception effects.
 
+The [object integration audit](../audit/objects.md) records the verified constraint mappings, optional adapters, constructor and reader contracts, and outstanding composition cases.
+
 The [contextual results audit](../audit/database.md) covers the DBI 1.656 scalar-column profile and its limitations.
 
 The milestone is complete when a contributor can cover another module using

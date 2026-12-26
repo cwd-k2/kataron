@@ -30,7 +30,6 @@ pub(crate) fn declarations<'a>(
 /// bindings serve exports, local axioms, and the routine index.
 pub(crate) struct Bindings<'a> {
     pub packages: BTreeMap<String, Names>,
-    pub(super) primary: &'a str,
     pub(super) items: Vec<(&'a str, Expr<'a>)>,
     pub(super) statements: Vec<(&'a str, Expr<'a>)>,
     pub(super) constructors: Index,
@@ -47,7 +46,6 @@ pub(crate) fn bind<'a>(
     let statements = root.module_items();
     let items = declarations(root, &statements);
     let mut packages = BTreeMap::new();
-    let mut primary = "main";
     for pkg in std::iter::once("main").chain(
         statements
             .iter()
@@ -56,9 +54,6 @@ pub(crate) fn bind<'a>(
     ) {
         if packages.contains_key(pkg) {
             continue;
-        }
-        if primary == "main" {
-            primary = pkg
         }
         let mut names = extension::imports(root, pkg, libs, out);
         rules.imports(root, pkg, &mut names, out);
@@ -92,7 +87,6 @@ pub(crate) fn bind<'a>(
 
     Bindings {
         packages,
-        primary,
         items,
         statements,
         constructors,

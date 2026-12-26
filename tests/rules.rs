@@ -272,3 +272,45 @@ my $path: Str | Undef = Cwd::getcwd();
     assert_eq!(issues[0].code, "Unchecked");
     assert!(issues[0].message.contains("no rule matches"), "{issues:?}");
 }
+
+#[test]
+fn declaration_prototypes_belong_to_explicit_imports() {
+    let ruleset = json!({"version":2,"rules":[
+        {"name":"unary","head":["unary_import","Domain","Vector"],"body":[]},
+        {"name":"getter","head":["define","?key",[["named","?p"]],["array","Int"],"1","0"],"body":[["declared","?p","?key"]]},
+        {"name":"ctor","head":["parameter","build","?key",["array","Int"],"required",["named","?p"],"0"],"body":[["declared","?p","?key"]]},
+        {"name":"column","head":["declared","?p","?key"],"body":[
+            ["declaration","?p","column"],["arg","0",["str","?key"]],
+            ["imported","Domain","Vector"],["imported","Domain","Whole"],
+            ["pairs","1",[["shape",["apply","Vector",["array_literal",["bareword","Whole"]]]],["visible",["number","1"]]]]]}
+    ]});
+    let mut w = Workspace::default();
+    w.set_rules(rules(&ruleset.to_string()));
+    w.insert(
+        "Batch.pm",
+        "package Batch; use Domain qw(Vector Whole);column ids=>(shape=>Vector[Whole],visible=>1);"
+            .into(),
+    );
+    w.insert(
+        "app.pl",
+        "my $b=Batch->build(ids=>[1]); my $ids=$b->ids; my $bad:Str=$ids;".into(),
+    );
+    let reports = w.analyze();
+    assert!(reports["Batch.pm"].issues().is_empty(), "{reports:?}");
+    assert_eq!(codes(&w), ["TypeMismatch"]);
+    assert!(
+        reports["app.pl"]
+            .symbols()
+            .iter()
+            .any(|v| v.name == "$ids" && v.notation() == "ArrayRef<Int>"),
+        "{reports:?}"
+    );
+    for head in [
+        json!(["imported", "F", "T"]),
+        json!(["unary_import", "A", "bad name"]),
+        json!(["unary_import", "A"]),
+    ] {
+        let invalid = json!({"version":2,"rules":[{"name":"fake","head":head,"body":[]}]});
+        assert!(Rules::parse([invalid.to_string().as_bytes()]).is_err());
+    }
+}
