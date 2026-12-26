@@ -250,3 +250,13 @@ impl Check<'_> {
         }
     }
 }
+
+impl<'a> Check<'a> {
+    fn lineage<'s>(&self, class: &'s str) -> impl Iterator<Item = &'s str> + use<'s, 'a>
+    where
+        'a: 's,
+    {
+        self.idx.read_class(class);
+        self.hierarchy.lineage(class)
+    }
+}

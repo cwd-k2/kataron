@@ -90,7 +90,7 @@ impl Server {
         };
         let rules = diagnostics::manifest(c, file, loaded)?;
         self.ws.set_rules(rules);
-        self.analysis = self.ws.snapshot();
+        self.analysis.update(&self.ws, &file.to_string_lossy());
         self.publish_open(c, None)
     }
 

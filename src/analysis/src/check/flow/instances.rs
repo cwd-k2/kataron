@@ -59,9 +59,9 @@ impl Check<'_> {
                 let Some(class) = arm.class_name() else {
                     return;
                 };
-                if self.hierarchy.lineage(class).any(|c| c == name) == truth {
+                if self.lineage(class).any(|c| c == name) == truth {
                     kept = kept.join(arm.clone());
-                } else if truth && self.hierarchy.lineage(name).any(|c| c == class) {
+                } else if truth && self.lineage(name).any(|c| c == class) {
                     // A base instance might belong to a more specific class.
                     kept = kept.join(Object(name.into()));
                 }

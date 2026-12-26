@@ -57,7 +57,7 @@ impl Check<'_> {
             _ => want,
         };
         if let (Object(expected), Object(actual)) = (want, got)
-            && self.hierarchy.lineage(actual).any(|c| c == expected)
+            && self.lineage(actual).any(|c| c == expected)
         {
             return;
         }

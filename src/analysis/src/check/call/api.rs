@@ -28,8 +28,7 @@ impl Check<'_> {
     // These are positional conventions of library callbacks. Do not
     // associate a class with the spelling of a user's lexical variable.
     pub(in crate::check) fn input_classes(&self, name: &str) -> &'static [String] {
-        self.hierarchy
-            .lineage(&self.pkg)
+        self.lineage(&self.pkg)
             .find_map(|class| self.catalog.parameters(class, name))
             .map_or(&[], Vec::as_slice)
     }
@@ -42,8 +41,7 @@ impl Check<'_> {
     }
     pub(super) fn api_method(&self, class: &str, method: &str) -> Option<&'static Contract> {
         let parent = method.strip_prefix("SUPER::");
-        self.hierarchy
-            .lineage(class)
+        self.lineage(class)
             .skip(usize::from(parent.is_some()))
             .find_map(|pkg| self.catalog.method(pkg, parent.unwrap_or(method)))
             .or_else(|| {

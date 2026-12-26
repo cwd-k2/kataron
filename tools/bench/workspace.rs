@@ -6,6 +6,9 @@ fn main() {
         .nth(1)
         .map_or(500, |s| s.parse().expect("number of module/client pairs"));
     assert!(count > 0);
+    if std::env::args().nth(2).as_deref() == Some("shared") {
+        return shared_inputs(count);
+    }
     let mut w = Workspace::default();
     let cold = Instant::now();
     let module = |i: usize, ty: &str| {
@@ -56,5 +59,77 @@ fn main() {
     for (file, report) in w.analyze() {
         assert_eq!(s.reports()[&file].issues(), report.issues());
         assert_eq!(s.reports()[&file].symbols(), report.symbols())
+    }
+}
+
+// Keep unrelated consumers in the same workspace to catch cold fallbacks.
+fn shared_inputs(count: usize) {
+    let start = Instant::now();
+    let mut ws = Workspace::default();
+    for i in 0..count {
+        ws.insert(
+            &format!("noise{i}.pm"),
+            format!("package Noise{i}; sub fee($n:Int): Int {{ $n+1 }}"),
+        );
+    }
+    ws.insert(
+        "parents",
+        "package A; sub fee {1} package B; sub fee {'bad'}".into(),
+    );
+    ws.insert("reader", "my $n: Int = Invoice->fee;".into());
+    ws.insert(
+        "consumer",
+        "package Goods; use Mouse; with 'Priced';".into(),
+    );
+    ws.insert("use", "my $n: Int = Goods->new->amount;".into());
+    ws.insert("proof", "def proof: Printable<Int> = auto_prove();".into());
+    let series = [
+        (
+            "parent",
+            "package Invoice; use parent 'A';",
+            "package Invoice; use parent 'B';",
+        ),
+        (
+            "role",
+            "package Priced; use Mouse::Role; sub amount($self): Int { 1 }",
+            "package Priced; use Mouse::Role; sub amount($self): Str {'bad'}",
+        ),
+        (
+            "axiom",
+            "impl Printable<Int> = axiom();",
+            "impl Printable<Str> = axiom();",
+        ),
+    ];
+    for (name, good, _) in series {
+        ws.insert(name, good.into());
+    }
+    let mut state = ws.snapshot();
+    println!("mixed files={} cold={:?}", ws.docs.len(), start.elapsed());
+    assert!(state.reports().values().all(|r| r.issues().is_empty()));
+    for (name, good, bad) in series {
+        let mut times = vec![];
+        let mut files = 0;
+        for i in 0..20 {
+            let start = Instant::now();
+            ws.insert(name, if i % 2 == 0 { bad } else { good }.into());
+            state.update(&ws, name);
+            times.push(start.elapsed());
+            files = files.max(state.rechecked().len());
+            assert!(state.rechecked().iter().all(|p| !p.starts_with("noise")));
+            assert_eq!(
+                state.reports().values().all(|r| r.issues().is_empty()),
+                i % 2 == 1
+            );
+            if i < 2 {
+                assert_eq!(state.reports(), &ws.analyze());
+            }
+        }
+        times.sort();
+        println!("{name} max_files={files} p95={:?}", times[18]);
+    }
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status")
+        && let Some(peak) = status.lines().find(|s| s.starts_with("VmHWM:"))
+    {
+        println!("{peak}");
     }
 }

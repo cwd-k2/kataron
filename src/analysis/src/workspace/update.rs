@@ -16,7 +16,10 @@ impl Snapshot {
             *self = ws.snapshot();
             return false;
         }
-        if self.package_identities_changed(ws, changed)
+        if !Arc::ptr_eq(&self.inputs.rules, &ws.rules)
+            || self.hierarchy.composition_source(changed)
+            || self.hierarchy.changed(changed, ws.docs.get(changed))
+            || self.package_identities_changed(ws, changed)
             || self.global_files.contains(changed)
             || ws.docs.get(changed).is_some_and(global_declarations)
             || is_interface(changed)
@@ -33,10 +36,14 @@ impl Snapshot {
         } else {
             self.inputs.docs.remove(changed);
         }
+        let rules = self
+            .source_rules
+            .clone()
+            .unwrap_or_else(|| ws.rules.clone());
         let mut next = Index::new();
         let candidate = ws.docs.get(changed).map(|doc| {
             let mut report = crate::Report::default();
-            let bound = index::bind(changed, doc.root(), &mut report, &self.libraries, &ws.rules);
+            let bound = index::bind(changed, doc.root(), &mut report, &self.libraries, &rules);
             let scope = index::link(
                 changed,
                 doc.root(),
@@ -44,7 +51,7 @@ impl Snapshot {
                 &mut report,
                 bound,
                 &self.libraries.layouts,
-                &ws.rules,
+                &rules,
             );
             (scope, report)
         });
@@ -146,23 +153,9 @@ impl Snapshot {
         false
     }
     fn global_change(&self, ws: &Workspace, changed: &str) -> bool {
-        self.source_rules
-            || !Arc::ptr_eq(&self.inputs.rules, &ws.rules)
-            || !Arc::ptr_eq(&self.inputs.compiled, &ws.compiled)
+        !Arc::ptr_eq(&self.inputs.compiled, &ws.compiled)
             || !self.matches_other_files(ws, changed)
             || !ws.compiled.is_empty()
-            || [self.inputs.docs.get(changed), ws.docs.get(changed)]
-                .into_iter()
-                .flatten()
-                .any(|doc| {
-                    doc.root().contracts().is_some_and(|c| {
-                        c.terms
-                            .values()
-                            .any(|(_, text, _)| text.starts_with("impl"))
-                    })
-                })
-            || self.hierarchy.composition_source(changed)
-            || self.hierarchy.changed(changed, ws.docs.get(changed))
             || self.library_files.get(changed).map(String::as_str)
                 != ws
                     .docs
@@ -233,6 +226,10 @@ impl Snapshot {
                 &c.report,
             );
         }
+        let rules = self
+            .source_rules
+            .clone()
+            .unwrap_or_else(|| ws.rules.clone());
         let mut bindings = BTreeMap::new();
         extension::populate(
             &mut self.libraries,
@@ -240,7 +237,7 @@ impl Snapshot {
                 .iter()
                 .filter(|p| candidate.as_ref().is_none_or(|c| p.as_str() != c.path))
                 .filter_map(|p| ws.docs.get_key_value(p)),
-            &ws.rules,
+            &rules,
             &mut reports,
             &mut bindings,
         );
@@ -257,9 +254,9 @@ impl Snapshot {
                 c.scope
             } else {
                 let out = reports.entry(path.clone()).or_default();
-                let bound = bindings.remove(path).unwrap_or_else(|| {
-                    index::bind(path, doc.root(), out, &self.libraries, &ws.rules)
-                });
+                let bound = bindings
+                    .remove(path)
+                    .unwrap_or_else(|| index::bind(path, doc.root(), out, &self.libraries, &rules));
                 index::link(
                     path,
                     doc.root(),
@@ -267,7 +264,7 @@ impl Snapshot {
                     out,
                     bound,
                     &self.libraries.layouts,
-                    &ws.rules,
+                    &rules,
                 )
             };
             scope.hierarchy = self.hierarchy.clone();

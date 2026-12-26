@@ -97,9 +97,21 @@ impl Workspace {
             state.declared = idx.clone();
         }
         let mut dependencies = dependencies::Graph::default();
-        let reuse = previous.filter(|(prev, _)| local.is_none() && prev.defaults == defaults);
-        if let Some((prev, changed)) = reuse {
-            let dirty = prev.shared_changes(changed, docs, &idx, &reports);
+        let reuse = previous
+            .filter(|(prev, _)| prev.defaults == defaults)
+            .and_then(|(prev, changed)| {
+                let prior = prev.source_rules.as_deref().unwrap_or(&prev.inputs.rules);
+                let mut keys = prior.changed_predicates(rules)?;
+                keys.extend(
+                    prev.hierarchy
+                        .changed_classes(&hierarchy)
+                        .into_iter()
+                        .map(|s| index::classes::dependency(&s)),
+                );
+                Some((prev, changed, keys))
+            });
+        if let Some((prev, changed, keys)) = &reuse {
+            let dirty = prev.shared_changes(changed, docs, &idx, &reports, keys);
             types.retain(|path, _| dirty.contains(*path));
             reports.retain(|path, _| dirty.contains(path));
             dependencies = prev.dependencies.clone();
@@ -127,7 +139,7 @@ impl Workspace {
             programs,
         };
         batch.solve(&mut idx, &mut dependencies, &mut reports, supplied);
-        if let Some((prev, _)) = reuse {
+        if let Some((prev, _, _)) = reuse {
             for path in docs
                 .keys()
                 .filter(|p| !batch.scopes.contains_key(p.as_str()))
@@ -148,7 +160,7 @@ impl Workspace {
             state.rechecked = batch.scopes.keys().map(|p| (*p).to_owned()).collect();
             state.defaults = defaults;
             state.inputs = self.clone();
-            state.source_rules = local.is_some();
+            state.source_rules = local.map(Arc::new);
             state.global_files = docs
                 .iter()
                 .filter(|(p, d)| paired.contains(*p) || global_declarations(d))
@@ -188,7 +200,7 @@ pub struct Snapshot {
     hierarchy: Arc<index::hierarchy::Hierarchy>,
     defaults: Arc<BTreeMap<String, Vec<String>>>,
     inputs: Workspace,
-    source_rules: bool,
+    source_rules: Option<Arc<crate::rules::Rules>>,
     global_files: std::collections::BTreeSet<String>,
     library_files: BTreeMap<String, String>,
     libraries: extension::Libraries,

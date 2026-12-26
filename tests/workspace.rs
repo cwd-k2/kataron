@@ -93,11 +93,11 @@ fn inherited_lookup_depends_on_the_missing_override() {
     }
     w.insert("sub", "package Child; use parent qw(Base Other);".into());
     s.update(&w, "sub");
-    compare(&w, &s, &["sub", "client", "other", "base"]);
+    compare(&w, &s, &["sub", "client"]);
     assert!(s.reports()["client"].issues().is_empty());
     w.insert("sub", "package Child; our @ISA=parents();".into());
     s.update(&w, "sub");
-    compare(&w, &s, &["sub", "client", "other", "base"]);
+    compare(&w, &s, &["sub", "client"]);
     assert_eq!(s.reports()["client"].issues()[0].code, "Unchecked");
 }
 
@@ -189,7 +189,7 @@ fn changing_only_mro_rechecks_consumers() {
         "package D; use parent qw(B C); use mro 'c3';".into(),
     );
     s.update(&w, "policy");
-    compare(&w, &s, &["parents", "policy", "client"]);
+    compare(&w, &s, &["policy", "client"]);
     assert!(s.reports()["client"].issues().is_empty());
 }
 
@@ -525,5 +525,79 @@ fn identity_misses_and_role_requirements_track_removal_and_repair() {
             s.reports()["product"].issues().is_empty(),
             !method.is_empty()
         );
+    }
+}
+
+#[test]
+fn role_graph_add_remove_cycle_and_repair_match_cold_reports() {
+    let mut w = Workspace::default();
+    w.insert(
+        "outer",
+        "package Outer; use Mouse::Role; with 'Inner';".into(),
+    );
+    w.insert("model", "package Product; use Mouse; with 'Outer';".into());
+    w.insert("client", "my $v:Int=Product->new->price;".into());
+    w.insert(
+        "independent",
+        "package Independent; sub price { 42 }".into(),
+    );
+    let mut s = w.snapshot();
+    for body in [
+        Some("sub price($self): Int { 1 }"),
+        Some("sub price($self): Str {'bad'}"),
+        Some("with 'Outer';"),
+        None,
+        Some("sub price($self): Int { 3 }"),
+    ] {
+        if let Some(body) = body {
+            w.insert("inner", format!("package Inner; use Mouse::Role; {body}"));
+        } else {
+            w.docs.remove("inner");
+        }
+        s.update(&w, "inner");
+        assert!(!s.rechecked().contains("independent"));
+        assert_eq!(s.reports(), &w.analyze());
+    }
+}
+
+#[test]
+fn pending_and_discharged_proofs_have_predicate_dependencies() {
+    let mut w = Workspace::default();
+    w.insert("client", "def proof: Printable<Int> = auto_prove();".into());
+    w.insert("other", "def proof: Other<Int> = auto_prove();".into());
+    w.insert("plain", "my $a:Int=42;".into());
+    let mut s = w.snapshot();
+    for body in [
+        "impl Printable<Int> = axiom();",
+        "impl Printable<Str> = axiom();",
+        "",
+        "impl Printable<Int> = axiom();",
+    ] {
+        w.insert("axioms", body.into());
+        s.update(&w, "axioms");
+        compare(&w, &s, &["client", "axioms"]);
+        assert_eq!(
+            s.reports()["client"].issues().is_empty(),
+            body.contains("<Int>")
+        );
+    }
+}
+
+#[test]
+fn rule_manifest_change_rechecks_dependent_predicates_and_replays_proofs() {
+    use kataron::rules::Rules;
+    let mut w = Workspace::default();
+    w.insert("client", "def proof: Printable<Int> = auto_prove();".into());
+    w.insert("other", "def proof: Other<Int> = auto_prove();".into());
+    w.insert("plain", "my $a:Int=42;".into());
+    let mut s = w.snapshot();
+    for t in ["Int", "Str", "Int"] {
+        let rule = format!(
+            r#"{{"version":2,"rules":[{{"name":"fact","head":["Allowed","{t}"],"body":[]}},{{"name":"derive","head":["Printable","?t"],"body":[["Allowed","?t"]]}}]}}"#
+        );
+        w.set_rules(Rules::parse([rule.as_bytes()]).unwrap());
+        s.update(&w, "rules.json");
+        compare(&w, &s, &["client"]);
+        assert_eq!(s.reports()["client"].issues().is_empty(), t == "Int");
     }
 }

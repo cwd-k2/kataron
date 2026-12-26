@@ -273,6 +273,7 @@ impl Hierarchy {
         package: &str,
         name: &str,
     ) -> Option<&'a Function> {
+        idx.read_class(package);
         let parent = name.strip_prefix("SUPER::");
         let method = parent.unwrap_or(name);
         if method.contains("::") {
@@ -292,6 +293,7 @@ impl Hierarchy {
         package: &str,
         method: &str,
     ) -> Option<&'a Function> {
+        idx.read_class(package);
         self.search(
             idx,
             self.c3.get(package)?.iter().skip(1).map(String::as_str),
@@ -335,5 +337,48 @@ impl Hierarchy {
             }
         }
         fallback
+    }
+}
+
+impl Hierarchy {
+    /// Compare observable dispatch and validation facts. Include missing
+    /// nodes and old and new descendants, including previously cyclic paths.
+    pub(crate) fn changed_classes(&self, next: &Self) -> BTreeSet<String> {
+        let candidates = [self, next]
+            .into_iter()
+            .flat_map(|h| {
+                h.sources.values().flat_map(|s| {
+                    s.roles
+                        .keys()
+                        .chain(s.edges.keys())
+                        .chain(s.policies.keys())
+                })
+            })
+            .collect::<BTreeSet<_>>();
+        let mut changed = BTreeSet::new();
+        for name in candidates {
+            if self.order.get(name) != next.order.get(name)
+                || self.c3.get(name) != next.c3.get(name)
+                || self.composed.get(name) != next.composed.get(name)
+                || self.exports.get(name) != next.exports.get(name)
+                || self.requirements.get(name) != next.requirements.get(name)
+                || self.modified.get(name) != next.modified.get(name)
+                || self.dynamic.contains(name) != next.dynamic.contains(name)
+                || self.roles.contains(name) != next.roles.contains(name)
+                || self.cyclic.contains(name) != next.cyclic.contains(name)
+            {
+                changed.insert(name.clone());
+            }
+        }
+        // Both tables are transitive. A role's requirement can change even
+        // when no method appeared or disappeared on the final class.
+        for relation in [&self.composed, &next.composed, &self.order, &next.order] {
+            for (name, related) in relation {
+                if related.iter().any(|r| changed.contains(r)) {
+                    changed.insert(name.clone());
+                }
+            }
+        }
+        changed
     }
 }

@@ -10,8 +10,12 @@ impl Snapshot {
         docs: &BTreeMap<String, Document>,
         next: &Index,
         preliminary: &Reports,
+        keys: &BTreeSet<String>,
     ) -> BTreeSet<String> {
         let mut roots = BTreeSet::from([changed.to_owned()]);
+        for key in keys {
+            roots.extend(self.dependencies.readers(key).cloned());
+        }
         let mut identities = crate::types::Names::new();
         for doc in [self.inputs.docs.get(changed), docs.get(changed)]
             .into_iter()
@@ -45,7 +49,7 @@ impl Snapshot {
                 || r.issues.iter().any(|d| {
                     matches!(
                         d.code,
-                        "InterfaceConflict" | "DuplicateDefinition" | "InvalidType"
+                        "InterfaceConflict" | "DuplicateDefinition" | "InvalidType" | "InvalidRule"
                     )
                 })
             {

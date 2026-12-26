@@ -1,4 +1,6 @@
 //! The rule engine is independent of its source-language bindings.
+mod dependencies;
+pub(crate) use dependencies::key as predicate_key;
 mod calls;
 use kataron_logic as logic;
 mod observations;

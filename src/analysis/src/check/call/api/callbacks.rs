@@ -24,7 +24,7 @@ impl Check<'_> {
         name: &str,
         args: &[Expr<'_>],
     ) {
-        for class in self.hierarchy.lineage(owner) {
+        for class in self.lineage(owner) {
             if let Some(spec) = self.catalog.listener(class, name) {
                 self.stage_inputs(spec, Some(owner), args);
                 break;

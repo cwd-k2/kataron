@@ -133,8 +133,7 @@ fn main() {
             if step < 2 {
                 for (path, fresh) in w.analyze() {
                     let incremental = &state.reports()[&path];
-                    assert!(fresh.issues() == incremental.issues(), "{path}");
-                    assert!(fresh.symbols() == incremental.symbols(), "{path}");
+                    assert_eq!(&fresh, incremental, "{path}");
                 }
             }
         }

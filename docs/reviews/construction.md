@@ -104,3 +104,26 @@ flowchart TD
 ```
 
 The lock is bounded to 1 MiB. The resolver sorts candidate intervals once and rejects overlap before importing. CLI and LSP share the same visitor. Only the selected declaration enters analysis. Missing or incompatible versions cannot revive an older choice. Tests cover package and variable literals, the decimal grouping convention, inert BEGIN blocks, removal, edits and recreation.
+
+## Implemented incremental analysis
+
+```mermaid
+flowchart TD
+    A[One revision] --> B{Shared input}
+    B -->|No| C[Bind local candidate]
+    B -->|Yes| D[Relink declarations]
+    D --> E[Compare ancestry and exports]
+    D --> F[Compare predicate programs]
+    E --> G[Old readers including misses]
+    F --> G
+    G --> H[Reverse dependency closure]
+    C --> H
+    H --> I[Discard old facts for dirty files]
+    I --> J[Infer bodies and check evidence]
+    J --> K[Compare with fresh reports in tests]
+    F -->|Unbounded projection change| L[Full check]
+```
+
+Hierarchy, role membership, changed predicate conclusions and unsatisfied obligations have reverse dependencies. The proof graph follows premises from both old and new programs. Body-only edits can reuse the effective source theory. Changing a manifest in the editor uses the same update path. A staged multi-file revision, incompatible export sets, compiled inputs or changes to non-predicate rule programs can still require a fresh solve. Shared declaration binding and linking remain workspace-wide.
+
+Run `cargo run --release --locked --example bench_workspace -- 500 shared`. On one Linux host the 508-file workload loaded in 48.0 ms, with process high water 22,112 KiB including fresh comparisons. In 20 alternating break and repair edits per case the parent edit checked at most two files (p95 19.0 ms), role three (18.2 ms), axiom two (17.2 ms). The 500 unrelated modules are synthetic. The separate original 55-file Depot run took 163.0 ms cold, 254.4 ms p95 for 50 affected model consumers and 10.0 ms for three invoice files, peak 64,256 KiB. Full Report equality covers diagnostics, symbols, evidence, writes and completion.

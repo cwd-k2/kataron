@@ -12,6 +12,7 @@ impl Check<'_> {
             return None;
         }
         let (owner, name) = target.rsplit_once("::")?;
+        self.idx.read_class(owner);
         if name == "new" && self.hierarchy.is_role(owner) {
             return None;
         }

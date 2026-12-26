@@ -51,7 +51,6 @@ impl Check<'_> {
             return;
         };
         if let Some(spec) = self
-            .hierarchy
             .lineage(&owner)
             .find_map(|c| self.catalog.guarded_field(c, &id.1))
         {
@@ -104,8 +103,7 @@ impl Check<'_> {
         owner: &str,
         key: &str,
     ) -> Option<&'static String> {
-        self.hierarchy
-            .lineage(owner)
+        self.lineage(owner)
             .find_map(|c| self.catalog.field(c, key))
             .or_else(|| self.catalog.field(self.catalog.role(owner)?, key))
     }

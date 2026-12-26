@@ -203,3 +203,19 @@ impl Obligation {
         })
     }
 }
+
+impl Obligation {
+    pub(crate) fn dependencies(&self, keys: &mut std::collections::BTreeSet<String>) {
+        let mut work = vec![&self.goal];
+        while let Some(j) = work.pop() {
+            match j {
+                Judgment::Predicate(name, _) => {
+                    keys.insert(crate::rules::predicate_key(name));
+                }
+                Judgment::Or(arms) => work.extend(arms.iter().flatten()),
+                Judgment::Implies(_, conclusions) => work.extend(conclusions),
+                _ => {}
+            }
+        }
+    }
+}

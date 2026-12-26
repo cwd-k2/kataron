@@ -91,6 +91,9 @@ impl Batch<'_> {
                     .filter(|n| n.kind() == "use_statement")
                     .map(|n| dependencies::module_key(n.get("module"))),
             );
+            for request in &out.pending {
+                request.dependencies(&mut names);
+            }
             graph.extend(path, names);
             out.compiled = program.compiled.clone();
             out.finish(scope.rules, supplied.map(|files| files[path].as_slice()));
