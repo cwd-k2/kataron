@@ -17,7 +17,49 @@ impl Check<'_> {
         }
         Some((arg, domain.clone(), body.clone()))
     }
+    // A successful child status proves a scalar capture produced text,
+    // including the empty string. Never reuse $? across another statement.
+    fn successful_capture(&self, test: Expr<'_>, truth: bool) -> Option<Binding> {
+        match (test.get("operator"), truth) {
+            ("==", true) | ("!=", false)
+                if matches!(
+                    (test.get("left"), test.get("right")),
+                    ("$?", "0") | ("0", "$?")
+                ) => {}
+            ("!", true) if test.first()?.text() == "$?" => {}
+            ("", false) if test.text() == "$?" => {}
+            _ => return None,
+        }
+        let mut capture = test.preceding_expression()?;
+        if matches!(capture.get("function"), "chomp" | "chop")
+            && self.lookup(capture.get("function")).is_none()
+            && !self.imports.contains_key(capture.get("function"))
+        {
+            let args = self.program.instruction(capture);
+            let [only] = args.inputs.as_slice() else {
+                return None;
+            };
+            capture = *only;
+        }
+        if capture.get("operator") != "="
+            || !matches!(
+                capture.field("right")?.kind(),
+                "command_string" | "command_heredoc_token"
+            )
+        {
+            return None;
+        }
+        let lhs = capture.field("left")?;
+        let var = lhs.field("variable").unwrap_or(lhs);
+        (var.kind() == "scalar").then(|| self.program.binding(var))
+    }
+
     pub(in crate::check) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
+        if let Some(key) = self.successful_capture(cond, truth)
+            && let Some(slot) = self.env.get_mut(&key)
+        {
+            slot.current = slot.current.defined();
+        }
         if truth
             && matches!(cond.get("function"), "open" | "opendir" | "sysopen")
             && let Some(var) = cond

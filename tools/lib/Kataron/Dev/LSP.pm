@@ -33,12 +33,15 @@ sub receive ($self) {
     }
     return decode_json($data);
 }
-sub request ($self, $method, $params = undef) {
+sub request ($self, $method, $params = undef, $notify = undef) {
     my $id = ++$self->{seq};
     $self->send($method, $params, $id);
     while (1) {
         my $reply = $self->receive;
-        next unless defined $reply->{id};
+        unless (defined $reply->{id}) {
+            $notify->($reply) if $notify;
+            next;
+        }
         die "LSP response mismatch: ".json($reply) if $reply->{id} != $id || exists $reply->{error};
         return $reply->{result};
     }

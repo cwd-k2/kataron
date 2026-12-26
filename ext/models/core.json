@@ -390,6 +390,7 @@
     "List::Util::first": "selected",
     "List::Util::any List::Util::all List::Util::none List::Util::notall": "predicate"
   },
+  "scalar_prototypes": ["JSON::PP::encode_json", "JSON::PP::decode_json"],
   "function_models": {
     "Getopt::Long::GetOptions": "options",
     "JSON::PP::decode_json": "decode_json",

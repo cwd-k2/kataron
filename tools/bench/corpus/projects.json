@@ -1,0 +1,278 @@
+[
+   {
+      "archive" : "M/MS/MSTROUT/App-FatPacker-0.010008.tar.gz",
+      "boundary" : [
+         "sub stripspace {\n  my ($text) = @_;",
+         "sub stripspace($text: Str): Str {"
+      ],
+      "errors" : [
+         [ 76, 21, "TypeMismatch", "path component: expected Num | Str, got Str | Undef" ],
+         [ 172, 21, "TypeMismatch", "path component: expected Num | Str, got Str | Undef" ],
+         [ 190, 22, "ArityMismatch", "expected 3 arguments, got 2" ],
+         [ 200, 24, "ArityMismatch", "expected 3 arguments, got 2" ]
+      ],
+      "extra" : [ "bin/fatpack" ],
+      "files" : 3,
+      "group" : "discovery",
+      "module" : "lib/App/FatPacker.pm",
+      "repairs" : [
+         [ "catdir(cwd, 'fatlib')", "catdir(cwd() // die 'cwd', 'fatlib')" ],
+         [ "catdir(cwd,'fatlib')", "catdir(cwd() // die 'cwd','fatlib')" ],
+         [ "catpath $vol, catdir @dir_parts[0..$p-(2+$version_lib)]", "catpath($vol, catdir(@dir_parts[0..$p-(2+$version_lib)]), '')" ],
+         [ "catpath((splitpath $target)[0,1])", "catpath((splitpath $target)[0,1], '')" ]
+      ],
+      "observations" : [
+         [ 270, "fatpack_start", "[Pure]() -> Str" ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [
+               "rel2abs($_, $cwd)",
+               "rel2abs($_, [])"
+            ],
+            "expected" : [
+               [ 244, 35, "TypeMismatch", "path component" ]
+            ],
+            "kind" : "misuse"
+         },
+         {
+            "edit" : [
+               "return stripspace <<'  END_START';",
+               "return stripspace([<<'  END_START']);"
+            ],
+            "expected" : [
+               [ 271, 21, "TypeMismatch", "argument 1 of stripspace" ]
+            ],
+            "kind" : "argument",
+            "raw" : []
+         },
+         {
+            "edit" : [
+               "  $text;\n}",
+               "  return [];\n}"
+            ],
+            "expected" : [
+               [ 38, 10, "TypeMismatch", "return:" ]
+            ],
+            "kind" : "result",
+            "raw" : []
+         }
+      ],
+      "sha256" : "129db36dc845661a582286810cfe2d5216eb2ce082bad40ae1fcdce0f45deccf",
+      "signature" : "[Pure](Str) -> Str"
+   },
+   {
+      "archive" : "D/DA/DAVECROSS/App-HTTPThis-1.0.1.tar.gz",
+      "boundary" : [
+         "sub _server_ready {\n  my ($self, $args) = @_;",
+         "sub _server_ready($self, $args: +{ host: Str | Undef, proto?: Str, port: Int }) {"
+      ],
+      "errors" : [],
+      "extra" : [ "bin/http_this" ],
+      "files" : 2,
+      "group" : "held",
+      "module" : "lib/App/HTTPThis.pm",
+      "observations" : [
+         [ 46, "$config_file", "Str | Undef" ],
+         [ 203, "$proto", "Unchecked", "Str" ],
+         [ 204, "$port", "Unchecked", "Int" ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [
+               "my $default_config_file = '.http_thisrc';",
+               "my $default_config_file = $self->{config_name};"
+            ],
+            "expected" : [
+               [ 44, 29, "UnknownField", "unknown field config_name" ]
+            ],
+            "kind" : "misuse"
+         },
+         {
+            "edit" : [
+               "_server_ready(@_)",
+               "_server_ready({host=>'localhost', port=>[]})"
+            ],
+            "expected" : [
+               [ 119, 78, "TypeMismatch", "argument 2 of _server_ready" ]
+            ],
+            "kind" : "argument",
+            "raw" : []
+         },
+         {
+            "edit" : [
+               "my $port  = $args->{port};",
+               "my $port  = $args->{prot};"
+            ],
+            "expected" : [
+               [ 204, 15, "UnknownField", "unknown field prot" ]
+            ],
+            "kind" : "field",
+            "raw" : []
+         }
+      ],
+      "sha256" : "9d738508a8d34653ed74f36f6b144d427d8cf87f118764613b09acdcbe00984c",
+      "signature" : "(Unchecked, +{ host: Str | Undef, port: Int, proto?: Str }) -> Bool | Undef"
+   },
+   {
+      "archive" : "E/ET/ETHER/App-Nopaste-1.013.tar.gz",
+      "boundary" : [
+         "sub canonicalize_chan {\n    my $self = shift;\n    my $mech = shift;\n    my $chan = shift;",
+         "sub canonicalize_chan($self, $mech, $chan: Str | Undef): Str | Undef {"
+      ],
+      "errors" : [],
+      "extra" : [ "script/nopaste" ],
+      "files" : 15,
+      "group" : "discovery",
+      "module" : "lib/App/Nopaste/Service.pm",
+      "observations" : [
+         [ 16, "config", "() -> +{  } | HashRef<Str>", null, "lib/App/Nopaste/Service/GitLab.pm" ],
+         [ 75, "$orig", "Unchecked", "Str" ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [
+               "return ($config = {})",
+               "return ($config = [])"
+            ],
+            "expected" : [
+               [ 57, 53, "TypeMismatch", "cannot index ArrayRef" ],
+               [ 61, 28, "TypeMismatch", "cannot index ArrayRef" ]
+            ],
+            "file" : "lib/App/Nopaste/Service/GitLab.pm",
+            "kind" : "misuse"
+         },
+         {
+            "edit" : [
+               "canonicalize_chan($mech, $args{chan})",
+               "canonicalize_chan($mech, [])"
+            ],
+            "expected" : [
+               [ 49, 51, "TypeMismatch", "argument 3 of canonicalize_chan" ]
+            ],
+            "kind" : "argument",
+            "raw" : []
+         },
+         {
+            "edit" : [
+               "return $orig;",
+               "return [];"
+            ],
+            "expected" : [
+               [ 83, 12, "TypeMismatch", "return:" ]
+            ],
+            "kind" : "result",
+            "raw" : []
+         }
+      ],
+      "sha256" : "3cd41971688990cafd58420bf61f87d8fd03bc68276b3f311482bbfeed952bb0",
+      "signature" : "(Unchecked, Unchecked, Str | Undef) -> Str | Undef"
+   },
+   {
+      "archive" : "X/XA/XAICRON/App-pmuninstall-0.33.tar.gz",
+      "boundary" : [
+         "sub install_base_perl_path {\n    my ($self, $path) = @_;",
+         "sub install_base_perl_path($self, $path: Str): Str {"
+      ],
+      "errors" : [
+         [ 200, 33, "TypeMismatch", "JSON input: expected Str, got Str | Undef" ]
+      ],
+      "extra" : [ "script/pm-uninstall" ],
+      "files" : 2,
+      "group" : "discovery",
+      "module" : "lib/App/pmuninstall.pm",
+      "repairs" : [
+         [ "decode_json +$self->slurp($install_json)", "decode_json($self->slurp($install_json) // die 'read')" ]
+      ],
+      "observations" : [
+         [ 74, "$packlist", "Str | Undef" ],
+         [ 200, "$data", "Unchecked" ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [
+               "decode_json +$self->slurp($install_json)",
+               "decode_json +'{\"dist\":\"Example\"}'"
+            ],
+            "expected" : [
+               [ 201, 17, "UnknownField", "unknown field name" ]
+            ],
+            "kind" : "misuse",
+            "replaces" : [ 200 ]
+         },
+         {
+            "edit" : [
+               "install_base_perl_path($path), $Config",
+               "install_base_perl_path([]), $Config"
+            ],
+            "expected" : [
+               [ 376, 54, "TypeMismatch", "argument 2 of install_base_perl_path" ]
+            ],
+            "kind" : "argument"
+         },
+         {
+            "edit" : [
+               "File::Spec->catdir($path, 'lib', 'perl5');",
+               "return [];"
+            ],
+            "expected" : [
+               [ 371, 12, "TypeMismatch", "return:" ]
+            ],
+            "kind" : "result",
+            "raw" : [
+               [ 376, 24, "TypeMismatch", "path component" ]
+            ]
+         }
+      ],
+      "sha256" : "f05a12435124046a2a45bce49f283216797e71fe1b129bcf43b3f04887c89aff",
+      "signature" : "[Pure](Unchecked, Str) -> Str"
+   },
+   {
+      "archive" : "R/RW/RWSTAUNER/Pod-Markdown-3.400.tar.gz",
+      "boundary" : [
+         "sub _indent_verbatim {\n  my ($self, $paragraph) = @_;",
+         "sub _indent_verbatim($self, $paragraph: Str): Str {"
+      ],
+      "errors" : [],
+      "extra" : [ "bin/pod2markdown" ],
+      "files" : 3,
+      "group" : "held",
+      "module" : "lib/Pod/Markdown.pm",
+      "observations" : [
+         [ 694, "$smallest", "Int" ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [ "(4 - $smallest)", "(4 - \\@lines)" ],
+            "expected" : [
+               [ 696, 26, "TypeMismatch", "numeric operand" ]
+            ],
+            "kind" : "misuse"
+         },
+         {
+            "edit" : [
+               "_indent_verbatim($text);",
+               "_indent_verbatim([]);"
+            ],
+            "expected" : [
+               [ 669, 35, "TypeMismatch", "argument 2 of _indent_verbatim" ]
+            ],
+            "kind" : "argument",
+            "raw" : []
+         },
+         {
+            "edit" : [
+               "  return $paragraph;\n}",
+               "  return [];\n}"
+            ],
+            "expected" : [
+               [ 706, 10, "TypeMismatch", "return:" ]
+            ],
+            "kind" : "result",
+            "raw" : []
+         }
+      ],
+      "sha256" : "a626e99bcd4e7d214e43d4722a54e3aafac3713862f7479cfb94a0e2879f8442",
+      "signature" : "[Pure](Unchecked, Str) -> Str"
+   }
+]

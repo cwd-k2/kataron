@@ -16,6 +16,7 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 | `docs` | Highlight Kataron examples with the language server, then build the temporary Markdown tree with MkDocs. |
 | `libraries` | Check original and annotated releases, retained findings, guarded copies, consumers and incorrect returns. |
 | `scripts` | Check standalone scripts, audited diagnostics, annotations and short-read controls. |
+| `projects` | Compare [small applications](../docs/audit/projects.md) in ordinary Perl and with one annotated boundary. Replay defects and repairs in the LSP. |
 | `interfaces` | Check adjacent, paired and include-path interfaces against pinned releases. |
 | `catalog` | Check the external declaration catalog with and without upstream source. |
 | `database` | Exercise live scalar, list and void calls with DBI 1.656 and DBD::Sponge. |
@@ -33,6 +34,7 @@ prove -Itools/lib tools/t
 perl tools/bin/kataron-dev libraries --archives /path/to/downloads --lsp --runs 2
 perl tools/bin/kataron-dev libraries --survey --baseline /path/to/previous/kataron --requirements-audit target/changes.csv
 perl tools/bin/kataron-dev scripts --archives /path/to/downloads
+perl tools/bin/kataron-dev projects --baseline /path/to/previous/kataron
 ```
 
 With `--archives DIR` every archive must exist there and match its digest. Online probes use the [XDG cache](../docs/development/layout.md#generated-files-and-caches). These probes pass upstream sources to the checker as data. They never execute the upstream Perl.

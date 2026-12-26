@@ -83,6 +83,12 @@ impl Check<'_> {
             },
             Op::Binary(op) => {
                 let &[a, b] = args else { return Unknown };
+                // The grammar cannot see imported prototypes. With a known
+                // required argument, f +EXPR passes EXPR to f. Explicit
+                // parentheses, constants and zero-argument calls stay binary.
+                if op == "+" && a.kind() == "bareword" && self.requires_argument(a.text()) {
+                    return self.call(n, Some((a.text(), &[b])));
+                }
                 if op == "-"
                     && a.kind() == "bareword"
                     && b.kind() == "autoquoted_bareword"
@@ -95,7 +101,17 @@ impl Check<'_> {
                     let result = self.transliterate(b, Some(a));
                     return if op == "!~" { Bool } else { result };
                 }
-                let left = self.scalar(a);
+                // An object may acquire optional attributes after blessing.
+                // A fallback probes one such slot. Declared storage still
+                // checks field names, as do direct reads and plain records.
+                let left = if matches!(op, "//" | "||")
+                    && a.kind() == "hash_element_expression"
+                    && a.first().is_some_and(|base| self.instance(base).is_some())
+                {
+                    self.probe_element(a)
+                } else {
+                    self.scalar(a)
+                };
                 if op == "=~" && b.kind() == "substitution_regexp" && !b.text().ends_with('r') {
                     let key = self.program.binding(a);
                     let decimal = self
@@ -251,6 +267,11 @@ impl Check<'_> {
             "quoted_word_list" => Tuple(n.get("content").split_whitespace().map(|_| Str).collect()),
             "hash" => self.read(n),
             "readline_expression" => self.readline(n),
+            "heredoc_token" => Str,
+            "command_string" | "command_heredoc_token" => {
+                self.observe(n, "command output", &Effects::label("IO"));
+                builtins::contexts(Str.nullable(), Str.array())
+            }
             "array" | "array_deref_expression" => {
                 self.array_type(n);
                 Int

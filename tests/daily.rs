@@ -760,3 +760,371 @@ submit(3);
     assert_eq!(r.issues().len(), 3, "{:?}", r.issues());
     assert!(r.issues().iter().all(|i| i.code == "TypeMismatch"));
 }
+
+#[test]
+fn unary_prototypes_preserve_scalar_context_and_result_fields() {
+    let r = analyze(
+        r#"
+use JSON::PP qw(decode_json encode_json);
+use constant OFFSET => 3;
+my $text = '{"row":{"count":3}}';
+my $doc = decode_json +$text;
+my $n = $doc->{row}{count};
+my $missing = $doc->{row}{other};
+my $invalid = decode_json +[];
+my $sum = OFFSET + 1;
+my $explicit = decode_json('3') + 1;
+my @items = (1,2);
+my $encoded = encode_json(@items);
+my $wrong = decode_json(@items);
+sub copy_text($text: Str): Str { $text }
+my $copy = copy_text +'ok';
+sub offset(): Int { 3 }
+my $total = offset + 1;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$n", "Int"),
+            ("$encoded", "Str"),
+            ("$sum", "Int"),
+            ("$explicit", "Int"),
+            ("$total", "Int"),
+            ("$copy", "Str"),
+        ],
+    );
+    let errors: Vec<_> = r
+        .issues()
+        .iter()
+        .filter(|d| d.code != "Unchecked")
+        .map(|d| d.code)
+        .collect();
+    assert_eq!(
+        errors,
+        ["UnknownField", "TypeMismatch", "TypeMismatch"],
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn computed_hash_stores_preserve_values_but_not_key_presence() {
+    let r = analyze(
+        r#"
+my $map;
+for my $key (qw(east west)) { $map->{$key} = 42 }
+my $seen = $map;
+my $value = $map->{unknown};
+my $empty;
+for my $key (qw()) { $empty=42 }
+my $maybe=$empty;
+my $early;
+for my $key (qw(red green)) { last if $key eq 'red'; $early='ok' }
+my $possible=$early;
+my $bad: Str = $map->{west} // 0;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$seen", "HashRef<Int>"),
+            ("$value", "Int | Undef"),
+            ("$maybe", "Int | Undef"),
+            ("$possible", "Str | Undef"),
+        ],
+    );
+    assert_eq!(
+        r.issues()
+            .iter()
+            .filter(|d| d.code == "TypeMismatch")
+            .count(),
+        1,
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn literal_and_command_input_have_different_effects_and_contexts() {
+    let r = analyze(
+        r#"
+my $literal=<<'END';
+some text
+END
+my $output=qx(command);
+my @lines=qx(command);
+my $shell=<<`CMD`;
+command
+CMD
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$literal", "Str"),
+            ("$output", "Str | Undef"),
+            ("@lines", "Array<Str>"),
+            ("$shell", "Str | Undef"),
+        ],
+    );
+    let bad = analyze("sub run[Pure](): Str { qx(command) // '' }");
+    assert!(!bad.issues().is_empty());
+}
+
+#[test]
+fn optional_path_base_is_distinct_from_required_path_and_nullable_result() {
+    let r = analyze(
+        r#"
+use File::Spec;
+use File::Spec::Functions qw(canonpath rel2abs);
+my $base=$ARGV[0];
+my $absolute=rel2abs('dir',$base);
+my $relative=File::Spec->abs2rel('dir',undef);
+my $empty=canonpath(undef);
+my $maybe=File::Spec->canonpath($base);
+my $defined=canonpath($base // '.');
+my $wrong=rel2abs(undef,'dir');
+my $invalid=rel2abs('dir',[]);
+my $bad: Str=$maybe;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$empty", "Undef"),
+            ("$maybe", "Str | Undef"),
+            ("$defined", "Str"),
+            ("$absolute", "Str"),
+            ("$relative", "Str"),
+        ],
+    );
+    assert_eq!(
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch"; 3],
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn object_defaults_probe_only_optional_storage() {
+    let r = analyze(
+        r#"
+package Local;
+sub new {
+    my $class=shift;
+    my $obj=bless {id=>1},$class;
+    my $label=$obj->{label} || 'default';
+    my $count=$obj->{limit} // 7;
+    my $required=$obj->{missing};
+    return $obj;
+}
+my $raw={id=>1};
+my $typo=$raw->{di} // 0;
+sub typed($obj: +{ id: Int }): Int { $obj->{di} // 0 }
+"#,
+    );
+    types(&r, &[("$label", "Str"), ("$count", "Int")]);
+    assert_eq!(
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["UnknownField", "UnknownField", "UnknownField", "Unchecked"],
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn partial_signature_preserves_demands_and_specializes_each_call() {
+    let r = analyze(
+        r#"
+package TextReader;
+sub row($self, $id: Int): Str { 'ok' }
+package NumberReader;
+sub row($self, $id: Str): Int { 1 }
+package main;
+sub fetch($source, $id: Int) { $source->row($id) }
+my $reader = bless {}, 'TextReader';
+my $other = bless {}, 'NumberReader';
+my $text = fetch($reader, 1);
+my $number = fetch($other, 2);
+my $bad: Int = fetch($reader, 3);
+my $dynamic = fetch(shift, 4);
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$text", "Str"),
+            ("$number", "Int"),
+            ("$dynamic", "Unchecked"),
+        ],
+    );
+    let issues = r.issues();
+    assert_eq!(
+        issues.iter().filter(|d| d.code == "TypeMismatch").count(),
+        2,
+        "{issues:?}"
+    );
+    for message in [
+        "required row argument 1",
+        "initializer: expected Int, got Str",
+        "supports row/1",
+    ] {
+        assert!(
+            issues.iter().any(|d| d.message.contains(message)),
+            "{issues:?}"
+        );
+    }
+}
+
+#[test]
+fn command_status_refines_only_the_matching_capture() {
+    let source = r#"
+sub collect {
+    chomp(my $first = qx(read));
+    push @ARGV, $first if $? == 0;
+    my $second = qx(other);
+    if (!$?) { my $seen = $second }
+    my $stale = qx(read);
+    system('other');
+    push @ARGV, $stale if $? == 0;
+    my $failed = qx(read);
+    push @ARGV, $failed if $? != 0;
+    my $last = qx(read);
+    push @ARGV, $last unless $?;
+}
+"#;
+    let r = analyze(source);
+    types(&r, &[("$first", "Str | Undef"), ("$seen", "Str")]);
+    let errors: Vec<_> = r.issues().iter().map(|d| &source[d.span.clone()]).collect();
+    assert_eq!(errors, ["$stale", "$failed"], "{:?}", r.issues());
+}
+
+#[test]
+fn nested_dynamic_write_adds_an_optional_shape() {
+    let r = analyze(
+        r#"
+my $map;
+my $group='east';
+$map->{$group} = { id => 1 };
+my $key = 'mode';
+$map->{$group}{options}{$key} = 'safe';
+my $id=$map->{$group}{id};
+my $opts=$map->{$group}{options};
+my $typo=$map->{$group}{optoins};
+"#,
+    );
+    types(
+        &r,
+        &[("$id", "Int | Undef"), ("$opts", "HashRef<Str> | Undef")],
+    );
+    assert_eq!(
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["UnknownField"]
+    );
+}
+
+#[test]
+fn canonical_path_depends_on_input_definedness() {
+    let r = analyze(
+        r#"
+use File::Spec;
+my $opaque = File::Spec->canonpath(plugin());
+my $optional = File::Spec->canonpath($ARGV[0]);
+my $checked = File::Spec->canonpath($ARGV[0] // die);
+my $bad: Str = $optional;
+my $invalid = File::Spec->canonpath([]);
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$opaque", "Unchecked"),
+            ("$optional", "Str | Undef"),
+            ("$checked", "Str"),
+        ],
+    );
+    assert!(
+        r.issues()
+            .iter()
+            .any(|d| d.message.contains("cannot verify Num | Str | Undef"))
+    );
+    assert_eq!(
+        r.issues()
+            .iter()
+            .filter(|d| d.code == "TypeMismatch")
+            .count(),
+        2,
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn optional_field_reads_preserve_class_evidence() {
+    let r = analyze(
+        r#"
+package Test::Builder;
+sub retrieve {
+    my $self = shift;
+    my $direct = $self->{Hub};
+    my $fallback = $self->{Hub} || $self->ctx->hub;
+    my $required = $self->{Hub} || return;
+}
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$direct", "Object<Test2::Hub>"),
+            ("$fallback", "Object<Test2::Hub>"),
+            ("$required", "Object<Test2::Hub>"),
+        ],
+    );
+}
+
+#[test]
+fn nested_writes_preserve_blessing_across_aliases() {
+    let r = analyze(
+        r#"
+package Parcel;
+sub price { return 42; }
+sub total {
+    my ($key) = @_;
+    my $self = bless {}, "Parcel";
+    my $alias = $self;
+    $alias->{items}{$key} = 3;
+    my $after = $self->price;
+    my $other = $alias->price;
+}
+"#,
+    );
+    types(&r, &[("$after", "Int"), ("$other", "Int")]);
+}
+
+#[test]
+fn reading_a_populated_hash_does_not_make_later_statements_unreachable() {
+    let r = analyze(
+        r#"
+sub populate {
+    my ($schema, @keys) = @_;
+    my %tables;
+    for my $key (@keys) {
+        next if $tables{$key};
+        $tables{$key}{source} = $key;
+        $tables{$key}{object} = 'entry';
+    }
+    for my $key (keys %tables) {
+        $schema->add_table($tables{$key}{object});
+        my $bad = [] + 1;
+    }
+}
+"#,
+    );
+    types(&r, &[("$bad", "Num")]);
+    assert_eq!(
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["TypeMismatch"]
+    );
+}

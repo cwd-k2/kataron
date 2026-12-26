@@ -1,5 +1,5 @@
 id,distribution,file,line,column,code,diagnostic,cause,outcome,prior_unchecked
-dispatch-0-105-65,Mojolicious-9.55,lib/Mojo/File.pm,105,65,TypeMismatch,"path component: expected Num | Str, got Str | Undef",getcwd may fail,review,2
+dispatch-0-105-65,Mojolicious-9.55,lib/Mojo/File.pm,105,65,TypeMismatch,"path component: expected Num | Str, got Str | Undef",canonpath preserves an undefined path,clear,2
 dispatch-0-18-26,Mojolicious-9.55,lib/Mojo/Server/CGI.pm,18,26,TypeMismatch,"numeric operand: expected Num, got Str",CGI input length is header text and can be absent,review,0
 dispatch-0-21-14,Mojolicious-9.55,lib/Mojo/Server/CGI.pm,21,14,TypeMismatch,"numeric operand: expected Num, got Str | Undef",CGI input length is header text and can be absent,review,0
 dispatch-7-124-32,DBIx-Class-0.082844,lib/DBIx/Class/Storage/DBI/Sybase/ASE.pm,124,32,TypeMismatch,"numeric operand: expected Num, got Int | Str",A capture accepting multiple decimal points is not a number,review,0

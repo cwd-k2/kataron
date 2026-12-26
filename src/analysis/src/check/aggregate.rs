@@ -67,28 +67,33 @@ impl Check<'_> {
                 let Some(index) = node.field("key") else {
                     return;
                 };
-                let keys = if let Some(key) = crate::extension::literal(index) {
-                    vec![key.to_owned()]
-                } else {
-                    match self
-                        .env
-                        .get(&self.program.binding(index))
-                        .and_then(|v| v.shape.as_deref())
-                    {
-                        Some(relations::Shape::Words(keys)) => keys.clone(),
-                        _ => return,
-                    }
-                };
-                let Record(fields) = &slot.current else {
-                    return;
-                };
-                let mut updated = fields.clone();
-                path.pop();
-                for field in keys {
-                    let (child, _) = updated.entry(field).or_insert((Undef, false));
-                    if !update_path(child, &mut path.clone(), value) {
+                let mut updated = slot.current.clone();
+                if matches!(updated, Hash(_)) {
+                    if !update_path(&mut updated, &mut path, value) {
                         return;
                     }
+                } else if let Record(fields) = &mut updated {
+                    let keys = if let Some(key) = crate::extension::literal(index) {
+                        vec![key.to_owned()]
+                    } else {
+                        match self
+                            .env
+                            .get(&self.program.binding(index))
+                            .and_then(|v| v.shape.as_deref())
+                        {
+                            Some(relations::Shape::Words(keys)) => keys.clone(),
+                            _ => return,
+                        }
+                    };
+                    path.pop();
+                    for field in keys {
+                        let (child, _) = fields.entry(field).or_insert((Undef, false));
+                        if !update_path(child, &mut path.clone(), value) {
+                            return;
+                        }
+                    }
+                } else {
+                    return;
                 }
                 let ids = slot.origins.clone();
                 self.body.flow.writes.extend(&ids);
@@ -97,8 +102,10 @@ impl Check<'_> {
                     .values_mut()
                     .filter(|s| !s.origins.is_disjoint(&ids))
                 {
-                    slot.current = Record(updated.clone());
-                    slot.shape = None;
+                    slot.current = updated.clone();
+                    if !matches!(slot.shape.as_deref(), Some(relations::Shape::Instance(_))) {
+                        slot.shape = None;
+                    }
                 }
                 return;
             }
@@ -107,7 +114,13 @@ impl Check<'_> {
         }
     }
     pub(super) fn element(&mut self, n: Expr<'_>, write: bool) -> Ty {
-        let t = self.subscript(n, write, false);
+        self.subscript(n, write, false)
+    }
+
+    // A probe changes the treatment of missing keys, not the origin of
+    // the value. Guard and interface evidence also applies to probes.
+    pub(super) fn subscript(&mut self, n: Expr<'_>, write: bool, probe: bool) -> Ty {
+        let t = self.slot_type(n, write, probe);
         if !write && t == Unknown && n.kind() == "hash_element_expression" {
             if let Some(key) = self.field_identity(n)
                 && let Some(ty) = self.body.flow.facts.fields.get(&key)
@@ -120,7 +133,7 @@ impl Check<'_> {
         }
         t
     }
-    pub(super) fn subscript(&mut self, n: Expr<'_>, write: bool, probe: bool) -> Ty {
+    fn slot_type(&mut self, n: Expr<'_>, write: bool, probe: bool) -> Ty {
         let Some(base) = n.first() else {
             return Unknown;
         };
@@ -201,7 +214,9 @@ impl Check<'_> {
                 {
                     Record(Default::default())
                 } else {
-                    Hash(Box::new(Unknown))
+                    // A computed first store starts an empty hash. The
+                    // write joins its value into the element type below.
+                    Hash(Box::new(if write { Never } else { Unknown }))
                 }
             };
             if let Some(slot) = self.env.get_mut(&binding) {
@@ -399,6 +414,27 @@ fn update_path(current: &mut Ty, path: &mut Vec<Expr<'_>>, value: &Ty) -> bool {
         *current = value.clone();
         return true;
     };
+    if node.field("key").is_some() {
+        // A computed store may create a new key. Preserve earlier entries
+        // and add the shape this path can introduce, without claiming every
+        // other entry now has that field.
+        if *current == Undef
+            && node
+                .field("key")
+                .and_then(crate::extension::literal)
+                .is_none()
+        {
+            *current = Hash(Box::new(Never));
+        }
+        if let Hash(item) = current {
+            let mut child = Undef;
+            if !update_path(&mut child, path, value) {
+                return false;
+            }
+            **item = item.as_ref().clone().join(child);
+            return true;
+        }
+    }
     if let Some(name) = node.field("key").and_then(crate::extension::literal) {
         if *current == Undef {
             *current = Record(Default::default());

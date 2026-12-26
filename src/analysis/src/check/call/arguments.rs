@@ -12,11 +12,20 @@ impl Check<'_> {
         name: &str,
         nodes: &[Expr<'s>],
         resolved: Option<&Signature>,
+        scalar_first: bool,
         args: &mut Vec<(Expr<'s>, Ty)>,
     ) -> Option<Positions> {
         let mut positions = Positions::Exact;
         let mut deferred = vec![];
         for &x in nodes {
+            if scalar_first && args.is_empty() {
+                let value = self.scalar(x);
+                if value == Never {
+                    return None;
+                }
+                args.push((x, value));
+                continue;
+            }
             if (lists::spread_node(x) || x.kind() == "hash") && name != "scalar" {
                 let list = self.list_value(x);
                 positions.expand(args, x, list, resolved);

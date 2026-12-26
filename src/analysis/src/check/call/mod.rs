@@ -136,8 +136,20 @@ impl Check<'_> {
         if let Some(owner) = plan.owner.as_deref() {
             self.listener_inputs(owner, name, nodes);
         }
-        let Some(positions) = self.arguments(name, nodes, plan.target.signature(), &mut args)
-        else {
+        // A method or a source override does not inherit a Perl prototype.
+        plan.scalar_first = kind == Kind::Function
+            && plan.is_open()
+            && plan
+                .key
+                .as_deref()
+                .is_some_and(|key| self.catalog.scalar_prototype(key));
+        let Some(positions) = self.arguments(
+            name,
+            nodes,
+            plan.target.signature(),
+            plan.scalar_first,
+            &mut args,
+        ) else {
             return Never;
         };
         if kind == Kind::Callback
@@ -201,8 +213,13 @@ impl Check<'_> {
             nodes,
             kind,
         } = call;
-        let open =
-            spread || self.body.params.open && nodes.iter().copied().any(crate::ir::is_arguments);
+        let open = spread
+            || self.body.params.open
+                && nodes
+                    .iter()
+                    .skip(usize::from(plan.scalar_first))
+                    .copied()
+                    .any(crate::ir::is_arguments);
         let explicit = call.explicit(&args);
         if matches!(plan.target, Target::Open)
             && let Some(model) = plan

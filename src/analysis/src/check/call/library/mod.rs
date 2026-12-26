@@ -40,13 +40,22 @@ impl Check<'_> {
         if let Some((reason, effect)) = spec.effect {
             self.observe(site, reason, &Effects::label(effect));
         }
-        if let Some((expected, limit, label)) = spec.input {
-            for (arg, t) in args.iter().take(limit) {
+        for (index, (arg, t)) in args.iter().enumerate() {
+            if let Some((expected, label)) = spec.input_at(index) {
                 self.check_arg(*arg, &expected, t, label);
             }
         }
         match spec.operation {
             Operation::Value(ty) => ty,
+            Operation::PropagateUndef(ty) => match &args[0].1 {
+                Undef => Undef,
+                // The definedness of an opaque input remains opaque.
+                // Only a known nullable path provides evidence for both arms.
+                Unknown => Unknown,
+                Any => ty.nullable(),
+                arg if arg.defined() != *arg => ty.nullable(),
+                _ => ty,
+            },
             Operation::Constructor { nullable } => {
                 let Some(class) = site.field("invocant").filter(|v| v.kind() == "bareword") else {
                     return self.unresolved(site, args, "dynamic constructor class".into());

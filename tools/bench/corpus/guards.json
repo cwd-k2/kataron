@@ -1,10 +1,4 @@
 {
-  "Mojo/File.pm": [
-    [
-      "canonpath getcwd;",
-      "canonpath(getcwd() // die 'no cwd');"
-    ]
-  ],
   "Mojo/Server/CGI.pm": [
     [
       "my $len = $req->headers->content_length;",

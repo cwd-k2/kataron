@@ -10,6 +10,10 @@ The [optional interface collection](../reference/extensions.md#optional-interfac
 
 The [checkout review](../audit/checkout.md) follows an ordinary Perl client through an external declaration and typed pricing. Run `perl tools/bin/kataron-dev boundary` to compare CLI diagnostics and LSP edits, including writes through a list callback.
 
+## Small projects
+
+The [B2 review](../audit/projects.md) checks five released applications and their entry points. A single boundary per project makes incorrect argument and result types or field names observable. With ordinary Perl alone, a helper that accepts and returns arbitrary scalars can lack the evidence needed to reject an array reference. Run `perl tools/bin/kataron-dev projects` to compare both versions and replay the edits in a running language server.
+
 ## Daily scripts
 
 Run `kataron check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/typist/tree/develop/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.

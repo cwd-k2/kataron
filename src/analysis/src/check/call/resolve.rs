@@ -38,6 +38,7 @@ impl Target {
 #[derive(Default)]
 pub(super) struct Resolution<'a> {
     pub target: Target,
+    pub scalar_first: bool,
     pub method_symbol: Option<usize>,
     pub key: Option<String>,
     pub owner: Option<String>,
@@ -96,6 +97,24 @@ impl<'a> Check<'a> {
         self.idx
             .get(key)
             .or_else(|| self.idx.get(&format!("{}::{name}", self.pkg)))
+    }
+
+    pub(in crate::check) fn requires_argument(&self, name: &str) -> bool {
+        if self.constant(name).is_some() || self.names.contains_key(name) {
+            return false;
+        }
+        if let Some(f) = self.lookup(name) {
+            return f.annotated && f.minimum > 0;
+        }
+        let key = self.call_key(name);
+        self.catalog
+            .model(&key, false)
+            .is_some_and(|model| model.contract(1).arity.0 > 0)
+            || self
+                .catalog
+                .function(&key)
+                .and_then(|c| c.minimum)
+                .is_some_and(|n| n > 0)
     }
 
     pub(super) fn resolve_function(

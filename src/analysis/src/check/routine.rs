@@ -32,6 +32,11 @@ impl Check<'_> {
 
         let params = index::params(n);
         self.bind_parameters(n, name, f, &params);
+        // A partial signature still has open inputs. Keep the provenance
+        // and call requirements of those slots when others are annotated.
+        if !f.annotated || !self.body.params.positions.is_empty() {
+            self.body.routine = name.text().to_owned();
+        }
         for g in &self.given {
             if let crate::types::Judgment::Condition(s) = g {
                 for p in s.split("&&") {
@@ -48,7 +53,7 @@ impl Check<'_> {
         } else if infer_result {
             index::infer::result_bound(f, self.body.result.join_tail(tail), self.body.recursive);
         }
-        if !f.annotated && f.sig.ret == Unknown && !f.widened && !self.body.result.has_scalar_exit()
+        if infer_result && f.sig.ret == Unknown && !f.widened && !self.body.result.has_scalar_exit()
         {
             f.result_source = self
                 .body
@@ -107,9 +112,6 @@ impl Check<'_> {
     }
 
     fn bind_parameters(&mut self, n: Expr<'_>, name: Expr<'_>, f: &Function, params: &[Expr<'_>]) {
-        if !f.annotated {
-            self.body.routine = name.text().to_owned();
-        }
         if f.def.file != self.path
             && n.child("signature").is_none()
             && crate::source::is_interface(&f.def.file)

@@ -1,0 +1,64 @@
+# B2 · Small Perl applications
+
+## Protocol
+
+The comparison starts at [a937eac](https://github.com/cwd-k2/typist/commit/a937eacd19ceb82d80a304722bb409420b863add). Use the revision introducing this page for the second build. Run from the checkout with the default LSP feature.
+
+```sh
+cargo build --locked --release
+perl tools/bin/kataron-dev projects --baseline /path/to/a937eac/kataron
+kataron check --no-project-rules --strict --types tests/fixtures/daily example/daily
+```
+
+Omit `--baseline` for the regression test. Supply `--archives DIR` for offline use. The [manifest](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/projects.json) pins the MetaCPAN archive paths and SHA-256 digests, the entry points, the boundary replacements and the expected findings. Each project is checked in isolation with all its `lib/**/*.pm` files and the named executable. No upstream code runs. No optional interfaces, project rules or generated stubs participate.
+
+The five distributions were outside the previous script and library sets. We fixed the release list before examining diagnostics and reserved HTTPThis and Pod-Markdown until the first corrections had passed the daily tests. The first build tested on those two still reported the optional configuration read in HTTPThis. That finding informed a subsequent change. Boundaries and mutations were designed after reading each project. All five are now regression cases. Assessing accuracy on new projects requires fresh inputs.
+
+## Paired results
+
+Each typed copy changes one routine header and its argument unpacking. The rest of the application stays in ordinary Perl. Both versions have the same hard diagnostics. The columns for hints count `Unchecked` diagnostics, including calls to unmodeled libraries.
+
+| Release | Files | Boundary | Errors before | Errors now | Plain hints | Typed hints |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| App-FatPacker 0.010008 | 3 | `stripspace` | 5 | 4 | 26 | 26 |
+| App-Nopaste 1.013 | 15 | `canonicalize_chan` | 2 | 0 | 58 | 59 |
+| App-pmuninstall 0.33 | 2 | `install_base_perl_path` | 3 | 1 | 32 | 32 |
+| App-HTTPThis 1.0.1 | 2 | `_server_ready` | 1 | 0 | 20 | 20 |
+| Pod-Markdown 3.400 | 3 | `_indent_verbatim` | 0 | 0 | 42 | 42 |
+
+The original checker reported 178 plain hints and 184 typed hints. The extra typed hint that remains in Nopaste concerns the unvalidated channel read from an argument hash. The guard narrows the local copy to `Str`. A partially typed signature keeps method requirements for the other parameters, including the form lookup chain. The receiving client still needs evidence for those methods.
+
+## Reviewed changes
+
+* FatPacker passes a possibly undefined current directory as a base to `rel2abs`. The optional base accepts that value. The destination path still requires a path component. The parameter forwarded to that base now also admits `Undef`. Both heredoc-producing routines infer `Str` in ordinary Perl. A command heredoc instead has an IO effect and different scalar and list results.
+* Nopaste populates a cache in a nonempty literal word loop or returns an empty hash. Command output is nullable in scalar context. The successful branch stores strings. The resulting cache can be empty and individual keys can be absent. Returning an array on one path still fails at both host and token reads.
+* In pmuninstall, `canonpath` preserves an undefined input. The same correction clears a finding in Mojo::File in the separate library audit. The imported call `decode_json +EXPR` passes its operand to the decoder. The [bundled prototype](../reference/extensions.md#standard-library-calls) assumes JSON::PP 4.19. The 4.16 decoder can instead evaluate the producer in list context. The old numeric and indexing errors disappeared. The new input diagnostic describes a potential read failure. Dynamic JSON yields `Unchecked` with an explicit shape hint. A literal JSON object exposes its actual fields.
+* HTTPThis probes an optional attribute on a freshly blessed hash with a fallback. The local configuration path now has type `Str | Undef`. A direct miss, a plain record typo or an incompatible declared field still fails. The callback annotation describes its input record. Declaring a single scalar result would conflict with its empty returns in list context. The port copied from the record infers `Int`.
+* Pod-Markdown retains `Int` for the smallest indentation. The boundary specifies text input and output while leaving the receiver open.
+
+The remaining five findings describe risks or contract violations. We did not run the applications to reproduce crashes. Two uses of `catdir` assume that obtaining the working directory succeeded. Two calls to `catpath` omit the filename, which produces uninitialized-value warnings in File::Spec::Unix under global `-w`. Lexical warnings in the caller alone did not trigger those warnings. A file read can fail before JSON decoding even if opening the file succeeded. The repair controls check the directory and read results and supply empty filenames. All five findings clear in the corrected copies. A dynamic path slice and the contents of an external JSON file still require evidence.
+
+## Defects and editor checks
+
+The runner mutates actual calls and bodies one edit at a time. It checks the file, line, column, code and message prefix against the difference from the unmodified report. A pre-existing error, an unrelated failure or a hint cannot satisfy a seed. The JSON mutation replaces the nullable read with a known object lacking the requested field, so the input warning must disappear and the field error must appear at its use.
+
+| Defect | Ordinary Perl | One boundary per project |
+| --- | --- | --- |
+| Invalid path base, wrong cache shape, missing JSON key, absent required attribute, arithmetic on a reference | All five | All five |
+| Invalid caller argument | pmuninstall | All five |
+| Wrong return value or misspelled callback field | pmuninstall at the consuming call | All five at the boundary or field |
+
+Eight defects have no decisive signal in the ordinary versions. For example, a routine that accepts and returns an unconstrained scalar can pass an array reference through without contradicting an inferred contract. The benchmark records those misses. The typed cases require rejection of every seed.
+
+For each application the runner replays the same changes as unsaved buffers over the original files in one live language server. It compares all open documents with the CLI after every change, including repairs and removing the annotation. It checks document versions, messages, codes, severities and ranges. The frozen inputs also carry individual declaration checks, so reducing a diagnostic count by losing a type is observable.
+
+## Cross-checks outside this set
+
+The earlier library and script suites remain independent of these five projects. Rechecking them exposed several interactions.
+
+* An immediately tested successful child status narrows scalar command output in git-cvsimport. A later command can replace `$?`, so an intervening statement prevents this inference.
+* A nested store through a computed key in DBIx::Class can introduce a field in one member of a hash. The checker retains the existing shape and the new one. It does not require that field on every member. Previously, passing a field from a populated hash to a method could incorrectly stop analysis of subsequent statements. The SQL translator now reports two previously unreachable calls for which it lacks evidence. A reduced test requires a type error after such a read.
+* Nested writes through aliases preserve the class of a blessed reference. Optional field reads retain guard and interface evidence, including the hub class in Test::Builder.
+* DBI conditionally imports platform functions or installs them through typeglobs. The analyzer cannot establish the return type of this adapter. Canonicalization preserves that uncertainty. It must neither guarantee a string nor invent evidence that the adapter returned an undefined value. A known nullable input still gives a nullable result, and passing that result to a required path parameter still fails.
+
+The remaining uncertainty in the DBI case is visible to callers. The checker does not execute platform selection or infer a portable contract from the non-VMS branch alone.

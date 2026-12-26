@@ -38,6 +38,7 @@ pub struct Catalog {
     defaults: BTreeMap<String, Vec<String>>,
     behaviors: BTreeMap<String, Behavior>,
     topic_blocks: BTreeMap<String, TopicBlock>,
+    scalar_prototypes: std::collections::BTreeSet<String>,
     function_models: BTreeMap<String, Model>,
     method_models: BTreeMap<String, Model>,
     methods: Packages<Contract>,
@@ -101,6 +102,7 @@ static API: LazyLock<Catalog> = LazyLock::new(|| {
         expand(&mut api.defaults, spec.defaults);
         expand(&mut api.behaviors, spec.behaviors);
         expand(&mut api.topic_blocks, spec.topic_blocks);
+        api.scalar_prototypes.extend(spec.scalar_prototypes);
         expand(&mut api.function_models, spec.function_models);
         expand(&mut api.method_models, spec.method_models);
         merge(&mut api.callback_tables, spec.callback_tables);

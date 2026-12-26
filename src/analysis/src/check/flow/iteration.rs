@@ -92,6 +92,9 @@ impl Check<'_> {
                     matches!(&s.current, Tuple(items) if !items.is_empty())
                         || s.minimum_length() > 0
                 }))
+                || list.list().iter().any(|item| {
+                    item.kind() == "quoted_word_list" && !item.get("content").trim().is_empty()
+                })
                 || self.captured_separator(list)
                 || matches!(shape.as_deref(),Some(relations::Shape::Words(keys)) if !keys.is_empty());
             localized = Some(key.clone());

@@ -30,13 +30,30 @@ pub enum Operation {
     Value(Ty),
     Constructor { nullable: bool },
     Decode,
+    PropagateUndef(Ty),
     Options,
 }
 pub struct CallSpec {
     pub arity: (usize, usize),
     pub effect: Option<(&'static str, &'static str)>,
-    pub input: Option<(Ty, usize, &'static str)>,
+    input: Option<(Ty, usize, &'static str)>,
+    nullable_at: Option<usize>,
     pub operation: Operation,
+}
+
+impl CallSpec {
+    pub fn input_at(&self, index: usize) -> Option<(Ty, &'static str)> {
+        let (ty, limit, label) = self.input.as_ref()?;
+        if index >= *limit {
+            return None;
+        }
+        let ty = if self.nullable_at == Some(index) {
+            ty.clone().nullable()
+        } else {
+            ty.clone()
+        };
+        Some((ty, *label))
+    }
 }
 
 impl Model {
@@ -88,7 +105,7 @@ impl Model {
                 Value(contexts(Int, Str.array())),
             ),
             PathTriple => ((3, 3), None, component(all), Value(Str)),
-            PathUnary => ((1, 1), None, component(1), Value(Str)),
+            PathUnary => ((1, 1), None, component(1), Operation::PropagateUndef(Str)),
             PathConstant => ((0, 0), None, None, Value(Str)),
             PathTemp => ((0, 0), path, None, Value(Str)),
             PathRelative => ((1, 2), path, component(all), Value(Str)),
@@ -97,6 +114,11 @@ impl Model {
             arity,
             effect,
             input,
+            nullable_at: match self {
+                PathUnary => Some(0),
+                PathRelative => Some(1),
+                _ => None,
+            },
             operation,
         }
     }

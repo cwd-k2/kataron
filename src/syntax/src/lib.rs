@@ -310,6 +310,31 @@ impl<'a> Expr<'a> {
     pub fn top_level(self) -> bool {
         self.node.parent().is_some_and(|n| n.parent().is_none())
     }
+    /// Only an immediately preceding expression in the same statement
+    /// list can supply transient evidence for this branch condition.
+    pub fn preceding_expression(self) -> Option<Self> {
+        let branch = self.node.parent()?;
+        if branch.child_by_field_name("condition")? != self.node {
+            return None;
+        }
+        let stmt = match branch.kind() {
+            "conditional_statement" => branch,
+            "postfix_conditional_expression"
+                if branch.parent()?.kind() == "expression_statement" =>
+            {
+                branch.parent()?
+            }
+            _ => return None,
+        };
+        let prev = stmt.prev_named_sibling()?;
+        if prev.kind() != "expression_statement" || prev.named_child_count() != 1 {
+            return None;
+        }
+        Some(Self {
+            node: prev.named_child(0)?,
+            ..self
+        })
+    }
     pub fn declaration_candidates(self) -> Vec<Self> {
         if self
             .contracts()

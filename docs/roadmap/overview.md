@@ -4,7 +4,7 @@ Kataron should reject a broken contract, infer useful types in an ordinary Perl 
 
 The [current support page](../current/status.md) describes shipped behavior. The milestones below are plans. The starting point is [e04114e](https://github.com/cwd-k2/typist/commit/e04114e7994ac07aacb35160c08269c0e814717f).
 
-The [checkout review](../audit/checkout.md) records executable evidence for A1, B1 and C1 and the first List::Util cases of C2. The joint test includes removal and repair in a running editor. Formal soundness, blind evaluation and independent distribution remain open.
+The [checkout review](../audit/checkout.md) records executable evidence for A1, B1 and C1 and the first List::Util cases of C2. The joint test includes removal and repair in a running editor. Formal soundness and independent distribution remain open.
 
 The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. Role composition, framework inheritance and independent version selection remain open.
 
@@ -57,6 +57,8 @@ B1 closes when these behaviors have reproducible tests, changed judgments have b
 For an inference comparison, keep bundled definitions, input versions, flags and include paths fixed. Disable project rules and exclude optional interfaces. Review gained and lost information at matching source locations, including changes to result types and diagnostics that disappear. Record the reason and a regression test for each distinct change in behavior.
 
 **B2. Test generalization.** Reserve unseen scripts and multi-module applications before tuning. Compare ordinary source, sparse boundary annotations and deliberately invalid variants. Report results separately from B1. Require detection of every seeded defect in the supported subset, no unexplained regressions and agreement between CLI and editor after edits. Keep the [daily scripts](../current/status.md#daily-scripts) clean in strict mode, including their inferred declarations.
+
+The [first B2 application review](../audit/projects.md) covers three discovery projects and two reserved projects. One reserved project motivated a further correction. All five are now regression cases. Keep future blind evaluations independent of these pins, edits and observations.
 
 ## C. External libraries
 

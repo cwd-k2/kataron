@@ -45,6 +45,7 @@ nav:
       - Dispatch and coverage: audit/dispatch.md
       - Backend and inference: audit/backend.md
       - Released scripts: audit/scripts.md
+      - Small applications: audit/projects.md
       - Acceptance suite: audit/perl-corpus.md
       - Additional distributions: audit/survey.md
   - Roadmap:
