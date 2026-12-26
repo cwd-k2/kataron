@@ -53,6 +53,21 @@ like $@, qr/expected/, 'a hint cannot meet an error expectation';
 eval { Kataron::Dev::Corpus::Projects::verify_seed('a.pm', $empty, $empty,
     {%$seed, expected=>[]}, 'typed') };
 like $@, qr/missing boundary expectation/, 'a missed typed seed cannot become a passing case';
+{
+    my $message = 'split may stringify ArrayRef<Never> instead of using its contents';
+    my $hint = {%$issue, severity=>'hint', code=>'Unchecked', message=>$message};
+    my $raw = sub ($before, @after) {
+        Kataron::Dev::Corpus::Projects::verify_seed('a.pm', $before, {diagnostics=>\@after},
+            {%$seed, conversions=>[[3,5,$message]]}, 'raw');
+    };
+    is $raw->($empty, $hint), 'conversion hint', 'separate conversion from an error';
+    for my $args ([$empty, $hint, $hint], [{diagnostics=>[$hint]}, $hint],
+                  [$empty, {%$hint, column=>6}], [$empty, {%$hint, file=>'b.pm'}],
+                  [$empty, {%$hint, message=>'other'}]) {
+        eval { $raw->(@$args) };
+        like $@, qr/conversions: expected/, 'require exactly one new conversion at this operand';
+    }
+}
 my $review = {outcome=>'unverified', code=>'Unchecked', diagnostic=>'cannot verify Num', prior_unchecked=>0};
 my $check = sub (@messages) { Kataron::Dev::Corpus::Audit::verify_hints('a.pm:3:5', \@messages, $review) };
 ok eval { $check->('cannot verify Num'); 1 }, 'reviewed uncertainty stays visible';

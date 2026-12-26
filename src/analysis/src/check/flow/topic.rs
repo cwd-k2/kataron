@@ -78,6 +78,7 @@ impl Check<'_> {
         };
         self.env.insert(key.clone(), slot);
         self.body.flow.callback_stores.insert(id, Never);
+        self.body.params.past_decision = true;
         let result = evaluate(self);
         if let Some(body) = unreachable {
             self.env = before;

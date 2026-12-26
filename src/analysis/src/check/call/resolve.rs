@@ -58,7 +58,7 @@ impl<'a> Resolution<'a> {
     }
     fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
         self.returns_digits = f.returns_digits;
-        self.numeric_context = !f.annotated;
+        self.numeric_context = !f.annotated && !f.demands.forwards_contract;
         self.mutates = writes;
         self.parameters = &f.parameters;
         self.demands = Some(&f.demands);

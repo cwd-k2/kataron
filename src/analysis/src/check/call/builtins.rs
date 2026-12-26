@@ -295,15 +295,25 @@ impl Check<'_> {
                     }
                 })
             }
-            "split" | "localtime" | "gmtime" | "stat" | "lstat" | "substr" | "lcfirst"
-            | "ucfirst" | "quotemeta" | "chr" | "hex" | "oct" | "abs" | "rindex" | "sprintf"
-            | "join" | "reverse" => {
+            // The text operand is scalar even when split returns a list.
+            // Project before distinguishing an array reference from lines.
+            "split" => {
+                for (i, &arg) in args.iter().enumerate() {
+                    let value = self.scalar(arg);
+                    if i == 1 {
+                        self.text_operand(arg, &value, index::TextUse::Split);
+                    }
+                }
+                Some(contexts(Int, Str.array()))
+            }
+            "localtime" | "gmtime" | "stat" | "lstat" | "substr" | "lcfirst" | "ucfirst"
+            | "quotemeta" | "chr" | "hex" | "oct" | "abs" | "rindex" | "sprintf" | "join"
+            | "reverse" => {
                 let mut types = vec![];
                 for arg in args {
                     types.push(self.list_value(*arg));
                 }
                 Some(match name {
-                    "split" => contexts(Int, Str.array()),
                     "reverse" => contexts(
                         Str,
                         match types.as_slice() {

@@ -31,6 +31,9 @@ impl Check<'_> {
         }
 
         let params = index::params(n);
+        if !f.annotated && n.child("signature").is_none() {
+            self.forward_inputs(block, f);
+        }
         self.bind_parameters(n, name, f, &params);
         // A partial signature still has open inputs. Keep the provenance
         // and call requirements of those slots when others are annotated.
@@ -93,6 +96,42 @@ impl Check<'_> {
         self.given = assumptions;
         self.body = outer;
         self.env = env;
+    }
+
+    // A single direct call with the untouched @_ has exactly the callee's
+    // input obligations. Keep its effects, return and evidence independent.
+    fn forward_inputs(&mut self, block: Expr<'_>, f: &mut Function) {
+        if f.demands.forwards_contract {
+            f.sig.args.clear();
+            f.variadic = true;
+            f.minimum = 0;
+        }
+        let Some(name) = self.program.forwarding_call(block) else {
+            return;
+        };
+        let Some(target) = self.lookup(name) else {
+            return;
+        };
+        if (!target.annotated && !target.demands.forwards_contract)
+            || target.def == f.def
+            || target.variadic
+            || target.minimum != target.sig.args.len()
+            || target.sig.args.is_empty()
+            || !target.sig.vars.is_empty()
+            || !target.sig.requires.is_empty()
+            || !target.mutates.is_empty()
+            || !target
+                .sig
+                .args
+                .iter()
+                .all(|v| matches!(v, Str | Int | Num | Bool | Unknown))
+        {
+            return;
+        }
+        f.sig.args.clone_from(&target.sig.args);
+        f.variadic = false;
+        f.minimum = target.minimum;
+        self.body.params.demands.forwards_contract = true;
     }
 
     fn prepare_captures(&mut self, nested: bool) {

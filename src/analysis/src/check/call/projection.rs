@@ -6,41 +6,6 @@ use index::{Instance, Operation, Projection, Step};
 
 use index::results::LIMIT;
 
-// An earlier list producer can shift the guarded slot even when its
-// scalar type looks precise. A later expression can write an aliased slot
-// before Perl copies @_. Only use an unambiguous, stable argument.
-fn guard_argument<'a, 's>(
-    call: Call<'_, '_>,
-    args: &'a [(Expr<'s>, Ty)],
-    index: usize,
-) -> Option<&'a (Expr<'s>, Ty)> {
-    let actual = args.get(index)?;
-    let offset = usize::from(call.kind == Kind::Method);
-    let literal = |arg: Expr<'_>| {
-        matches!(
-            arg.kind(),
-            "number" | "undef_expression" | "boolean" | "boolean_literal"
-        ) || crate::extension::literal(arg).is_some()
-    };
-    if args.len() != call.nodes.len() + offset
-        || !call.nodes.iter().enumerate().all(|(i, arg)| {
-            literal(*arg)
-                || i + offset <= index
-                    && matches!(
-                        arg.kind(),
-                        "scalar"
-                            | "anonymous_array_expression"
-                            | "anonymous_hash_expression"
-                            | "string_literal"
-                            | "interpolated_string_literal"
-                    )
-        })
-    {
-        return None;
-    }
-    Some(actual)
-}
-
 pub(super) struct Value {
     ty: Ty,
     class: Option<String>,
@@ -294,7 +259,7 @@ impl Check<'_> {
         }
         let path = match source {
             index::ResultSource::DefinedIf(i) => {
-                if let Some((arg, input)) = guard_argument(call, args, *i) {
+                if let Some((arg, input)) = arguments::stable_argument(call, args, *i) {
                     if input.definitely_defined() {
                         target.sig.ret = target.sig.ret.defined();
                     } else if let Some(position) = self.input_position(*arg) {

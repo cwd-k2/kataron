@@ -28,6 +28,42 @@ impl ArgumentKind {
     }
 }
 impl Check<'_> {
+    // A plain aggregate in text context may produce an address rather
+    // than the contents. Do not narrow unknown inputs, overloaded objects
+    // or native lists. Keep observations separate from call constraints.
+    pub(in crate::check) fn text_operand(
+        &mut self,
+        site: Expr<'_>,
+        ty: &Ty,
+        usage: index::TextUse,
+    ) {
+        if *ty == Unknown {
+            if !self.body.params.past_decision
+                && let Some(i) = self.input_position(site)
+            {
+                self.body.params.demands.text.insert((i, usage));
+            }
+            return;
+        }
+        if !matches!(ty.reference_kind(), Some("ARRAY" | "HASH"))
+            || lists::spread_node(site)
+            || site.kind() == "hash"
+            || self.instance(site).is_some()
+        {
+            return;
+        }
+        let operation = match usage {
+            index::TextUse::Split => "split",
+            index::TextUse::Pattern => "pattern",
+            index::TextUse::FileTest => "file test",
+        };
+        self.out.emit(
+            site.span(),
+            "Unchecked",
+            format!("{operation} may stringify {ty} instead of using its contents"),
+        );
+    }
+
     pub(super) fn input_position(&self, site: Expr<'_>) -> Option<usize> {
         if self.body.routine.is_empty() {
             return None;

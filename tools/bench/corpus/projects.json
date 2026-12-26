@@ -44,6 +44,10 @@
                [ 271, 21, "TypeMismatch", "argument 1 of stripspace" ]
             ],
             "kind" : "argument",
+            "control" : "return stripspace(<<'  END_START');",
+            "conversions" : [
+               [ 271, 21, "pattern may stringify ArrayRef<Str> instead of using its contents" ]
+            ],
             "raw" : []
          },
          {
@@ -55,6 +59,7 @@
                [ 38, 10, "TypeMismatch", "return:" ]
             ],
             "kind" : "result",
+            "control" : "  return 'text';\n}",
             "raw" : []
          }
       ],
@@ -97,6 +102,7 @@
                [ 119, 78, "TypeMismatch", "argument 2 of _server_ready" ]
             ],
             "kind" : "argument",
+            "control" : "_server_ready({host=>'localhost', port=>8080})",
             "raw" : []
          },
          {
@@ -108,6 +114,7 @@
                [ 204, 15, "UnknownField", "unknown field prot" ]
             ],
             "kind" : "field",
+            "control" : "my $port  = $args->{'port'};",
             "raw" : []
          }
       ],
@@ -151,6 +158,7 @@
                [ 49, 51, "TypeMismatch", "argument 3 of canonicalize_chan" ]
             ],
             "kind" : "argument",
+            "control" : "canonicalize_chan($mech, '#perl')",
             "raw" : []
          },
          {
@@ -162,6 +170,7 @@
                [ 83, 12, "TypeMismatch", "return:" ]
             ],
             "kind" : "result",
+            "control" : "return '#perl';",
             "raw" : []
          }
       ],
@@ -258,6 +267,10 @@
                [ 669, 35, "TypeMismatch", "argument 2 of _indent_verbatim" ]
             ],
             "kind" : "argument",
+            "control" : "_indent_verbatim('example');",
+            "conversions" : [
+               [ 669, 35, "split may stringify ArrayRef<Never> instead of using its contents" ]
+            ],
             "raw" : []
          },
          {
@@ -269,6 +282,7 @@
                [ 706, 10, "TypeMismatch", "return:" ]
             ],
             "kind" : "result",
+            "control" : "  return 'paragraph';\n}",
             "raw" : []
          }
       ],
@@ -316,6 +330,7 @@
          {
             "kind" : "result",
             "edit" : [ "? $in : $in - 1", "? [] : $in - 1" ],
+            "control" : "? 0 : $in - 1",
             "raw" : [],
             "expected" : [
                [ 116, 10, "TypeMismatch", "return" ]
@@ -352,6 +367,7 @@
          {
             "kind" : "argument",
             "edit" : [ "scalar(@$non_cores), 'non-'", "scalar(@$non_cores), []" ],
+            "control" : "scalar(@$non_cores), 'other-'",
             "raw" : [],
             "expected" : [
                [ 73, 67, "TypeMismatch", "argument 3 of _make_index" ]
@@ -360,6 +376,7 @@
          {
             "kind" : "result",
             "edit" : [ "return $index;", "return [$index];" ],
+            "control" : "return 'index';",
             "raw" : [],
             "expected" : [
                [ 96, 12, "TypeMismatch", "return" ]
@@ -410,6 +427,7 @@
          {
             "kind" : "argument",
             "edit" : [ "print my_color(q(yellow));", "print my_color([]);" ],
+            "control" : "print my_color(q(red));",
             "raw" : [],
             "expected" : [
                [ 531, 36, "TypeMismatch", "argument 1 of my_color" ]
@@ -418,6 +436,7 @@
          {
             "kind" : "result",
             "edit" : [ "return $out;", "return [$out];" ],
+            "control" : "return 'red';",
             "raw" : [],
             "expected" : [
                [ 242, 12, "TypeMismatch", "return" ]
@@ -454,6 +473,10 @@
             ],
             "file" : "lib/App/CLI/Command/Help.pm",
             "kind" : "argument",
+            "control" : "print $self->loc_text('help');",
+            "conversions" : [
+               [ 71, 35, "split may stringify ArrayRef<Never> instead of using its contents" ]
+            ],
             "raw" : []
          },
          {
@@ -462,6 +485,7 @@
                [ 224, 12, "TypeMismatch", "return: expected Str, got ArrayRef<Str>" ]
             ],
             "kind" : "result",
+            "control" : "return 'help';",
             "raw" : []
          }
       ],
@@ -506,6 +530,10 @@
                [ 60, 30, "TypeMismatch", "argument 1 of distfilename: expected Str, got ArrayRef<Never>" ]
             ],
             "kind" : "argument",
+            "control" : "my $filename = distfilename('App-Example');\n\tdie",
+            "conversions" : [
+               [ 60, 30, "split may stringify ArrayRef<Never> instead of using its contents" ]
+            ],
             "raw" : []
          },
          {
@@ -517,10 +545,53 @@
                [ 55, 9, "TypeMismatch", "return: expected Str, got ArrayRef<Str>" ]
             ],
             "kind" : "result",
+            "control" : "return 'lib/Example.pm';",
+            "conversions" : [
+               [ 61, 61, "file test may stringify ArrayRef<Str> instead of using its contents" ],
+               [ 238, 16, "pattern may stringify ArrayRef<Str> instead of using its contents" ]
+            ],
             "raw" : []
          }
       ],
       "sha256" : "348e1a4106421853fd639fbee6dbd8b36d7c457716d5634a515cb4a10e4a3ee8",
       "signature" : "(Str) -> Str"
+   },
+   {
+      "archive" : "G/GA/GARU/App-Rad-1.05.tar.gz",
+      "boundary" : [
+         "sub unregister {\n    my ($c, $command_name) = @_;",
+         "sub unregister($c, $command_name: Str) {"
+      ],
+      "client" : "use App::Rad ();\nmy $ctx = {};\nApp::Rad::unregister_command($ctx, 'list');\nApp::Rad::unregister($ctx, 'list');\n",
+      "errors" : [],
+      "extra" : [],
+      "files" : 5,
+      "group" : "forwarding",
+      "module" : "lib/App/Rad.pm",
+      "observations" : [
+         [ 310, "unregister_command", "() -> Unchecked", "[State](Unchecked, Str) -> Unchecked" ]
+      ],
+      "seeds" : [
+         {
+            "edit" : [ "unregister_command($ctx, 'list')", "unregister_command($ctx, [])" ],
+            "expected" : [
+               [ 3, 36, "TypeMismatch", "argument 2 of App::Rad::unregister_command: expected Str, got ArrayRef<Never>" ]
+            ],
+            "file" : "client.pl",
+            "kind" : "forwarded",
+            "raw" : []
+         },
+         {
+            "edit" : [ "unregister($ctx, 'list')", "unregister($ctx, [])" ],
+            "expected" : [
+               [ 4, 28, "TypeMismatch", "argument 2 of App::Rad::unregister: expected Str, got ArrayRef<Never>" ]
+            ],
+            "file" : "client.pl",
+            "kind" : "direct",
+            "raw" : []
+         }
+      ],
+      "sha256" : "287028adb3b651841008620c6138c46a8fbd813fa9f70127efad00a2993457d6",
+      "signature" : "[State](Unchecked, Str) -> Unchecked"
    }
 ]

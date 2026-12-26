@@ -112,6 +112,11 @@ impl Check<'_> {
                 } else {
                     self.scalar(a)
                 };
+                if matches!(op, "=~" | "!~")
+                    && matches!(b.kind(), "match_regexp" | "substitution_regexp")
+                {
+                    self.text_operand(a, &left, index::TextUse::Pattern);
+                }
                 if op == "=~" && b.kind() == "substitution_regexp" && !b.text().ends_with('r') {
                     let key = self.program.binding(a);
                     let decimal = self
@@ -144,6 +149,7 @@ impl Check<'_> {
                     return result;
                 }
                 let short = matches!(op, "&&" | "and" | "||" | "or" | "//");
+                self.body.params.past_decision |= short;
                 let old = short.then(|| self.env.clone());
                 if short && op != "//" {
                     self.refine(a, matches!(op, "&&" | "and"))

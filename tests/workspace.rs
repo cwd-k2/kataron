@@ -405,3 +405,64 @@ fn guard_only_edits_cross_a_reordered_wrapper_without_rechecking_unrelated_code(
         );
     }
 }
+
+#[test]
+fn changing_text_use_alone_invalidates_a_forwarded_observation() {
+    let mut w = Workspace::default();
+    let parser = |value: &str| {
+        format!("package Parser; sub read_row {{ my ($s)=@_; my @p=split /,/, {value}; return 1 }}")
+    };
+    w.insert("Parser.pm", parser("$s"));
+    w.insert(
+        "Bridge.pm",
+        "package Bridge; sub process { my ($tag,$input)=@_; Parser::read_row($input) }".into(),
+    );
+    w.insert(
+        "main.pl",
+        "my $ok=Bridge::process(0,[]); my $bad: Int='bad';".into(),
+    );
+    w.insert("other.pl", "my $x=42;".into());
+    let mut s = w.snapshot();
+    assert_eq!(s.reports()["main.pl"].issues().len(), 2);
+    for value in ["\"$s\"", "$s"] {
+        w.insert("Parser.pm", parser(value));
+        s.update(&w, "Parser.pm");
+        compare(&w, &s, &["Parser.pm", "Bridge.pm", "main.pl"]);
+        let issues = s.reports()["main.pl"].issues();
+        assert_eq!(issues.len(), if value == "$s" { 2 } else { 1 });
+        assert_eq!(issues.last().unwrap().code, "TypeMismatch");
+    }
+}
+
+#[test]
+fn a_whole_argument_forwarder_tracks_contract_changes_and_removal() {
+    let mut w = Workspace::default();
+    let boundary = |arg: &str| format!("package Input; sub accept($ctx, $key{arg}) {{ 1 }}");
+    w.insert("Input.pm", boundary(": Str"));
+    w.insert(
+        "Forward.pm",
+        "package Forward; sub send { return Input::accept(@_) }".into(),
+    );
+    w.insert(
+        "client.pl",
+        "my $ctx={}; Forward::send($ctx,'key'); Forward::send($ctx,[]); Forward::send($ctx,42);"
+            .into(),
+    );
+    w.insert("independent.pl", "my $unchanged=1;".into());
+    let mut s = w.snapshot();
+    for arg in [": Str", ": Int", "", ": Str"] {
+        w.insert("Input.pm", boundary(arg));
+        s.update(&w, "Input.pm");
+        let all = w.analyze();
+        assert_eq!(s.reports(), &all);
+        assert!(!s.rechecked().contains("independent.pl"));
+        let issues = s.reports()["client.pl"].issues();
+        if arg.is_empty() {
+            assert!(issues.is_empty(), "{issues:?}");
+        } else {
+            assert_eq!(issues.len(), 2, "{issues:?}");
+            assert!(issues.iter().all(|d| d.code == "TypeMismatch"
+                && d.message.contains(&format!("expected {}", &arg[2..]))));
+        }
+    }
+}

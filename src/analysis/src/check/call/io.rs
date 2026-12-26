@@ -79,6 +79,11 @@ impl Check<'_> {
                     self.list_value(arg);
                     self.escaped(arg, false);
                 }
+            } else if name.starts_with('-') {
+                let value = self.scalar(arg);
+                if name != "-t" {
+                    self.text_operand(arg, &value, index::TextUse::FileTest);
+                }
             } else {
                 self.list_value(arg);
             }

@@ -12,7 +12,7 @@ The [checkout review](../audit/checkout.md) follows an ordinary Perl client thro
 
 ## Small projects
 
-The [B2 review](../audit/projects.md) checks ten distributions across three rounds. The [latest evaluation](../audit/projects.md#third-application-review) adds App-CLI and App-ModuleBuildTiny. Across 40 files, 13 of 30 deliberate defects are detected on ordinary source and all 30 with one annotated boundary per distribution. The [second round](../audit/projects.md#second-application-review) covers iteration, positional numeric evidence and early returns. A single boundary per project makes incorrect argument and result types or field names observable. With ordinary Perl alone, a helper that accepts and returns arbitrary scalars can lack the evidence needed to reject an array reference. Run `perl tools/bin/kataron-dev projects` to compare both versions and replay the edits in a running language server.
+The [B2 review](../audit/projects.md#review-of-the-17-plain-misses) checks 30 deliberate defects across ten distributions and 40 files. Ordinary Perl produces a hard error in 13 cases and an advisory about possible reference stringification in five more. Twelve cases have neither finding. One annotated boundary per distribution detects all 30 as errors. In a [separate App-Rad client](../audit/projects.md#forwarded-boundary-in-app-rad), a fixed argument contract also reaches callers through a direct `@_` wrapper. Run `perl tools/bin/kataron-dev projects` to compare both versions and replay edits in a running language server.
 
 ## Daily scripts
 

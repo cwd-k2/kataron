@@ -28,6 +28,8 @@ pub(super) struct Body {
 
 #[derive(Default, Clone)]
 pub(super) struct Parameters {
+    // Only propagate text uses from the straight-line entry of a routine.
+    pub(super) past_decision: bool,
     pub(super) positions: BTreeMap<usize, usize>,
     pub(super) constraints: BTreeMap<usize, Ty>,
     pub(super) text_cases: BTreeSet<usize>,
@@ -129,6 +131,7 @@ impl Body {
 impl Parameters {
     fn shared_block(&mut self) -> Self {
         Self {
+            past_decision: true,
             positions: self.positions.clone(),
             constraints: std::mem::take(&mut self.constraints),
             text_cases: std::mem::take(&mut self.text_cases),

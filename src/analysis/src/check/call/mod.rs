@@ -261,6 +261,13 @@ impl Check<'_> {
                     self.apply_postconditions(n, class, name, &args, &mut target.sig.ret);
                 }
                 if let Some(req) = plan.demands {
+                    if !spread && !plan.recursive {
+                        for &(slot, usage) in &req.text {
+                            if let Some((arg, ty)) = arguments::stable_argument(call, &args, slot) {
+                                self.text_operand(*arg, ty, usage);
+                            }
+                        }
+                    }
                     self.check_demands(n, req, &args, positions, plan.recursive);
                 }
                 self.apply_call(

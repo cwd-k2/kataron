@@ -119,6 +119,7 @@ impl Check<'_> {
             slot.relation = relation;
             slot.shape = shape;
         }
+        self.body.params.past_decision = true;
         self.body.flow.loop_exits.push(vec![]);
         let post_test = n.kind() == "postfix_loop_expression"
             && n.first().is_some_and(|x| x.kind() == "do_expression");

@@ -63,6 +63,12 @@ For an unannotated subroutine beginning with parameter unpacking and `return unl
 
 An unannotated wrapper that immediately returns the call can pass this condition to its own caller, even if it reorders parameters. A second nullable exit, an intervening assignment, an ambiguous argument position or a later argument that could change an earlier one prevents specialization. An omitted argument supplies no evidence. See [guarded scalar returns](../audit/guarded-returns.md) for the scope of the argument.
 
+## Forwarded inputs and text conversion
+
+A plain subroutine whose entire body is `return target(@_)` or `target(@_)` can carry the target's fixed arity and input types to its callers. The target must resolve to a source declaration or another such forwarder. The supported slots are `Int`, `Num`, `Bool`, `Str` and open inputs. Extra statements, conditional forwarding, optional or variadic slots, generic parameters, requirements and known parameter mutations exclude this rule. Result and effect inference still inspect the wrapper body.
+
+A pattern, the text input to `split` or a file test can stringify a plain array or hash reference. A known reference can produce an `Unchecked` hint at the operand or a corresponding call argument. A direct use of an unchanged open parameter can propagate through unambiguous calls before a control-flow decision. This observation imposes no `Str` constraint. Numbers, explicit interpolation and known objects do not trigger this hint. See the [application examples](../audit/projects.md#first-missing-premise).
+
 ## Identity
 
 `def Id: Type = Int;` shares the representation and identity of `Int`. Use `data UserId = UserId(Int);` for a distinct identity, then use [match](syntax.md#constructors-and-matching) to extract its payload. A refinement restricts accepted values without creating a separate constructor.

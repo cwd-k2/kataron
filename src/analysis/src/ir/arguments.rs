@@ -137,3 +137,23 @@ impl<'a> ParameterSetup<'a> {
         setup
     }
 }
+
+// Reject any prologue, conditional call or additional argument. A shift,
+// local assignment or argument expression may change slot identities.
+impl super::Program<'_> {
+    pub(crate) fn forwarding_call<'s>(&'s self, block: Expr<'s>) -> Option<&'s str> {
+        let body = self.instruction(block);
+        let [only] = body.inputs.as_slice() else {
+            return None;
+        };
+        let expr = self.instruction(*only);
+        let call = match (expr.op, expr.inputs.as_slice()) {
+            (Op::Return, [value]) => self.instruction(*value),
+            _ => expr,
+        };
+        match (call.op, call.inputs.as_slice()) {
+            (Op::Call(name), [value]) if is_arguments(*value) => Some(name),
+            _ => None,
+        }
+    }
+}

@@ -285,6 +285,7 @@ impl Check<'_> {
         }
     }
     pub(super) fn branch(&mut self, n: Expr<'_>, tail: bool) -> Ty {
+        self.body.params.past_decision = true;
         let branch = self.program.instruction(n);
         let &[cond, yes, ref rest @ ..] = branch.inputs.as_slice() else {
             return Unknown;

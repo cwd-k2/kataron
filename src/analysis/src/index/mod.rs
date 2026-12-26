@@ -45,8 +45,18 @@ pub(crate) struct Tag {
     pub input: usize,
     pub values: Vec<String>,
 }
+// Text use is an observation, never a signature or a proof premise.
+// Perl may stringify a reference instead of rejecting it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TextUse {
+    Split,
+    Pattern,
+    FileTest,
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Demands {
+    pub forwards_contract: bool,
+    pub text: std::collections::BTreeSet<(usize, TextUse)>,
     pub calls: std::collections::BTreeSet<Demand>,
     pub numeric: std::collections::BTreeSet<(Tag, usize)>,
 }

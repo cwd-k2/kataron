@@ -8,14 +8,14 @@ The [checkout review](../audit/checkout.md) records executable evidence for A1, 
 
 The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. Role composition, framework inheritance and independent version selection remain open.
 
-## Status after the third application review
+## Status after the boundary review
 
 Keep the three tracks and their ordering. Separate evaluation of contract enforcement from evaluation of inference on unchanged Perl. The [third review](../audit/projects.md#third-application-review) detected all 30 injected defects across the combined suite with one boundary per project. In plain Perl all ten bad uses were detected, but only three of the other 20 edits. A boundary can specify intent that no caller or operation in the program establishes.
 
 | Track | Evidence in hand | Remaining acceptance work |
 | --- | --- | --- |
 | A | A1 has executable checks for the reviewed subset. A2 has a [scalar fragment](../audit/guarded-returns.md) and interpreter comparisons. | Extend the argument to records, mutable locations and exceptions before generalizing to A3. Maintain runtime and proof invalidation tests throughout. |
-| B | B1 has caller and edit regressions. B2 covers ten distributions. The latest two were held out from inference changes. | Classify the 17 plain misses by the first missing premise. Check a fresh multi-module edit where useful evidence must cross a real wrapper. |
+| B | The [17 plain misses](../audit/projects.md#first-missing-premise) have paired controls and a review of missing evidence. Five have conversion hints. App-Rad exercises removal and repair through an alias. | Test a generated accessor whose declared element constraint must reach a mapped result. Repeat the comparison on unseen clients before closing B2. |
 | C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Exercise role composition and inherited generated methods in providers. C3 still needs independent version selection, conflicts, provenance and offline replay. |
 
 ## How to judge progress
@@ -70,10 +70,9 @@ For an inference comparison, keep bundled definitions, input versions, flags and
 
 The [first B2 application review](../audit/projects.md) covers three discovery projects and two reserved projects. One reserved project motivated a further correction. All five are now regression cases. The [second review](../audit/projects.md#second-application-review) adds three applications. All nine new boundary defects were detected. Five remained undetected without contracts. The [third review](../audit/projects.md#third-application-review) adds two multi-module distributions. A separate three-file test edits only a guard behind an argument-reordering wrapper. The held-out cases did not distinguish the two analyzer revisions. B2 remains open.
 
-Use two separate checks for the rest of B2.
+The [boundary review](../audit/projects.md#review-of-the-17-plain-misses) keeps the two evaluations separate. Direct and forwarded contracts must reject the same invalid input. In ordinary Perl, report hard errors, new conversion hints and unresolved cases separately. Keep the valid controls and the full editor replay.
 
-* For declared boundaries, keep every existing detection at its intended site. Replay removal and repair across modules. Include a fresh client whose contract is separated from its use by a wrapper.
-* For ordinary Perl, trace each miss to a demonstrated restriction in the program, a missing library definition or an interface assumption absent from the source. With an observable restriction, retain a failing example and verify the repair. Where intent alone distinguishes the variants, document the minimal contract and test a valid alternative. Keep unclassified cases open.
+App-CSV supplies a concrete remaining B2 case. The setter's element type is written in the program, but a generated helper and a map separate it from the producer. Exercise this with the C2 provider work. Require a diagnostic at the invalid input, acceptance of valid elements and removal of stale evidence when the declaration changes. Keep the other application assumptions explicit. Reserve a fresh multi-module comparison before tuning these rules.
 
 Record both outcomes and every change to errors or hints. Continue to select evaluation inputs and edits before inspecting their diagnostics. A project used for tuning moves to regression coverage.
 

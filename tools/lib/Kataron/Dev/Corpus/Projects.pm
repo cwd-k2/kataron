@@ -8,6 +8,25 @@ use Kataron::Dev::Corpus::Source qw(dataset extract replace_once);
 use Kataron::Dev::Corpus::Runner qw(check);
 use Kataron::Dev::Corpus::Audit qw(errors excess key compare_types coverage check_coverage);
 
+# Only a new conversion at the reviewed operand counts. Keep the full
+# multiset so unrelated Unchecked messages or duplicates cannot substitute.
+sub conversions ($report) {
+    my %out;
+    for my $d ($report->{diagnostics}->@*) {
+        next unless $d->{severity} eq 'hint' && $d->{code} eq 'Unchecked'
+            && $d->{message} =~ / may stringify /;
+        $out{key($d->@{qw(file line column message)})}++;
+    }
+    return \%out;
+}
+sub check_conversions ($path, $clean, $edited, $expected, $label) {
+    my %want;
+    $want{key($path, @$_)}++ for @$expected;
+    my %added;
+    $added{key(@$_)}++ for excess(conversions($edited), conversions($clean));
+    same(\%added, \%want, "$label conversions");
+}
+
 # A seed must change the judgment at the intended use. Another error on
 # the same line, or a diagnostic already present before the edit, cannot pass.
 sub verify_seed ($path, $clean, $broken, $seed, $mode) {
@@ -30,6 +49,11 @@ sub verify_seed ($path, $clean, $broken, $seed, $mode) {
         my ($index) = grep { index(key($added[$_]->@*), $match) == 0 } 0..$#added;
         die "$label: missing @$expected in ".json(\@added)."\n" unless defined $index;
         splice @added, $index, 1;
+    }
+    if ($mode eq 'raw' && !@$want) {
+        my $hints = $seed->{conversions} // [];
+        check_conversions($path, $clean, $broken, $hints, $label);
+        return 'conversion hint' if @$hints;
     }
     return @$want ? 'detected' : 'not detected';
 }
@@ -107,6 +131,13 @@ sub exercise ($options, $case) {
     my $root = File::Temp->newdir;
     my $files = extract($case, $root, $options->{archives});
     same(scalar @$files, $case->{files}, $case->{archive});
+    if (defined $case->{client}) {
+        my $client = "$root/client.pl";
+        die "Client would shadow upstream source
+" if -e $client;
+        write_file($client, $case->{client});
+        push @$files, $client;
+    }
     my %included = map { $_ => 1 } @$files;
     for my $rel ($case->{extra}->@*, $case->{module}, map { $_->{file} // () } $case->{seeds}->@*) {
         die "Missing source $rel\n" unless $included{"$root/$rel"};
@@ -134,10 +165,12 @@ sub exercise ($options, $case) {
         $record->($file, $text, $report);
         return $report;
     };
+    my %plain_client;
     for my $mode (qw(raw typed)) {
         my $text = $mode eq 'raw' ? $raw : $typed;
         my $clean = $analyze->($path, $text);
         same(errors($clean), \%expected, "$path $mode");
+        same(conversions($clean), {}, "$path $mode unexpected conversion");
         observe($case, $root, $mode, $clean);
         $original //= $clean;
         my @sigs = map { $_->{type} }
@@ -155,8 +188,29 @@ sub exercise ($options, $case) {
             my $file = "$root/" . ($seed->{file} // $case->{module});
             my $source = read_file($file);
             my $edit = replace_once($source, $seed->{edit}->@*);
+            if ($mode eq 'raw' && defined $seed->{control}) {
+                my $valid = replace_once($source, $seed->{edit}[0], $seed->{control});
+                my $control = $analyze->($file, $valid);
+                same(errors($control), errors($clean), "$file control");
+                check_conversions($file, $clean, $control, [], "$file control");
+                $row->{controls}++;
+                write_file($file, $source);
+                $record->($file, $source, $clean);
+            }
             my $broken = $analyze->($file, $edit);
             $row->{seeds}{$seed->{kind}} = verify_seed($file, $clean, $broken, $seed, $mode);
+            # Keep the broken client open while removing and restoring the
+            # provider contract. Only the provider buffer changes here.
+            if (defined $case->{client}) {
+                if ($mode eq 'raw') {
+                    $plain_client{$seed->{kind}} = errors($broken);
+                } else {
+                    my $removed = $analyze->($path, $raw);
+                    same(errors($removed), $plain_client{$seed->{kind}}, "$file removal");
+                    my $restored = $analyze->($path, $typed);
+                    same(errors($restored), errors($broken), "$file restoration");
+                }
+            }
             write_file($file, $source);
             $record->($file, $source, $clean);
         }

@@ -1430,3 +1430,109 @@ fn guarded_scalar_fragment_agrees_with_perl() {
         }
     }
 }
+
+#[test]
+fn aggregate_text_conversions_are_visible_without_inventing_a_string_contract() {
+    let r = analyze(
+        r#"
+sub parse { my ($s)=@_; my @parts=split /,/, $s; return 1 }
+sub bridge { my ($tag,$value)=@_; parse($value) }
+sub matches { my $s=shift; $s =~ /^a/ && $s =~ s/a/b/; 1 }
+my $ok=bridge('x', 'a,b');
+my $number=parse(42);
+my $a=bridge('x', []);
+my $b=matches(+{});
+my $file=[]; die unless -f $file;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$ok", "Int"),
+            ("$number", "Int"),
+            ("$a", "Int"),
+            ("$b", "Int"),
+        ],
+    );
+    let issues = r.issues();
+    assert_eq!(issues.len(), 3, "{issues:?}");
+    for (issue, op) in issues.iter().zip(["split", "pattern", "file test"]) {
+        assert_eq!(issue.code, "Unchecked");
+        assert!(issue.message.contains(op), "{issue:?}");
+    }
+}
+
+#[test]
+fn conversion_observations_do_not_cross_guards_writes_or_explicit_coercion() {
+    let r = analyze(
+        r#"
+sub safe { my $x=shift; return 0 if ref $x; my @v=split /,/, $x; 1 }
+sub edited { my $x=shift; $x="abc"; $x =~ /c/; 1 }
+sub branch { my ($flag,$x)=@_; if ($flag) { my @v=split /,/, $x; } 1 }
+sub short { my ($flag,$x)=@_; $flag && $x =~ /a/; 1 }
+sub explicit_text { my $x=shift; my @v=split /,/, "$x"; 1 }
+sub check_parts { my $s=shift; my @p=split /,/, $s; 1 }
+safe([]); edited([]); branch(0,[]); short(0,[]); explicit_text([]);
+my $ref=[]; check_parts("$ref"); check_parts(0); check_parts('');
+my @nested = ([], []); my @parts = split /,/, scalar @nested;
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+}
+
+#[test]
+fn only_unchanged_whole_arguments_carry_fixed_contracts() {
+    let r = analyze(
+        r#"
+sub target($name: Str): Str { $name }
+sub numeric($n: Num): Num { $n }
+sub forward { return target(@_) }
+sub chain { forward(@_) }
+sub number { numeric(@_) }
+sub shifted { shift; return target(@_) }
+sub alternate { return 'fallback' if $_[0]; return target(@_) }
+my $ok=chain('abc');
+my $bad=chain([]);
+my $extra=forward('x', 2);
+my $missing=forward();
+my $text=number('123');
+my $drop=shifted([], 'abc');
+my $branch=alternate([]);
+"#,
+    );
+    types(&r, &[("$ok", "Str")]);
+    let errors: Vec<_> = r
+        .issues()
+        .iter()
+        .filter(|d| d.code != "Unchecked")
+        .map(|d| d.code)
+        .collect();
+    assert_eq!(
+        errors,
+        [
+            "TypeMismatch",
+            "ArityMismatch",
+            "ArityMismatch",
+            "TypeMismatch"
+        ],
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn split_and_file_tests_take_the_scalar_arm_of_contextual_producers() {
+    let r = analyze(
+        r#"
+sub lines { my $fh=shift; return do { local $/; <$fh> } }
+sub trace { my ($output,$fh)=@_; if ($output) { return; } else { return lines($fh); } }
+my @a=split /,/, trace(0, *STDIN);
+my @b=split /,/, lines(*STDIN);
+my @c=split /,/, <STDIN>;
+my @d=split /,/, qx{echo foo};
+my $e=-f qx{echo foo};
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    types(&r, &[("@a", "Array<Str>"), ("@d", "Array<Str>")]);
+}

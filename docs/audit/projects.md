@@ -119,3 +119,47 @@ The first repair leaves the other file's outstanding error intact. Together they
 The combined suite contains 40 files, 30 injected defects and 174 buffer states. The plain checker detects 10 of 10 misuses, 2 of 10 bad arguments, 1 of 9 changed results and 0 of 1 changed field. With one boundary per distribution it detects all 30. The sample is deliberately constructed around a boundary. These ratios do not estimate real-world recall.
 
 Separate tests isolate the analyzer change. In `tests/workspace.rs`, the definition, wrapper and consumer are in three files. Changing only the definedness guard to a truth test changes the consumer's judgment while preserving an independent error. Reverting the edit restores the result. A fourth file stays outside the rechecked set. [Guarded scalar returns](guarded-returns.md) describes the interpreter comparisons and exclusions.
+
+## Review of the 17 plain misses
+
+Use [cb574cc](https://github.com/cwd-k2/kataron/commit/cb574cc90fc0658623b6c6e2efc364b1a1e518d6) as the baseline with the same `projects` command. The first ten projects retain their original 30 mutations. Each of the 17 misses now also has a valid alternative at the same site in plain Perl. The runner checks the complete hard error set and rejects new conversion hints in these controls. Replaying each control and undo adds 34 buffer states for a total of 208.
+
+| Mutation | Count | Plain errors triggered | Additional cases with a conversion hint | Neither | With boundary, errors triggered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Misuse | 10 | 10 | 0 | 0 | 10 |
+| Argument | 10 | 2 | 4 | 4 | 10 |
+| Result | 9 | 1 | 1 | 7 | 9 |
+| Field | 1 | 0 | 0 | 1 | 1 |
+| Total | 30 | 13 | 5 | 12 | 30 |
+
+The five new cases account for six `Unchecked` hints. A reference can stringify legally. For example, splitting an array reference on commas can produce a single element containing `ARRAY(0x...)`. A class may define its own string conversion. The checker reports a possible unintended conversion only for a known plain array or hash reference. It leaves the input contract open. The manifest fixes each new message, file, line, column and multiplicity. A pre-existing hint, an unrelated list expansion or a hint in place of a required error fails the corresponding check.
+
+The first implementation also flagged three unchanged operands. FatPacker's `trace` returns a file read. Rainbarf splits a readline result and command output. Each can produce a list in list context, but `split` takes its text in scalar context. Selecting that arm before inspecting the operand removes these false positives. The regression covers direct reads, a wrapper, a nullable branch and a file test.
+
+### First missing premise
+
+The last column gives the relevant part of the boundary used by the test. Where a program leaves a choice open, these are application assumptions. The valid controls check type compatibility, without asserting identical output.
+
+| Project | Plain edit and first observable restriction or gap | Boundary evidence |
+| --- | --- | --- |
+| App-FatPacker | Argument reaches a pattern in `stripspace` (hint at 271:21). The changed result reaches `join`, which accepts conversion. | `$text: Str` and result `Str` |
+| App-HTTPThis | The callback receives externally supplied arguments. Interpolating the port establishes neither its numeric type nor the precise field name. Both the changed argument and misspelled read need callback evidence. | Required `port: Int` in the callback record |
+| App-Nopaste | Early exits and channel lookup precede substitution. The argument use is conditional. The result passes to an external form API. | Channel and result `Str \| Undef` |
+| Pod-Markdown | The argument reaches `split` (669:35). The result goes through conditional indentation and text assembly. | Paragraph and result `Str` |
+| App-CSV | The result flows through `map` into `columns`. The source declares `ArrayRef[Int]` via a generated `hasrw` helper. Resolving that setter and carrying its element requirement back through the map remain open. | Result `Num` rejects the reference. The setter's integer constraint is stronger. |
+| App-pmdeps | The optional prefix is concatenated. The result is formatted for output. Both accept conversion. | Optional prefix and result `Str` |
+| App-rainbarf | The foreground argument has backend-dependent conversions. The result is printed. | Foreground and result `Str` |
+| App-CLI | The inherited call in `Command/Help.pm` passes the argument to `split` (71:35). The result is printed. | Buffer and result `Str` |
+| App-ModuleBuildTiny | The argument reaches `split` (60:30). The result reaches a file test (61:61) and a pattern (238:16). These are two observations of one edit. | Distribution name and result `Str` |
+
+### Forwarded boundary in App-Rad
+
+App-Rad 1.05 is a separate regression case. We inspected its wrapper before implementing the change. Five upstream modules and one synthetic client exercise the same invalid second argument directly and through the real alias at line 310.
+
+```perl
+sub unregister_command { return unregister(@_) }
+```
+
+Only `unregister` gains a declaration on `$command_name: Str`. On the baseline, the direct call failed and the alias missed the same defect. Both now report `TypeMismatch` on the client's array reference. With the declaration removed neither call has evidence to reject the argument. Valid calls with a string remain clean in both modes. The typed alias now infers `[State](Unchecked, Str) -> Unchecked` and loses the list expansion hint. Clean plain and typed hint counts are 25 and 24.
+
+The runner checks 15 buffer states separately from the original suite. For each broken call it removes and restores the contract with the client still open, then repairs the call. Every state compares all open LSP diagnostics with a fresh CLI run. The workspace tests also change the expected type behind a separate forwarding module and check that an unrelated file stays outside the rechecked set.
