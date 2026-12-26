@@ -12,10 +12,13 @@ impl Check<'_> {
             return None;
         }
         let (owner, name) = target.rsplit_once("::")?;
-        let mut signatures = self
-            .hierarchy
-            .lineage(owner)
-            .filter_map(|class| self.idx.get(&format!("#named:{class}::{name}")));
+        if name == "new" && self.hierarchy.is_role(owner) {
+            return None;
+        }
+        let mut signatures = self.hierarchy.members(owner).filter_map(|class| {
+            self.idx
+                .get(&crate::index::MemberKey::Named(&format!("{class}::{name}")).key())
+        });
         let binding = signatures.next()?;
         let mut bindings = Bindings::new();
         let Record(mut fields) = binding.sig.args.first()?.clone() else {

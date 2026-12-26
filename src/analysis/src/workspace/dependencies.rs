@@ -7,7 +7,7 @@ pub(super) fn module_key(module: &str) -> String {
     format!("#module:{module}")
 }
 type Names = BTreeSet<String>;
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct Graph {
     by_file: BTreeMap<String, Names>,
     readers: BTreeMap<String, Names>,
@@ -35,11 +35,11 @@ impl Graph {
     pub fn readers(&self, key: &str) -> impl Iterator<Item = &String> {
         self.readers.get(key).into_iter().flatten()
     }
-    pub fn affected(
-        &self,
-        changed: &str,
-        previous: &Index,
-        next: &Index,
+    pub fn affected<'a>(
+        &'a self,
+        seeds: impl IntoIterator<Item = &'a str>,
+        previous: &'a Index,
+        next: &'a Index,
         libraries: &BTreeMap<String, String>,
     ) -> Names {
         let mut providers = BTreeMap::<&str, Vec<&str>>::new();
@@ -47,7 +47,7 @@ impl Graph {
             providers.entry(&f.def.file).or_default().push(name);
         }
         let mut files = Names::new();
-        let mut queue = vec![changed];
+        let mut queue: Vec<_> = seeds.into_iter().collect();
         while let Some(path) = queue.pop() {
             if !files.insert(path.into()) {
                 continue;

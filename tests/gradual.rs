@@ -201,3 +201,39 @@ fn a_sidecar_cannot_move_the_selected_body_out_of_its_source_file() {
     assert_eq!(issue["code"], "Unchecked");
     assert_eq!(issue["severity"], "error");
 }
+
+#[test]
+fn prove_plugin_checks_without_a_baseline_and_detects_new_caller_errors() {
+    let p = Project::new("prove-plugin");
+    let module = include_str!("../example/prove/lib/App/Prove/Plugin/KataronShard.pm");
+    let file = "lib/App/Prove/Plugin/KataronShard.pm";
+    p.write(
+        "lib/App/Prove.pt",
+        include_str!("../example/prove/lib/App/Prove.pt"),
+    );
+    p.write(file, module);
+    let checked = p.check(&["--strict", "--types"], 0);
+    assert_eq!(checked["unchecked"], 0);
+    assert!(checked["types"].as_array().unwrap().iter().all(|t| {
+        let ty = t["type"].as_str().unwrap();
+        !ty.contains("Unchecked") && !ty.contains("Any")
+    }));
+    p.write(
+        "caller.pl",
+        "my $shard = App::Prove::Plugin::KataronShard::partition(['a.t'],1,1);",
+    );
+    let baseline = p.check(&["--strict-path", file], 0);
+    p.write("before.json", &baseline.to_string());
+    p.write(file, &module.replace("$part: Int", "$part: Str"));
+    let bad = p.check(&["--strict-path", file, "--baseline", "before.json"], 1);
+    assert!(
+        bad["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["file"].as_str().unwrap().ends_with("caller.pl")
+                && d["code"] == "TypeMismatch")
+    );
+    p.write(file, module);
+    p.check(&["--strict-path", file, "--baseline", "before.json"], 0);
+}

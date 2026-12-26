@@ -15,6 +15,7 @@ struct Server {
     ws: Workspace,
     inc: PerlPath,
     installed: kataron_project::Installed,
+    interface_error: Option<String>,
     watches: session::Watches,
     manifest: Option<std::path::PathBuf>,
     analysis: Snapshot,

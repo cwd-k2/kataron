@@ -375,3 +375,17 @@ The source declaration owns parameter names and structural requirements througho
 - `src/analysis/src/check/call/arguments.rs` collects value evidence before contextual typing of callback bodies. `src/analysis/src/check/flow/callback.rs` records captured writes at closure creation and joins them at invocation or handoff. A callback may never execute. A concrete incompatible path survives an unknown return on another path. The model does not schedule asynchronous callbacks.
 - `src/analysis/src/check/flow/relations.rs` keys facts by declaration identity. The branch merge shares the set of bindings initialized on one edge. Definedness of one of these bindings can establish initialization of a companion only if that companion is definitely defined on the same edge. A later store invalidates dependent facts.
 - `src/editor/src/fields.rs` links field owners and corresponding nested projections from checked source locations. The LSP adapter converts results into UTF-16 positions, completions, hints and workspace edits. It never re-infers expression types.
+
+## Package contract ownership
+
+| Responsibility | Owner |
+| --- | --- |
+| Framework option interpretation | `models/src/providers/attributes.rs` receives literal observations and opaque source handles |
+| Projection to storage, constructor keys and methods | `analysis/src/index/classes/attributes.rs` and `members.rs` |
+| Evidence that a slot is populated | `analysis/src/index/classes/initialization.rs` |
+| Type of a default, builder or write | `analysis/src/check/initialization.rs` and ordinary expression checking |
+| Composition distinct from inheritance | `analysis/src/index/hierarchy/roles.rs` |
+| Alternative method calls | `analysis/src/check/call/union.rs` shares application and invalidation rules with single calls |
+| Snapshot reuse after declaration relinking | `analysis/src/workspace/shared.rs` |
+| Private field checks in executable Perl | `emit/src/emit/fields.rs` consumes checked storage bounds |
+| Pinned external declarations | `project/src/pins.rs` validates release selections shared by editor and CLI |

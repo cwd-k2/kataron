@@ -18,6 +18,7 @@ mod resolve;
 mod special;
 mod splice;
 mod template;
+mod union;
 use super::*;
 use crate::{index::Function, types::Sig};
 use arguments::Positions;

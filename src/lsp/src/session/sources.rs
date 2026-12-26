@@ -27,13 +27,12 @@ impl Server {
             .as_deref()
             .and_then(Path::parent)
             .unwrap_or(Path::new("."));
-        if let Err(e) = self
+        self.interface_error = self
             .installed
             .refresh(&mut self.ws, &self.inc, base, |file| {
                 self.open.contains_key(file)
             })
-        {
-            eprintln!("kataron lsp: {e}");
-        }
+            .err()
+            .map(|e| e.to_string());
     }
 }

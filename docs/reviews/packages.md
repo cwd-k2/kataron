@@ -14,7 +14,7 @@ This review follows the replacement of generated constructors in revision `dd3e2
 | Shared reader or refined Boolean guard | A common call was unresolved or lost its effects | Specialize all applicable branches before joining |
 | Opaque interface paired with an implementation | Layout information could be lost or rejected as duplicate | Pair distinct roles and check receiver-dependent results |
 
-The central trade-off is snapshot invalidation. A full solve still follows a shared contract change. Keep this conservative path until a dependency key can represent new and missing identities as well as existing reads. Before extending union calls to mutations or parameters, define how to combine demands, preconditions and invalidation across every reachable arm.
+The follow-up review found that a default could establish an integer reader while returning a string, and that a missing native parameter was optional. Regression tests exercise constants, callbacks, lazy builders, adjustments, shadowed fields, role requirements, mutations, generic union calls and declaration edits. The [adoption trial](../current/status.md#prove-plugin) covers the application boundary.
 
 Regression coverage lives in `tests/packages.rs`. The acceptance paths include `tests/depot.rs`, `tests/interfaces.rs`, `tests/extensions.rs`, `perl/t/integration/runtime.t` and `perl/t/integration/recursive.t`. The [architecture reference](../development/architecture.md) lists module responsibilities. The [review guide](../development/architecture-review.md) describes how to repeat the traces.
 
@@ -370,18 +370,19 @@ flowchart TD
 
 `src/analysis/src/check/flow/instances.rs` · `src/analysis/src/check/flow/guards.rs` · `src/analysis/src/check/flow/mod.rs` · `src/analysis/src/check/patterns.rs` · `perl/lib/Kataron/Boundary.pm`
 
-## 12 · Common readers on a union
+## 12 · Method calls on a union
 
-The former Boolean-only shortcut discarded effect information. Common readers now specialize every arm and accumulate effects. Argument-bearing calls, mutations and unresolved premises still need a narrower receiver.
+Resolve alternatives with known contracts first. Evaluate the argument list once. Apply the ordinary signature rules per arm and defer invalidation until each branch has consumed the same pre-call evidence. Only suitable Boolean readers provide truth refinements.
 
 ```mermaid
 flowchart TD
-    A["Zero-argument call"]
+    A["Union method call"]
     B["Resolve every arm"]
-    C["Check receiver"]
-    D["Apply type arguments"]
+    C["Evaluate arguments once"]
+    D["Check each signature and its premises"]
     E["Join return types"]
     F["Accumulate effects"]
+    J["Invalidate possible writes"]
     G["Truth refinements"]
     H["Narrow branches"]
     I["Open call"]
@@ -391,12 +392,13 @@ flowchart TD
     D --> E
     D --> F
     D --> G
+    D --> J
     G --> H
     B --> I
     C --> I
 ```
 
-`src/analysis/src/check/call/dispatch.rs` · `src/analysis/src/check/call/resolve.rs` · `src/analysis/src/check/effects.rs` · `src/analysis/src/check/flow/instances.rs`
+`src/analysis/src/check/call/union.rs` · `src/analysis/src/check/call/dispatch.rs` · `src/analysis/src/check/call/resolve.rs` · `src/analysis/src/check/effects.rs` · `src/analysis/src/check/flow/instances.rs`
 
 ## 13 · Storage and mutations
 
@@ -491,7 +493,7 @@ flowchart TD
 
 ## 16 · Incremental invalidation
 
-A class addition may resolve an annotation before a dependency edge exists. Shared contract edits deliberately rebuild the snapshot. Ordinary edits may reuse the dependency closure. Tests compare the result with a fresh solve.
+Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. Changes to global rules, composition or hierarchy retain conservative fallback paths. Tests compare full reports with a fresh solve.
 
 ```mermaid
 flowchart TD
@@ -499,6 +501,7 @@ flowchart TD
     B["Snapshot checks"]
     C["Global change"]
     D["Fresh solve"]
+    J["Relink shared declarations"]
     E["Local candidate"]
     F["Dependency closure"]
     G["Recheck readers"]
@@ -508,6 +511,8 @@ flowchart TD
     B --> C
     C --> D
     B --> E
+    B --> J
+    J --> F
     E --> F
     F --> G
     F --> D
@@ -669,7 +674,7 @@ flowchart TD
 
 ## 22 · Runtime descriptors and recursion
 
-A declared hash layout specializes field descriptors. A recursive slot points back to a prior descriptor. Native and opaque objects provide class identity only. Static field bounds are stronger than that runtime guarantee.
+A declared hash layout specializes field descriptors. A recursive slot points back to a prior descriptor. External native and opaque objects provide class identity only. Instrumented native classes separately check construction and direct field stores. Static field bounds are stronger than that runtime guarantee.
 
 ```mermaid
 flowchart TD
@@ -822,3 +827,66 @@ flowchart TD
 ```
 
 `example/packages.pl` · `tests/packages.rs` · `perl/t/integration/runtime.t`
+
+## 27 · Initialization evidence
+
+A required input, an evaluated initializer, and a guaranteed write in a construction hook are independent ways to establish presence. The ordinary expression checker still has to validate the type of the value. A missing optional input without a producer can leave a nullable reader.
+
+```mermaid
+flowchart TD
+    A["Native field"] --> C["Attribute contract"]
+    B["Provider projection"] --> C
+    C --> D["Named constructor input"]
+    C --> E["Default or builder"]
+    C --> F["Adjustment or BUILD"]
+    D --> G["Check presence"]
+    E --> G
+    F --> G
+    E --> I["Check producer result"]
+    F --> J["Check store"]
+    G --> H["Reader result or diagnostic"]
+    K["Runtime adjustment"] --> L["Validate private fields in class scope"]
+    M["Resolved direct assignment"] --> N["Validate before store"]
+```
+
+`src/models/src/providers/attributes.rs` · `src/analysis/src/index/classes/initialization.rs` · `src/analysis/src/check/initialization.rs` · `src/emit/src/emit/fields.rs` · `perl/t/integration/fields.t`
+
+## 28 · Roles and dispatch
+
+A role supplies behavior without introducing a parent into the nominal type hierarchy. Class and role declarations are collected before requirements are checked. A missing method remains a recorded lookup.
+
+```mermaid
+flowchart TD
+    A["Class"] --> B["Nominal ancestors"]
+    A --> C["Role composition graph"]
+    C --> D["Cycles or unresolved roles"]
+    C --> E["Method conflicts"]
+    C --> F["Required methods"]
+    B --> G["Class and role providers in order"]
+    C --> G
+    G --> H["Method or constructor lookup"]
+    F --> H
+    B --> I["isa refinement"]
+```
+
+`ext/models/providers.json` · `src/analysis/src/index/hierarchy/roles.rs` · `src/analysis/src/check/call/named.rs`
+
+## 29 · Offline interface selection
+
+A local interface wins. With no local definition, a pin selects a version-specific path. A broken pin must surface a diagnostic even when an older installed interface exists.
+
+```mermaid
+flowchart TD
+    A["Imported module"] --> B{"Local interface?"}
+    B -->|Yes| C["Project declaration"]
+    B -->|No| D{"Exact release pin?"}
+    D -->|Yes| E["Validate path and package"]
+    D -->|No| F["Perl include path"]
+    E --> G["Selection error"]
+    C --> H["Workspace"]
+    E --> H
+    F --> H
+    I["Lock edit or provider change"] --> A
+```
+
+`src/project/src/pins.rs` · `src/project/src/perl_path.rs` · `src/lsp/src/session/watches.rs` · `tests/interfaces.rs` · `tests/tools.rs`

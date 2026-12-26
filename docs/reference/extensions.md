@@ -114,6 +114,19 @@ Directory scans include all `.pt` files under the selected roots. The editor use
 
 Perl's opt-in `:check` mode uses the same local lookup and also checks `@INC` for literal imports. Plain Perl execution and `:runtime` alone ignore these declarations. An interface cannot be run, emitted as Perl or materialized. Perl still needs its own module search path for the executable implementation.
 
+### Offline release selection
+
+Place `kataron.interfaces.lock` in the project root used by the CLI and editor. Each nonempty line selects an exact release with three whitespace-separated fields. A hash starts a comment.
+
+```text
+Shop::Pricing Shop-API 1.4.0
+Shop::Orders  Shop-API 1.4.0
+```
+
+Store the matching files under `.kataron/interfaces/Shop-API/1.4.0/Shop/Pricing.pt` and `Orders.pt` in the same directory. Keep the files and lock together under version control. Local project declarations have priority. Otherwise pinned imports resolve before the Perl include path. Only imported definitions and their dependencies are loaded. A missing pin target, package mismatch, duplicate module or conflicting versions of one distribution cause a diagnostic. Changing the lock invalidates installed declarations in the editor.
+
+Selection uses exact, author-supplied release identifiers. The resolver does not infer the application dependency graph, download packages or verify the installed CPAN version. The selected path records the source of a signature.
+
 ### Installed declarations
 
 A library can install `Shop/Catalog.pt` next to `Shop/Catalog.pm` on Perl's search path. A consumer only needs the usual `use Shop::Catalog`. An independent directory containing only declarations also works.
@@ -162,6 +175,11 @@ For `unpack`, a literal layout can give a scalar first field, a list of fixed fi
 A capture in a supported literal pattern is a string. A successful match can establish a numeric use of a digit group. Optional captures can still be undefined. Global matches and interpolated patterns can produce an unknown number of results.
 
 ## Object systems
+
+The attribute model separates input keys, stored values, readers, writers and initializers. A required native `:param` without a default cannot be omitted. An optional accessor may return undef unless initialization is established. Literal defaults, closure return values and named builders are checked against the storage bound, including a lazy producer. A private slot promised by a package layout or a non-null native field must have an initialization path. Direct assignments in `ADJUST` and writes through a named receiver in `BUILD` can establish presence. Conditional writes require both branches. More complex control flow may require an explicit default.
+
+Literal `with` and `requires` declarations for Mouse and Moo roles contribute methods, constructor keys and requirements. Composition is distinct from subclassing. A local implementation can resolve competing method names. Cycles, missing requirements and ambiguous methods are diagnosed. Dynamic lists, aliases, exclusions and method modifiers are outside this literal subset.
+
 
 The [inventory script](https://github.com/cwd-k2/kataron/blob/main/example/extension/inventory.pl) uses a plain [Moo class](https://github.com/cwd-k2/kataron/blob/main/example/extension/LineItem.pm). Check from the repository root with the supplied manifest. No Perl module is loaded during analysis.
 

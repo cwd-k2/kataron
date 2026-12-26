@@ -11,13 +11,15 @@ pub(in crate::index) struct Members<'a> {
     pub annotations: &'a Annotations,
 }
 impl Members<'_> {
-    pub(in crate::index) fn project(
+    pub(in crate::index) fn project<'s>(
         &self,
-        statements: &[(&str, Expr<'_>)],
+        statements: &[(&str, Expr<'s>)],
         idx: &mut Index,
         out: &mut Report,
         projected: &mut BTreeSet<usize>,
-    ) {
+        compositions: &mut BTreeSet<usize>,
+    ) -> BTreeMap<usize, Attribute<'s>> {
+        let mut attributes = BTreeMap::new();
         let Self {
             path,
             packages,
@@ -54,20 +56,27 @@ impl Members<'_> {
             let at = call.span().start;
             let attr = if layouts.is_native(pkg) {
                 field(call, annotations)
-            } else if frameworks.contains_key(pkg) {
-                if call.get("function") == "extends"
+            } else if let Some(model) = frameworks.get(pkg) {
+                let name = call.get("function");
+                if (name == model.parent
+                    || name == model.compose
+                    || model.role && name == model.require)
                     && call
                         .field("arguments")
-                        .and_then(extension::literal)
+                        .and_then(hierarchy::parents)
                         .is_some()
                 {
+                    if name == model.compose {
+                        compositions.insert(at);
+                        constructors.entry(pkg).or_default();
+                    }
                     projected.insert(at);
                     continue;
                 }
-                if call.get("function") != "has" {
+                if call.get("function") != model.declaration {
                     continue;
                 }
-                literal_attr(call, names, frameworks[pkg].named_constraints)
+                literal_attr(call, names, model)
             } else {
                 continue;
             };
@@ -79,6 +88,7 @@ impl Members<'_> {
             if !projected.insert(at) {
                 continue;
             }
+            a.verify_presence(pkg, call, statements, layouts, out);
             a.install(
                 path,
                 call.span(),
@@ -87,8 +97,10 @@ impl Members<'_> {
                 idx,
                 constructors.entry(pkg).or_default(),
             );
+            attributes.insert(at, a);
         }
         self.install_constructors(idx, constructors, custom);
+        attributes
     }
     fn install_constructors(
         &self,
@@ -104,13 +116,15 @@ impl Members<'_> {
             let Some(class) = packages[pkg].get("__PACKAGE__") else {
                 continue;
             };
-            let binding = idx.entry(format!("#named:{pkg}::new")).or_insert_with(|| {
-                let mut f = objects::binding(path, 0..0);
-                f.generated = Some(Accessor::Constructor);
-                f.sig.args = vec![Record(Fields::new())];
-                f.sig.ret = class.body.clone();
-                f
-            });
+            let binding = idx
+                .entry(crate::index::MemberKey::Named(&format!("{pkg}::new")).key())
+                .or_insert_with(|| {
+                    let mut f = objects::binding(path, 0..0);
+                    f.generated = Some(Accessor::Constructor);
+                    f.sig.args = vec![Record(Fields::new())];
+                    f.sig.ret = class.body.clone();
+                    f
+                });
             if binding.generated == Some(Accessor::Constructor)
                 && let Some(Record(inputs)) = binding.sig.args.first_mut()
             {

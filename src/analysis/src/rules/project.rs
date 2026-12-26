@@ -214,7 +214,7 @@ pub(crate) fn project(
         if id.ends_with("::new") && binding.sig.ret.class_name().is_some() {
             binding.generated = Some(crate::index::Accessor::Constructor);
         }
-        idx.insert(format!("#named:{id}"), binding);
+        idx.insert(crate::index::MemberKey::Named(&id).key(), binding);
     }
     (consumed, pending)
 }

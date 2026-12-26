@@ -16,6 +16,18 @@ impl Snapshot {
             *self = ws.snapshot();
             return false;
         }
+        if self.package_identities_changed(ws, changed)
+            || self.global_files.contains(changed)
+            || ws.docs.get(changed).is_some_and(global_declarations)
+            || is_interface(changed)
+        {
+            let mut state = Snapshot::default();
+            state.reports = ws
+                .solve(None, Some(&mut state), Some((self, changed)), |_| ())
+                .0;
+            *self = state;
+            return false;
+        }
         if let Some(doc) = ws.docs.get(changed) {
             self.inputs.docs.insert(changed.into(), doc.clone());
         } else {
@@ -70,7 +82,7 @@ impl Snapshot {
         }
         let affected =
             self.dependencies
-                .affected(changed, &self.declared, &next, &self.library_files);
+                .affected([changed], &self.declared, &next, &self.library_files);
         // An indirect dependency can bring a paired source or its .pt
         // back into the batch. Relink both sides before checking the body.
         if affected
@@ -134,16 +146,23 @@ impl Snapshot {
         false
     }
     fn global_change(&self, ws: &Workspace, changed: &str) -> bool {
-        is_interface(changed)
-            || self.source_rules
+        self.source_rules
             || !Arc::ptr_eq(&self.inputs.rules, &ws.rules)
             || !Arc::ptr_eq(&self.inputs.compiled, &ws.compiled)
             || !self.matches_other_files(ws, changed)
             || !ws.compiled.is_empty()
+            || [self.inputs.docs.get(changed), ws.docs.get(changed)]
+                .into_iter()
+                .flatten()
+                .any(|doc| {
+                    doc.root().contracts().is_some_and(|c| {
+                        c.terms
+                            .values()
+                            .any(|(_, text, _)| text.starts_with("impl"))
+                    })
+                })
+            || self.hierarchy.composition_source(changed)
             || self.hierarchy.changed(changed, ws.docs.get(changed))
-            || self.package_identities_changed(ws, changed)
-            || self.global_files.contains(changed)
-            || ws.docs.get(changed).is_some_and(global_declarations)
             || self.library_files.get(changed).map(String::as_str)
                 != ws
                     .docs

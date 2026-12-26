@@ -1,4 +1,5 @@
 //! Class declarations and generated-method conventions used by the index.
+pub mod attributes;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 #[derive(serde::Deserialize)]
@@ -14,6 +15,11 @@ pub struct Provider {
 #[serde(deny_unknown_fields)]
 pub struct Attributes {
     pub named_constraints: bool,
+    pub declaration: String,
+    pub parent: String,
+    pub compose: String,
+    pub require: String,
+    pub role: bool,
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]

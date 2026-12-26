@@ -1,0 +1,3 @@
+package App::Prove;
+def __PACKAGE__: Type;
+sub argv($self: __PACKAGE__): ArrayRef<Str>;

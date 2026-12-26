@@ -17,13 +17,14 @@ pub(crate) fn link<'a>(
     let annotations = Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
     let (mut projected, pending) =
         crate::rules::project(rules, path, &statements, &packages, idx, out);
-    classes::Members {
+    let mut compositions = Default::default();
+    let attributes = classes::Members {
         path,
         packages: &packages,
         layouts,
         annotations: &annotations,
     }
-    .project(&statements, idx, out, &mut projected);
+    .project(&statements, idx, out, &mut projected, &mut compositions);
     for span in pending {
         if projected.insert(span.start) {
             out.emit(span, "Unchecked", "no matching declaration rule");
@@ -194,6 +195,8 @@ pub(crate) fn link<'a>(
         defaults: Default::default(),
         packages,
         blocked: out.blocked_imports.clone(),
+        attributes,
+        compositions,
         projected,
         rules,
     }

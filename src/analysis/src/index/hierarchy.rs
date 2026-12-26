@@ -3,22 +3,29 @@
 use super::*;
 use crate::Document;
 mod order;
+mod roles;
 use order::Algorithm;
+use std::collections::BTreeSet;
 
 #[derive(Default, PartialEq)]
 struct Source {
+    roles: BTreeMap<String, roles::Role>,
     edges: Edges,
     policies: BTreeMap<String, Algorithm>,
 }
 impl Source {
     fn is_empty(&self) -> bool {
-        self.edges.is_empty() && self.policies.is_empty()
+        self.roles.is_empty() && self.edges.is_empty() && self.policies.is_empty()
     }
 }
 
 #[derive(Default)]
 pub(crate) struct Hierarchy {
     sources: BTreeMap<String, Source>,
+    roles: BTreeSet<String>,
+    requirements: BTreeMap<String, BTreeSet<String>>,
+    composed: BTreeMap<String, Vec<String>>,
+    role_methods: BTreeMap<String, BTreeSet<String>>,
     c3: BTreeMap<String, Vec<String>>,
     order: BTreeMap<String, Vec<String>>,
 }
@@ -26,7 +33,7 @@ type Edges = BTreeMap<String, Option<Vec<String>>>;
 
 pub(crate) use super::providers::class_name;
 
-fn parents(list: Expr<'_>) -> Option<Vec<String>> {
+pub(super) fn parents(list: Expr<'_>) -> Option<Vec<String>> {
     let mut names = vec![];
     for item in list.list() {
         if item.kind() == "quoted_word_list" {
@@ -48,10 +55,11 @@ fn add(edges: &mut Edges, package: &str, parent: Option<Vec<String>>) {
         .or_insert(parent);
 }
 fn read(doc: &Document) -> Source {
+    let mut roles = BTreeMap::<String, roles::Role>::new();
     let mut package = "main";
     let mut edges = Edges::new();
     let mut policies = BTreeMap::new();
-    let mut frameworks = std::collections::BTreeSet::new();
+    let mut frameworks = BTreeMap::new();
     for (pkg, node) in doc.root().module_items() {
         if node.native_class()
             && let Some(attrs) = node.child("attrlist")
@@ -66,14 +74,31 @@ fn read(doc: &Document) -> Source {
                 }
             }
         }
-        if node.kind() == "use_statement" && classes::framework(node.get("module")) {
-            frameworks.insert(pkg);
+        if node.kind() == "use_statement"
+            && let Some(model) = providers::PROVIDERS.attributes.get(node.get("module"))
+        {
+            if model.role {
+                roles.entry(pkg.into()).or_default().is_role = true;
+            }
+            frameworks.insert(pkg, model);
         }
         if node.kind() == "expression_statement"
-            && frameworks.contains(pkg)
-            && let Some(call) = node.first().filter(|x| x.get("function") == "extends")
+            && let Some(model) = frameworks.get(pkg)
+            && let Some(call) = node.first()
         {
-            add(&mut edges, pkg, call.field("arguments").and_then(parents));
+            let name = call.get("function");
+            if name == model.parent {
+                add(&mut edges, pkg, call.field("arguments").and_then(parents));
+            } else if (name == model.compose || model.role && name == model.require)
+                && let Some(list) = call.field("arguments").and_then(parents)
+            {
+                let spec = roles.entry(pkg.into()).or_default();
+                if name == model.compose {
+                    spec.uses.extend(list)
+                } else {
+                    spec.requires.extend(list)
+                }
+            }
         }
     }
     let statements = doc.root().children();
@@ -137,11 +162,15 @@ fn read(doc: &Document) -> Source {
             _ => {}
         }
     }
-    Source { edges, policies }
+    Source {
+        edges,
+        policies,
+        roles,
+    }
 }
 
 impl Hierarchy {
-    pub(crate) fn collect(docs: &BTreeMap<String, Document>) -> Self {
+    pub(crate) fn collect(docs: &BTreeMap<String, Document>, idx: &Index) -> Self {
         let mut h = Self::default();
         let mut all = Edges::new();
         let mut policies = BTreeMap::new();
@@ -164,6 +193,8 @@ impl Hierarchy {
                 h.sources.insert(path.clone(), source);
             }
         }
+        h.compose();
+        h.index_roles(idx);
         for name in all.keys() {
             let c3 = order::c3(name, &all, &mut Default::default(), &mut h.c3);
             let order = match policies.get(name).copied().unwrap_or(Algorithm::Dfs) {
@@ -252,11 +283,11 @@ impl Hierarchy {
         method: &str,
     ) -> Option<&'a Function> {
         let mut fallback = None;
-        for class in order {
+        for class in order.flat_map(|c| self.providers(c)) {
             if let Some(f) = idx.get(&qualify(class, method)) {
                 return Some(f);
             }
-            if let Some(f) = idx.get(&format!("#method:{class}::{method}")) {
+            if let Some(f) = idx.get(&crate::index::MemberKey::Method(class, method).key()) {
                 // HashBase installs its constructor only if can('new')
                 // fails, including the entire inherited lookup.
                 if f.generated == Some(Accessor::Constructor) {

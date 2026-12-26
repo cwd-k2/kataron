@@ -6,6 +6,7 @@ pub use checked::{Checked, Routine};
 mod dependencies;
 mod inference;
 mod interfaces;
+mod shared;
 mod update;
 use crate::{
     Document, Reports, check, extension,
@@ -37,23 +38,24 @@ impl Workspace {
     /// Inspect the solved program before its borrowed syntax and scopes expire.
     /// Keep the output independent of the incremental snapshot.
     pub fn analyze_with<T>(&self, inspect: impl FnOnce(&Checked<'_>) -> T) -> (Reports, T) {
-        self.solve(None, None, inspect)
+        self.solve(None, None, None, inspect)
     }
     pub fn snapshot(&self) -> Snapshot {
         let mut state = Snapshot::default();
-        state.reports = self.solve(None, Some(&mut state), |_| ()).0;
+        state.reports = self.solve(None, Some(&mut state), None, |_| ()).0;
         state
     }
     pub fn verify_sources(&self, proofs: &crate::Certificates) -> Result<Reports, String> {
         if !self.docs.keys().eq(proofs.keys()) {
             return Err("proofs cover different source files".into());
         }
-        Ok(self.solve(Some(proofs), None, |_| ()).0)
+        Ok(self.solve(Some(proofs), None, None, |_| ()).0)
     }
     fn solve<T>(
         &self,
         supplied: Option<&crate::Certificates>,
         mut incremental: Option<&mut Snapshot>,
+        previous: Option<(&Snapshot, &str)>,
         inspect: impl FnOnce(&Checked<'_>) -> T,
     ) -> (Reports, T) {
         let mut reports = Reports::new();
@@ -86,10 +88,29 @@ impl Workspace {
         }
         let paired = index::interfaces::attach(&mut idx, contracts, &mut reports);
         let defaults = Arc::new(index::imports::workspace_defaults(docs, &idx));
-        let hierarchy = Arc::new(index::hierarchy::Hierarchy::collect(docs));
+        let hierarchy = Arc::new(index::hierarchy::Hierarchy::collect(docs, &idx));
         for scope in types.values_mut() {
             scope.hierarchy = hierarchy.clone();
             scope.defaults = defaults.clone()
+        }
+        if let Some(state) = incremental.as_mut() {
+            state.declared = idx.clone();
+        }
+        let mut dependencies = dependencies::Graph::default();
+        let reuse = previous.filter(|(prev, _)| local.is_none() && prev.defaults == defaults);
+        if let Some((prev, changed)) = reuse {
+            let dirty = prev.shared_changes(changed, docs, &idx, &reports);
+            types.retain(|path, _| dirty.contains(*path));
+            reports.retain(|path, _| dirty.contains(path));
+            dependencies = prev.dependencies.clone();
+            for path in &dirty {
+                dependencies.remove(path);
+            }
+            for (key, f) in &mut idx {
+                if !dirty.contains(&f.def.file) {
+                    *f = prev.resolved[key].clone();
+                }
+            }
         }
         let programs: BTreeMap<_, _> = types
             .iter()
@@ -100,17 +121,20 @@ impl Workspace {
                 )
             })
             .collect();
-        // A batch caller will never need to reset an inferred declaration.
-        if let Some(state) = incremental.as_mut() {
-            state.declared = idx.clone();
-        }
-        let mut dependencies = dependencies::Graph::default();
         let batch = inference::Batch {
             docs,
             scopes: types,
             programs,
         };
         batch.solve(&mut idx, &mut dependencies, &mut reports, supplied);
+        if let Some((prev, _)) = reuse {
+            for path in docs
+                .keys()
+                .filter(|p| !batch.scopes.contains_key(p.as_str()))
+            {
+                reports.insert(path.clone(), prev.reports[path].clone());
+            }
+        }
         let result = inspect(&Checked {
             layouts: &libraries.layouts,
             docs,
@@ -121,7 +145,7 @@ impl Workspace {
         if let Some(state) = incremental {
             state.dependencies = dependencies;
             state.hierarchy = hierarchy;
-            state.rechecked = docs.keys().cloned().collect();
+            state.rechecked = batch.scopes.keys().map(|p| (*p).to_owned()).collect();
             state.defaults = defaults;
             state.inputs = self.clone();
             state.source_rules = local.is_some();

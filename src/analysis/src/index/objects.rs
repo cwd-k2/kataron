@@ -135,7 +135,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                 for (name, span) in attributes {
                     let mut f = binding(path, span);
                     f.generated = Some(Accessor::Fluent);
-                    idx.insert(format!("#method:{package}::{name}"), f);
+                    idx.insert(crate::index::MemberKey::Method(package, name).key(), f);
                 }
             }
             _ => {}

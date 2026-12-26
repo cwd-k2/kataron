@@ -2,18 +2,22 @@
 //! Attribute storage, input key and public reader need not share a name.
 use super::*;
 use crate::types::Fields;
-use std::collections::BTreeSet;
+pub(crate) use providers::attributes::Initializer;
 pub(crate) fn framework(name: &str) -> bool {
     providers::PROVIDERS.attributes.contains_key(name)
 }
-pub(super) struct Attribute<'a> {
+#[derive(Clone)]
+pub(crate) struct Attribute<'a> {
     name: &'a str,
+    native: bool,
+    established: bool,
     input: Option<&'a str>,
     reader: Option<&'a str>,
     writer: Option<&'a str>,
     required: bool,
-    initialized: bool,
-    ty: Ty,
+    lazy: bool,
+    pub initializer: Option<Initializer<Expr<'a>>>,
+    pub ty: Ty,
 }
 pub(super) fn field<'a>(node: Expr<'a>, annotations: &Annotations) -> Option<Attribute<'a>> {
     let scalar = node.native_field()?;
@@ -21,11 +25,14 @@ pub(super) fn field<'a>(node: Expr<'a>, annotations: &Annotations) -> Option<Att
     let name = scalar.text().strip_prefix('$')?;
     let mut a = Attribute {
         name,
+        native: true,
+        established: false,
         input: None,
         reader: None,
         writer: None,
-        required: node.field("right").is_none(),
-        initialized: true,
+        required: false,
+        lazy: false,
+        initializer: node.field("right").map(Initializer::Default),
         ty: annotations.variable(scalar.span().start).unwrap_or(Unknown),
     };
     if let Some(attrs) = var.child("attrlist") {
@@ -38,12 +45,13 @@ pub(super) fn field<'a>(node: Expr<'a>, annotations: &Annotations) -> Option<Att
             }
         }
     }
+    a.required = a.input.is_some() && a.initializer.is_none();
     Some(a)
 }
 pub(super) fn literal_attr<'a>(
     call: Expr<'a>,
     names: &Names,
-    named_constraints: bool,
+    model: &providers::Attributes,
 ) -> Option<Attribute<'a>> {
     let args = call.field("arguments")?.list();
     let name = extension::literal(*args.first()?)?;
@@ -55,65 +63,32 @@ pub(super) fn literal_attr<'a>(
     if !pairs.len().is_multiple_of(2) {
         return None;
     }
-    let mut a = Attribute {
-        name,
-        input: Some(name),
-        reader: None,
-        writer: None,
-        required: false,
-        initialized: false,
-        ty: Unknown,
+    let options = pairs.chunks_exact(2).map(|pair| {
+        let site = pair[1];
+        Some(providers::attributes::OptionValue {
+            key: extension::literal(pair[0])?,
+            literal: extension::literal(site),
+            text: site.text(),
+            site,
+        })
+    });
+    let projection = model.project(name, options)?;
+    let ty = match projection.constraint {
+        Some(raw) => signature::contract::value(raw, names, &[]).ok()?,
+        None => Unknown,
     };
-    let mut seen = BTreeSet::new();
-    for pair in pairs.chunks_exact(2) {
-        let v = pair[1];
-        let key = extension::literal(pair[0])?;
-        if !seen.insert(key) {
-            return None;
-        }
-        match key {
-            // Explicit names take precedence regardless of option order.
-            "is" => match extension::literal(v)? {
-                "ro" => {
-                    a.reader.get_or_insert(name);
-                }
-                "rw" => {
-                    a.reader.get_or_insert(name);
-                    a.writer.get_or_insert(name);
-                }
-                "bare" => {}
-                _ => return None,
-            },
-            "isa" if named_constraints => {
-                let raw = if v.text() == "__PACKAGE__" {
-                    v.text()
-                } else {
-                    extension::literal(v)?
-                };
-                a.ty = signature::contract::value(raw, names, &[]).ok()?;
-            }
-            "reader" => a.reader = Some(extension::literal(v)?),
-            "writer" => a.writer = Some(extension::literal(v)?),
-            "init_arg" => {
-                a.input = if v.text() == "undef" {
-                    None
-                } else {
-                    Some(extension::literal(v)?)
-                }
-            }
-            "required" => {
-                a.required = match v.text() {
-                    "1" => true,
-                    "0" => false,
-                    _ => return None,
-                }
-            }
-            "builder" | "default" => a.initialized = true,
-            "lazy" => {}
-            _ => return None,
-        }
-    }
-    Some(a)
+    Some(Attribute {
+        name,
+        ty,
+        native: false,
+        established: false,
+        input: projection.input,
+        reader: projection.reader,
+        writer: projection.writer,
+        required: projection.required,
+        lazy: projection.lazy,
+        initializer: projection.initializer,
+    })
 }
 impl Attribute<'_> {
     pub(super) fn resolve_type(
@@ -138,8 +113,42 @@ impl Attribute<'_> {
         true
     }
 
+    pub(super) fn verify_presence(
+        &mut self,
+        pkg: &str,
+        call: Expr<'_>,
+        statements: &[(&str, Expr<'_>)],
+        layouts: &Layouts,
+        out: &mut Report,
+    ) {
+        self.established = self.required && self.input.is_some() || self.initializer.is_some();
+        if self.established {
+            return;
+        }
+        self.established = statements.iter().any(|&(owner, stmt)| {
+            owner == pkg
+                && (!self.native || stmt.span().start > call.span().start)
+                && initialization::initializes(stmt, self.name, self.native)
+        });
+        let promised = self.native
+            || layouts
+                .fields(pkg)
+                .and_then(|fs| fs.get(self.name))
+                .is_some_and(|(_, optional)| !optional);
+        if promised
+            && !self.established
+            && self.ty != Unknown
+            && self.ty.accepts(&Undef) != crate::types::Verdict::Ok
+        {
+            out.emit(
+                call.span(),
+                "UninitializedField",
+                format!("{} may be undef after construction", self.name),
+            );
+        }
+    }
     pub(super) fn install(
-        self,
+        &self,
         path: &str,
         span: crate::Span,
         pkg: &str,
@@ -154,31 +163,40 @@ impl Attribute<'_> {
         template.sig.implicit_args = false;
         template.sig.vars = class.params.clone();
         if let Some(input) = a.input {
-            inputs.insert(input.into(), (a.ty.clone(), !a.required || a.initialized));
+            inputs.insert(
+                input.into(),
+                (a.ty.clone(), !a.required || a.initializer.is_some()),
+            );
         }
         if let Some(reader) = a.reader {
             let mut f = template.clone();
             f.sig.args = vec![class.body.clone()];
-            f.sig.ret = if a.required || a.initialized {
+            f.sig.ret = if a.established {
                 a.ty.clone()
             } else {
                 a.ty.clone().nullable()
             };
+            if a.lazy && a.initializer.is_some() {
+                // The first read may install the computed value.
+                f.generated = Some(Accessor::Read);
+                f.mutates.insert(0);
+            }
             if a.writer == Some(reader) {
                 f.sig.args.push(a.ty.clone());
                 f.generated = Some(Accessor::Property);
             }
-            idx.insert(format!("#method:{pkg}::{reader}"), f);
+            idx.insert(crate::index::MemberKey::Method(pkg, reader).key(), f);
         }
         if let Some(writer) = a.writer
             && Some(writer) != a.reader
         {
             let mut f = template;
             f.minimum = 2;
-            f.sig.args = vec![class.body.clone(), a.ty];
+            f.generated = Some(Accessor::Write);
+            f.sig.args = vec![class.body.clone(), a.ty.clone()];
             f.sig.ret = Unknown;
             f.mutates.insert(0);
-            idx.insert(format!("#method:{pkg}::{writer}"), f);
+            idx.insert(crate::index::MemberKey::Method(pkg, writer).key(), f);
         }
     }
 }

@@ -21,6 +21,11 @@ impl<'a> Lookup<'a> {
     pub fn contains_key(&self, key: &str) -> bool {
         self.get(key).is_some()
     }
+    pub fn read_class(&self, name: &str) {
+        self.reads
+            .borrow_mut()
+            .insert(super::classes::dependency(name));
+    }
     pub fn finish(self) -> BTreeSet<String> {
         self.reads.into_inner()
     }

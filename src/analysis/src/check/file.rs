@@ -51,12 +51,24 @@ pub(crate) fn file(
         };
         for (i, n) in stmts.iter().copied().enumerate() {
             if n.kind() == "expression_statement"
-                && c.layouts.is_native(&c.pkg)
                 && let Some(node) = n.first()
-                && let Some(field) = node.native_field()
             {
-                c.declare_field(field, node.field("right"));
-                continue;
+                if scope.compositions.contains(&node.span().start) {
+                    c.hierarchy
+                        .validate_roles(&c.pkg, node.span(), &c.idx, c.out);
+                    continue;
+                }
+                let attribute = scope.attributes.get(&node.span().start);
+                if c.layouts.is_native(&c.pkg)
+                    && let Some(field) = node.native_field()
+                {
+                    c.declare_field(field, node.field("right"));
+                    continue;
+                }
+                if let Some(attribute) = attribute {
+                    c.check_producer(attribute);
+                    continue;
+                }
             }
             match n.kind() {
                 "package_statement" if n.child("block").is_none() => {

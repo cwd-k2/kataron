@@ -466,3 +466,64 @@ fn a_whole_argument_forwarder_tracks_contract_changes_and_removal() {
         }
     }
 }
+
+#[test]
+fn package_layout_edits_wake_bless_and_callers_but_skip_unrelated_bodies() {
+    let mut w = Workspace::default();
+    let contract = "package Thing; def __PACKAGE__: Type { id: Int }";
+    w.insert("Thing.pm", contract.into());
+    w.insert("factory", "sub make { bless { id=>1 }, 'Thing' }".into());
+    w.insert("client", "my $x=make();".into());
+    w.insert("other", "my $text='Thing';".into());
+    let mut s = w.snapshot();
+    for ty in ["Str", "Int"] {
+        w.insert("Thing.pm", contract.replace("Int", ty));
+        s.update(&w, "Thing.pm");
+        compare(&w, &s, &["Thing.pm", "factory", "client"]);
+        assert_eq!(s.reports()["factory"].issues().is_empty(), ty == "Int");
+    }
+}
+
+#[test]
+fn identity_misses_and_role_requirements_track_removal_and_repair() {
+    let mut w = Workspace::default();
+    w.insert("client", "sub accept($x: Shop::Unit): Int {1}".into());
+    w.insert("other", "my $s='Shop::Unit';".into());
+    let mut snapshot = w.snapshot();
+    for declaration in [
+        "sub new($class): __CLASS__ { bless {}, $class }",
+        "",
+        "sub new($class): __CLASS__ { bless {}, $class }",
+    ] {
+        w.insert("unit", format!("package Shop::Unit; {declaration}"));
+        snapshot.update(&w, "unit");
+        compare(&w, &snapshot, &["client", "unit"]);
+    }
+    w.insert(
+        "role",
+        "package HasPrice; use Mouse::Role; requires 'price';".into(),
+    );
+    w.insert(
+        "product",
+        "package Product; use Mouse; with 'HasPrice';".into(),
+    );
+    let mut s = w.snapshot();
+    assert!(
+        s.reports()["product"]
+            .issues()
+            .iter()
+            .any(|d| d.code == "MissingMethod")
+    );
+    for method in ["sub price($self): Int {1}", ""] {
+        w.insert(
+            "product",
+            format!("package Product; use Mouse; with 'HasPrice'; {method}"),
+        );
+        s.update(&w, "product");
+        assert_eq!(s.reports(), &w.analyze());
+        assert_eq!(
+            s.reports()["product"].issues().is_empty(),
+            !method.is_empty()
+        );
+    }
+}

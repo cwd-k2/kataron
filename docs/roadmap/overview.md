@@ -6,7 +6,7 @@ The [current support page](../current/status.md) describes shipped behavior. The
 
 The [checkout review](../audit/checkout.md) records executable evidence for A1, B1 and C1 and the first List::Util cases of C2. The joint test includes removal and repair in a running editor. Formal soundness and independent distribution remain open.
 
-The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. Role composition, framework inheritance and independent version selection remain open.
+The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. The [object model](../reference/extensions.md#object-systems) supports literal role composition and inherited members. Exact offline pins select definitions. Dynamic composition and automatic version compatibility remain open.
 
 ## Adoption goals
 
@@ -26,7 +26,7 @@ Use a complete application with multiple entry points, shared modules, persisten
 
 ### Add one feature to a large Perl application
 
-The [Test-More trial](../current/status.md#partial-adoption) exercises scoped checks and caller regressions against an existing library. For the application milestone, choose an existing application with an upstream test suite. Keep the existing entry point, build and deployment process. Implement a new feature in Kataron and call it from ordinary Perl. Let it call an existing untyped service. Start with a module and separately test an addition within a mixed file. Existing callers must be able to use the feature without importing Kataron themselves.
+The [prove trial](../current/status.md#prove-plugin) covers the full host suite and a mixed-file addition. The [Test-More trial](../current/status.md#partial-adoption) exercises scoped checks and caller regressions against an existing library. For the application milestone, choose an existing application with an upstream test suite. Keep the existing entry point, build and deployment process. Implement a new feature in Kataron and call it from ordinary Perl. Let it call an existing untyped service. Start with a module and separately test an addition within a mixed file. Existing callers must be able to use the feature without importing Kataron themselves.
 
 | Change to test | Required outcome |
 | --- | --- |
@@ -49,7 +49,7 @@ Keep the three tracks and their ordering. Separate evaluation of contract enforc
 | --- | --- | --- |
 | A | A1 has executable checks for the reviewed subset. A2 has a [scalar fragment](../audit/guarded-returns.md) and interpreter comparisons. | Extend the argument to records, mutable locations and exceptions before generalizing to A3. Maintain runtime and proof invalidation tests throughout. |
 | B | The [17 plain misses](../audit/projects.md#first-missing-premise) have paired controls. The [writer review](../audit/objects.md#generated-writers-and-mapped-elements) checks two applications with explicit provider evidence. | Preserve diagnostics across mapped outputs and test call-site evidence for numeric helpers in a fresh project. Measure unassisted inference separately. |
-| C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Exercise role composition and inherited generated methods in providers. C3 still needs independent version selection, conflicts, provenance and offline replay. |
+| C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Retain literal role and inherited generated-method tests. Extend exact local release pins to automated compatibility checks and independently distributed definitions. |
 
 ## How to judge progress
 

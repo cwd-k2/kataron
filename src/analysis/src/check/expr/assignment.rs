@@ -127,6 +127,11 @@ impl Check<'_> {
         if self.env.contains_key(&binding) {
             let next = if let Some(want) = declared {
                 self.check_arg(r, &want, &t, "assignment");
+                // Native fields cannot carry lexical attributes. Both emitters
+                // must guard the write itself, using its resolved slot identity.
+                if operator == "=" && self.field_sites.contains(&self.env[&binding].def.start) {
+                    self.out.writes.insert(l.span().start, want.clone());
+                }
                 if !t.uncertain()
                     && (want.accepts(&t) != Verdict::Ok
                         || matches!(want, Array(_) | Hash(_) | Record(_) | Open(..)))

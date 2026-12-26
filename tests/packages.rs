@@ -369,7 +369,7 @@ fn common_readers_specialize_and_accumulate_all_effects() {
     );
     has_issue(
         &source.replacen("$self:__PACKAGE__", "$self:__PACKAGE__, $arg:Int", 1),
-        "Unchecked",
+        "ArityMismatch",
     );
 }
 
@@ -406,4 +406,174 @@ fn opaque_interfaces_preserve_private_layouts_in_either_order() {
             );
         }
     }
+}
+
+#[test]
+fn attribute_producers_must_establish_the_storage_contract() {
+    for producer in [
+        "default => 'bad'",
+        "default => sub { 'bad' }",
+        "lazy => 1, default => sub { 'bad' }",
+        "builder => 'build_n'",
+    ] {
+        let src = format!(
+            r#"
+            package Item {{
+                use Mouse;
+                def __PACKAGE__: Type {{ n: Int }}
+                has n => (is => 'ro', {producer});
+                sub build_n($self): Str {{ 'bad' }}
+            }}
+            my $n = Item->new->n;
+        "#
+        );
+        has_issue(&src, "TypeMismatch");
+        inferred(
+            &analyze(&src.replace("'bad'", "42").replace(": Str", ": Int")),
+            &[("$n", "Int")],
+        );
+    }
+}
+
+#[test]
+fn native_required_is_independent_of_initialized() {
+    let source = r#"
+        class Meter {
+            def __PACKAGE__: Type { n: Int }
+            field $n :reader :param;
+        }
+        my $n = Meter->new()->n;
+    "#;
+    has_issue(source, "MissingField");
+    inferred(
+        &analyze(&source.replace("new()", "new(n => 1)")),
+        &[("$n", "Int")],
+    );
+    let uninitialized = source.replace(" :param", "");
+    has_issue(&uninitialized, "UninitializedField");
+    for init in [" = 1;", "; ADJUST { $n = 1 }"] {
+        inferred(
+            &analyze(&uninitialized.replace(":reader;", &format!(":reader{init}"))),
+            &[("$n", "Int")],
+        );
+    }
+    has_issue(
+        &uninitialized.replace(":reader;", ":reader; ADJUST { $n = 1 if rand() }"),
+        "UninitializedField",
+    );
+}
+
+#[test]
+fn common_calls_check_each_contract_and_join_results() {
+    let src = r#"
+        package A {def __PACKAGE__: Type; sub run[Pure]($self, $x: Int): Int;}
+        package B {def __PACKAGE__: Type; sub run[Pure]($self, $x: Num): Str;}
+        sub use_it[Pure]($r: A|B): Int|Str {
+            my $value=$r->run(42);
+            return $value;
+        }
+    "#;
+    inferred(&analyze(src), &[("$value", "Int | Str")]);
+    has_issue(&src.replace("run(42)", "run(1.5)"), "TypeMismatch");
+    has_issue(&src.replace("run(42)", "run()"), "ArityMismatch");
+    has_issue(
+        &src.replacen("run[Pure]", "run[State]", 1),
+        "EffectMismatch",
+    );
+    let bounded = src.replace("$x: Int): Int;", "$x: Int): Int where $x > 0;");
+    has_issue(&bounded.replace("run(42)", "run(0)"), "Unproven");
+    inferred(&analyze(&bounded), &[]);
+}
+
+#[test]
+fn roles_supply_methods_and_attributes_without_changing_ancestry() {
+    let source = r#"
+      package Sized { use Mouse::Role; requires 'label';
+          has size => (is=>'ro',isa=>'Int',required=>1);
+          sub unit($self): Str {'g'}
+      }
+      package Box { use Mouse; with 'Sized'; sub label($self): Str {'box'} }
+      package Parcel {use Mouse; extends 'Box';}
+      my $p=Parcel->new(size=>2);
+      my $s=$p->size;
+      my $unit=$p->unit;
+    "#;
+    inferred(&analyze(source), &[("$s", "Int"), ("$unit", "Str")]);
+    has_issue(&source.replace("size=>2", ""), "MissingField");
+    has_issue(&source.replace("sub label", "sub other"), "MissingMethod");
+    has_issue(
+        &source.replace("with 'Sized'", "with 'UnknownRole'"),
+        "Unchecked",
+    );
+    let conflict = format!(
+        "package Weight {{ use Mouse::Role; sub unit($self): Str {{'kg'}} }} {}",
+        source.replace("with 'Sized'", "with 'Sized', 'Weight'")
+    );
+    has_issue(&conflict, "RoleConflict");
+    inferred(
+        &analyze(&conflict.replace("sub label", "sub unit($self): Str {'g'} sub label")),
+        &[],
+    );
+}
+
+#[test]
+fn construction_hooks_establish_presence_only_for_their_own_storage() {
+    let mouse = r#"
+      package Counter {
+        use Mouse;
+        def __PACKAGE__: Type { n: Int }
+        has n => (is=>'ro',init_arg=>undef);
+        sub BUILD($self,$args) { $self->{n} = 1; }
+      }
+      my $n=Counter->new->n;
+    "#;
+    inferred(&analyze(mouse), &[("$n", "Int")]);
+    has_issue(&mouse.replace("= 1", "= 'oops'"), "TypeMismatch");
+    has_issue(
+        &mouse.replace("$self->{n} = 1", "$args->{n} = 1"),
+        "UninitializedField",
+    );
+    let native = "class Meter; field $n: Int :reader; ADJUST { $n = 1 }";
+    inferred(&analyze(native), &[]);
+    has_issue(
+        &native.replace("$n = 1", "my $n = 1; $n = 2"),
+        "UninitializedField",
+    );
+}
+
+#[test]
+fn union_writes_preserve_effects_and_each_receivers_type_arguments() {
+    let methods = r#"
+        class Left { field $n: Int :param; method put[State]($v: Int): Void { $n=$v; } }
+        class Right { field $n: Int :param; method put[State]($v: Int): Void { $n=$v; } }
+        sub update[State]($r: Left|Right): Void { $r->put(1); }
+    "#;
+    inferred(&analyze(methods), &[]);
+    has_issue(
+        &methods.replace("update[State]", "update[Pure]"),
+        "EffectMismatch",
+    );
+    let generic = r#"
+        package A { def __PACKAGE__<T: Type>: Type; sub accept($self: __PACKAGE__, $x:T): T; }
+        package B { def __PACKAGE__<T: Type>: Type; sub accept($self: __PACKAGE__, $x:T): T; }
+        sub run($r:A<Int> | B<Int>): Int|Str { $r->accept(42) }
+    "#;
+    inferred(&analyze(generic), &[]);
+    has_issue(&generic.replace("B<Int>", "B<Str>"), "TypeMismatch");
+}
+
+#[test]
+fn generated_writes_and_lazy_reads_are_not_pure() {
+    let src = r#"
+        package Item {
+            use Mouse;
+            has n => (is=>'rw',isa=>'Int',lazy=>1,default=>sub {42});
+        }
+        sub read[Pure]($i:Item): Int { $i->n }
+    "#;
+    has_issue(src, "EffectMismatch");
+    has_issue(
+        &src.replace("$i->n }", "$i->n(1) }").replace("lazy=>1,", ""),
+        "EffectMismatch",
+    );
 }

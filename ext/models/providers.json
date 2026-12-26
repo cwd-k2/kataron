@@ -1,7 +1,9 @@
 {
   "attributes": {
-    "Mouse": { "named_constraints": true },
-    "Moo": { "named_constraints": false }
+    "Mouse": {"named_constraints": true, "declaration": "has", "parent": "extends", "compose": "with", "require": "requires", "role": false},
+    "Mouse::Role": {"named_constraints": true, "declaration": "has", "parent": "extends", "compose": "with", "require": "requires", "role": true},
+    "Moo": {"named_constraints": false, "declaration": "has", "parent": "extends", "compose": "with", "require": "requires", "role": false},
+    "Moo::Role": {"named_constraints": false, "declaration": "has", "parent": "extends", "compose": "with", "require": "requires", "role": true}
   },
   "objects": {
     "Mojo::Base": {

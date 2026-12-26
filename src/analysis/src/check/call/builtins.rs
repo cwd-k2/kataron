@@ -280,6 +280,7 @@ impl Check<'_> {
                         index::Instance::Fixed(name) => name.as_str(),
                         index::Instance::Invocant => &self.pkg,
                     };
+                    self.idx.read_class(pkg);
                     if let Some(layout) = self.layouts.hash_layout(pkg) {
                         let (instance, fields) = layout.construct(&target);
                         if let Some(fields) = fields {

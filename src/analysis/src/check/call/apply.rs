@@ -48,6 +48,7 @@ impl Check<'_> {
                 "Unchecked",
                 "argument count depends on list expansion",
             );
+            self.invalidate_writes(n, &args, mutates);
             return partial.ret;
         }
         if args.len() < min || (tail == Tail::Fixed && args.len() > sig.args.len()) {
@@ -121,6 +122,35 @@ impl Check<'_> {
             }
         }
         self.check_inputs(name, &args, &applied.args, numeric_context, parameters);
+        self.invalidate_writes(n, &args, mutates);
+        if let Some(t) = inferred {
+            self.expect(n, &applied.ret, &t, "derived result");
+            return *t;
+        }
+        if let Constraint(base, p) = applied.ret {
+            // Facts about aliases can go stale. Export only relations to constants.
+            let post = order::apply(&p, parameters, &args);
+            let stable = post
+                .split("&&")
+                .filter(|c| !c.contains('?') && !c.replace("$_", "").contains('$'))
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(" && ");
+            return if stable.is_empty() {
+                *base
+            } else {
+                Constraint(base, stable)
+            };
+        }
+        applied.ret
+    }
+
+    pub(super) fn invalidate_writes(
+        &mut self,
+        n: Expr<'_>,
+        args: &[(Expr<'_>, Ty)],
+        mutates: BTreeSet<usize>,
+    ) {
         for i in mutates {
             if let Some((arg, actual)) = args.get(i) {
                 // The write summary describes named parameters and local
@@ -143,26 +173,6 @@ impl Check<'_> {
                 }
             }
         }
-        if let Some(t) = inferred {
-            self.expect(n, &applied.ret, &t, "derived result");
-            return *t;
-        }
-        if let Constraint(base, p) = applied.ret {
-            // Facts about aliases can go stale. Export only relations to constants.
-            let post = order::apply(&p, parameters, &args);
-            let stable = post
-                .split("&&")
-                .filter(|c| !c.contains('?') && !c.replace("$_", "").contains('$'))
-                .map(str::trim)
-                .collect::<Vec<_>>()
-                .join(" && ");
-            return if stable.is_empty() {
-                *base
-            } else {
-                Constraint(base, stable)
-            };
-        }
-        applied.ret
     }
 
     fn check_inputs(

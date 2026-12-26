@@ -8,6 +8,7 @@ use kataron::{
 use std::collections::BTreeMap;
 mod assignment;
 mod bundle;
+mod fields;
 mod native;
 mod returns;
 mod subroutine;
@@ -94,6 +95,7 @@ impl Output<'_> {
         if let Some(c) = root.contracts() {
             edits.erase.extend(c.erasures.clone());
         }
+        self.field_checks(root, path, native, start, &mut edits)?;
         let mut pkg = "main";
         let mut dictionaries = BTreeMap::new();
         let mut callees = BTreeMap::new();
@@ -171,13 +173,16 @@ struct Emitter<'a> {
     callees: &'a mut BTreeMap<String, (String, kataron::types::Ty)>,
     dictionaries: &'a mut BTreeMap<(String, String), String>,
 }
+fn boundary(native: bool) -> &'static str {
+    if native {
+        "Kataron::Runtime::Boundary"
+    } else {
+        "Kataron::Boundary"
+    }
+}
 impl Emitter<'_> {
     fn boundary(&self) -> &'static str {
-        if self.native {
-            "Kataron::Runtime::Boundary"
-        } else {
-            "Kataron::Boundary"
-        }
+        boundary(self.native)
     }
 
     fn walk(&mut self, n: Expr<'_>, depth: u16, inherited: &str) -> Result<(), String> {

@@ -59,7 +59,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
             }
             if hash {
                 insert(
-                    format!("#method:{pkg}::new"),
+                    crate::index::MemberKey::Method(pkg, "new").key(),
                     n.span(),
                     Unknown,
                     1,
@@ -92,7 +92,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                     );
                     if flag == Some('-') {
                         insert(
-                            format!("#method:{pkg}::set_{name}"),
+                            crate::index::MemberKey::Method(pkg, &format!("set_{name}")).key(),
                             span.clone(),
                             Never,
                             1,
@@ -101,7 +101,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                     }
                     if matches!(flag, None | Some('>' | '^')) {
                         insert(
-                            format!("#method:{pkg}::set_{name}"),
+                            crate::index::MemberKey::Method(pkg, &format!("set_{name}")).key(),
                             span.clone(),
                             Unknown,
                             2,
@@ -116,7 +116,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                         Accessor::Property
                     };
                     insert(
-                        format!("#method:{pkg}::{name}"),
+                        crate::index::MemberKey::Method(pkg, name).key(),
                         span,
                         Unknown,
                         1,
@@ -150,7 +150,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
                 if crate::source::identifier(name) {
                     // Require the provider to be present in the actual lineage at lookup.
                     insert(
-                        format!("#method:{pkg}::{name}"),
+                        crate::index::MemberKey::Method(pkg, name).key(),
                         span,
                         Unknown,
                         1,

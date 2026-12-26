@@ -1430,8 +1430,24 @@ fn watched_providers_follow_misses_precedence_and_recreation() {
     verify(6, Some((&b, 3)), "Unchecked");
     fs::write(&a, "package Pricing; sub unit(): Str;").unwrap();
     verify(7, Some((&a, 1)), "Str");
+    let lock = root.join("kataron.interfaces.lock");
+    let pinned = root.join(".kataron/interfaces/Shop/1.0");
+    fs::create_dir_all(&pinned).unwrap();
+    fs::write(
+        pinned.join("Pricing.pt"),
+        "package Pricing; sub unit(): Int;",
+    )
+    .unwrap();
+    fs::write(&lock, "Pricing Shop 1.0").unwrap();
+    verify(8, Some((&lock, 1)), "Int");
+    fs::write(&lock, "Pricing Shop 2.0").unwrap();
+    verify(9, Some((&lock, 2)), "Unchecked");
+    fs::write(&lock, "Pricing Shop 1.0").unwrap();
+    verify(10, Some((&lock, 2)), "Int");
+    fs::remove_file(&lock).unwrap();
+    verify(11, Some((&lock, 3)), "Str");
     assert!(registered);
-    send(json!({"method":"shutdown","id":8,"params":null}));
+    send(json!({"method":"shutdown","id":12,"params":null}));
     send(json!({"method":"exit","params":null}));
     assert!(child.wait().unwrap().success());
     fs::remove_dir_all(dir).unwrap();

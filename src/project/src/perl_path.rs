@@ -168,7 +168,8 @@ impl Installed {
     }
 
     /// Re-resolve against local inputs and overlays only. On read failure
-    /// retain the previous providers and the paths that can repair them.
+    /// retain search paths for repair. A failed pin must not silently fall
+    /// back to definitions selected for a previous release.
     pub fn refresh(
         &mut self,
         ws: &mut Workspace,
@@ -192,7 +193,13 @@ impl Installed {
                 Ok(())
             }
             Err(err) => {
-                ws.docs.append(&mut previous);
+                let lock = base.join(crate::LOCK);
+                self.candidates.insert(candidate_key(&lock));
+                if lock.exists() {
+                    self.files.retain(|f| open(f));
+                } else {
+                    ws.docs.append(&mut previous);
+                }
                 Err(err)
             }
         }
@@ -208,13 +215,29 @@ pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Re
         .filter(|(p, _)| is_interface(p))
         .filter_map(|(_, d)| interface_package(d).map(str::to_owned))
         .collect();
-    let mut candidates = BTreeSet::new();
+    let pins = crate::pins::Pins::read(base)?;
+    let mut candidates = BTreeSet::from([candidate_key(&base.join(crate::LOCK))]);
+    let mut selected = BTreeMap::new();
+    let mut error = None;
     let mut searched = BTreeSet::new();
     let mut pending = Vec::new();
     let mut collect = |doc: &Document, inherited: &[PathBuf], pending: &mut Vec<_>| {
         modules(doc, base, inherited, |name, extra| {
             if local.contains(name) || !searched.insert((name.to_owned(), extra.to_vec())) {
                 return;
+            }
+            match pins.resolve(name) {
+                Ok(Some(path)) => {
+                    candidates.insert(path.to_owned());
+                    selected.insert(path.to_owned(), name.to_owned());
+                    pending.push((path.to_owned(), extra.to_vec()));
+                    return;
+                }
+                Err(e) => {
+                    error = Some(e);
+                    return;
+                }
+                Ok(None) => {}
             }
             let rel = PathBuf::from(name.replace("::", "/")).with_extension("pt");
             if let Some(path) = inc
@@ -241,6 +264,23 @@ pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Re
             .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
         collect(&doc, &inherited, &mut pending);
         loaded.insert(key, doc);
+    }
+    if let Some(e) = error {
+        return Err(e);
+    }
+    for (path, expected) in selected {
+        let key = path.to_string_lossy();
+        if loaded
+            .get(key.as_ref())
+            .or_else(|| ws.docs.get(key.as_ref()))
+            .and_then(interface_package)
+            != Some(expected.as_str())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{}: expected package {expected}", path.display()),
+            ));
+        }
     }
     let files = loaded.keys().cloned().collect();
     ws.docs.append(&mut loaded);

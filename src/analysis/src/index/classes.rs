@@ -3,9 +3,10 @@
 use super::*;
 use crate::types::{Definition, Ty};
 mod attributes;
+mod initialization;
 mod layouts;
 mod members;
-pub(super) use attributes::framework;
+pub(crate) use attributes::{Attribute, Initializer};
 pub(crate) use layouts::Layouts;
 pub(super) use members::Members;
 
@@ -66,13 +67,11 @@ fn type_names(mut text: &str) -> impl Iterator<Item = &str> {
         Some(&start[..start.len() - text.len()])
     })
 }
-pub(super) fn referenced(root: Expr<'_>, libs: &extension::Libraries) -> Names {
-    let mut names = Names::new();
-    let classes = &libs.classes;
-    if !classes.is_empty()
-        && let Some(contracts) = root.contracts()
-    {
-        for raw in contracts
+/// Record misses as well as hits so a newly added package can resolve
+/// a previously invalid annotation without an explicit import.
+pub(crate) fn references(root: Expr<'_>) -> impl Iterator<Item = &str> {
+    root.contracts().into_iter().flat_map(|contracts| {
+        contracts
             .terms
             .values()
             .map(|(_, text, _)| text)
@@ -84,11 +83,18 @@ pub(super) fn referenced(root: Expr<'_>, libs: &extension::Libraries) -> Names {
                     .flat_map(|h| h.result.iter().chain(h.args.iter().flatten())),
             )
             .chain(contracts.validations.values())
-        {
-            for name in type_names(raw) {
-                if let Some(class) = classes.get(name) {
-                    names.entry(name.into()).or_insert_with(|| class.clone());
-                }
+            .flat_map(|raw| type_names(raw))
+    })
+}
+pub(crate) fn dependency(name: &str) -> String {
+    format!("#class:{name}")
+}
+pub(super) fn referenced(root: Expr<'_>, libs: &extension::Libraries) -> Names {
+    let mut names = Names::new();
+    if !libs.classes.is_empty() {
+        for name in references(root) {
+            if let Some(class) = libs.classes.get(name) {
+                names.entry(name.into()).or_insert_with(|| class.clone());
             }
         }
     }

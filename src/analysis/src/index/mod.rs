@@ -97,6 +97,30 @@ pub(crate) struct Scope<'a> {
     pub blocked: std::collections::BTreeSet<(usize, String)>,
     pub hierarchy: std::sync::Arc<hierarchy::Hierarchy>,
     pub defaults: std::sync::Arc<BTreeMap<String, Vec<String>>>,
+    pub compositions: std::collections::BTreeSet<usize>,
+    pub attributes: BTreeMap<usize, classes::Attribute<'a>>,
     pub projected: std::collections::BTreeSet<usize>,
     pub rules: &'a crate::rules::Rules,
+}
+
+/// Synthetic symbols have separate namespaces. Only the index serializes
+/// them into the same dependency keys used for ordinary source lookups.
+pub(crate) enum MemberKey<'a> {
+    Method(&'a str, &'a str),
+    Named(&'a str),
+}
+impl MemberKey<'_> {
+    fn method_parts(key: &str) -> Option<(&str, &str)> {
+        let qualified = key.strip_prefix("#method:").unwrap_or(key);
+        if qualified.starts_with('#') {
+            return None;
+        }
+        qualified.rsplit_once("::")
+    }
+    pub(crate) fn key(self) -> String {
+        match self {
+            Self::Method(owner, name) => format!("#method:{owner}::{name}"),
+            Self::Named(qualified) => format!("#named:{qualified}"),
+        }
+    }
 }

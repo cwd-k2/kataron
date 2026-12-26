@@ -846,3 +846,38 @@ notify(split /,/, $ENV{DATA});
         "{issues:?}"
     );
 }
+
+#[test]
+fn pinned_interfaces_select_one_release_offline() {
+    use kataron_project::{LOCK, PerlPath, load_installed};
+    let root = std::env::temp_dir().join(format!("kataron-pins-{}", std::process::id()));
+    for (version, ty) in [("1.0", "Int"), ("2.0", "Str")] {
+        let dir = root.join(".kataron/interfaces/Shop").join(version);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("Pricing.pt"),
+            format!("package Pricing; sub price(): {ty};"),
+        )
+        .unwrap();
+    }
+    let load = |pins: &str| {
+        let mut w = Workspace::default();
+        w.insert("main.pl", "use Pricing; my $n=Pricing::price();".into());
+        std::fs::write(root.join(LOCK), pins).unwrap();
+        load_installed(&mut w, &PerlPath::default(), &root).map(|_| w)
+    };
+    for (version, ty) in [("1.0", "Int"), ("2.0", "Str")] {
+        let w = load(&format!("Pricing Shop {version}\nUnused Shop {version}")).unwrap();
+        assert_eq!(w.docs.len(), 2);
+        inferred(&w.analyze()["main.pl"], "$n", ty);
+    }
+    for pins in [
+        "Pricing Shop 3.0",
+        "Pricing Shop 1.0\nOther Shop 2.0",
+        "Pricing ../other 1.0",
+        "Pricing Shop 1.0\nPricing Shop 1.0",
+    ] {
+        assert!(load(pins).is_err(), "{pins}");
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

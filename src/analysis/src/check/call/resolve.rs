@@ -58,7 +58,7 @@ impl<'a> Resolution<'a> {
     pub fn is_open(&self) -> bool {
         matches!(self.target, Target::Open) && !self.retry
     }
-    fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
+    pub(super) fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
         self.annotated = f.annotated;
         self.returns_digits = f.returns_digits;
         self.numeric_context = !f.annotated && !f.demands.forwards_contract;
@@ -170,7 +170,7 @@ impl<'a> Check<'a> {
         None
     }
 
-    fn note_recursion(&mut self, f: &Function) -> bool {
+    pub(super) fn note_recursion(&mut self, f: &Function) -> bool {
         let direct = self.body.definition == Some(f.def.span.start) && self.path == f.def.file;
         self.body.recursive |= direct;
         direct
@@ -272,19 +272,8 @@ impl<'a> Check<'a> {
             self.receiver(receiver, &recv)
         };
 
-        if nodes.is_empty()
-            && let Some(cases) = self.union_readers(&recv, name)
-        {
-            let mut result = Never;
-            for (_, sig) in cases {
-                if let Some(effects) = sig.effects {
-                    self.observe(n, name, &effects)
-                } else {
-                    self.body.effects.mark_unknown()
-                }
-                result = result.join(sig.ret);
-            }
-            return Some(result);
+        if let Some(cases) = self.union_members(&recv, name) {
+            return Some(self.call_union(call, receiver, &recv, cases));
         }
         plan.interface = pkg.as_deref().and_then(|cls| self.api_method(cls, name));
         plan.key = pkg.as_ref().map(|pkg| qualify(pkg, name));

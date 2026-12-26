@@ -3,9 +3,17 @@
 use super::*;
 impl Check<'_> {
     fn boolean_cases(&self, ty: &Ty, name: &str) -> Option<Vec<(Ty, bool)>> {
-        self.union_readers(ty, name)?
+        self.union_members(ty, name)?
             .into_iter()
-            .map(|(ty, sig)| {
+            .map(|(ty, method)| {
+                if !method.annotated
+                    || method.minimum > 1
+                    || !method.sig.requires.is_empty()
+                    || !method.mutates.is_empty()
+                {
+                    return None;
+                }
+                let sig = self.guard_signature(method, ty)?;
                 let Constraint(base, p) = sig.ret else {
                     return None;
                 };
@@ -13,8 +21,8 @@ impl Check<'_> {
                     return None;
                 }
                 match p.as_str() {
-                    "$_" => Some((ty, true)),
-                    "!$_" => Some((ty, false)),
+                    "$_" => Some((ty.clone(), true)),
+                    "!$_" => Some((ty.clone(), false)),
                     _ => None,
                 }
             })

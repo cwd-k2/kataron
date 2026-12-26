@@ -77,6 +77,13 @@ impl Batch<'_> {
             let links = index::lookup::Lookup::new(idx);
             index::imports::links(path, doc, &links, out);
             let mut names = links.finish();
+            names.extend(index::classes::references(doc.root()).map(index::classes::dependency));
+            names.extend(
+                scope
+                    .packages
+                    .keys()
+                    .map(|name| index::classes::dependency(name)),
+            );
             names.extend(
                 doc.root()
                     .children()

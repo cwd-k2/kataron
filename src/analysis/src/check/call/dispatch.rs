@@ -295,6 +295,11 @@ impl Check<'_> {
                 mutates.insert(0);
             }
         }
+        // Even when a provider cannot bound all callback effects, a
+        // generated setter or a lazy cache fill can still write the receiver.
+        if matches!(f.generated, Some(Property | Read | Write)) && mutates.contains(&0) {
+            self.observe(call.site, call.name, &Effects::label("State"));
+        }
         let instance = match instance {
             Some(Instance::Invocant) if self.dynamic_receiver(*receiver) => {
                 Some(Instance::Invocant)
@@ -313,7 +318,12 @@ impl Check<'_> {
 }
 
 impl Check<'_> {
-    fn receiver_signature(&self, f: &Function, storage: &Ty, owner: Option<&str>) -> Sig {
+    pub(super) fn receiver_signature(
+        &self,
+        f: &Function,
+        storage: &Ty,
+        owner: Option<&str>,
+    ) -> Sig {
         let mut sig = f.sig.clone();
         if let Some(owner) = owner {
             if f.instance == Some(Instance::Invocant) {
@@ -324,58 +334,12 @@ impl Check<'_> {
             }
             if let Some(recv) = sig.args.first_mut()
                 && let Some(base) = recv.class_name()
-                && self.hierarchy.lineage(owner).any(|name| name == base)
+                && self.hierarchy.members(owner).any(|name| name == base)
                 && owner != base
             {
                 *recv = storage.clone();
             }
         }
         sig
-    }
-
-    // Resolve every branch before publishing any result or effect. A
-    // precondition, mutation or unbound parameter requires a narrower call.
-    pub(in crate::check) fn union_readers(
-        &self,
-        receiver: &Ty,
-        name: &str,
-    ) -> Option<Vec<(Ty, Sig)>> {
-        let Union(arms) = receiver else { return None };
-        arms.iter()
-            .map(|arm| {
-                let owner = arm.class_name()?;
-                let method = self.hierarchy.resolve(&self.idx, owner, name)?;
-                if !method.annotated
-                    || method.minimum > 1
-                    || !method.sig.requires.is_empty()
-                    || !method.mutates.is_empty()
-                    || !matches!(
-                        method.generated,
-                        None | Some(index::Accessor::Property | index::Accessor::Read)
-                    )
-                {
-                    return None;
-                }
-                let sig = self.receiver_signature(method, arm, Some(owner));
-                let input = sig.args.first()?;
-                if input.class_name() != Some(owner) {
-                    return None;
-                }
-                let mut bindings = Bindings::new();
-                input.bind(arm, &mut bindings);
-                if sig
-                    .vars
-                    .iter()
-                    .any(|v| !bindings.contains_key(v) && sig.ret.mentions(v))
-                {
-                    return None;
-                }
-                let specialized = sig.subst(&bindings);
-                if specialized.args[0].accepts(arm) != Verdict::Ok || specialized.ret == Unknown {
-                    return None;
-                }
-                Some((arm.clone(), specialized))
-            })
-            .collect()
     }
 }

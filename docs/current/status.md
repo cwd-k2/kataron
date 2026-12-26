@@ -4,7 +4,7 @@ The CLI and editor check ordinary Perl without building the project. The [langua
 
 ## External libraries
 
-The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. Definition packages and version selection remain on the [roadmap](../roadmap/ecosystem.md).
+The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. [Exact offline pins](../reference/extensions.md#offline-release-selection) are available. Distribution and automatic version compatibility remain on the [roadmap](../roadmap/ecosystem.md).
 
 The [optional interface collection](../reference/extensions.md#optional-interface-collection) covers the five original modules and [DBI](../audit/database.md). On the [catalog fixture](../audit/perl-corpus.md#client-and-source-measurements) all 14 client variables have types without unknown components. Independent inference on unmodified sources also tracks direct positional projections into fresh records and arrays, block-local package scalars, and static configuration expressions.
 
@@ -21,6 +21,14 @@ A separate typed module added `Test2::EventLabel::label(Str, Int)`, joining its 
 This trial covers a small addition alongside a real library. The [large application acceptance case](../roadmap/overview.md#add-one-feature-to-a-large-perl-application) still requires a production feature and the application's full suite.
 
 The [mixed-module test](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/gradual.t) runs an unchanged Perl caller before, during and after annotating one subroutine. The [direct execution path](../reference/tools.md#direct-execution) uses the Perl extension with the checker unavailable. Plain `use Kataron;` reads annotations without enforcing them. To validate dynamic inputs at runtime, `use Kataron ':runtime';` also requires the checker at compile time. The test verifies that an invalid argument from a plain caller fails before the first write.
+
+### Prove plugin
+
+The [test partition plugin](https://github.com/cwd-k2/kataron/tree/main/example/prove) integrates with the existing `prove` entry point using a local interface and an ordinary plugin module. The two new files pass strict checking without a baseline, overrides or unknown declaration components.
+
+The host trial used Test-Harness 3.52 from Perl 5.45.6. Its original 48 Perl modules contain 13,687 lines including documentation. The existing report had nine errors and 444 unresolved sites. These are analyzer findings, not verified upstream defects. The plugin and interface increased the file count to 50 with no new findings. Replacing the integer shard number with a string introduced a type mismatch. Repair and removal reproduced the respective reports byte for byte.
+
+The unmodified host suite passed 12,072 tests in 58 files before addition, after addition, in a second trial moving the numeric parser into a lexical Kataron block in App::Prove.pm, and after rollback. Two workers also ran 188 and 187 upstream Test-More files at revision 38b0e20. Both passed, including upstream skips. The trial checks a new feature inside an existing application. Its host lines do not count towards the strict application size goal.
 
 ## Depot
 

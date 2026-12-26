@@ -1,6 +1,8 @@
 //! Filesystem and interpreter discovery. Analysis receives in-memory documents.
 mod load;
 mod perl_path;
+mod pins;
+pub use pins::LOCK;
 mod providers;
 pub mod rules;
 use kataron::{Document, Workspace};
