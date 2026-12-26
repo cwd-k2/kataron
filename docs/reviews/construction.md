@@ -83,3 +83,24 @@ flowchart TD
 ```
 
 A diamond reaching the same declaration has one origin. Constructor inputs still follow the membership graph. Call lookup follows transformed names. Modifier effects are not certified. The paired cases in tests/packages.rs and perl/t/integration/roles.t cover two levels of renaming, fallback to a parent, unsupported Moo options and wrapped inherited methods.
+
+## Implemented selection
+
+```mermaid
+flowchart TD
+    A[Imported name] --> B{Local interface}
+    B -->|Present| C[Project declaration]
+    B -->|Absent| D{Lock}
+    D -->|Absent| E[Include path]
+    D -->|Exact| F[Release path]
+    D -->|Range| G[First installed source]
+    G --> H[Literal version components]
+    H --> I[Unique matching interval]
+    I --> F
+    F --> J[Validate package and provenance]
+    G --> K[Record misses and hits]
+    F --> K
+    K --> L[Refresh after repair]
+```
+
+The lock is bounded to 1 MiB. The resolver sorts candidate intervals once and rejects overlap before importing. CLI and LSP share the same visitor. Only the selected declaration enters analysis. Missing or incompatible versions cannot revive an older choice. Tests cover package and variable literals, the decimal grouping convention, inert BEGIN blocks, removal, edits and recreation.

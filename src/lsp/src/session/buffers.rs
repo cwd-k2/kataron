@@ -5,7 +5,7 @@ impl Server {
     pub(super) fn update(&mut self, method: &str, p: &Json) -> Option<(String, bool)> {
         let td = &p["textDocument"];
         let file = path(td["uri"].as_str()?)?;
-        let mut discover = self.manifest.is_none();
+        let mut discover = self.manifest.is_none() || self.installed.affected(Path::new(&file));
         match method {
             "textDocument/didOpen" => {
                 let doc = Document::new(td["text"].as_str()?.into());
@@ -38,7 +38,7 @@ impl Server {
                 }
                 // Ordinary body edits do not change the lookup paths.
                 let old = &self.ws.docs[&file];
-                discover = !provider_imports(old).eq(provider_imports(&draft))
+                discover |= !provider_imports(old).eq(provider_imports(&draft))
                     || kataron::source::is_interface(&file)
                         && interface_package(old) != interface_package(&draft);
                 self.ws.docs.insert(file.clone(), draft);

@@ -137,6 +137,7 @@ pub fn interface_package(doc: &Document) -> Option<&str> {
 pub struct Installed {
     files: BTreeSet<String>,
     candidates: BTreeSet<PathBuf>,
+    selections: BTreeMap<String, crate::Selection>,
 }
 
 fn candidate_key(path: &Path) -> PathBuf {
@@ -151,6 +152,10 @@ fn candidate_key(path: &Path) -> PathBuf {
 }
 
 impl Installed {
+    pub fn selection(&self, module: &str) -> Option<&crate::Selection> {
+        self.selections.get(module)
+    }
+
     pub fn contains(&self, file: &str) -> bool {
         self.files.contains(file)
     }
@@ -185,7 +190,8 @@ impl Installed {
                 previous.insert(file.clone(), doc);
             }
         }
-        match load_installed(ws, inc, base) {
+        let mut observed = BTreeSet::new();
+        match discover(ws, inc, base, &mut observed) {
             Ok(mut next) => {
                 next.files
                     .extend(self.files.iter().filter(|p| open(p)).cloned());
@@ -193,10 +199,12 @@ impl Installed {
                 Ok(())
             }
             Err(err) => {
+                self.candidates.extend(observed);
                 let lock = base.join(crate::LOCK);
                 self.candidates.insert(candidate_key(&lock));
                 if lock.exists() {
                     self.files.retain(|f| open(f));
+                    self.selections.clear();
                 } else {
                     ws.docs.append(&mut previous);
                 }
@@ -209,6 +217,15 @@ impl Installed {
 /// Run after all local inputs and editor overlays are known, so a local
 /// declaration wins even when its file name differs from the package.
 pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Result<Installed> {
+    discover(ws, inc, base, &mut BTreeSet::new())
+}
+
+fn discover(
+    ws: &mut Workspace,
+    inc: &PerlPath,
+    base: &Path,
+    candidates: &mut BTreeSet<PathBuf>,
+) -> io::Result<Installed> {
     let local: BTreeSet<_> = ws
         .docs
         .iter()
@@ -216,7 +233,9 @@ pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Re
         .filter_map(|(_, d)| interface_package(d).map(str::to_owned))
         .collect();
     let pins = crate::pins::Pins::read(base)?;
-    let mut candidates = BTreeSet::from([candidate_key(&base.join(crate::LOCK))]);
+    candidates.insert(candidate_key(&base.join(crate::LOCK)));
+    let mut selections = BTreeMap::new();
+    let mut releases = BTreeMap::new();
     let mut selected = BTreeMap::new();
     let mut error = None;
     let mut searched = BTreeSet::new();
@@ -226,11 +245,58 @@ pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Re
             if local.contains(name) || !searched.insert((name.to_owned(), extra.to_vec())) {
                 return;
             }
-            match pins.resolve(name) {
-                Ok(Some(path)) => {
-                    candidates.insert(path.to_owned());
-                    selected.insert(path.to_owned(), name.to_owned());
-                    pending.push((path.to_owned(), extra.to_vec()));
+            let result = pins.resolve(name, || {
+                let rel = PathBuf::from(name.replace("::", "/")).with_extension("pm");
+                let path = inc
+                    .lookup(&rel, extra, |p| {
+                        candidates.insert(candidate_key(p));
+                    })
+                    .ok_or_else(|| {
+                        io::Error::new(
+                            io::ErrorKind::NotFound,
+                            format!("no installed module for {name}"),
+                        )
+                    })?;
+                candidates.insert(path.clone());
+                let (raw, version) = crate::version::installed(
+                    &path,
+                    ws.docs.get(path.to_string_lossy().as_ref()),
+                    name,
+                )?;
+                Ok((path, raw, version))
+            });
+            match result {
+                Ok(Some(selection)) => {
+                    let path = selection.interface.clone();
+                    candidates.insert(path.clone());
+                    if !path.is_file() || path.canonicalize().ok().as_ref() != Some(&path) {
+                        error = Some(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!(
+                                "missing or unsafe pinned interface for {name}: {}",
+                                path.display()
+                            ),
+                        ));
+                        return;
+                    }
+                    if releases
+                        .insert(selection.distribution.clone(), selection.release.clone())
+                        .is_some_and(|id| id != selection.release)
+                        || selections
+                            .insert(name.to_owned(), selection.clone())
+                            .is_some_and(|old| old != selection)
+                    {
+                        error = Some(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!(
+                                "conflicting selections for {name} in {}",
+                                selection.distribution
+                            ),
+                        ));
+                        return;
+                    }
+                    selected.insert(path.clone(), name.to_owned());
+                    pending.push((path, extra.to_vec()));
                     return;
                 }
                 Err(e) => {
@@ -284,5 +350,9 @@ pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Re
     }
     let files = loaded.keys().cloned().collect();
     ws.docs.append(&mut loaded);
-    Ok(Installed { files, candidates })
+    Ok(Installed {
+        files,
+        candidates: std::mem::take(candidates),
+        selections,
+    })
 }

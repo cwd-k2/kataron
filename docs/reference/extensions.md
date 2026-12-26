@@ -116,7 +116,7 @@ Perl's opt-in `:check` mode uses the same local lookup and also checks `@INC` fo
 
 ### Offline release selection
 
-Place `kataron.interfaces.lock` in the project root used by the CLI and editor. Each nonempty line selects an exact release with three whitespace-separated fields. A hash starts a comment.
+Place `kataron.interfaces.lock` in the project root used by the CLI and editor. Each nonempty line pins an interface release. Three fields make the pin unconditional. Five fields add an inclusive lower and exclusive upper installed version. A hash starts a comment.
 
 ```text
 Shop::Pricing Shop-API 1.4.0
@@ -125,7 +125,16 @@ Shop::Orders  Shop-API 1.4.0
 
 Store the matching files under `.kataron/interfaces/Shop-API/1.4.0/Shop/Pricing.pt` and `Orders.pt` in the same directory. Keep the files and lock together under version control. Local project declarations have priority. Otherwise pinned imports resolve before the Perl include path. Only imported definitions and their dependencies are loaded. A missing pin target, package mismatch, duplicate module or conflicting versions of one distribution cause a diagnostic. Changing the lock invalidates installed declarations in the editor.
 
-Selection uses exact, author-supplied release identifiers. The resolver does not infer the application dependency graph, download packages or verify the installed CPAN version. The selected path records the source of a signature.
+For independently versioned definitions, distribute a directory per release. For example, adapt Pricing for two incompatible upstream APIs with these alternatives in the lock.
+
+```text
+Shop::Pricing Shop-Types 3.0 v1.2.0 v1.3.0
+Shop::Pricing Shop-Types 4.0 v1.3.0 v2.0.0
+```
+
+An installed `1.002_003` selects `.kataron/interfaces/Shop-Types/3.0/Shop/Pricing.pt`. A declaration of `v1.3.0` selects release 4.0. To update, add the new directory and change the lock in the same revision. Keep the pinned inputs for offline CI. A three-field pin works without installed Perl source. For ranged selection, reproduce the installed module version as well.
+
+Only literal package versions and top-level assignments to the package version are recognized. The resolver parses at most 4 MiB of installed source per lookup, without loading the module. Computed, missing or conflicting declarations, overlapping intervals and incompatible releases fail selection. Installed::selection records the implementation path and literal version, the interface distribution and release, and the selected file. The editor watches missed search paths as well as successful matches. This is a local distribution format. It does not download packages or certify the contents of a mutable directory.
 
 ### Installed declarations
 

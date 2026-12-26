@@ -881,3 +881,73 @@ fn pinned_interfaces_select_one_release_offline() {
     }
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn select_interfaces_from_literal_versions_without_running_code() {
+    use kataron_project::{Installed, LOCK, PerlPath};
+    let root = std::env::temp_dir().join(format!("kt-versions-{}", std::process::id()));
+    let module = root.join("Pricing.pm");
+    let flag = root.join("executed");
+    for (v, ty) in [("3", "Int"), ("4", "Str")] {
+        let dir = root.join(".kataron/interfaces/Shop").join(v);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("Pricing.pt"),
+            format!("package Pricing; sub price(): {ty};"),
+        )
+        .unwrap();
+    }
+    let lock = root.join(LOCK);
+    let ranges = "Pricing Shop 3 v1.2.0 v1.3.0\nPricing Shop 4 v1.3.0 2";
+    std::fs::write(&lock, ranges).unwrap();
+    let inc = PerlPath::from_dirs([root.to_str().unwrap()]);
+    let mut w = Workspace::default();
+    w.insert("main.pl", "use Pricing; my $n=Pricing::price();".into());
+    let mut current = Installed::default();
+    let refresh = |c: &mut Installed, w: &mut Workspace| c.refresh(w, &inc, &root, |_| false);
+    assert!(refresh(&mut current, &mut w).is_err());
+    assert!(current.affected(&module));
+    for (decl, ty, release) in [
+        ("package Pricing; our $VERSION='1.002_003';", "Int", "3"),
+        ("package Pricing v1.3.0;", "Str", "4"),
+        ("package Pricing; $Pricing::VERSION=1.002;", "Int", "3"),
+    ] {
+        std::fs::write(
+            &module,
+            format!(
+                "{decl} BEGIN {{ open my $f, '>', '{}' }} 1;",
+                flag.display()
+            ),
+        )
+        .unwrap();
+        refresh(&mut current, &mut w).unwrap();
+        assert!(!flag.exists());
+        assert_eq!(current.selection("Pricing").unwrap().release, release);
+        assert_eq!(w.docs.len(), 2);
+        inferred(&w.analyze()["main.pl"], "$n", ty);
+    }
+    for decl in [
+        "our $VERSION=compute();",
+        "our $VERSION=2;",
+        "our $VERSION=1.002; $VERSION=1.003;",
+        "# our $VERSION=1.002;",
+        "our $VERSION=1.002; $VERSION=dynamic();",
+    ] {
+        std::fs::write(&module, format!("package Pricing; {decl}")).unwrap();
+        assert!(refresh(&mut current, &mut w).is_err(), "{decl}");
+        assert_eq!(w.docs.len(), 1);
+        assert!(current.selection("Pricing").is_none());
+    }
+    std::fs::write(&module, "package Pricing v1.2.3;").unwrap();
+    std::fs::write(&lock, ranges.replace("v1.3.0 2", "1.002 2")).unwrap();
+    assert!(
+        refresh(&mut current, &mut w)
+            .unwrap_err()
+            .to_string()
+            .contains("overlapping")
+    );
+    std::fs::write(&lock, ranges).unwrap();
+    refresh(&mut current, &mut w).unwrap();
+    inferred(&w.analyze()["main.pl"], "$n", "Int");
+    std::fs::remove_dir_all(root).unwrap();
+}
