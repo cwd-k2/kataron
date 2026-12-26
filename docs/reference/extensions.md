@@ -150,6 +150,10 @@ Run `kataron vendor-interfaces ../catalog` from the project root. The command re
 
 To update, review a new release and digest, edit the lock, rerun the installer and commit the new files with the lock. Installation is atomic per file. If one entry fails, earlier verified files can remain in the store. Correct the failing input and rerun the command. Previous releases remain available for rollback by restoring the lock. Both CLI and editor check a selected digest before following the imports in that file. Edited copies with a mismatching hash cannot supply signatures.
 
+### Imported try callbacks
+
+For a literal Try::Tiny import, a protected block followed by a catch block can have a postfix if or unless. The parser retries the imported form only when the native parser reported an error. Each callback owns its return statements and both bodies are checked. Exception effects remain uncertain. The retry respects the v5.40 native feature bundle and literal feature toggles. Computed import lists and finally chains are outside this recovery path. See the [callback comparison](../reviews/construction.md#implemented-parser-and-flow-boundaries).
+
 ### Installed declarations
 
 A library can install `Shop/Catalog.pt` next to `Shop/Catalog.pm` on Perl's search path. A consumer only needs the usual `use Shop::Catalog`. An independent directory containing only declarations also works.

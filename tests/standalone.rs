@@ -1093,3 +1093,60 @@ fn try_callback_returns_do_not_constrain_the_enclosing_function() {
     );
     assert!(inferred(&r, "run").ends_with(" -> Int"));
 }
+
+#[test]
+fn imported_handler_modifiers_preserve_both_callback_scopes() {
+    for condition in ["if", "unless"] {
+        let source = format!(
+            r#"use Try::Tiny;
+            sub run($flag: Int): Int {{
+                try {{ my $t: Int='bad1'; return 'text' }}
+                catch {{ my $u: Int='bad2'; return 'caught' }} {condition} $flag;
+                return 2;
+            }}
+            sub following {{ 1 }}
+        "#
+        );
+        let r = report(&source);
+        assert!(
+            !r.issues().iter().any(|i| i.code == "Syntax"),
+            "{:?}",
+            r.issues()
+        );
+        assert_eq!(
+            r.issues()
+                .iter()
+                .filter(|i| i.code == "TypeMismatch")
+                .count(),
+            2,
+            "{:?}",
+            r.issues()
+        );
+        assert!(inferred(&r, "run").ends_with(" -> Int"));
+        assert!(inferred(&r, "following").ends_with(" -> Int"));
+    }
+    for prelude in [
+        "use v5.16; use Try::Tiny;",
+        "use Try::Tiny qw(try catch);",
+        "use v5.40; no feature 'try'; use Try::Tiny;",
+    ] {
+        assert!(
+            !codes(&format!(
+                "{prelude} try {{ 1 }} catch {{ 2 }} unless $flag;"
+            ))
+            .contains(&"Syntax"),
+            "{prelude}"
+        );
+    }
+    for bad in [
+        "try { 1 } catch { 2 } unless $flag;",
+        "use Try::Tiny (); try { 1 } catch { 2 } unless $flag;",
+        "use Try::Tiny qw(try); try { 1 } catch { 2 } unless $flag;",
+        "use v5.40; use Try::Tiny; try { 1 } catch { 2 } unless $flag;",
+        "use Try::Tiny; use feature 'try'; try { 1 } catch { 2 } unless $flag;",
+        "use Try::Tiny; try { 1 } catch { 2 } unless ;",
+        "use Try::Tiny; try { 1 } catch { my $a=; } unless $flag;",
+    ] {
+        assert!(codes(bad).contains(&"Syntax"), "{bad}");
+    }
+}

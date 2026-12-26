@@ -388,4 +388,4 @@ The source declaration owns parameter names and structural requirements througho
 | Alternative method calls | `analysis/src/check/call/union.rs` shares application and invalidation rules with single calls |
 | Snapshot reuse after declaration relinking | `analysis/src/workspace/shared.rs` |
 | Private field checks in executable Perl | `emit/src/emit/fields.rs` consumes checked storage bounds |
-| Pinned external declarations | `project/src/pins.rs` validates intervals and release selections shared by editor and CLI. `project/src/version.rs` reads inert versions |
+| Pinned external declarations | `project/src/pins.rs` validates intervals and release selections shared by editor and CLI. `project/src/version.rs` extracts inert literals. `syntax/src/version.rs` compares their numeric components for release bounds and language features |

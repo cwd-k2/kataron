@@ -7,6 +7,8 @@ pub use captures::Capture;
 mod lexemes;
 mod recover;
 mod surface;
+mod version;
+pub use version::Version as PerlVersion;
 pub type Span = std::ops::Range<usize>;
 pub use contract::{Contracts, Header};
 pub use lexemes::Part;
@@ -59,6 +61,7 @@ fn parse_document(text: &str, old: Option<&Tree>) -> (Tree, Option<Surface>) {
         let original = surface.unwrap_or_else(|| Surface {
             text: text.to_owned(),
             contracts: Contracts::default(),
+            handlers: Default::default(),
         });
         return (reparsed, Some(original));
     }
@@ -238,6 +241,17 @@ impl<'a> Expr<'a> {
     }
     pub fn kind(self) -> &'static str {
         match self.node.kind() {
+            "binary_expression"
+                if self.surface.is_some_and(|s| {
+                    !s.handlers.is_empty()
+                        && self
+                            .node
+                            .child_by_field_name("operator")
+                            .is_some_and(|op| s.handlers.contains(&op.start_byte()))
+                }) =>
+            {
+                "caught_callback_expression"
+            }
             "class_statement" => "package_statement",
             "method_declaration_statement" => "subroutine_declaration_statement",
             other => other,

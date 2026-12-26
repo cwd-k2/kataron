@@ -2,6 +2,19 @@
 //! returns and exceptions. A string eval remains a dynamic code boundary.
 use super::*;
 impl Check<'_> {
+    // Each imported callback owns its returns. A throw can occur before
+    // a write and the handler can be skipped even when the body ran.
+    pub(in crate::check) fn imported_callback(&mut self, block: Expr<'_>) -> Ty {
+        let before = self.env.clone();
+        let outer = std::mem::take(&mut self.body);
+        let tail = self.block(block, true);
+        let body = std::mem::replace(&mut self.body, outer);
+        self.body.effects.mark_unknown();
+        self.body.flow.writes.extend(body.flow.writes);
+        self.merge(before.clone(), before, self.env.clone(), &Void, &Void);
+        body.result.join_tail(tail)
+    }
+
     pub(in crate::check) fn scoped_block(
         &mut self,
         site: Expr<'_>,

@@ -139,6 +139,8 @@ flowchart TD
     A --> D
     C --> E
     D --> E
+    D --> J["Recover imported block syntax"]
+    J --> E
     E --> F
     A --> G
     B --> H
@@ -146,7 +148,7 @@ flowchart TD
     H --> I
 ```
 
-`src/syntax/native/scan.c` · `src/syntax/native/cursor.h` · `src/syntax/src/scanner.rs` · `src/syntax/src/contract.rs` · `src/syntax/src/lib.rs` · `perl/xs/keywords.h`
+`src/syntax/native/scan.c` · `src/syntax/native/cursor.h` · `src/syntax/src/scanner.rs` · `src/syntax/src/contract.rs` · `src/syntax/src/lib.rs` · `src/syntax/src/surface.rs` · `src/syntax/src/version.rs` · `perl/xs/keywords.h`
 
 ## 05 · Names and private representations
 

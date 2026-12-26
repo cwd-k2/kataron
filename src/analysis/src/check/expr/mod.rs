@@ -424,18 +424,19 @@ impl Check<'_> {
             "eval_expression" if n.child("block").is_some() => {
                 self.scoped_block(n, n.child("block").unwrap(), true)
             }
+            "caught_callback_expression" => {
+                let (Some(body), Some(handler)) = (
+                    n.field("left").and_then(|x| x.child("block")),
+                    n.field("right").and_then(|x| x.child("block")),
+                ) else {
+                    return Unknown;
+                };
+                let success = self.imported_callback(body);
+                let caught = self.imported_callback(handler);
+                success.join(caught)
+            }
             "do_expression" if n.text().starts_with("try") && n.child("block").is_some() => {
-                // An imported block callback owns its returns. Exceptions
-                // are caught and the result can be undefined.
-                let outer = std::mem::take(&mut self.body);
-                let tail = self.block(n.child("block").unwrap(), true);
-                let body = std::mem::replace(&mut self.body, outer);
-                self.body.effects.mark_unknown();
-                self.body
-                    .flow
-                    .writes
-                    .extend(body.flow.writes.iter().copied());
-                body.result.join_tail(tail).nullable()
+                self.imported_callback(n.child("block").unwrap()).nullable()
             }
             "do_expression" if n.child("block").is_some() => {
                 self.block(n.child("block").unwrap(), false)

@@ -236,4 +236,42 @@ The accompanying Depot run measured 220.4 ms cold, p95 175.0 ms for the model an
 
 ### Package diagram audit
 
-The package review has 29 Mermaid blocks. The dependency diagram's ten workspace packages and 16 direct normal edges match Cargo metadata including the optional LSP edge. All 126 repository paths referenced under source, tests, tooling, extension, application, editor, docs and workflow directories exist. The revised diagrams cover changed boundaries in sections 02, 16, 20, 24 and 27–29. Sections 04–15, 17–19, 21–23 and 25–26 still describe the scanner, declarations, checking, evidence and execution boundaries. These checks establish graph and path consistency. They do not prove all semantic arrows correct.
+The package review has 29 Mermaid blocks. The dependency diagram's ten workspace packages and 16 direct normal edges match Cargo metadata including the optional LSP edge. All 128 repository paths referenced under source, tests, tooling, extension, application, editor, docs and workflow directories exist. The revised diagrams cover changed boundaries in sections 02, 16, 20, 24 and 27–29. Sections 04–15, 17–19, 21–23 and 25–26 still describe the scanner, declarations, checking, evidence and execution boundaries. These checks establish graph and path consistency. They do not prove all semantic arrows correct.
+
+## Imported callback syntax
+
+The prior parser retry recognized an imported try block with a statement modifier but left a following handler unattached. The target is to preserve both source blocks and their spans, with separate return scopes and a conservative join of writes. A handler must not be interpreted as the right operand of a logical operator.
+
+```mermaid
+flowchart TD
+    A[Imported block pair] --> B[Native statement parse]
+    B --> C[Modifier error]
+    C --> D[Original single block retry]
+    D --> E[Detached handler]
+    C --> F[Target paired retry]
+    F --> G[Protected callback]
+    F --> H[Handler callback]
+    G --> I[Merge possible writes]
+    H --> I
+```
+
+### Implemented parser and flow boundaries
+
+```mermaid
+flowchart TD
+    A[Failed native parse] --> B{Imported syntax active}
+    B -->|No| C[Keep syntax error]
+    B -->|Yes| D[Retry same width anchors]
+    D -->|Incomplete| C
+    D -->|Complete| E[Mark handler position]
+    E --> F[Paired callback expression]
+    F --> G[First return scope]
+    F --> H[Handler return scope]
+    G --> I[Conservative write and result join]
+    H --> I
+    I --> J[Unknown effects]
+```
+
+The retry is confined to source parsing. The original source, emission and runtime remain unchanged. The marker on the recovered operator identifies the handler before expression lowering. The checker visits both blocks with independent return frames. It merges outer writes and keeps effects uncertain. This does not model every throw location, exception payload, finally block or dynamic import.
+
+The parser and installed module reader share one Perl version comparison implementation. On Perl 5.40.1 with Try::Tiny 0.32, the same modified callback under v5.16, v5.36 and v5.38 returned 0 for a skipped call, 1 on success and 2 after an exception. Enabling the v5.40 feature bundle caused a native catch syntax error. Regression tests preserve that error and exercise literal imports, feature toggles, invalid handlers, two bad stores and the declaration following the callbacks.
