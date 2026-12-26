@@ -1,0 +1,25 @@
+name: Depot
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+      - name: Check every source, broken edits and incremental repairs
+        run: cargo test --locked --test depot --test invariants
+      - name: Build the Perl extension and run the application directly
+        working-directory: perl
+        run: |
+          perl Makefile.PL
+          make
+          prove -b t/integration/depot.t
