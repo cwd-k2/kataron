@@ -106,13 +106,24 @@ fn shared_inputs(count: usize) {
     let mut state = ws.snapshot();
     println!("mixed files={} cold={:?}", ws.docs.len(), start.elapsed());
     assert!(state.reports().values().all(|r| r.issues().is_empty()));
-    for (name, good, bad) in series {
+    for edits in series.chunks(1).chain(std::iter::once(series.as_slice())) {
+        let name = if edits.len() == 1 {
+            edits[0].0
+        } else {
+            "batch"
+        };
         let mut times = vec![];
         let mut files = 0;
         for i in 0..20 {
             let start = Instant::now();
-            ws.insert(name, if i % 2 == 0 { bad } else { good }.into());
-            state.update(&ws, name);
+            for &(path, good, bad) in edits {
+                ws.insert(path, if i % 2 == 0 { bad } else { good }.into());
+            }
+            if edits.len() == 1 {
+                state.update(&ws, name);
+            } else {
+                state.refresh(&ws);
+            }
             times.push(start.elapsed());
             files = files.max(state.rechecked().len());
             assert!(state.rechecked().iter().all(|p| !p.starts_with("noise")));

@@ -214,7 +214,7 @@ fn a_staged_edit_cannot_reuse_a_different_revision() {
     w.docs.remove("a");
     w.insert("d", "1;".into());
     assert!(!s.update(&w, "d"));
-    compare(&w, &s, &["b", "c", "d"]);
+    compare(&w, &s, &["b", "d"]);
     assert!(!s.workspace().docs.contains_key("a"));
 }
 
@@ -599,5 +599,68 @@ fn rule_manifest_change_rechecks_dependent_predicates_and_replays_proofs() {
         s.update(&w, "rules.json");
         compare(&w, &s, &["client"]);
         assert_eq!(s.reports()["client"].issues().is_empty(), t == "Int");
+    }
+}
+
+#[test]
+fn batch_invalidation_merges_unrelated_dispatch_and_proof_roots() {
+    let mut ws = Workspace::default();
+    ws.insert("base", "package Base; sub cost { 7 }".into());
+    ws.insert("child", "package Item; use parent 'Base';".into());
+    ws.insert("usage", "my $n: Int=Item->cost;".into());
+    ws.insert("proof", "def proof: Printable<Int> = auto_prove();".into());
+    ws.insert("fact", "impl Printable<Int> = axiom();".into());
+    ws.insert(
+        "other",
+        "package Unrelated; sub cost { 'unrelated' }".into(),
+    );
+    let mut s = ws.snapshot();
+    for broken in [true, false] {
+        if broken {
+            ws.docs.remove("base");
+            ws.insert("new", "package Replacement; sub cost { 'bad' }".into());
+            ws.insert("child", "package Item; use parent 'Replacement';".into());
+            ws.insert("fact", "impl Printable<Str> = axiom();".into());
+        } else {
+            ws.docs.remove("new");
+            ws.insert("base", "package Base; sub cost { 7 }".into());
+            ws.insert("child", "package Item; use parent 'Base';".into());
+            ws.insert("fact", "impl Printable<Int> = axiom();".into());
+        }
+        // Reopened file with unchanged bytes, as after a watcher rescan.
+        ws.insert(
+            "other",
+            "package Unrelated; sub cost { 'unrelated' }".into(),
+        );
+        s.refresh(&ws);
+        assert_eq!(s.reports(), &ws.analyze());
+        assert!(!s.rechecked().contains("other"));
+        for key in ["proof", "usage"] {
+            assert!(s.rechecked().contains(key));
+            assert_eq!(!s.reports()[key].issues().is_empty(), broken);
+        }
+    }
+    s.refresh(&ws);
+    assert!(s.rechecked().is_empty());
+    assert_eq!(s.reports(), &ws.analyze());
+}
+
+#[test]
+fn batch_remembers_invalid_interface_text_and_deletes_old_exports() {
+    let mut ws = Workspace::default();
+    ws.insert("api.pt", String::new());
+    ws.insert("app", "use Api; my $n:Int=Api::get();".into());
+    ws.insert("other", "package Clean; sub ok { 1 }".into());
+    let mut s = ws.snapshot();
+    for body in [
+        "package Api; BEGIN { die }",
+        "package Api; sub get(): Int;",
+        "package Api; sub get(): Str;",
+        "",
+    ] {
+        ws.insert("api.pt", body.into());
+        s.refresh(&ws);
+        assert_eq!(s.reports(), &ws.analyze(), "{body}");
+        assert!(!s.rechecked().contains("other"));
     }
 }

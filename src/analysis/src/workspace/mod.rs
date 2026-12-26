@@ -56,7 +56,7 @@ impl Workspace {
         &self,
         supplied: Option<&crate::Certificates>,
         mut incremental: Option<&mut Snapshot>,
-        previous: Option<(&Snapshot, &str)>,
+        previous: Option<&Snapshot>,
         inspect: impl FnOnce(&Checked<'_>) -> T,
     ) -> (Reports, T) {
         let mut reports = Reports::new();
@@ -99,8 +99,8 @@ impl Workspace {
         }
         let mut dependencies = dependencies::Graph::default();
         let reuse = previous
-            .filter(|(prev, _)| prev.defaults == defaults)
-            .and_then(|(prev, changed)| {
+            .filter(|prev| prev.defaults == defaults)
+            .and_then(|prev| {
                 let prior = prev.source_rules.as_deref().unwrap_or(&prev.inputs.rules);
                 let mut keys = prior.changed_predicates(rules)?;
                 keys.extend(
@@ -109,10 +109,10 @@ impl Workspace {
                         .into_iter()
                         .map(|s| index::classes::dependency(&s)),
                 );
-                Some((prev, changed, keys))
+                Some((prev, keys))
             });
-        if let Some((prev, changed, keys)) = &reuse {
-            let dirty = prev.shared_changes(changed, docs, &idx, &reports, keys);
+        if let Some((prev, keys)) = &reuse {
+            let dirty = prev.shared_changes(&self.docs, &idx, &reports, keys);
             types.retain(|path, _| dirty.contains(*path));
             reports.retain(|path, _| dirty.contains(path));
             dependencies = prev.dependencies.clone();
@@ -140,7 +140,7 @@ impl Workspace {
             programs,
         };
         batch.solve(&mut idx, &mut dependencies, &mut reports, supplied);
-        if let Some((prev, _, _)) = reuse {
+        if let Some((prev, _)) = reuse {
             for path in docs
                 .keys()
                 .filter(|p| !batch.scopes.contains_key(p.as_str()))

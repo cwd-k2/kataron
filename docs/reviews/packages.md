@@ -500,6 +500,7 @@ Class references record missing identities and literal bless lookups. Shared edi
 ```mermaid
 flowchart TD
     A["Changed document"]
+    L["Project rescan"]
     B["Snapshot checks"]
     C["Unbounded global change"]
     D["Fresh solve"]
@@ -514,6 +515,8 @@ flowchart TD
     C --> D
     B --> E
     B --> J
+    L --> M["Compare original inputs"]
+    M --> J
     J --> K["Dispatch and proof changes"]
     K --> F
     E --> F

@@ -73,7 +73,7 @@ impl Server {
         if rules {
             self.reload(c)?;
         } else if sources || providers {
-            self.analysis = self.ws.snapshot();
+            self.analysis.refresh(&self.ws);
             self.publish_open(c, None)?;
         }
         Ok(())
@@ -104,7 +104,7 @@ impl Server {
             }
         }
         self.resolve_installed();
-        self.analysis = self.ws.snapshot();
+        self.analysis.refresh(&self.ws);
     }
     fn publish(&mut self, c: &Connection, changed: &str, discover: bool) -> Result<()> {
         let local = if discover {

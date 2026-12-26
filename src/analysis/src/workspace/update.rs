@@ -12,11 +12,13 @@ struct Candidate<'a> {
 }
 impl Snapshot {
     pub fn update(&mut self, ws: &Workspace, changed: &str) -> bool {
-        if self.global_change(ws, changed) {
+        if !self.can_reuse(ws) {
             *self = ws.snapshot();
             return false;
         }
-        if !Arc::ptr_eq(&self.inputs.rules, &ws.rules)
+        if !self.matches_other_files(ws, changed)
+            || self.module_changed(ws, changed)
+            || !Arc::ptr_eq(&self.inputs.rules, &ws.rules)
             || self.hierarchy.composition_source(changed)
             || self.hierarchy.changed(changed, ws.docs.get(changed))
             || self.package_identities_changed(ws, changed)
@@ -24,17 +26,8 @@ impl Snapshot {
             || ws.docs.get(changed).is_some_and(global_declarations)
             || is_interface(changed)
         {
-            let mut state = Snapshot::default();
-            state.reports = ws
-                .solve(None, Some(&mut state), Some((self, changed)), |_| ())
-                .0;
-            *self = state;
+            self.relink(ws);
             return false;
-        }
-        if let Some(doc) = ws.docs.get(changed) {
-            self.inputs.docs.insert(changed.into(), doc.clone());
-        } else {
-            self.inputs.docs.remove(changed);
         }
         let rules = self
             .source_rules
@@ -100,8 +93,13 @@ impl Snapshot {
                 .values()
                 .any(|r| !r.conflicts.is_disjoint(&affected))
         {
-            *self = ws.snapshot();
+            self.relink(ws);
             return false;
+        }
+        if let Some(doc) = ws.docs.get(changed) {
+            self.inputs.docs.insert(changed.into(), doc.clone());
+        } else {
+            self.inputs.docs.remove(changed);
         }
         // Provider cycles can change the imported bindings of the edit itself.
         // In that case use the topological pass, not the provisional scope.
@@ -152,24 +150,41 @@ impl Snapshot {
         self.recheck(ws, affected, prepared);
         false
     }
-    fn global_change(&self, ws: &Workspace, changed: &str) -> bool {
-        !Arc::ptr_eq(&self.inputs.compiled, &ws.compiled)
-            || !self.matches_other_files(ws, changed)
-            || !ws.compiled.is_empty()
-            || self.library_files.get(changed).map(String::as_str)
-                != ws
-                    .docs
-                    .get(changed)
-                    .and_then(|doc| extension::library(doc.root()))
+    /// Reconcile a complete revision without inventing a single edit hint.
+    pub fn refresh(&mut self, ws: &Workspace) {
+        if self.can_reuse(ws) {
+            self.relink(ws);
+        } else {
+            *self = ws.snapshot();
+        }
+    }
+
+    fn relink(&mut self, ws: &Workspace) {
+        let mut state = Snapshot::default();
+        state.reports = ws.solve(None, Some(&mut state), Some(self), |_| ()).0;
+        *self = state;
+    }
+
+    fn can_reuse(&self, ws: &Workspace) -> bool {
+        Arc::ptr_eq(&self.inputs.compiled, &ws.compiled)
+            && ws.compiled.is_empty()
+            && !self.reports.values().any(|r| {
+                !r.inference_complete()
+                    || r.conflicts.is_empty()
+                        && r.issues.iter().any(|d| d.code == "DuplicateDefinition")
+            })
+    }
+
+    fn module_changed(&self, ws: &Workspace, changed: &str) -> bool {
+        self.library_files.get(changed).map(String::as_str)
+            != ws
+                .docs
+                .get(changed)
+                .and_then(|doc| extension::library(doc.root()))
             || self.library_files.get(changed).is_some_and(|module| {
                 self.library_files
                     .iter()
                     .any(|(p, m)| p != changed && m == module)
-            })
-            || self.reports.values().any(|r| {
-                !r.inference_complete()
-                    || r.conflicts.is_empty()
-                        && r.issues.iter().any(|d| d.code == "DuplicateDefinition")
             })
     }
     // A newly declared class can resolve an annotation in a file that

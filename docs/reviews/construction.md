@@ -124,7 +124,7 @@ flowchart TD
     F -->|Unbounded projection change| L[Full check]
 ```
 
-Hierarchy, role membership, changed predicate conclusions and unsatisfied obligations have reverse dependencies. The proof graph follows premises from both old and new programs. Body-only edits can reuse the effective source theory. Changing a manifest in the editor uses the same update path. A staged multi-file revision, incompatible export sets, compiled inputs or changes to non-predicate rule programs can still require a fresh solve. Shared declaration binding and linking remain workspace-wide.
+Hierarchy, role membership, changed predicate conclusions and unsatisfied obligations have reverse dependencies. The proof graph follows premises from both old and new programs. Body-only edits can reuse the effective source theory. Changing a manifest in the editor uses the same update path. Incompatible export sets, compiled inputs, incomplete or ambiguous previous results and changes to non-predicate rule programs can still require a fresh solve. Shared declaration binding and linking remain workspace-wide.
 
 Run `cargo run --release --locked --example bench_workspace -- 500 shared`. On one Linux host the 508-file workload loaded in 48.0 ms, with process high water 22,112 KiB including fresh comparisons. In 20 alternating break and repair edits per case the parent edit checked at most two files (p95 19.0 ms), role three (18.2 ms), axiom two (17.2 ms). The 500 unrelated modules are synthetic. The separate original 55-file Depot run took 163.0 ms cold, 254.4 ms p95 for 50 affected model consumers and 10.0 ms for three invoice files, peak 64,256 KiB. Full Report equality covers diagnostics, symbols, evidence, writes and completion.
 
@@ -149,7 +149,7 @@ flowchart TD
 
 The [Sqitch trial](../audit/sqitch.md) exposed a missing distinction between known names and known signatures. Provider metadata owns the name projection. The hierarchy applies renaming to both kinds of exports. A symbol without a signature masks a typed parent. Lookup never synthesizes a return contract from presence. Field references and copies now invalidate the corresponding initialization fact when passed to unknown code or written indirectly. The analysis still cannot track arbitrary reference chains through collections.
 
-A final release build measured 61.5 ms cold and 22,348 KiB peak on the same 508-file mixed workload with other tests running. Parent, role and axiom edits retained maxima of two, three and two files and p95 times of 26.9, 24.8 and 26.8 ms. The 55-file Depot run measured 170.9 ms cold and 64,164 KiB peak. Model and invoice edits took 166.8 and 13.2 ms p95, touching 50 and three files. The integration test compares complete reports on all five broken and restored edits. These measurements describe host variability, not a speedup claim.
+A repeat release build measured 61.5 ms cold and 22,348 KiB peak on the same 508-file mixed workload with other tests running. Parent, role and axiom edits retained maxima of two, three and two files and p95 times of 26.9, 24.8 and 26.8 ms. The 55-file Depot run measured 170.9 ms cold and 64,164 KiB peak. Model and invoice edits took 166.8 and 13.2 ms p95, touching 50 and three files. The integration test compares complete reports on all five broken and restored edits. These measurements describe host variability, not a speedup claim.
 
 ## Offline distribution review
 
@@ -190,3 +190,50 @@ flowchart TD
 An open file in the store previously counted as a local declaration. The editor now retains its revision independently of whether the project accepted it. Tests cover installation, repeat installation, conflicting contents, invalid syntax, a changed upstream contract, rollback without a catalog, on-disk tampering and restoration by unsaved edits.
 
 An isolated catalog containing all 11 declarations under ext/lib installed in 5.6 ms. Over 20 repeat invocations, p95 was 12.1 ms including process startup and verification of both source and destination. Every file used its actual SHA-256 digest. The test did not contact a registry. The 29 diagrams in the package review retain their numbering. This pass updated entry points, revisions, editor overlays, build jobs, hook exits, role origins and lock selection.
+
+## Batch revision review
+
+Single-file hints were checked against all other revisions and a mismatch forced a fresh solve. The editor also created a fresh snapshot after provider refresh. Both paths discarded reverse dependencies even when all changed inputs were known. The target is a single shared relink with roots derived from the complete before and after sets. A local hint remains a fast path only when every other document has the expected identity.
+
+```mermaid
+flowchart TD
+    A[Editor refresh] --> B[Cold snapshot]
+    C[Edit hint] --> D{Other changes}
+    D -->|Yes| B
+    D -->|No| E[Local edit]
+    B --> F[All bodies]
+    G[Target revision] --> H[Added, removed and changed documents]
+    I[Previous revision] --> H
+    H --> J[Shared declaration delta]
+    J --> K[Union of reverse dependencies]
+    K --> L[Dirty bodies]
+```
+
+### Implemented batch path
+
+```mermaid
+flowchart TD
+    A[Single edit] --> B{All other revisions stable}
+    B -->|Yes| C[Check local eligibility]
+    C -->|Local| D[Recheck candidate and readers]
+    C -->|Shared| E[Relink declarations]
+    B -->|No| E
+    F[Editor refresh] --> E
+    E --> G[Compare raw revisions and module identities]
+    E --> H[Compare declarations, ancestry and proofs]
+    G --> I[Merge roots]
+    H --> I
+    I --> J[One reverse traversal]
+    J --> K[Replace affected reports]
+    E -->|Incompatible program| L[Fresh solve]
+```
+
+A shared solve now receives the previous snapshot without assuming one changed path. It checks both sides of a removal or replacement. Equal text on a new tree can reuse a body report. Input comparison precedes interface filtering so an empty file and a rejected declaration remain distinct. Binding and linking still visit the project. The ordered document scans cost O(n log n) plus the bytes compared for new revisions, before reverse traversal. Local edits keep the identity check and candidate path. Single edits that indirectly reach paired interfaces can now relink without discarding every body. The tests compare entire reports, including a simultaneous parent replacement and proof change followed by rollback, malformed interfaces, a rescan with identical text and a hint that omitted a deletion.
+
+The mixed 508-file release trial measured 46.2 ms cold and peak RSS 22,300 KiB. Across 20 alternating revisions, individual parent, role and axiom changes reached at most two, three and two files at p95 17.9, 18.6 and 16.7 ms. A combined revision reached at most seven files at p95 45.4 ms. Unrelated bodies were never checked during these edits. The previous staged-edit test expected three bodies after a deletion and addition. It now expects the new file and the reader of the removed definition, while continuing to compare every report with a fresh solve.
+
+The accompanying Depot run measured 220.4 ms cold, p95 175.0 ms for the model and 9.7 ms for the invoice, peak 64,180 KiB. Sqitch measured 1,178 ms cold, p95 1,274 ms for 40 rechecked files and peak 64,584 KiB under concurrent load. Both CLI reports matched their pre-batch JSON byte for byte. Additional work remains on the wide edit and global declaration costs.
+
+### Package diagram audit
+
+The package review has 29 Mermaid blocks. The dependency diagram's ten workspace packages and 16 direct normal edges match Cargo metadata including the optional LSP edge. All 126 repository paths referenced under source, tests, tooling, extension, application, editor, docs and workflow directories exist. The revised diagrams cover changed boundaries in sections 02, 16, 20, 24 and 27–29. Sections 04–15, 17–19, 21–23 and 25–26 still describe the scanner, declarations, checking, evidence and execution boundaries. These checks establish graph and path consistency. They do not prove all semantic arrows correct.
