@@ -18,8 +18,8 @@ survey-16,CGI-4.66,lib/CGI.pm,2272,17,TypeMismatch,"numeric operand: expected Nu
 survey-17,CGI-4.66,lib/CGI.pm,2275,17,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Interdependent optional row and column counts,review,0
 survey-18,CGI-4.66,lib/CGI.pm,2276,36,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Interdependent optional row and column counts,review,0
 survey-19,CGI-4.66,lib/CGI.pm,2277,24,TypeMismatch,"numeric operand: expected Num, got Num | Undef",Interdependent optional row and column counts,review,0
-survey-20,CGI-4.66,lib/CGI.pm,2414,22,TypeMismatch,"argument 1 of _tableize: expected Num, got Undef",Interdependent optional row and column counts,review,0
-survey-21,CGI-4.66,lib/CGI.pm,2414,28,TypeMismatch,"argument 2 of _tableize: expected Num, got Undef",Interdependent optional row and column counts,review,0
+survey-20,CGI-4.66,lib/CGI.pm,2414,22,Unchecked,"argument 1 of _tableize: cannot verify Num",Unknown length of rearranged parameters previously inferred as missing,unverified,0
+survey-21,CGI-4.66,lib/CGI.pm,2414,28,Unchecked,"argument 2 of _tableize: cannot verify Num",Unknown length of rearranged parameters previously inferred as missing,unverified,0
 survey-22,CGI-4.66,lib/CGI.pm,2736,65,TypeMismatch,"numeric operand: expected Num, got Int | Str",Port number from external input,review,0
 survey-23,CGI-4.66,lib/CGI.pm,2737,65,TypeMismatch,"numeric operand: expected Num, got Int | Str",Port number from external input,review,0
 survey-24,CGI-4.66,lib/CGI.pm,3180,23,TypeMismatch,"numeric operand: expected Num, got Int | Str",Port number from external input,review,0

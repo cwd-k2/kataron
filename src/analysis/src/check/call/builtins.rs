@@ -282,10 +282,17 @@ impl Check<'_> {
                 Some(match name {
                     "keys" => contexts(Int, key.array()),
                     "values" => contexts(Int, value.array()),
-                    _ => contexts(
-                        key.clone().nullable(),
-                        Tuple(vec![key.nullable(), value.nullable()]),
-                    ),
+                    _ => {
+                        let defined = value.definitely_defined();
+                        self.body
+                            .tests
+                            .each_value_defined
+                            .insert(n.span().start, defined);
+                        contexts(
+                            key.clone().nullable(),
+                            Tuple(vec![key.nullable(), value.nullable()]),
+                        )
+                    }
                 })
             }
             "split" | "localtime" | "gmtime" | "stat" | "lstat" | "substr" | "lcfirst"

@@ -54,6 +54,35 @@ impl Check<'_> {
         (var.kind() == "scalar").then(|| self.program.binding(var))
     }
 
+    // List assignment tests the count, not the truth of the key or value.
+    // Consume only evidence from this call. Re-evaluating each advances it.
+    fn refine_each(&mut self, call: Expr<'_>, vars: &[Expr<'_>]) {
+        let Some(&defined) = self.body.tests.each_value_defined.get(&call.span().start) else {
+            return;
+        };
+        for (i, &var) in vars.iter().take(2).enumerate() {
+            if var.kind() == "undef_expression" {
+                continue;
+            }
+            if var.kind() != "scalar" || (i == 1 && !defined) {
+                break;
+            }
+            let key = self.program.binding(var);
+            // A subsequent slot can overwrite an earlier binding, even with undef.
+            if vars[i + 1..]
+                .iter()
+                .any(|v| self.program.binding(*v) == key)
+            {
+                continue;
+            }
+            if let Some(slot) = self.env.get_mut(&key) {
+                slot.current = slot.current.defined();
+                if i == 0 && slot.current == Str {
+                    slot.relation = Relation::HashKey;
+                }
+            }
+        }
+    }
     pub(in crate::check) fn refine(&mut self, cond: Expr<'_>, truth: bool) {
         if let Some(key) = self.successful_capture(cond, truth)
             && let Some(slot) = self.env.get_mut(&key)
@@ -248,26 +277,17 @@ impl Check<'_> {
         }
         if cond.kind() == "assignment_expression" && truth {
             if let Some(lhs) = cond.field("left") {
-                if cond
-                    .field("right")
-                    .is_some_and(|r| matches!(self.program.instruction(r).op, Op::Builtin("each")))
-                    && let Some(slot) = lhs
-                        .first()
-                        .and_then(|k| self.env.get_mut(&self.program.binding(k)))
+                let vars = match lhs.kind() {
+                    "variable_declaration" if lhs.field("variable").is_none() => lhs.children(),
+                    "parenthesized_expression" => lhs.list(),
+                    _ => vec![],
+                };
+                if let Some(rhs) = cond.field("right")
+                    && matches!(self.program.instruction(rhs).op, Op::Builtin("each"))
                 {
-                    slot.current = slot.current.defined();
-                    slot.relation = Relation::HashKey;
+                    self.refine_each(rhs, &vars);
                 }
                 if let Some(groups) = cond.field("right").and_then(captures::groups) {
-                    let vars = if lhs.kind() == "variable_declaration"
-                        && lhs.field("variable").is_none()
-                    {
-                        lhs.children()
-                    } else if lhs.kind() == "parenthesized_expression" {
-                        lhs.list()
-                    } else {
-                        vec![]
-                    };
                     for (v, group) in vars.into_iter().zip(groups) {
                         if v.kind() != "scalar" {
                             break;

@@ -24,6 +24,8 @@ An unresolved expression is displayed as `Unchecked`. It supplies no positive ev
 
 `Int` describes whole values. It does not prescribe the internal Perl scalar representation. Decimal notation such as `3.00` and `2.5e1` can establish an integer using the exact scale of the literal. The decimal and exponent check is conservative beyond 15 integral digits. Division yields `Num`. A quoted `'123'` has type `Str`. A digit guard can justify arithmetic, while an explicit `Int` contract still requires conversion. Validate the whole input before using `int`, which truncates fractions.
 
+When unpacking a fixed list such as `my ($offset, $unit) = qw(-1 ms)`, both values remain `Str`. Only the first supports arithmetic. A later assignment replaces the evidence for that slot.
+
 The opt-in Perl runtime checks the current scalar value. It accepts integral numeric strings at an `Int` boundary and rejects fractions, infinities and NaN. Plain `use Kataron;` leaves these checks disabled.
 
 ## Containers and context
@@ -40,6 +42,10 @@ my $pair: TupleRef<Int, Str> = [entry()];
 
 Aliases retain their storage form. A native array cannot initialize the scalar slot of an array reference by changing its type annotation. See [list context](syntax.md#values-arrays-and-tuples).
 
+In `my ($first, @rest) = @$items`, an empty input gives `$first` the value `undef` and leaves `@rest` empty. For an `ArrayRef<Int>` input, the types are `Int | Undef` and `Array<Int>`. An input that actually contains undefined elements keeps them in the tail type.
+
+A successful `while (my ($key, $value) = each %rows)` establishes that a pair was returned. The value can still be undefined if the hash stores undefined values. Outside the guard, a read must account for exhaustion.
+
 ## Unions, intersections and presence
 
 `A | B` accepts either member. `A & B` requires both. The checker simplifies `Int & Num` to `Int` and `Int & Str` to `Never`. A mutable shared field must preserve its storage type under both views.
@@ -52,6 +58,8 @@ Aliases retain their storage form. A native array cannot initialize the scalar s
 | `name?: Str \| Undef` | Yes | Yes |
 
 Use `exists` to test key presence and `defined` to test the observed value. A write through an alias can invalidate either observation.
+
+For an unannotated subroutine beginning with parameter unpacking and `return unless defined $input`, a known defined argument can exclude that early exit. The checker requires defined scalar results on the other paths. A second nullable exit, a write before the guard or a later argument that could change the first prevents specialization. An omitted argument supplies no evidence.
 
 ## Identity
 

@@ -1,10 +1,10 @@
 # Additional distribution survey
 
-These measurements describe the earlier baseline. See the [backend and inference audit](backend.md) for the current counts and changed diagnostics.
+The original measurements below precede the [backend and inference audit](backend.md). The [B2 comparison](#review-of-list-length-in-cgi) records a later change to two CGI diagnostics.
 
 Run `perl tools/bin/kataron-dev libraries --survey --runs 3 --lsp`. The archive, baseline and CLI options match the [acceptance suite](perl-corpus.md). The two populations are kept separate so that additional releases cannot hide a regression against the original sample.
 
-These 62 modules contain 899 indexed functions. The [survey ledger](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-survey.csv) records the exact location, previous number of hints, diagnostic and disposition of 59 reviewed findings. The runner verifies all 31 outstanding diagnostics and rejects additional hints at any reviewed location. The raw and annotated runs each have 1,796 hints against a ceiling of 1,800. These workspaces have no zero-error guard control yet.
+These 62 modules contain 899 indexed functions. The [survey ledger](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-survey.csv) records the exact location, previous number of hints, diagnostic and disposition of 59 reviewed findings. At this earlier revision the runner checked 31 outstanding errors and rejected additional hints at any reviewed location. The raw and annotated runs each had 1,796 hints against a ceiling of 1,800. These workspaces have no zero-error guard control yet.
 
 | Distribution | Modules | Lines | Prior errors | Errors | Prior Unchecked | Unchecked | Median ms | Peak KiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -39,3 +39,13 @@ The eight previously reviewed `$item` and `$ident` parameters in `Template::Stas
 | `Template::Iterator::count` | `[Pure](+{ COUNT: Int }) -> Int` | 789 | 10 |
 
 The four contracts cover a depth accessor, a scalar identity helper, character conversion and an iterator count. Each must preserve the raw diagnostics. The harness checks a valid call, a bad argument, a false return annotation and the corresponding unsaved edit and repair. Only the checked boundaries are covered.
+
+## Review of list length in CGI
+
+The [second application review](projects.md#second-application-review) also changed CGI 4.66. In `CGI::Util`, `rearrange` ends with `@$result`. The possible values of `$result` include array references and `undef`. The old checker treated the operand as a single list slot. In `CGI.pm` that made both `$rows` and `$columns` appear to be absent. The guard immediately before `_tableize` requires at least one of them to be defined.
+
+The checker cannot prove the length or element types. At line 2414, columns 22 and 28, the former errors expecting `Num` and reporting `Undef` are now explicit `Unchecked` obligations. The ledger marks both as `unverified` and requires exactly one matching hint at each position. A missing slot in a known short tuple and an actual reference passed to a numeric parameter still produce errors.
+
+All 1,182 CGI declarations remain indexed. Relative to `ec6a4e8`, 157 formerly complete types now contain `Unchecked`. These include 129 previously classified as `Undef`, 23 as empty tuples and five dependent string or tuple types. CGI errors changed from 16 to 14 and hints from 305 to 312. Across the four distributions, 29 errors remain, two findings are unverified and 28 were resolved.
+
+The previous aggregate minimum of 1,615 complete declarations included the spurious missing slots. The survey now checks each release independently, so gains elsewhere cannot hide a loss in one release. The minimums are 121 for JSON-PP, 207 for HTML-Tree, 421 for CGI and 723 for Template-Toolkit. The total declaration floor remains 4,266. The separate 18-distribution acceptance suite retains its existing thresholds.

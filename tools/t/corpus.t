@@ -48,4 +48,16 @@ eval { $verify->({diagnostics=>[{%$issue, file=>'b.pm'}]}, $broken) };
 like $@, qr/unrelated diagnostic lost/, 'reject moving an error between modules';
 eval { $verify->($empty, {diagnostics=>[{%$issue, severity=>'hint'}]}) };
 like $@, qr/expected/, 'a hint cannot meet an error expectation';
+eval { Kataron::Dev::Corpus::Projects::verify_seed('a.pm', $empty, $empty,
+    {%$seed, expected=>[]}, 'typed') };
+like $@, qr/missing boundary expectation/, 'a missed typed seed cannot become a passing case';
+my $review = {outcome=>'unverified', code=>'Unchecked', diagnostic=>'cannot verify Num', prior_unchecked=>0};
+my $check = sub (@messages) { Kataron::Dev::Corpus::Audit::verify_hints('a.pm:3:5', \@messages, $review) };
+ok eval { $check->('cannot verify Num'); 1 }, 'reviewed uncertainty stays visible';
+for my $messages ([], ['other'], [('cannot verify Num') x 2]) {
+    eval { $check->(@$messages) };
+    like $@, qr/expected/, 'missing, changed or duplicated hint fails';
+}
+eval { Kataron::Dev::Corpus::Audit::verify_hints('b', ['new'], {prior_unchecked=>0}) };
+like $@, qr/New hint/, 'other sites still reject new hints';
 done_testing;

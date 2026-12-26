@@ -4,11 +4,13 @@
 pub(crate) enum ResultSource {
     Path(Projection),
     NamedFields,
+    DefinedIf(usize),
 }
 impl ResultSource {
     pub(crate) fn label(&self) -> String {
         match self {
             Self::Path(path) => path.label(),
+            Self::DefinedIf(i) => format!("defined if arg {} is defined", i + 1),
             Self::NamedFields => "key/value pairs from arg 2".into(),
         }
     }

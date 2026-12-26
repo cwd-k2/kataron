@@ -36,7 +36,27 @@ pub(super) fn literal(text: &str) -> Ty {
         Num
     }
 }
+
+fn numeric_literal(text: &str) -> bool {
+    text.trim().parse::<f64>().is_ok()
+}
+
 impl Check<'_> {
+    // Only a fixed prefix has a known correspondence to the target slots.
+    pub(in crate::check) fn numeric_slots(&self, items: &[Expr<'_>]) -> Vec<bool> {
+        let mut result = vec![];
+        for &item in items {
+            match item.kind() {
+                "quoted_word_list" => {
+                    result.extend(item.get("content").split_whitespace().map(numeric_literal))
+                }
+                "scalar" | "string_literal" | "number" => result.push(self.numeric_text(item)),
+                _ => break,
+            }
+        }
+        result
+    }
+
     pub(in crate::check) fn numeric_text(&self, n: Expr<'_>) -> bool {
         if n.text() == r#""$]""# {
             return true;
@@ -97,7 +117,7 @@ impl Check<'_> {
                     )
                 });
         }
-        crate::extension::literal(n).is_some_and(|s| s.trim().parse::<f64>().is_ok())
+        crate::extension::literal(n).is_some_and(numeric_literal)
     }
     pub(super) fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
         if matches!(op, "eq" | "ne")

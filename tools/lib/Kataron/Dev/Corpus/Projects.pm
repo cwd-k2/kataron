@@ -14,6 +14,7 @@ sub verify_seed ($path, $clean, $broken, $seed, $mode) {
     my $want = $mode eq 'raw' ? $seed->{raw} // $seed->{expected} : $seed->{expected};
     my %remove = map { $_ => 1 } ($seed->{replaces} // [])->@*;
     my $label = "$path $mode $seed->{kind}";
+    die "$label: missing boundary expectation\n" unless $seed->{expected}->@*;
     my $baseline = errors($clean, sub ($d) {
         !($d->{file} eq $path && $remove{$d->{line}})
     });

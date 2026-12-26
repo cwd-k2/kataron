@@ -62,3 +62,34 @@ The earlier library and script suites remain independent of these five projects.
 * DBI conditionally imports platform functions or installs them through typeglobs. The analyzer cannot establish the return type of this adapter. Canonicalization preserves that uncertainty. It must neither guarantee a string nor invent evidence that the adapter returned an undefined value. A known nullable input still gives a nullable result, and passing that result to a required path parameter still fails.
 
 The remaining uncertainty in the DBI case is visible to callers. The checker does not execute platform selection or infer a portable contract from the non-VMS branch alone.
+
+## Second application review
+
+The second comparison starts at [ec6a4e8](https://github.com/cwd-k2/kataron/commit/ec6a4e8773fe61ff9343e56104285b6c28ecd845). Build the revision introducing this section and run `perl tools/bin/kataron-dev projects --binary target/release/kataron --baseline /path/to/ec6a4e8/kataron`. The original five cases remain in the same manifest. The table below covers only the new inputs.
+
+We chose the three releases before reading diagnostics. App-CSV and App-pmdeps were examined first. App-rainbarf was examined after the initial iteration fix and motivated additional changes. We designed the contracts and defects after reading the sources. All three are now regression cases. Neither the annotations nor the defect locations were chosen blind.
+
+| Release | Checked boundary | Plain errors before | Typed errors before | Errors now in each mode | Defects caught, plain | Defects caught, typed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| App-CSV 0.08 | `__normalize_column` | 2 | 2 | 2 | 2/3 | 3/3 |
+| App-pmdeps 0.02 | `_make_index` | 0 | 0 | 0 | 1/3 | 3/3 |
+| App-rainbarf 1.6 | `my_color` | 10 | 12 | 8 | 1/3 | 3/3 |
+
+Each case includes the executable and its module. App-rainbarf keeps most logic in the executable. These six files test a smaller range of module interactions than the first round. No application code, OS probes or remote API calls were run.
+
+The combined suite now covers eight applications and 31 files. The CLI detected 11 of the 24 injected defects in plain Perl and 24 with a single annotated boundary per application. A live language server matched the CLI over 136 buffer states, including restored sources and removal of annotations. These counts describe this regression suite only.
+
+### Changes to inference
+
+* In App-CSV, a successful `each` over the options table supplies an array reference. The first three positions now contain `Int | Str | Undef` and the remaining options have type `Array<Int | Str>`. Previously the first slot held the reference type, the next two were always undefined and the rest was empty. Missing positions and actual undefined elements require separate treatment.
+* In App-pmdeps, both calls to the index formatter still produce `Str`. The extra argument can be omitted. Changing the prefix to an array reference or returning an array reference fails with the contract. A bad path component already fails in plain Perl.
+* In App-rainbarf, two arithmetic diagnostics came from losing numeric evidence for the initial counter strings in a word list. Replacing one word with text restores the error at its use. The CPU field read still lacks evidence of presence and numeric content.
+* Two further typed diagnostics came from assigning the results of color conversion back to the foreground parameter. Both helpers have an early empty return for an undefined color. A defined input excludes that exit. Unknown and nullable inputs keep the unrefined result. The workspace test changes only the guard and checks the caller against a fresh analysis on each edit.
+
+### Remaining limits
+
+The ten remaining diagnostics are unresolved obligations. App-CSV needs evidence relating the earlier filtered list and header validation to each subsequent lookup. App-rainbarf needs more precise positional information for the color tables and evidence about text obtained from the operating system. The repair controls use explicit numeric coercion and checks for missing values. Coercion alone cannot validate input or demonstrate a runtime failure. The five missed plain defects are three changed return values and two invalid arguments. The unconstrained uses do not establish the intended interface.
+
+### Library cross-check
+
+The [CGI survey](survey.md#review-of-list-length-in-cgi) found two former errors that now require evidence. The checker no longer assumes that a list with unknown length is missing all but its first slot. The audit checks both remaining hints at their exact locations.

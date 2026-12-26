@@ -1128,3 +1128,173 @@ sub populate {
         ["TypeMismatch"]
     );
 }
+
+#[test]
+fn each_success_removes_only_exhaustion_padding() {
+    let r = analyze(
+        r#"
+my %rows = (a => [1,2], b => ['text']);
+while (my ($key, $values) = each %rows) {
+    my ($head, $next, @rest) = @$values;
+    my $bad = $next->{field};
+}
+my %nullable = (name => 'abc', empty => undef);
+while (my ($label, $item) = each %nullable) { my $maybe = $item; }
+my @words = qw(one two);
+my ($ix, $word);
+while (($ix, $word) = each @words) { my $index=$ix; my $inside=$word; }
+my $after = $word;
+my ($i,$unconditional) = each @words;
+my $repeat;
+if (($ix, $repeat, $repeat) = each @words) { my $last = $repeat; }
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$head", "Int | Str | Undef"),
+            ("$next", "Int | Str | Undef"),
+            ("@rest", "Array<Int | Str>"),
+            ("$maybe", "Str | Undef"),
+            ("$index", "Int"),
+            ("$inside", "Str"),
+            ("$after", "Str | Undef"),
+            ("$unconditional", "Str | Undef"),
+            ("$last", "Undef"),
+        ],
+    );
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
+}
+
+#[test]
+fn only_absent_scalar_slots_are_padded() {
+    let r = analyze(
+        r#"
+sub extract($items: ArrayRef<Int>, $optional: ArrayRef<Int | Undef>) {
+    my ($one, @more) = @$items;
+    my ($two, @rest) = @$optional;
+    my $bad: Str = $more[0] // 0;
+}
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$one", "Int | Undef"),
+            ("@more", "Array<Int>"),
+            ("$two", "Int | Undef"),
+            ("@rest", "Array<Int | Undef>"),
+        ],
+    );
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
+}
+
+#[test]
+fn quoted_words_preserve_numeric_evidence_per_position() {
+    let r = analyze(
+        r#"
+my ($m, $s, $n) = qw(-2 none 0);
+my $ok = $m - $n;
+my $bad = $s - $n;
+$m = 'missing';
+my $changed = $m + 1;
+my ($tag, $value) = ('x', qw(4));
+my $count = $value + 1;
+my $contract: Int = $value;
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$m", "Str"),
+            ("$s", "Str"),
+            ("$n", "Str"),
+            ("$value", "Str"),
+        ],
+    );
+    assert_eq!(r.issues().len(), 3, "{:?}", r.issues());
+    assert!(r.issues().iter().all(|d| d.code == "TypeMismatch"));
+}
+
+#[test]
+fn defined_input_specializes_only_the_guarded_exit() {
+    let r = analyze(
+        r#"
+sub label { my ($x,$n)=@_; return unless defined $x; return "x" }
+my $first = label(0, 5);
+my $second = label(undef, 4);
+my $third = label(shift, 4);
+my $v = 1; my $late = label($v, $v=undef);
+sub also { my ($x)=@_; return unless defined $x; return undef if $x; return "x" }
+my $still = also(10);
+sub off { my ($x) = @_; $x = undef; return unless defined $x; return "x" }
+my $no = off(0);
+sub rerun { my $v=shift; return unless defined $v; 'yes' }
+my $copy=rerun(0);
+my $missing=rerun();
+my $bad: Int=label('ok', 2);
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$first", "Str"),
+            ("$copy", "Str"),
+            ("$second", "Str | Undef"),
+            ("$third", "Str | Undef"),
+            ("$still", "Str | Undef"),
+            ("$late", "Str | Undef"),
+            ("$no", "Str | Undef"),
+            ("$missing", "Str | Undef"),
+        ],
+    );
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "TypeMismatch");
+}
+
+#[test]
+fn uncertain_dereferences_cannot_supply_a_list_of_one_reference() {
+    let r = analyze(
+        r#"
+my %rows = (full => [1], empty => undef);
+while (my ($k, $items) = each %rows) {
+    my ($first, @tail) = @$items;
+    next unless defined $items;
+    my ($known, @others) = @$items;
+}
+"#,
+    );
+    types(
+        &r,
+        &[
+            ("$first", "Unchecked"),
+            ("@tail", "Array<Unchecked>"),
+            ("$known", "Int | Undef"),
+            ("@others", "Array<Int>"),
+        ],
+    );
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert_eq!(r.issues()[0].code, "Unchecked");
+}
+
+#[test]
+fn unknown_list_length_and_definite_missing_arguments_stay_distinct() {
+    let r = analyze(
+        r#"
+sub expand($r: ArrayRef<Int> | Undef) { @$r }
+sub need($n: Num) { $n + 1 }
+my ($first, $second, $third) = expand([1,2,3]);
+need($third);
+my ($a, $b, $short) = (1,2);
+need($short);
+need([]);
+"#,
+    );
+    types(&r, &[("$third", "Unchecked"), ("$short", "Undef")]);
+    assert_eq!(
+        r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["Unchecked", "Unchecked", "TypeMismatch", "TypeMismatch"]
+    );
+}

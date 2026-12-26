@@ -58,7 +58,7 @@ For an inference comparison, keep bundled definitions, input versions, flags and
 
 **B2. Test generalization.** Reserve unseen scripts and multi-module applications before tuning. Compare ordinary source, sparse boundary annotations and deliberately invalid variants. Report results separately from B1. Require detection of every seeded defect in the supported subset, no unexplained regressions and agreement between CLI and editor after edits. Keep the [daily scripts](../current/status.md#daily-scripts) clean in strict mode, including their inferred declarations.
 
-The [first B2 application review](../audit/projects.md) covers three discovery projects and two reserved projects. One reserved project motivated a further correction. All five are now regression cases. Keep future blind evaluations independent of these pins, edits and observations.
+The [first B2 application review](../audit/projects.md) covers three discovery projects and two reserved projects. One reserved project motivated a further correction. All five are now regression cases. The [second review](../audit/projects.md#second-application-review) adds three applications. All nine new boundary defects were detected. Five remained undetected without contracts. B2 remains open. Reserve fresh multi-module inputs, keep the evaluation cases out of tuning and check changes to guards across module boundaries.
 
 ## C. External libraries
 

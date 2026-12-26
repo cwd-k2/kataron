@@ -60,13 +60,25 @@ sub check_coverage ($previous, $report) {
     my @missing = excess($previous, coverage($report));
     die "Declaration lost: @{$missing[0]}\n" if @missing;
 }
+# A reviewed change from error to uncertainty is still an obligation.
+# Require the exact hint, including its multiplicity, at the same site.
+sub verify_hints ($site, $messages, $row) {
+    if (($row->{outcome} // '') eq 'unverified') {
+        die "Invalid hint record $site\n" unless $row->{code} eq 'Unchecked';
+        same($messages, [$row->{diagnostic}], $site);
+        return;
+    }
+    my $limit = $row->{prior_unchecked} // $row->{unchecked};
+    die "New hint at $site\n" if @$messages > $limit;
+}
 sub audit ($root, $name, $report, $scripts = 0) {
     state %ledgers;
     my $rows = $ledgers{$scripts} //= ledger($scripts);
     my (%hints, %want);
     my $count = 0;
     for my $d ($report->{diagnostics}->@*) {
-        $hints{key($d->@{qw(file line column)})}++ if $d->{code} eq 'Unchecked';
+        next unless $d->{code} eq 'Unchecked';
+        push $hints{key($d->@{qw(file line column)})}->@*, $d->{message};
     }
     for my $row (@$rows) {
         next unless $scripts ? $name eq $row->{file} : $name =~ /^\Q$row->{distribution}\E\.(?:tar\.gz|tgz)$/;
@@ -74,8 +86,7 @@ sub audit ($root, $name, $report, $scripts = 0) {
         my $path = "$root/$row->{file}";
         die "Missing audit source $path\n" unless -f $path;
         my $site = key($path, $row->@{qw(line column)});
-        my $limit = $scripts ? $row->{unchecked} : $row->{prior_unchecked};
-        die "New hint at $site\n" if ($hints{$site} // 0) > $limit;
+        verify_hints("$path:$row->{line}:$row->{column}", $hints{$site} // [], $row);
         my $id = key($site, $row->@{qw(code diagnostic)});
         if ($scripts) { $want{$id}++ }
         elsif ($row->{outcome} =~ /^(?:retain|review)$/) { $want{$id} = 1 }

@@ -207,6 +207,17 @@ impl Check<'_> {
         let t = match n.kind() {
             "array" | "array_deref_expression" => match self.array_type(n) {
                 TupleRef(xs) => Tuple(xs),
+                t @ (Tuple(_) | Array(_) | Never | Unknown) => t,
+                // An unverified dereference is not a one-element list
+                // containing the operand. Its arity is also unknown.
+                t if array_base(n).id() != n.id() => {
+                    self.out.emit(
+                        n.span(),
+                        "Unchecked",
+                        format!("cannot establish array reference from {t}"),
+                    );
+                    Unknown
+                }
                 t => t,
             },
             "readline_expression" => {
@@ -440,7 +451,9 @@ impl Check<'_> {
             Tuple(_) if self.body.params.open && r.is_some_and(crate::ir::is_arguments) => {
                 Some(Unknown)
             }
-            Array(t) => Some(t.as_ref().clone().nullable()),
+            // Only a missing scalar slot is padded. A slurpy tail collects
+            // the elements that exist, including any genuine undef values.
+            Array(t) => Some(t.as_ref().clone()),
             Unknown => Some(Unknown),
             _ => None,
         };
@@ -454,13 +467,12 @@ impl Check<'_> {
         };
         let groups = r.and_then(captures::groups).unwrap_or_default();
         let copied = r.map_or_else(Vec::new, Expr::list);
-        let numeric: Vec<_> = copied
-            .iter()
-            .take_while(|x| x.kind() == "scalar")
-            .map(|x| self.numeric_text(*x))
-            .collect();
+        let mut numeric = self.numeric_slots(&copied);
         for (i, site) in vars.into_iter().enumerate() {
             let var = site.field("variable").unwrap_or(site);
+            if matches!(var.kind(), "array" | "hash") {
+                numeric.truncate(i);
+            }
             let value = if var.kind() == "hash" {
                 // A hash consumes every remaining key/value pair. An implicit
                 // argument tuple describes only the known positional prefix.
@@ -473,7 +485,10 @@ impl Check<'_> {
                     None => Tuple(slots.by_ref().collect()),
                 }
             } else {
-                slots.next().or_else(|| extra.clone()).unwrap_or(Undef)
+                slots
+                    .next()
+                    .or_else(|| extra.clone().map(Ty::nullable))
+                    .unwrap_or(Undef)
             };
             let bound = if var.kind() == "array" && bounds.len() != 0 {
                 Some(Tuple(bounds.by_ref().collect()))

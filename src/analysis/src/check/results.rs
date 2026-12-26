@@ -13,6 +13,13 @@ pub(super) struct Results {
 }
 
 impl Results {
+    // A bare return has no list slots. Specialize only when the entry
+    // guard is the sole nullable exit and the other exits are scalars.
+    pub(super) fn defined_after_guard(&self) -> bool {
+        matches!(self.returns.as_slice(), [Undef, rest @ ..]
+            if !rest.is_empty() && rest.iter().all(|t| *t == Never || t.definitely_defined()))
+    }
+
     // Retain only facts shared by all reachable return sites.
     pub(super) fn record(
         &mut self,

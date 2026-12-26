@@ -154,6 +154,17 @@ impl Ty {
     pub fn nullable(self) -> Self {
         self.join(Undef)
     }
+    // A type variable, Any or an unchecked result can still include undef.
+    // A reference itself is defined even when its payload is not.
+    pub fn definitely_defined(&self) -> bool {
+        match self {
+            Int | Num | Str | Bool | Object(_) | Array(_) | Hash(_) | Record(_) | Open(..)
+            | TupleRef(_) | ScalarRef(_) | Fn(_) => true,
+            Union(arms) => !arms.is_empty() && arms.iter().all(Self::definitely_defined),
+            _ => false,
+        }
+    }
+
     pub fn defined(&self) -> Self {
         match self {
             Undef => Never,

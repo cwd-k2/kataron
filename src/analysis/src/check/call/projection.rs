@@ -252,13 +252,26 @@ impl Check<'_> {
             return;
         };
         if plan.recursive
-            || target.sig.ret != Unknown
             || args.len() < target.minimum
             || (target.tail == Tail::Fixed && args.len() > target.sig.args.len())
         {
             return;
         }
         let path = match source {
+            index::ResultSource::DefinedIf(i) => {
+                // Later argument expressions can modify an aliased earlier
+                // argument before Perl copies @_ into the callee's lexicals.
+                if let Some((_, input)) = args.get(*i)
+                    && input.definitely_defined()
+                    && args[i + 1..].iter().all(|(arg, _)| {
+                        arg.kind() == "number" || crate::extension::literal(*arg).is_some()
+                    })
+                {
+                    target.sig.ret = target.sig.ret.defined();
+                }
+                return;
+            }
+            _ if target.sig.ret != Unknown => return,
             index::ResultSource::Path(path) => path,
             index::ResultSource::NamedFields => {
                 if call.nodes.len()

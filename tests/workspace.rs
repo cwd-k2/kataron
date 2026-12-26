@@ -356,3 +356,23 @@ fn changed_premises_cannot_reuse_an_old_judgment() {
         }
     }
 }
+
+#[test]
+fn editing_only_the_guard_invalidates_call_results() {
+    let mut w = Workspace::default();
+    let code =
+        |op: &str| format!("package Label; sub text {{ my ($v)=@_; return unless {op}; 'label' }}");
+    w.insert("model", code("defined $v"));
+    w.insert("client", "my $s: Str=Label::text(0);".into());
+    let mut s = w.snapshot();
+    assert!(s.reports()["client"].issues().is_empty());
+    for op in ["$v", "defined $v"] {
+        w.insert("model", code(op));
+        s.update(&w, "model");
+        compare(&w, &s, &["model", "client"]);
+        assert_eq!(
+            s.reports()["client"].issues().len(),
+            usize::from(op == "$v")
+        );
+    }
+}

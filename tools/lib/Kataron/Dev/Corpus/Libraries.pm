@@ -14,6 +14,13 @@ sub exercise ($case, $args, $rows) {
     my $root = File::Temp->newdir;
     my $files = extract($case, $root, $args->{archives});
     my ($raw, $stats) = measure($args, $files);
+    if ($args->{survey}) {
+        # Keep each release independent. Incorrectly inferred missing slots
+        # in CGI used to inflate the aggregate count of complete declarations.
+        my $min = $case->{min_complete} // die "Missing declaration floor for $case->{archive}\n";
+        die "Incomplete declarations in $case->{archive}\n"
+            if $stats->{declarations} - $stats->{partial} < $min;
+    }
     my %out = (archive => basename($case->{archive}), files => scalar @$files, raw => $stats);
     $out{lines} = sum(map { my $s = read_file($_); scalar(split /\n/, $s, -1) - ($s =~ /\n\z/ ? 1 : 0) } @$files);
     $out{audited} = audit($root, $out{archive}, $raw);
@@ -41,7 +48,7 @@ sub verify ($cases, $survey) {
     my $sum = sub ($mode, $key) { sum(map { $_->{$mode}{$key} } @$cases) };
     my $decls = $sum->('raw','declarations');
     die "Incomplete declarations\n" if $decls < ($survey ? 4266 : 29024)
-        || $decls - $sum->('raw','partial') < ($survey ? 1615 : 7860);
+        || (!$survey && $decls - $sum->('raw','partial') < 7860);
     for my $mode (qw(raw typed)) {
         die "Unresolved methods\n" if $sum->($mode,'unresolved_methods') > ($survey ? 355 : 4300);
         die "Unverified calls\n" if $sum->($mode,'unverified_calls') > ($survey ? 10 : 340);

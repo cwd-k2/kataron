@@ -274,5 +274,157 @@
       ],
       "sha256" : "a626e99bcd4e7d214e43d4722a54e3aafac3713862f7479cfb94a0e2879f8442",
       "signature" : "[Pure](Unchecked, Str) -> Str"
+   },
+   {
+      "archive" : "G/GA/GAAL/App-CSV-0.08.tar.gz",
+      "boundary" : [ "sub __normalize_column {\n  my($in) = @_;", "sub __normalize_column($in: Num): Num {" ],
+      "errors" : [
+         [ 147, 51, "TypeMismatch", "argument 1 of __normalize_column: expected Num, got Int | Str | Undef" ],
+         [ 150, 51, "TypeMismatch", "argument 1 of __normalize_column: expected Num, got Int | Str" ]
+      ],
+      "extra" : [ "bin/csv" ],
+      "files" : 2,
+      "group" : "discovery",
+      "module" : "lib/App/CSV.pm",
+      "observations" : [
+         [ 85, "$type", "Int | Str | Undef" ],
+         [ 85, "$default", "Int | Str | Undef" ],
+         [ 85, "@extra_opts", "Array<Int | Str>" ]
+      ],
+      "repairs" : [
+         [
+            "__normalize_column(/^\\d+/ ? $_ : $header_map->{$_} )",
+            "__normalize_column(0 + (/^\\d+$/ ? $_ : ($header_map->{$_} // die)))"
+         ],
+         [ "__normalize_column($_) } @all_fields", "__normalize_column(0 + $_) } @all_fields" ]
+      ],
+      "seeds" : [
+         {
+            "kind" : "misuse",
+            "edit" : [ "@extra_opts,\n  );", "@extra_opts, $short->{bad},\n  );" ],
+            "expected" : [
+               [ 97, 18, "TypeMismatch", "cannot index Int | Str | Undef" ]
+            ]
+         },
+         {
+            "kind" : "argument",
+            "edit" : [ "__normalize_column($_) } @columns", "__normalize_column([]) } @columns" ],
+            "expected" : [
+               [ 184, 44, "TypeMismatch", "argument 1 of __normalize_column" ]
+            ]
+         },
+         {
+            "kind" : "result",
+            "edit" : [ "? $in : $in - 1", "? [] : $in - 1" ],
+            "raw" : [],
+            "expected" : [
+               [ 116, 10, "TypeMismatch", "return" ]
+            ]
+         }
+      ],
+      "sha256" : "f14c91135160fe8fe6d1e66a1ffffc0114e48765fb7480d93a30e10ab995c002",
+      "signature" : "[Pure](Num) -> Num"
+   },
+   {
+      "archive" : "M/MO/MOZNION/App-pmdeps-0.02.tar.gz",
+      "boundary" : [
+         "sub _make_index {\n    my ( $self, $num, $optional ) = @_;",
+         "sub _make_index($self, $num: Int, $optional: Str = ''): Str {"
+      ],
+      "errors" : [],
+      "extra" : [ "bin/pm-deps" ],
+      "files" : 2,
+      "group" : "discovery",
+      "module" : "lib/App/pmdeps.pm",
+      "observations" : [
+         [ 72, "$core_index", "Str" ],
+         [ 73, "$non_core_index", "Str" ],
+         [ 88, "$index", "Str" ]
+      ],
+      "seeds" : [
+         {
+            "kind" : "misuse",
+            "edit" : [ "catfile( $path, 'META.json' )", "catfile( $path, [] )" ],
+            "expected" : [
+               [ 151, 44, "TypeMismatch", "path component" ]
+            ]
+         },
+         {
+            "kind" : "argument",
+            "edit" : [ "scalar(@$non_cores), 'non-'", "scalar(@$non_cores), []" ],
+            "raw" : [],
+            "expected" : [
+               [ 73, 67, "TypeMismatch", "argument 3 of _make_index" ]
+            ]
+         },
+         {
+            "kind" : "result",
+            "edit" : [ "return $index;", "return [$index];" ],
+            "raw" : [],
+            "expected" : [
+               [ 96, 12, "TypeMismatch", "return" ]
+            ]
+         }
+      ],
+      "sha256" : "deaf5d616d3b848b12d6aa860951c2aadc168195802d3558744505513697c680",
+      "signature" : "[Pure](Unchecked, Int, Str) -> Str"
+   },
+   {
+      "archive" : "S/SY/SYP/App-rainbarf-1.6.tar.gz",
+      "boundary" : [ "sub my_color {\n    my ($fg, $bg) = @_;", "sub my_color($fg: Str, $bg: Str | Undef = undef): Str {" ],
+      "errors" : [
+         [ 115, 22, "TypeMismatch", "numeric operand: expected Num, got Int | Str | Undef" ],
+         [ 186, 25, "TypeMismatch", "numeric operand: expected Num, got Num | Undef" ],
+         [ 186, 31, "TypeMismatch", "numeric operand: expected Num, got Num | Undef" ],
+         [ 186, 46, "TypeMismatch", "numeric operand: expected Num, got Num | Undef" ],
+         [ 329, 33, "TypeMismatch", "numeric operand: expected Num, got Str | Undef" ],
+         [ 478, 5, "TypeMismatch", "numeric operand: expected Num, got Str" ],
+         [ 480, 9, "TypeMismatch", "numeric operand: expected Num, got Str | Undef" ],
+         [ 482, 14, "TypeMismatch", "numeric operand: expected Num, got Str | Undef" ]
+      ],
+      "extra" : [ "rainbarf" ],
+      "files" : 2,
+      "group" : "followup",
+      "module" : "rainbarf",
+      "observations" : [
+         [ 314, "$prev_idle", "Str" ],
+         [ 314, "$prev_total", "Str" ],
+         [ 329, "$diff_idle", "Num" ]
+      ],
+      "repairs" : [
+         [ "$colors{$a}->[1] <=> $colors{$b}->[1]", "0 + ($colors{$a}->[1] // die) <=> 0 + ($colors{$b}->[1] // die)" ],
+         [ "(16 + (6 * 6 * $r) + (6 * $g) + $b)", "(16 + (6 * 6 * ($r // die)) + (6 * ($g // die)) + ($b // die))" ],
+         [ "my $idle = $cpu[3];", "my $idle = 0 + ($cpu[3] // die);" ],
+         [ "$battery /= 100;", "$battery = (0 + $battery) / 100;" ],
+         [ "if ($charging == 2)", "if ((0 + ($charging // die)) == 2)" ],
+         [ "} elsif ($charging == 7)", "} elsif ((0 + ($charging // die)) == 7)" ]
+      ],
+      "seeds" : [
+         {
+            "kind" : "misuse",
+            "edit" : [ "qw(-1 0 0)", "qw(-1 0 broken)" ],
+            "expected" : [
+               [ 330, 34, "TypeMismatch", "numeric operand" ]
+            ]
+         },
+         {
+            "kind" : "argument",
+            "edit" : [ "print my_color(q(yellow));", "print my_color([]);" ],
+            "raw" : [],
+            "expected" : [
+               [ 531, 36, "TypeMismatch", "argument 1 of my_color" ]
+            ]
+         },
+         {
+            "kind" : "result",
+            "edit" : [ "return $out;", "return [$out];" ],
+            "raw" : [],
+            "expected" : [
+               [ 242, 12, "TypeMismatch", "return" ]
+            ]
+         }
+      ],
+      "sha256" : "3cd5b845f72225082aa22185737471f710231d729cd401e8c9ff8be3d6d5f0af",
+      "signature" : "(Str, Str | Undef) -> Str"
    }
 ]
