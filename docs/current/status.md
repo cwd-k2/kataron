@@ -22,6 +22,27 @@ This trial covers a small addition alongside a real library. The [large applicat
 
 The [mixed-module test](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/gradual.t) runs an unchanged Perl caller before, during and after annotating one subroutine. The [direct execution path](../reference/tools.md#direct-execution) uses the Perl extension with the checker unavailable. Plain `use Kataron;` reads annotations without enforcing them. To validate dynamic inputs at runtime, `use Kataron ':runtime';` also requires the checker at compile time. The test verifies that an invalid argument from a plain caller fails before the first write.
 
+## Depot
+
+[Depot](https://github.com/cwd-k2/kataron/tree/main/example/depot) handles purchasing, reservations, invoicing, shipment scans, returns and settlements. Three Perl entry points share 52 modules. All 55 files pass `kataron check --strict --types --no-project-rules example/depot` with complete inference, no diagnostics and no declaration containing `Unchecked` or `Any`. No baseline or scoped checks are used.
+
+The [integration suite](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/depot.t) posts real batches with the checker unavailable. It covers concurrent writers, malformed feeds, rejected stock movements, partial returns and replay after restart. [Static tests](https://github.com/cwd-k2/kataron/blob/main/tests/depot.rs) inject a changed shared type, a misspelled field inside an interpolated string, a fractional write, an effect in a pure function and a missing field. Each edit and repair compares diagnostics and symbols against fresh analysis.
+
+The warehouse sources contain 1,795 lines including blank lines and comments. Tests, libraries outside the application and demonstration input are excluded. The optional scale test adds 120 synthetic tariff modules in memory. These consume the real item and order contracts with different threshold schedules. They are not part of the shipped application.
+
+| Release build, one local run | Application | Application plus synthetic consumers |
+| --- | ---: | ---: |
+| Source files | 55 | 175 |
+| Source lines | 1,795 | 11,455 |
+| Cold load and solve | 369 ms | 969 ms |
+| Shared model edit, files checked | 50 | 170 |
+| Shared model edit, p95 | 411 ms | 848 ms |
+| Invoice report edit, files checked | 3 | 3 |
+| Invoice report edit, p95 | 19 ms | 19 ms |
+| Process peak RSS | 62 MiB | 154 MiB |
+
+Run `cargo run --release --locked --example bench_depot` and repeat with `-- 120`. Each edit series alternates a break and a repair twenty times in total. Timings include parsing and updating the snapshot. The process peak includes the separate fresh checks. These are observations on one Linux host, not latency guarantees. The larger workload tests dependency fan-out. A fully handwritten application of 10,000 lines remains an open [scale criterion](../roadmap/overview.md#build-a-medium-sized-application).
+
 ## Small projects
 
 The [B2 review](../audit/projects.md#review-of-the-17-plain-misses) checks 30 deliberate defects across ten distributions and 40 files. Ordinary Perl produces a hard error in 13 cases and an advisory about possible reference stringification in five more. Twelve cases have neither finding. One annotated boundary per distribution detects all 30 as errors. In a [separate App-Rad client](../audit/projects.md#forwarded-boundary-in-app-rad), a fixed argument contract also reaches callers through a direct `@_` wrapper. Run `perl tools/bin/kataron-dev projects` to compare both versions and replay edits in a running language server.

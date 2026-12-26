@@ -62,6 +62,13 @@ run = [
   "perl tools/bin/kataron-dev checkout",
 ]
 
+[tasks.depot]
+description = "Check Depot contracts, incremental edits and end-to-end transactions"
+run = [
+  "cargo test --locked --test depot --test invariants",
+  "(cd perl && perl Makefile.PL && make && prove -b t/integration/depot.t)",
+]
+
 [tasks.bench]
 depends = ["build", "xs"]
 env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}" }

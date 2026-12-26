@@ -1,0 +1,137 @@
+use v5.40;
+use Test::More;
+use File::Temp qw(tempdir);
+use lib 't/lib';
+use KataronTest::Process;
+
+my $app = '../example/depot';
+my $dir = tempdir(CLEANUP => 1);
+local $ENV{KATARON_BIN} = "$dir/missing";
+local $ENV{PATH} = '';
+
+sub start ($input, $entry, @args) {
+    return KataronTest::Process::start(
+        $input, $^X, '-Mblib', "-I$app/lib", "$app/bin/$entry.pl", $dir, @args
+    );
+}
+
+sub run ($input, @args) { KataronTest::Process::finish(start($input, @args)) }
+
+sub good ($input, @args) {
+    my ($status, $out, $err) = @{run($input, @args)};
+    is_deeply [$status, $err], [0, ''], "@args succeeds" or diag $err;
+    return $out;
+}
+
+sub report (@args) { good('', 'report', @args) }
+sub ledger {
+    open my $in, '<:raw', "$dir/ledger" or die $!;
+    local $/;
+    return <$in>;
+}
+
+sub refused ($reason, $input, @args) {
+    my $before = ledger();
+    my ($status, $out, $err) = @{run($input, @args)};
+    ok $status && $err =~ $reason, "reject $reason" or diag $err;
+    is $out, '', 'no premature receipt';
+    is ledger(), $before, 'no partial update';
+}
+
+is good('', 'init'), "initialized\n", 'initialize once';
+refused(qr/already initialized/, '', 'init');
+
+my $initial = <<'DATA';
+a ITEM tea 1000 500 250 10
+b ITEM cup 400 200 300 5
+c VENDOR pottery 7
+d BUY po pottery cup 12 180
+e COUNT tea 20
+f CUSTOMER shop domestic 10 50000
+DATA
+like good($initial, 'post', 'commands', 0), qr/^6 f shop$/m, 'sequential receipts';
+refused(qr/stale revision/, "g RECEIVE po 8\n", 'post', 'commands', 5);
+refused(qr/wrong supplier/, "other\t1\tpo\t8\n", 'post', 'receipts');
+my $delivery = "pottery\t22\tpo\t8\r\n";
+my $receipt = good($delivery, 'post', 'receipts');
+like $receipt, qr/received=8/, 'external receiving slip';
+refused(qr/request conflict/, "pottery\t22\tpo\t7\n", 'post', 'receipts');
+refused(qr/invalid receiving row/, "pottery\t22\tpo\n", 'post', 'receipts');
+refused(qr/over delivery/, "fail RECEIVE po 5\n", 'post');
+refused(qr/payment exceeds/, "fail REMIT po 1441\n", 'post');
+refused(qr/invalid integer/, "fail COUNT tea -1\n", 'post');
+refused(qr/wrong field count/, "fail COUNT tea\n", 'post');
+refused(qr/incomplete row/, "fail COUNT tea 2", 'post');
+refused(qr/insufficient free stock/, "x ORDER one shop\ny ADD one tea 21\n", 'post');
+is report('revision'), "7\n", 'failed batches consume no sequence numbers';
+
+my $sale = <<'DATA';
+g SHORT po
+h REMIT po 1000
+i ORDER one shop
+j ADD one tea 4
+k ADD one cup 3
+l RESIZE one tea 3
+m PRICE tea 1400 600
+n CONFIRM one
+DATA
+like good($sale, 'post'), qr/billed=4460 shipping=680/, 'line snapshots survive repricing';
+is report('receipt', 'n'), "15 n one billed=4460 shipping=680\n", 'lookup by idempotency key';
+is good($delivery, 'post', 'receipts'), $receipt, 'replay on a closed purchase';
+is report('revision'), "15\n", 'identical replay is read-only';
+like report('stock'), qr/^cup\t8\t3\t5\t0\t0\t1600$/m, 'held, free and inbound are distinct';
+refused(qr/below reservations/, "x COUNT cup 1\n", 'post');
+refused(qr/expected release/, "x DAMAGE cup 1\ny INSPECT cup 1 sell\n", 'post');
+refused(qr/hold/, "x BLOCK shop 1\ny PACK one\n", 'post');
+refused(qr/must be packed/, "x SHIP one JP track\n", 'post');
+good("p PAY one 4460\nq PACK one\nr UNPACK one\ns PACK one\nt SHIP one JP track\n", 'post');
+refused(qr/not out/, "01,JP,track,OK\n", 'post', 'scanner');
+refused(qr/carrier mismatch/, "01,XX,track,OD\n", 'post', 'scanner');
+refused(qr/invalid carrier row/, "01,JP,track,OD\n02,JP,track\n", 'post', 'scanner');
+good("01,JP,track,OD\n02,JP,track,NA\n", 'post', 'scanner');
+like report('exceptions'), qr/^track\tJP\tone\tretry$/m, 'failed delivery queue';
+good("03,JP,track,OD\n04,JP,track,OK\n", 'post', 'scanner');
+refused(qr/return exceeds/, "x RETURN first one tea 4 sealed\n", 'post');
+good("u RETURN first one tea 2 sealed\nv RETURN second one cup 1 damaged\n", 'post');
+like report('balances'), qr/refund\t-2160/, 'credit based on original unit prices';
+refused(qr/refund exceeds/, "x REFUND one 2161\n", 'post');
+good("w REFUND one 2160\n", 'post');
+like report('invoice', 'one'), qr/paid=4460 refunded=2160 balance=0/, 'settled invoice';
+is report('finance'), "sales=2300 goods_margin=720 receivable=0 payable=440 cash=1300\n",
+    'cash, goods margin and outstanding invoices reconcile';
+like report('inspection'), qr/^cup\t1\t200$/m, 'damaged stock excluded';
+good("x INSPECT cup 1 release\ny MIN cup 10\nz DAMAGE tea 2\naa INSPECT tea 2 scrap\n", 'post');
+like report('restock'), qr/^cup\t4\t800$/m, 'procurement recommendation';
+
+good(<<'DATA', 'post');
+ab TERMS shop 50000 0
+ac ORDER two shop
+ad ZONE two island
+ae ADD two cup 1
+af CONFIRM two
+ag PACK two
+ah SHIP two JP reject
+DATA
+good("05,JP,reject,OD\n06,JP,reject,NA\n07,JP,reject,RT\n", 'post', 'scanner');
+like report('orders'), qr/^two\tshop\trefused\t1840\t1840\t0$/m, 'refusal reverses freight';
+refused(qr/on hold/, "ai HOLD pottery 1\naj BUY p2 pottery cup 2 300\n", 'post');
+refused(qr/suspended/, "ai SUSPEND cup 1\naj ORDER three shop\nak ADD three cup 1\n", 'post');
+
+# Two independent writers compete for all remaining cups. Exactly one wins.
+my @writers = map { start("ord$_ ORDER $_ shop\nadd$_ ADD $_ cup 6\n", 'post') } qw(red blue);
+my @results = map { KataronTest::Process::finish($_) } @writers;
+is scalar(grep { $_->[0] == 0 } @results), 1, 'one winner';
+is scalar(grep { $_->[2] =~ /insufficient free stock/ } @results), 1, 'one stock rejection';
+my $winner = $results[0][0] ? 'blue' : 'red';
+good("cancel CANCEL $winner\n", 'post');
+like report('stock'), qr/^cup\t6\t0\t6\t/m, 'cancel releases reservation';
+is report('audit'), "ok items=2 orders=3 customers=1 vendors=1\n", 'cross-ledger audit';
+for my $name (qw(queue purchases vendors customers manifest credits)) {
+    like report($name), qr/\t/, "$name report";
+}
+
+open my $file, '>>:raw', "$dir/ledger" or die $!;
+print {$file} "999 bad COUNT tea 5\n";
+close $file or die $!;
+refused(qr/out of sequence/, "late COUNT tea 1\n", 'post');
+done_testing;

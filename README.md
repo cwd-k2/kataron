@@ -56,6 +56,7 @@ For [gradual adoption](docs/reference/tools.md#strict-checks-in-a-mixed-project)
 - [Syntax](docs/reference/syntax.md), [types](docs/reference/types.md), [effects](docs/reference/effects.md) and [proofs](docs/reference/constraints.md) describe the language.
 - [External type declarations](docs/reference/extensions.md) can live beside Perl files or on Perl's search path. The [optional collection](ext/) is available with `-Iext/lib`.
 - The [inventory example](docs/reference/extensions.md#object-systems) follows a Moo constructor through validation, conversion and generated readers in plain Perl.
+- [Depot](example/depot/) handles purchasing, stock reservations, shipping and refunds with strict checking across the entire application.
 - [Examples](example/) include daily scripts, [checkout and order handling](example/checkout/) and [library declarations](example/ext/lib/Math/Trig.pt).
 - [Current support](docs/current/status.md) and the [roadmap](docs/roadmap/overview.md) describe scope and limitations.
 

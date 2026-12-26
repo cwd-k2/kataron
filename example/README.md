@@ -9,6 +9,8 @@ perl example/generics.pl
 
 The [daily scripts](daily/) cover TSV input, command-line options, JSON and collections. [Checkout](checkout/) demonstrates a multi-file application with inventory, shipping, validation and HTTP requests.
 
+[Depot](depot/) is a complete warehouse application with purchasing, reservations, delivery events, payments, returns and a transactional journal.
+
 | Program | Demonstrates | Output |
 | --- | --- | --- |
 | [angles.pl](ext/angles.pl) | External Math::Trig signatures | 90 |

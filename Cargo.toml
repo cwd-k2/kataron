@@ -73,3 +73,7 @@ path = "tools/bench/workspace.rs"
 
 [profile.release]
 strip = true
+
+[[example]]
+name = "bench_depot"
+path = "tools/bench/depot.rs"

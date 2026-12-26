@@ -1,0 +1,15 @@
+a ITEM mug 1800 800 240 5
+b VENDOR kiln 3
+c BUY p1 kiln mug 10 800
+d RECEIVE p1 8
+e CUSTOMER c1 local 10 25000
+f ORDER o1 c1
+g ADD o1 mug 3
+h CONFIRM o1
+i PAY o1 5280
+j PACK o1
+k SHIP o1 JP bx1
+l SCAN JP bx1 out
+m SCAN JP bx1 delivered
+n RETURN cr1 o1 mug 1 sealed
+o REFUND o1 1620
