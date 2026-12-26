@@ -20,6 +20,7 @@ pub struct Filter<'a> {
     pub start: usize,
     pub mode: Mode,
     pub backend: Backend,
+    pub elide: bool,
 }
 impl Filter<'_> {
     pub fn render(self, checked: &Checked<'_>) -> Result<String, String> {
@@ -30,8 +31,9 @@ impl Filter<'_> {
             start,
             mode,
             backend,
+            elide,
         } = self;
-        let output = Output { checked };
+        let output = Output { checked, elide };
         output.validate_emission(false, mode == Mode::Runtime)?;
         if mode == Mode::Check {
             return Ok(String::new());
@@ -41,7 +43,7 @@ impl Filter<'_> {
         if !native {
             return Ok(format!("use Kataron::Boundary ();\n#line {line}\n{body}"));
         }
-        let mut proofs = if mode == Mode::Both && backend == Backend::Native {
+        let mut proofs = if elide && mode == Mode::Both && backend == Backend::Native {
             super::collect(checked)
         } else {
             Vec::new()

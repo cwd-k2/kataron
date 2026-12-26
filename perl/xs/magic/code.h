@@ -176,13 +176,19 @@ static OP *k_result(pTHX)
     return PL_ppaddr[OP_LEAVESUB](aTHX);
 }
 
+static bool k_elision_enabled(pTHX)
+{
+    const char *value = PerlEnv_getenv("KATARON_NO_ELISION");
+    return !value || !strEQ(value, "1");
+}
+
 /* Up to CHECK the ordinary exit remains checked, including BEGIN calls.
  * Never replace another extension's dispatcher or change argument checks. */
 static bool k_apply_proof(pTHX_ SV *ref, SV *name, SV *shape, SV *pads)
 {
     SV **plan = k_installed(aTHX_ ref);
-    if (PL_phase != PERL_PHASE_CHECK || !plan || SvOK(plan[K_PROOF]) || SvOK(plan[K_PADS]) ||
-        SvOK(plan[K_PARAMS]) || !sv_eq(name, plan[K_NAME])) return FALSE;
+    if (!k_elision_enabled(aTHX) || PL_phase != PERL_PHASE_CHECK || !plan ||
+        SvOK(plan[K_PROOF]) || SvOK(plan[K_PADS]) || SvOK(plan[K_PARAMS]) || !sv_eq(name, plan[K_NAME])) return FALSE;
     CV *cv = (CV *)SvRV(ref);
     OP *entry = k_statement(CvSTART(cv)), *end = CvROOT(cv);
     if (!entry || entry->op_type != OP_MULTIPARAM || !SvPOK(shape)) return FALSE;
@@ -213,7 +219,7 @@ static MAGIC *k_post(pTHX_ SV *cv, SV *compcv, MAGIC *mg)
     if (cv != compcv || !entry)
         croak("Kataron: CV changed during attribute processing");
     SV **plan = AvARRAY((AV *)MgAUXSV(mg));
-    const char *proven = k_prove(aTHX_ (CV *)cv, entry, end, plan);
+    const char *proven = k_elision_enabled(aTHX) ? k_prove(aTHX_ (CV *)cv, entry, end, plan) : NULL;
     if (proven) sv_setpv(plan[K_PROOF], proven);
     struct op_multiparam_aux *aux = (struct op_multiparam_aux *)cUNOP_AUXx(entry)->op_aux;
     /* A lone generic parameter has no other input to constrain it. */

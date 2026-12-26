@@ -3,7 +3,7 @@ use Config;
 use ExtUtils::MakeMaker;
 use File::Find qw(find);
 
-my $magic = $] >= 5.045006 && $Config{usevaluemagic} && $Config{taint_support};
+my $magic = !$ENV{KATARON_PORTABLE} && $] >= 5.045006 && $Config{usevaluemagic} && $Config{taint_support};
 my $scanner = '../src/syntax/native';
 my @headers = sort glob "$scanner/*.h";
 
@@ -13,6 +13,13 @@ find({ no_chdir => 1, wanted => sub {
     return unless /\.pm\z/ && -f;
     $modules{$_} = s{^lib/}{\$(INST_LIB)/}r;
 }}, 'lib');
+
+my @tests;
+find({ no_chdir => 1, wanted => sub {
+    return unless /\.t\z/ && -f;
+    return if !$magic && m{^t/native/};
+    push @tests, $_;
+}}, 't');
 
 WriteMakefile(
     PM => \%modules,
@@ -26,10 +33,11 @@ WriteMakefile(
     MIN_PERL_VERSION => 'v5.40.0',
     DEFINE => $magic ? '-DKATARON_MAGIC' : '',
     depend => {
+        'Kataron.c' => join(' ', sort glob('xs/*.xsi')),
         'Kataron$(OBJ_EXT)' => join(' ', @headers, sort glob('xs/*.h xs/magic/*.h')),
         'scan$(OBJ_EXT)' => join(' ', @headers),
     },
-    ($magic ? () : (test => { TESTS => 't/direct.t t/orders.t t/phases.t t/rules.t' })),
+    test => { TESTS => join(' ', sort @tests) },
     TEST_REQUIRES => { 'Test::More' => 0 },
 );
 

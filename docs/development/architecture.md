@@ -225,16 +225,25 @@ Paths in each table are relative to the indicated directory.
 
 | Module | Responsibility |
 | --- | --- |
-| `perl/Kataron.xs` | Load the Magic block hook and expose the native runtime API |
+| `perl/Kataron.xs` | Register the syntax plugin and optional Magic block hook |
+| `perl/xs/source.xsi` and `source.h` | Pause the byte stream at candidate data markers and replay the accepted source one line at a time |
+| `perl/xs/magic.xsi` | Bind Perl calls to the optional Magic v2 implementation |
 | `example/extension/Local/Validators.pm` | Delegate object validation to a checked Perl boundary |
 | `perl/lib/Kataron.pm` | Enable lexical syntax and choose opt-in checks |
-| `perl/lib/Kataron/Boundary.pm` | Match descriptors and enforce runtime contracts on stock Perl |
-| `perl/lib/Kataron/Checked.pm` | Validate import flags and exchange source with the checker subprocess |
+| `perl/lib/Kataron/Boundary.pm` | Enforce call, callback and result contracts and dispatch variants |
+| `perl/lib/Kataron/Boundary/Matcher.pm` | Match descriptors, committing generic and row bindings only after success |
+| `perl/lib/Kataron/Boundary/Value.pm` | Classify Perl values and test primitive types |
+| `perl/lib/Kataron/Checked.pm` | Choose import mode and coordinate source capture and replacement |
+| `perl/lib/Kataron/Compiler.pm` | Own the compiler process, byte streams and exit protocol |
 | `perl/lib/Kataron/Rules.pm` | Compile-time provider registration and JSON export |
-| `perl/lib/Kataron/Runtime.pm` | Install native plans and scalar attribute hooks |
-| `perl/lib/Kataron/Runtime/Descriptor.pm` | Compile fixed descriptors and manage branded scalar constructors |
+| `perl/lib/Kataron/Runtime.pm` | Enable lexical runtime hints and expose the emitter entry points |
+| `perl/lib/Kataron/Runtime/Plans.pm` | Register descriptors and attach each CV plan once |
+| `perl/lib/Kataron/Runtime/Attributes.pm` | Install package attribute hooks, preserving existing handlers |
+| `perl/lib/Kataron/Runtime/Descriptor.pm` | Compile fixed descriptors for native matching |
+| `perl/lib/Kataron/Runtime/Variants.pm` | Register branded scalar constructors and extract payloads |
 | `perl/lib/Kataron/Runtime/Scalar.pm` | Check writes to tied scalar slots through the shared boundary matcher |
-| `perl/lib/Kataron/RuntimeProof.pm` | Validate complete proof batches and source identity before dispatch to XS |
+| `perl/lib/Kataron/Runtime/Proof.pm` | Check source identity and hook ownership before dispatch to XS |
+| `perl/lib/Kataron/Runtime/Proof/Response.pm` | Decode and validate the entire proof batch before any installation |
 | `src/main.rs` and `src/cli/command.rs` | Provide the executable entry point, subcommand registry and help |
 | `src/cli/options.rs` and `src/cli/report.rs` | Validate CLI modes, render reports and apply exit status policy |
 | `src/cli/filter.rs` | Validate the private Perl byte-stream protocol and load providers |
@@ -247,7 +256,7 @@ Paths in each table are relative to the indicated directory.
 | `perl/xs/keywords.h` | Handle lexical keywords and runtime declarations in the live Perl parser |
 | `perl/xs/magic/code.h` | [CODE Magic](../reference/magic.md) and per-CV argument and result checks. Apply matched optimizations at CHECK |
 | `perl/xs/magic/contracts.h` | Compiled type descriptors, generic bindings, nested validators and calls to the Perl matcher |
-| `perl/xs/magic/optree.h` and `perl/lib/Kataron/Optree.pm` | Export structural OP children, fixed signature slots and PAD names at CHECK |
+| `perl/xs/magic/optree.h` and `perl/lib/Kataron/Runtime/Optree.pm` | Export structural OP children, fixed signature slots and PAD names at CHECK |
 | `perl/xs/magic/pads.h` | Bind lexical ordinals to PADNAME entries and bypass verified variable attributes |
 | `perl/xs/magic/proof.h` | Local identity checks and shared CV inspection helpers |
 | `perl/xs/magic/value.h` | ScalarValue propagation, mutation invalidation, scalar constructors and validators |

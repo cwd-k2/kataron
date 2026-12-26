@@ -16,7 +16,7 @@ sub problem ($path) {
     return 'development tooling belongs in tools' if $path =~ m{^(?:src|perl/lib|perl/xs)/.*\.(?:py|sh|csv)$};
     return 'unowned Rust source' if $path =~ /\.rs$/ && $owner !~ /^(?:src|tests|tools)$/;
     return 'unowned development file' if $owner eq 'tools' &&
-        $rest !~ m{^(?:README\.md|bin/[\w-]+|lib/Kataron/Dev/.+\.pm|t/.+\.t|bench/.+\.(?:json|csv|pl|rs)|docs/.+\.yml|examples/.+\.pl)$};
+        $rest !~ m{^(?:README\.md|hooks/pre-(?:commit|push)|bin/[\w-]+|lib/Kataron/Dev/.+\.pm|t/.+\.t|bench/.+\.(?:json|csv|pl|rs)|docs/.+\.yml|examples/.+\.pl)$};
     return undef;
 }
 sub inputs ($file, $source) {

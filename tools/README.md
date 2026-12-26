@@ -4,6 +4,7 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 
 | Command | Responsibility |
 | --- | --- |
+| `hooks` | Set the repository-local Git hooks path to `tools/hooks`. See [Git hooks](../docs/development/verification.md#git-hooks). |
 | `layout` | Check tracked paths and literal Rust includes. Stage moves before running it. |
 | `architecture` | Check declared workspace edges, resolved CLI and server graphs and selected source boundaries. |
 | `perl` | Build or verify the isolated Magic v2 interpreter under `local/perl`. |

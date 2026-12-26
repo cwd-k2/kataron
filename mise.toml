@@ -15,6 +15,10 @@ run = "cargo run --locked -p kataron-tools --no-default-features --bin kataron -
 [tasks.lsp]
 run = "cargo run --quiet --locked --bin kataron -- lsp"
 
+[tasks.hooks]
+description = "Enable the versioned Git hooks in this checkout"
+run = "perl tools/bin/kataron-dev hooks"
+
 [tasks.layout]
 description = "Check repository ownership and development tooling"
 run = ["perl tools/bin/kataron-dev layout", "perl tools/bin/kataron-dev architecture", "prove -Itools/lib tools/t"]

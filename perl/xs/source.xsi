@@ -1,0 +1,36 @@
+IV
+_remaining(SV *input)
+    CODE:
+        if (!PL_parser) croak("Kataron: no active compilation unit");
+        RETVAL = -1;
+        if (!SvOK(input)) {
+            sv_setpvn(input, PL_parser->bufptr, PL_parser->bufend - PL_parser->bufptr);
+            if (PL_parser->rsfp) filter_add(kt_replay, newSVpvs(""));
+        }
+        while (PL_parser->rsfp) {
+            STRLEN before = SvCUR(input);
+            I32 read = FILTER_READ(1, input, 0);
+            if (read < 0) croak("Kataron: reading source failed");
+            if (!read) break;
+            if (kt_possible_marker(SvPVX(input) + before, SvCUR(input) - before)) {
+                RETVAL = before;
+                break;
+            }
+        }
+    OUTPUT:
+        RETVAL
+
+void
+_replace(SV *source)
+    CODE:
+        STRLEN len;
+        const char *bytes = SvPV(source,len);
+        if (!PL_parser) croak("Kataron: no active compilation unit");
+        const char *eol = PL_parser->rsfp ? (const char *)memchr(bytes, '\n', len) : NULL;
+        if (eol) {
+            STRLEN first = eol + 1 - bytes;
+            sv_setpvn(FILTER_DATA(0), bytes + first, len - first);
+            len = first;
+        }
+        lex_unstuff(PL_parser->bufend);
+        lex_stuff_pvn(bytes,len,lex_bufutf8() ? LEX_STUFF_UTF8 : 0);

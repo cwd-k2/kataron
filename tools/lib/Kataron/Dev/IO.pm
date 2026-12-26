@@ -2,7 +2,7 @@ package Kataron::Dev::IO;
 use v5.36;
 use Exporter 'import';
 use JSON::PP;
-our @EXPORT_OK = qw(read_file write_file capture same json);
+our @EXPORT_OK = qw(read_file write_file capture checked same json);
 my $codec = JSON::PP->new->utf8->canonical->allow_nonref;
 sub json ($value) { $codec->encode($value) }
 sub same ($left, $right, $label) {
@@ -18,6 +18,9 @@ sub write_file ($path, $data) {
     open my $fh, '>:raw', $path or die "$path: $!";
     print {$fh} $data or die "$path: $!";
     close $fh or die "$path: $!";
+}
+sub checked (@args) {
+    system(@args) == 0 or die "@args failed ($?)\n";
 }
 sub capture (@args) {
     open my $fh, '-|', @args or die "$args[0]: $!";

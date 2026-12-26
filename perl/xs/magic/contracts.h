@@ -24,7 +24,7 @@ static bool k_perl_match(pTHX_ SV *type, SV *value, SV *bindings)
     rpp_xpush_1(type);
     rpp_xpush_1(value);
     rpp_xpush_1(bindings ? bindings : sv_2mortal(newRV_noinc((SV *)newHV())));
-    I32 count = call_pv("Kataron::Runtime::matches", G_SCALAR);
+    I32 count = call_pv("Kataron::Boundary::matches", G_SCALAR);
     if (count != 1) croak("Kataron: invalid validator response");
     bool ok = SvTRUE(*PL_stack_sp);
     rpp_popfree_1();

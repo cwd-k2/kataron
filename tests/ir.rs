@@ -29,7 +29,7 @@ sub arr($x: Int): ArrayRef<Int> { [$x,42] }
 sub rec($x: Int): +{ id: Int } { +{id=>$x} }
 sub upper($x: Str): Str { uc($x) }
 sub folded($x: Int): Int { $x + (2 * 3) }
-CHECK { print Kataron::Optree::export_json({ (__FILE__) => 1 }) }
+CHECK { print Kataron::Runtime::Optree::export_json({ (__FILE__) => 1 }) }
 "#;
 
 #[test]

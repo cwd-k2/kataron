@@ -9,6 +9,7 @@ use Getopt::Long qw(GetOptionsFromArray :config no_auto_abbrev no_ignore_case);
 # The checkout is independent of the caller's working directory.
 # Resolve command-line paths before entering the project.
 my %commands = (
+    hooks        => ["Hooks"],
     layout       => ['Layout'],
     architecture => ['Architecture'],
     checkout     => ['Checkout'],

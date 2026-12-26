@@ -172,6 +172,30 @@ impl Document {
         };
         (revision.tree, revision.surface) = parse_document(&revision.text, old);
     }
+    /// Recovery at EOF can turn an unfinished quote into a spurious marker.
+    pub fn ends_at_marker(&self, offset: usize) -> bool {
+        let root = self.tree.root_node();
+        let Some(marker) = root
+            .named_children(&mut root.walk())
+            .find(|node| node.kind() == "eof_marker" && node.start_byte() == offset)
+        else {
+            return false;
+        };
+        // The Perl grammar represents an unfinished quote as a valid
+        // named leaf, even when the enclosing tree has no syntax errors.
+        let mut last = marker.prev_named_sibling();
+        while let Some(node) = last {
+            if node.kind().starts_with("unterminated_") || node.is_missing() || node.is_error() {
+                return false;
+            }
+            last = node
+                .named_child_count()
+                .checked_sub(1)
+                .and_then(|i| node.named_child(i));
+        }
+        true
+    }
+
     pub fn root(&self) -> Expr<'_> {
         Expr {
             node: self.tree.root_node(),
@@ -384,4 +408,18 @@ impl<'a> Expr<'a> {
             }
         }
     }
+}
+
+#[test]
+fn source_boundary_ignores_incomplete_quoted_text() {
+    for text in [
+        "my $s = q{\n__END__\n",
+        "my $s = '\n__END__\n",
+        "my $s = <<TXT;\n__END__\n",
+    ] {
+        let doc = Document::new(text.to_owned());
+        assert!(!doc.ends_at_marker(text.find("__END__").unwrap()));
+    }
+    let text = "my $s = q{\n__END__\n};\n__DATA__\n";
+    assert!(Document::new(text.to_owned()).ends_at_marker(text.find("__DATA__").unwrap()));
 }

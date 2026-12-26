@@ -10,7 +10,11 @@ use kataron::{
 };
 use std::collections::BTreeMap;
 mod native;
-const BOUNDARY: &str = include_str!("../../../perl/lib/Kataron/Boundary.pm");
+const BOUNDARY: &str = concat!(
+    include_str!("../../../perl/lib/Kataron/Boundary/Value.pm"),
+    include_str!("../../../perl/lib/Kataron/Boundary/Matcher.pm"),
+    include_str!("../../../perl/lib/Kataron/Boundary.pm"),
+);
 const RT: &str = "Kataron::Boundary";
 #[derive(Default)]
 pub(super) struct Edits {
@@ -79,7 +83,10 @@ fn compile(
         return Err("missing input".into());
     }
     ws.analyze_with(|checked| {
-        let output = Output { checked };
+        let output = Output {
+            checked,
+            elide: true,
+        };
         output.validate_emission(strict, runtime_only)?;
         output.bundle(path, native, runtime_only)
     })
@@ -87,6 +94,7 @@ fn compile(
 }
 
 pub(super) struct Output<'a> {
+    pub(super) elide: bool,
     pub(super) checked: &'a Checked<'a>,
 }
 impl Output<'_> {
@@ -206,7 +214,7 @@ impl Output<'_> {
                 .collect::<Vec<_>>()
                 .join(",");
             prelude += &format!(
-                "use Kataron::RuntimeProof (); CHECK {{ Kataron::RuntimeProof::install({},+{{{files}}}) }}\n",
+                "use Kataron::Runtime::Proof (); CHECK {{ Kataron::Runtime::Proof::install({},+{{{files}}}) }}\n",
                 quote(&records)
             );
         }
@@ -272,6 +280,7 @@ impl Output<'_> {
                 }
             }
             let mut emitter = Emitter {
+                elide: self.elide,
                 native,
                 statement: node.span().start,
                 module,
@@ -292,6 +301,7 @@ impl Output<'_> {
     }
 }
 struct Emitter<'a> {
+    elide: bool,
     native: bool,
     statement: usize,
     module: usize,
@@ -365,8 +375,10 @@ impl Emitter<'_> {
                     }
                 }
                 let range = body.span();
-                if h.result.is_some() && !self.projection(n, body, &sig) {
-                    if let Some(fast) = self.forward(n, body, &sig) {
+                if h.result.is_some() && !(self.elide && self.projection(n, body, &sig)) {
+                    if self.elide
+                        && let Some(fast) = self.forward(n, body, &sig)
+                    {
                         before += &fast
                     }
                     before += &format!(
@@ -541,18 +553,23 @@ impl Emitter<'_> {
             let name = self.report.static_head(start).ok_or("missing data head")?;
             let id = source::qualify(self.pkg, name);
             let mut variants = self.checked.variants(&id);
-            if self.native
-                && let Some((tag, sig)) = variants.next()
+            let mut code = String::new();
+            if let Some((tag, sig)) = variants.next()
                 && tag == name
                 && variants.next().is_none()
-                && let [t @ (Int | Str)] = sig.args.as_slice()
+                && let [t] = sig.args.as_slice()
             {
-                return Ok(format!(
-                    "BEGIN {{ Kataron::Runtime::scalar_variant({},'{t}') }} ",
-                    quote(&id)
-                ));
+                if self.native && matches!(t, Int | Str) {
+                    return Ok(format!(
+                        "BEGIN {{ Kataron::Runtime::scalar_variant({},'{t}') }} ",
+                        quote(&id)
+                    ));
+                }
+                code += &format!(
+                    "sub {id}::unwrap ($v) {{ {RT}::check({},$v,+{{}},'{tag} unwrap'); $v->[1] }} ",
+                    descriptor(&sig.ret, self.checked)?
+                );
             }
-            let mut code = String::new();
             for (tag, sig) in self.checked.variants(&id) {
                 if let Some(t) = sig.args.first() {
                     code += &format!(

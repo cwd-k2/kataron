@@ -1,0 +1,37 @@
+use lib 't/lib';
+use KataronTest::Compiler;
+use v5.40;
+use Test::More;
+use Kataron ':runtime';
+
+def Pair<a: Type, b: Type>: Type = +{ first: a, second: b };
+def Flip<x: Type, y: Type>: Type = Pair<y, x>;
+data Result<a: Type, e: Type> = Ok(a) | Err(e);
+data Option<item: Type> = Some(item) | None;
+
+sub external<a: Type>($x0: a): a;
+ok !defined(&external), 'forward declaration does not install a runtime implementation';
+sub copy<value: Type>($x: value): value { my $y: value = $x; $y }
+is copy(1), 1;
+is copy('str'), 'str', 'each invocation gets a fresh environment';
+sub bad<a: Type>($x: a): a { my $y: a = 'str'; $y }
+eval { bad(2) };
+like $@, qr/assignment/, 'local type references the surrounding argument';
+sub pair($pair: Flip<Int, Str>): Int { $pair->{second} }
+is pair({first=>'a', second=>2}), 2;
+eval { pair({first=>2, second=>'oops'}) };
+like $@, qr/expected record/;
+sub take($r: Result<Int, Str>): Int {
+    match($r, Ok => sub ($x) { $x }, Err => sub ($e) { 0 })
+}
+is take(Ok(42)), 42;
+is take(Err('oops')), 0;
+eval { take(Ok('oops')) };
+like $@, qr/expected variant/;
+my $nested: Option<Result<Int, Str>> = None();
+$nested = Some(Ok(1));
+eval { $nested = Some(Ok('x')) };
+like $@, qr/assignment/;
+eval { my $wrong: Option<Result<Int, Str>> = Some(Err([])) };
+like $@, qr/assignment/, 'nested variant payloads are checked';
+done_testing;
