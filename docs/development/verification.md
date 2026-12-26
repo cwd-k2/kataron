@@ -80,3 +80,9 @@ Run the [corpus checks](../audit/perl-corpus.md) when changing inference or diag
 ## Documentation
 
 Run `perl tools/bin/kataron-dev docs --binary target/debug/kataron`. Keep behavior in the reference, implementation ownership in [architecture](architecture.md), acceptance results in reviews and per-finding evidence in the audit. When moving a page, update the navigation and executable example tests together.
+
+## Continuous verification
+
+The Depot workflow keeps a portable job on Perl 5.40 and a separate native job on the locked Magic interpreter. A portable build without optional frameworks skips role comparisons at compile time. The native job requires both frameworks and checks modifier order. A local clean export passed 417 portable tests, 812 native tests, 133 tool tests and 429 Rust tests. The live HTTP checkout also passed. In a separate upstream tree, Test-Harness 3.52 with the plugin installed passed 12,072 tests. The Test-More shards covered 188 and 187 files, 1,557 and 1,967 tests respectively.
+
+The manual Sqitch acceptance workflow isolates the executable upstream suite from the static job. A local run with LIVE_SQLITE_REQUIRED enabled passed 7,896 tests. The strict job is expected to fail until the [recorded deficits](../audit/sqitch.md) are resolved. It preserves the JSON report and does not use a diagnostic baseline. A green Depot workflow does not imply that this independent check passed.
