@@ -2,27 +2,9 @@
 //! operand in scalar context. Mutations need the underlying lvalue.
 use super::*;
 
-pub(super) fn array_base(n: Expr<'_>) -> Expr<'_> {
-    if n.kind() == "array_deref_expression" {
-        return n.first().unwrap_or(n);
-    }
-    let Some(base) = n.child("varname").and_then(Expr::first) else {
-        return n;
-    };
-    match base.kind() {
-        "scalar" => base,
-        "block" => match base.children().as_slice() {
-            [stmt] if stmt.kind() == "expression_statement" && stmt.children().len() == 1 => {
-                stmt.first().unwrap_or(base)
-            }
-            _ => base,
-        },
-        _ => n,
-    }
-}
 impl Check<'_> {
     pub(super) fn array_type(&mut self, n: Expr<'_>) -> Ty {
-        let base = array_base(n);
+        let base = aggregate_base(n);
         if base.id() == n.id() {
             return self.read(n);
         }
@@ -49,7 +31,7 @@ impl Check<'_> {
         ty
     }
     pub(super) fn array_target(&mut self, n: Expr<'_>) -> (Ty, bool) {
-        let base = array_base(n);
+        let base = aggregate_base(n);
         let mut root = base;
         let mut binding = self.program.binding(root);
         while matches!(

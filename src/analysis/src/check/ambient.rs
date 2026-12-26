@@ -5,6 +5,7 @@ use super::*;
 impl Slot {
     pub(super) fn implicit(current: Ty) -> Self {
         Self {
+            referent: None,
             witnesses: None,
             current,
             def: usize::MAX..usize::MAX,

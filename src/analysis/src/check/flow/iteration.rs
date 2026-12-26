@@ -104,6 +104,7 @@ impl Check<'_> {
                 self.env.insert(
                     key.clone(),
                     Slot {
+                        referent: None,
                         witnesses: None,
                         shape: None,
                         relation: Relation::None,
@@ -116,6 +117,11 @@ impl Check<'_> {
             }
             let relation = self.iterator_relation(list);
             let slot = self.env.get_mut(&key).unwrap();
+            if matches!(slot.current, Record(_))
+                && self.body.values.record_results.contains(&list.id())
+            {
+                slot.referent = Some(std::sync::Arc::new(slot.current.clone()));
+            }
             slot.relation = relation;
             slot.shape = shape;
         }

@@ -16,6 +16,9 @@ impl Check<'_> {
             self.body.flow.facts = Default::default();
         }
         self.forget(key);
+        if let Some(slot) = self.env.get_mut(key) {
+            slot.referent = None;
+        }
     }
 
     pub(in crate::check) fn rebind(&mut self, key: &Binding, name: Option<&str>, value: Ty) {

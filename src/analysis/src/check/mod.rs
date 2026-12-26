@@ -1,7 +1,7 @@
 mod aggregate;
 mod ambient;
 mod arrays;
-use arrays::array_base;
+use aggregate::aggregate_base;
 
 use call::builtins;
 mod call;
@@ -42,6 +42,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 struct Slot {
+    // Contract of a referenced record. Unlike a lexical annotation it
+    // follows the referent across aliases and ends on reassignment.
+    referent: Option<std::sync::Arc<Ty>>,
     witnesses: Option<std::sync::Arc<BTreeSet<usize>>>,
     shape: Option<std::sync::Arc<relations::Shape>>,
     relation: Relation,
@@ -79,6 +82,7 @@ impl Check<'_> {
         self.env.insert(
             Binding::Named("@_".into()),
             Slot {
+                referent: None,
                 witnesses: None,
                 shape: None,
                 relation: Relation::None,
@@ -116,6 +120,7 @@ impl Check<'_> {
         self.env.insert(
             self.program.binding(n),
             Slot {
+                referent: None,
                 witnesses: None,
                 shape: None,
                 relation: Relation::None,

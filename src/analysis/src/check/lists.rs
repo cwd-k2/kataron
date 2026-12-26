@@ -210,7 +210,7 @@ impl Check<'_> {
                 t @ (Tuple(_) | Array(_) | Never | Unknown) => t,
                 // An unverified dereference is not a one-element list
                 // containing the operand. Its arity is also unknown.
-                t if array_base(n).id() != n.id() => {
+                t if aggregate_base(n).id() != n.id() => {
                     self.out.emit(
                         n.span(),
                         "Unchecked",

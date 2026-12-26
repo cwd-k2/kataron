@@ -29,13 +29,24 @@ impl Check<'_> {
         } else {
             rhs
         };
-        let mut ids = self
-            .env
-            .get(&self.program.binding(from))
-            .map(|s| s.origins.clone())
-            .unwrap_or_default();
+        let source = self.env.get(&self.program.binding(from));
+        let mut ids = source.map(|s| s.origins.clone()).unwrap_or_default();
         ids.insert(slot.def.start);
-        self.env.get_mut(&key).unwrap().origins = ids;
+        let referent = if matches!(slot.current, Record(_))
+            && !slot.current.uncertain()
+            && (self.body.values.record_results.contains(&rhs.id())
+                || matches!(
+                    rhs.kind(),
+                    "hash_element_expression" | "array_element_expression"
+                ) && self.contracted_container(rhs))
+        {
+            Some(std::sync::Arc::new(slot.current.clone()))
+        } else {
+            source.and_then(|s| s.referent.clone())
+        };
+        let target = self.env.get_mut(&key).unwrap();
+        target.origins = ids;
+        target.referent = referent;
     }
     pub(in crate::check) fn bound(&self, n: Expr<'_>) -> Option<&Ty> {
         self.binding_bound(&self.program.binding(n))
@@ -45,6 +56,7 @@ impl Check<'_> {
         self.out
             .storage
             .get(&slot.def.start)
+            .or(slot.referent.as_deref())
             .or_else(|| slot.origins.iter().find_map(|i| self.out.storage.get(i)))
     }
     pub(in crate::check) fn write_binding(
@@ -193,7 +205,12 @@ impl Check<'_> {
             }
             slot.relation = Relation::None;
             slot.numeric = false;
-            slot.current = match self.out.storage.get(&slot.def.start) {
+            let contract = self
+                .out
+                .storage
+                .get(&slot.def.start)
+                .or(slot.referent.as_deref());
+            slot.current = match contract {
                 Some(t) if checked && !slot.current.uncertain() => t.clone(),
                 Some(t @ (Int | Num | Bool | Str))
                     if !slot.current.uncertain() && n.kind() != "refgen_expression" =>

@@ -65,6 +65,24 @@ impl Check<'_> {
                 .and_then(|name| self.constant(name.trim()))
                 .cloned()
                 .unwrap_or(Str),
+            Op::String(_) if n.kind() == "interpolated_string_literal" => {
+                // The result is text, but embedded subscripts still read
+                // fields and evaluate their index expressions.
+                if let Some(content) = n.field("content") {
+                    for part in content.children() {
+                        match part.kind() {
+                            "scalar"
+                            | "array"
+                            | "hash_element_expression"
+                            | "array_element_expression" => {
+                                self.expr(part);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Str
+            }
             Op::String(_) => Str,
             Op::Undef => Undef,
             Op::Bool(_) => Bool,
@@ -167,6 +185,9 @@ impl Check<'_> {
                     self.scalar(b)
                 };
                 self.body.tests.conditional_input = prior;
+                if op == "//" && right == Never && self.contracted_container(a) {
+                    self.body.values.record_results.insert(n.id());
+                }
                 if right == Never
                     && matches!(op, "&&" | "and")
                     && a.get("function") == "push"

@@ -92,7 +92,7 @@ impl Check<'_> {
             };
             v
         } else if matches!(array.kind(), "array" | "array_deref_expression") {
-            let base = array_base(array);
+            let base = aggregate_base(array);
             if strict
                 && min.kind() == "scalar"
                 && let Some(id) = self

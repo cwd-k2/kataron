@@ -286,7 +286,7 @@ impl Check<'_> {
                     }
                     self.check_demands(n, req, &args, positions, plan.recursive);
                 }
-                self.apply_call(
+                let result = self.apply_call(
                     n,
                     name,
                     target,
@@ -297,7 +297,11 @@ impl Check<'_> {
                         mutates: plan.mutates,
                         spread,
                     },
-                )
+                );
+                if plan.annotated && matches!(result, Record(_)) && !result.uncertain() {
+                    self.body.values.record_results.insert(n.id());
+                }
+                result
             }
         }
     }

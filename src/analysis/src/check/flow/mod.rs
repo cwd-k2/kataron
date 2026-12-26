@@ -201,6 +201,7 @@ impl Check<'_> {
                     && let Some(other) = env.get(k)
                 {
                     if first && slot.def == other.def {
+                        slot.referent = other.referent.clone();
                         slot.witnesses = other.witnesses.clone();
                         slot.shape = other.shape.clone();
                         slot.relation = other.relation;
@@ -209,6 +210,9 @@ impl Check<'_> {
                         slot.numeric = other.numeric || matches!(other.current, Int | Num);
                     }
                     first = false;
+                    if slot.referent != other.referent {
+                        slot.referent = None;
+                    }
                     if slot.witnesses != other.witnesses {
                         slot.witnesses = None;
                     }

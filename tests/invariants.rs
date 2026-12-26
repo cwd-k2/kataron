@@ -209,3 +209,73 @@ fn absent_fields_are_not_disjoint() {
         ["Unproven"]
     );
 }
+
+#[test]
+fn record_contract_follows_typed_results_but_not_a_later_rebinding() {
+    let api = r#"
+def Row: Type = +{ units: Int };
+sub fetch<T: Type>($table: HashRef<T>, $id: Str): T { $table->{$id} // die }
+sub change($row: Row): Int { $row->{units} += 1; $row->{units} }
+sub use_row($table: HashRef<Row>): Int {
+    my $row = fetch($table, 'key');
+    my $alias = $row;
+    change($row);
+    BODY
+    return $alias->{units};
+}
+"#;
+    valid(&api.replace("BODY", "$row = +{}; $row->{other} = 'ok';"));
+    for (body, code) in [
+        ("$row->{units} = 2.5;", "TypeMismatch"),
+        ("$alias->{units} = 'bad';", "TypeMismatch"),
+        ("$alias->{typo} = 1;", "UnknownField"),
+        (
+            "my $copy = $table->{a} // die; $copy->{units} = 2.5;",
+            "TypeMismatch",
+        ),
+    ] {
+        let src = api.replace("BODY", body);
+        let site = src.find(body).unwrap()..src.find(body).unwrap() + body.len();
+        let report = analyze(&src);
+        assert!(
+            report
+                .issues()
+                .iter()
+                .any(|issue| issue.code == code && site.contains(&issue.span.start)),
+            "{body}: {:?}",
+            report.issues()
+        );
+    }
+}
+
+#[test]
+fn hash_iteration_projects_values_and_preserves_typed_references() {
+    for spelling in ["%$rows", "%{$rows}", "$rows->%*"] {
+        let source = format!(
+            r#"
+sub sum($rows: HashRef<+{{ units: Int }}>): Int {{
+    my $total = 0;
+    for my $row (values {spelling}) {{ $total += $row->{{units}}; }}
+    return $total;
+}}
+"#
+        );
+        valid(&source);
+        let bad = source.replace("$total += $row->{units}", "$row->{units} = 2.5");
+        assert_eq!(codes(&bad), ["TypeMismatch"], "{spelling}");
+    }
+    valid("sub f($x: HashRef<Int>){while (my ($k, $v) = each %$x) { my $n: Int = $v }}");
+    assert_eq!(codes("sub f($x: Int) { my @k = keys %$x }"), ["Unchecked"]);
+}
+
+#[test]
+fn interpolation_checks_nested_fields_and_leaves_literal_text_alone() {
+    let src = r#"sub label($x: +{ row: +{ id: Int } }): Str { "id=$x->{row}{id}" }"#;
+    valid(src);
+    let bad = src.replace("{id}", "{unknown}");
+    let report = analyze(&bad);
+    assert_eq!(report.issues()[0].code, "UnknownField");
+    assert!(bad[report.issues()[0].span.clone()].contains("unknown"));
+    valid(&bad.replace("id=$", "id=\\$"));
+    valid(&bad.replace('"', "'"));
+}

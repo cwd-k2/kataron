@@ -119,7 +119,7 @@ impl Check<'_> {
                 "aliased scalar",
             ),
             "array" | "array_deref_expression" => {
-                let base = array_base(input);
+                let base = aggregate_base(input);
                 let key = self.program.binding(base);
                 let Some(source) = self.env.get(&key) else {
                     return;

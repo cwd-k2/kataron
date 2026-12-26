@@ -2,6 +2,26 @@ use super::*;
 
 pub(super) use crate::syntax::decimal_offset;
 
+// Prefix, braced and postfix aggregate dereferences share the same operand shape.
+pub(super) fn aggregate_base(n: Expr<'_>) -> Expr<'_> {
+    if matches!(n.kind(), "array_deref_expression" | "hash_deref_expression") {
+        return n.first().unwrap_or(n);
+    }
+    let Some(base) = n.child("varname").and_then(Expr::first) else {
+        return n;
+    };
+    match base.kind() {
+        "scalar" => base,
+        "block" => match base.children().as_slice() {
+            [stmt] if stmt.kind() == "expression_statement" && stmt.children().len() == 1 => {
+                stmt.first().unwrap_or(base)
+            }
+            _ => base,
+        },
+        _ => n,
+    }
+}
+
 pub(super) fn array_slot(container: Ty, index: &str, write: bool) -> Ty {
     match container {
         Tuple(xs) | TupleRef(xs) => {
@@ -113,6 +133,33 @@ impl Check<'_> {
             node = base;
         }
     }
+    fn aggregate_root(&self, n: Expr<'_>) -> Binding {
+        let Some(base) = n.first() else {
+            return self.program.binding(n);
+        };
+        let mut root = self.element_binding(n, base);
+        let mut node = base;
+        while matches!(
+            node.kind(),
+            "hash_element_expression" | "array_element_expression"
+        ) {
+            let Some(owner) = node.first() else {
+                break;
+            };
+            root = self.element_binding(node, owner);
+            node = owner;
+        }
+        root
+    }
+
+    pub(super) fn contracted_container(&self, n: Expr<'_>) -> bool {
+        let key = match n.kind() {
+            "hash_element_expression" | "array_element_expression" => self.aggregate_root(n),
+            _ => self.program.binding(n),
+        };
+        self.binding_bound(&key).is_some()
+    }
+
     pub(super) fn element(&mut self, n: Expr<'_>, write: bool) -> Ty {
         self.subscript(n, write, false)
     }
@@ -148,18 +195,7 @@ impl Check<'_> {
                 )
             })
             .cloned();
-        let mut root = binding.clone();
-        let mut node = base;
-        while matches!(
-            node.kind(),
-            "hash_element_expression" | "array_element_expression"
-        ) {
-            let Some(owner) = node.first() else {
-                break;
-            };
-            root = self.element_binding(node, owner);
-            node = owner;
-        }
+        let root = self.aggregate_root(n);
         let flexible = self.binding_bound(&root).is_none() && self.env.contains_key(&root);
         let mut container = if binding == Binding::Named("%ENV".into()) && write {
             Hash(Box::new(Str.join(Num).join(Bool).nullable()))

@@ -47,6 +47,7 @@ pub(super) struct Resolution<'a> {
     pub retry: bool,
     pub recursive: bool,
     pub returns_digits: bool,
+    pub annotated: bool,
     pub numeric_context: bool,
     pub parameters: &'a [String],
     pub mutates: BTreeSet<usize>,
@@ -58,6 +59,7 @@ impl<'a> Resolution<'a> {
         matches!(self.target, Target::Open) && !self.retry
     }
     fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
+        self.annotated = f.annotated;
         self.returns_digits = f.returns_digits;
         self.numeric_context = !f.annotated && !f.demands.forwards_contract;
         self.mutates = writes;

@@ -5,11 +5,53 @@ use super::*;
 pub(in crate::check) use crate::types::contexts;
 
 impl Check<'_> {
+    // keys, values and each consume a container, not a flattened key/value
+    // list. In particular, evaluate the operand of %{...} in scalar context.
+    fn iteration_types(&mut self, item: Expr<'_>) -> (Ty, Ty) {
+        if matches!(item.kind(), "hash" | "hash_deref_expression") {
+            let base = aggregate_base(item);
+            let ty = if base.id() == item.id() {
+                self.read(item)
+            } else {
+                self.scalar(base)
+            };
+            return (Str, self.hash_values(item, ty));
+        }
+        match self.list_value(item) {
+            ty @ (Hash(_) | Record(_)) => (Str, self.hash_values(item, ty)),
+            Tuple(xs) => (Int, xs.into_iter().fold(Never, Ty::join)),
+            Array(t) => (Int, *t),
+            _ if matches!(item.kind(), "array" | "array_deref_expression") => (Int, Unknown),
+            _ => (Unknown, Unknown),
+        }
+    }
+
+    fn hash_values(&mut self, item: Expr<'_>, ty: Ty) -> Ty {
+        match ty {
+            Hash(t) => *t,
+            Record(fields) => fields.into_values().map(|(v, _)| v).fold(Never, Ty::join),
+            Union(arms) => arms
+                .into_iter()
+                .map(|t| self.hash_values(item, t))
+                .fold(Never, Ty::join),
+            Unknown | Object(_) | Open(..) => Unknown,
+            Never => Never,
+            other => {
+                self.out.emit(
+                    item.span(),
+                    "Unchecked",
+                    format!("cannot establish hash reference from {other}"),
+                );
+                Unknown
+            }
+        }
+    }
+
     // Only genuine scalar lvalues can be tracked across destructive operations.
     fn remove_item(&mut self, n: Expr<'_>, array: Option<Expr<'_>>, front: bool) -> Ty {
         let key = array.map_or_else(
             || Binding::Named(if n.inside_subroutine() { "@_" } else { "@ARGV" }.into()),
-            |arg| self.program.binding(array_base(arg)),
+            |arg| self.program.binding(aggregate_base(arg)),
         );
         if front && key == Binding::Named("@_".into()) {
             self.body
@@ -266,22 +308,17 @@ impl Check<'_> {
                 ))
             }
             "keys" | "values" | "each" if args.len() == 1 => {
-                let item = args[0];
-                let (key, value) = match self.list_value(item) {
-                    Hash(t) => (Str, *t),
-                    Record(fields) => (
-                        Str,
-                        fields.into_values().map(|(v, _)| v).fold(Never, Ty::join),
-                    ),
-                    Tuple(xs) => (Int, xs.into_iter().fold(Never, Ty::join)),
-                    Array(t) => (Int, *t),
-                    _ if item.kind() == "hash" => (Str, Unknown),
-                    _ if item.kind() == "array" => (Int, Unknown),
-                    _ => (Unknown, Unknown),
-                };
+                let (key, value) = self.iteration_types(args[0]);
                 Some(match name {
                     "keys" => contexts(Int, key.array()),
-                    "values" => contexts(Int, value.array()),
+                    "values" => {
+                        if matches!(value, Record(_))
+                            && self.contracted_container(aggregate_base(args[0]))
+                        {
+                            self.body.values.record_results.insert(n.id());
+                        }
+                        contexts(Int, value.array())
+                    }
                     _ => {
                         let defined = value.definitely_defined();
                         self.body

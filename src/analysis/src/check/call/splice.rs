@@ -25,7 +25,7 @@ fn range(len: usize, args: &[Expr<'_>]) -> Option<crate::Span> {
 impl Check<'_> {
     pub(super) fn splice(&mut self, site: Expr<'_>, args: &[Expr<'_>]) -> Ty {
         let source = args[0];
-        let base = array_base(source);
+        let base = aggregate_base(source);
         let key = self.program.binding(base);
         let (current, _) = self.array_target(source);
         for &arg in args.iter().take(3).skip(1) {
