@@ -58,18 +58,23 @@ impl Members<'_> {
                 field(call, annotations)
             } else if let Some(model) = frameworks.get(pkg) {
                 let name = call.get("function");
-                if (name == model.parent
-                    || name == model.compose
-                    || model.role && name == model.require)
+                if name == model.compose
+                    || model.role && name == model.require
+                    || model.modifiers.contains_key(name)
+                {
+                    if name == model.compose {
+                        constructors.entry(pkg).or_default();
+                    }
+                    compositions.insert(at);
+                    projected.insert(at);
+                    continue;
+                }
+                if name == model.parent
                     && call
                         .field("arguments")
                         .and_then(hierarchy::parents)
                         .is_some()
                 {
-                    if name == model.compose {
-                        compositions.insert(at);
-                        constructors.entry(pkg).or_default();
-                    }
                     projected.insert(at);
                     continue;
                 }

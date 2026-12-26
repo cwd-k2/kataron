@@ -13,7 +13,16 @@ pub struct Provider {
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct RoleOptions {
+    pub alias: String,
+    pub excludes: String,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Attributes {
+    pub role_options: Option<RoleOptions>,
+    // Whether the modifier replaces the result.
+    pub modifiers: BTreeMap<String, bool>,
     pub named_constraints: bool,
     pub declaration: String,
     pub parent: String,

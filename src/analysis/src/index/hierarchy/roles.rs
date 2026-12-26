@@ -6,9 +6,14 @@ use std::collections::BTreeSet;
 #[derive(Default, PartialEq)]
 pub(super) struct Role {
     pub is_role: bool,
-    pub uses: Vec<String>,
+    pub uses: Vec<application::Application>,
+    pub dynamic: bool,
+    pub sites: BTreeMap<usize, (Vec<String>, bool)>,
+    pub modifiers: BTreeMap<String, bool>,
     pub requires: Vec<String>,
 }
+
+pub(super) type Exports = BTreeMap<String, BTreeSet<(String, String)>>;
 
 impl Hierarchy {
     pub(super) fn compose(&mut self) {
@@ -18,8 +23,18 @@ impl Hierarchy {
                 if spec.is_role {
                     self.roles.insert(owner.clone());
                 }
+                if spec.dynamic {
+                    self.dynamic.insert(owner.clone());
+                }
+                if !spec.modifiers.is_empty() {
+                    self.modified.insert(owner.clone(), spec.modifiers.clone());
+                }
                 if !spec.uses.is_empty() {
-                    add(&mut edges, owner, Some(spec.uses.clone()));
+                    add(
+                        &mut edges,
+                        owner,
+                        Some(spec.uses.iter().map(|a| a.role.clone()).collect()),
+                    );
                 }
                 self.requirements
                     .entry(owner.clone())
@@ -31,6 +46,8 @@ impl Hierarchy {
             if let Some(mut order) = order::dfs(owner, &edges) {
                 order.remove(0);
                 self.composed.insert(owner.clone(), order);
+            } else {
+                self.cyclic.insert(owner.clone());
             }
         }
     }
@@ -52,6 +69,24 @@ impl Hierarchy {
         self.lineage(class).flat_map(|c| self.providers(c))
     }
 
+    pub(crate) fn modifier(&self, owner: &str, name: &str) -> Option<bool> {
+        if self.modified.is_empty() {
+            return None;
+        }
+        self.members(owner)
+            .filter_map(|c| self.modified.get(c)?.get(name).copied())
+            .reduce(|a, b| a || b)
+    }
+    pub(crate) fn modifier_site(
+        &self,
+        path: &str,
+        owner: &str,
+        node: Expr<'_>,
+    ) -> Option<(Vec<String>, bool)> {
+        let spec = self.sources.get(path)?.roles.get(owner)?;
+        spec.sites.get(&node.span().start).cloned()
+    }
+
     pub(crate) fn validate_roles(
         &self,
         owner: &str,
@@ -59,18 +94,36 @@ impl Hierarchy {
         idx: &lookup::Lookup<'_>,
         out: &mut Report,
     ) {
-        let Some(roles) = self.composed.get(owner) else {
-            out.emit(at, "RoleConflict", "cyclic or ambiguous role composition");
+        let roles = self.composed.get(owner);
+        if self.cyclic.contains(owner) {
+            out.emit(
+                at.clone(),
+                "RoleConflict",
+                "cyclic or ambiguous role composition",
+            );
             return;
-        };
-        let mut offered = BTreeSet::new();
-        for role in roles {
-            if !self.roles.contains(role) {
+        }
+        for role in std::iter::once(owner).chain(roles.into_iter().flatten().map(String::as_str)) {
+            idx.read_class(role);
+            if self.dynamic.contains(role) {
+                out.emit(
+                    at.clone(),
+                    "Unchecked",
+                    format!("unresolved composition or modifier in {role}"),
+                );
+            }
+            if role != owner && !self.roles.contains(role) {
                 out.emit(at.clone(), "Unchecked", format!("unresolved role {role}"));
                 continue;
             }
             if !self.is_role(owner) {
-                for name in self.requirements.get(role).into_iter().flatten() {
+                for name in self
+                    .requirements
+                    .get(role)
+                    .into_iter()
+                    .flatten()
+                    .chain(self.modified.get(role).into_iter().flat_map(|m| m.keys()))
+                {
                     if self.resolve(idx, owner, name).is_none() {
                         out.emit(
                             at.clone(),
@@ -80,30 +133,61 @@ impl Hierarchy {
                     }
                 }
             }
-            for name in self.role_methods.get(role).into_iter().flatten() {
-                if !offered.insert(name)
-                    && !idx.contains_key(&qualify(owner, name))
-                    && !idx.contains_key(&MemberKey::Method(owner, name).key())
-                {
-                    out.emit(
-                        at.clone(),
-                        "RoleConflict",
-                        format!("conflicting implementations of {name} in {owner}"),
-                    );
-                }
+        }
+        for (name, origins) in self.exports.get(owner).into_iter().flatten() {
+            if origins.len() > 1
+                && !idx.contains_key(&qualify(owner, name))
+                && !idx.contains_key(&MemberKey::Method(owner, name).key())
+            {
+                out.emit(
+                    at.clone(),
+                    "RoleConflict",
+                    format!("conflicting implementations of {name} in {owner}"),
+                );
             }
         }
     }
+
     pub(super) fn index_roles(&mut self, idx: &Index) {
-        for name in idx.keys() {
-            if let Some((class, method)) = MemberKey::method_parts(name)
+        let mut own = BTreeMap::<String, Exports>::new();
+        for key in idx.keys() {
+            if let Some((class, method)) = MemberKey::method_parts(key)
                 && self.is_role(class)
             {
-                self.role_methods
-                    .entry(class.to_owned())
+                own.entry(class.into())
                     .or_default()
-                    .insert(method.to_owned());
+                    .entry(method.into())
+                    .or_default()
+                    .insert((class.into(), method.into()));
             }
+        }
+        // A strict descendant has fewer reachable roles than its consumer.
+        let mut order: Vec<_> = self.composed.iter().collect();
+        order.sort_by_key(|(_, roles)| roles.len());
+        let specs: BTreeMap<_, _> = self.sources.values().flat_map(|s| s.roles.iter()).collect();
+        for (owner, _) in order {
+            let mut methods = Exports::new();
+            for edge in &specs[owner].uses {
+                if !self.is_role(&edge.role) {
+                    continue;
+                }
+                let mut provided = self.exports.get(&edge.role).cloned().unwrap_or_default();
+                if let Some(local) = own.get(&edge.role) {
+                    provided.extend(local.clone());
+                }
+                for (name, origins) in provided {
+                    if let Some(to) = edge.aliases.get(&name) {
+                        methods
+                            .entry(to.clone())
+                            .or_default()
+                            .extend(origins.iter().cloned());
+                    }
+                    if !edge.excluded.contains(&name) {
+                        methods.entry(name).or_default().extend(origins);
+                    }
+                }
+            }
+            self.exports.insert(owner.clone(), methods);
         }
     }
 

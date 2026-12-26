@@ -32,6 +32,7 @@ pub(crate) fn file(
         array_items: BTreeMap::new(),
         given: vec![],
     };
+    let mut validated = BTreeSet::new();
     for item in root.children() {
         let scoped = (item.kind() == "package_statement")
             .then(|| item.child("block"))
@@ -54,8 +55,15 @@ pub(crate) fn file(
                 && let Some(node) = n.first()
             {
                 if scope.compositions.contains(&node.span().start) {
-                    c.hierarchy
-                        .validate_roles(&c.pkg, node.span(), &c.idx, c.out);
+                    if validated.insert(c.pkg.clone()) {
+                        c.hierarchy
+                            .validate_roles(&c.pkg, node.span(), &c.idx, c.out);
+                    }
+                    if let Some((targets, replaces)) = c.hierarchy.modifier_site(path, &c.pkg, node)
+                        && let Some(body) = node.field("arguments").and_then(|a| a.list().pop())
+                    {
+                        c.check_modifier(body, targets, replaces);
+                    }
                     continue;
                 }
                 let attribute = scope.attributes.get(&node.span().start);

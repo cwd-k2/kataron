@@ -2,6 +2,7 @@
 //! No module is loaded and no class is synthesized from a method name.
 use super::*;
 use crate::Document;
+mod application;
 mod order;
 mod roles;
 use order::Algorithm;
@@ -25,7 +26,10 @@ pub(crate) struct Hierarchy {
     roles: BTreeSet<String>,
     requirements: BTreeMap<String, BTreeSet<String>>,
     composed: BTreeMap<String, Vec<String>>,
-    role_methods: BTreeMap<String, BTreeSet<String>>,
+    exports: BTreeMap<String, roles::Exports>,
+    dynamic: BTreeSet<String>,
+    cyclic: BTreeSet<String>,
+    modified: BTreeMap<String, BTreeMap<String, bool>>,
     c3: BTreeMap<String, Vec<String>>,
     order: BTreeMap<String, Vec<String>>,
 }
@@ -89,14 +93,32 @@ fn read(doc: &Document) -> Source {
             let name = call.get("function");
             if name == model.parent {
                 add(&mut edges, pkg, call.field("arguments").and_then(parents));
-            } else if (name == model.compose || model.role && name == model.require)
-                && let Some(list) = call.field("arguments").and_then(parents)
+            } else if name == model.compose
+                || model.role && name == model.require
+                || model.modifiers.contains_key(name)
             {
                 let spec = roles.entry(pkg.into()).or_default();
+                let args = call.field("arguments");
                 if name == model.compose {
-                    spec.uses.extend(list)
+                    if let Some(edges) = args.and_then(|a| application::applications(a, model)) {
+                        spec.uses.extend(edges)
+                    } else {
+                        spec.dynamic = true
+                    }
+                } else if name == model.require {
+                    if let Some(list) = args.and_then(parents) {
+                        spec.requires.extend(list)
+                    } else {
+                        spec.dynamic = true
+                    }
+                } else if let Some(names) = args.and_then(application::modifier) {
+                    spec.sites
+                        .insert(call.span().start, (names.clone(), model.modifiers[name]));
+                    for method in names {
+                        *spec.modifiers.entry(method).or_default() |= model.modifiers[name];
+                    }
                 } else {
-                    spec.requires.extend(list)
+                    spec.dynamic = true
                 }
             }
         }
@@ -283,23 +305,33 @@ impl Hierarchy {
         method: &str,
     ) -> Option<&'a Function> {
         let mut fallback = None;
-        for class in order.flat_map(|c| self.providers(c)) {
-            if let Some(f) = idx.get(&qualify(class, method)) {
-                return Some(f);
-            }
-            if let Some(f) = idx.get(&crate::index::MemberKey::Method(class, method).key()) {
-                // HashBase installs its constructor only if can('new')
-                // fails, including the entire inherited lookup.
-                if f.generated == Some(Accessor::Constructor) {
-                    fallback.get_or_insert(f);
-                    continue;
+        for owner in order {
+            idx.read_class(owner);
+            let origin = self
+                .exports
+                .get(owner)
+                .and_then(|methods| methods.get(method))
+                .filter(|set| set.len() == 1)
+                .and_then(|set| set.first());
+            let inherited = origin.map(|(class, name)| (class.as_str(), name.as_str()));
+            for (class, method) in std::iter::once((owner, method)).chain(inherited) {
+                if let Some(f) = idx.get(&qualify(class, method)) {
+                    return Some(f);
                 }
-                if let Some(Accessor::Group(provider)) = &f.generated
-                    && !self.lineage(class).any(|c| c == provider)
-                {
-                    continue;
+                if let Some(f) = idx.get(&crate::index::MemberKey::Method(class, method).key()) {
+                    // HashBase installs its constructor only if can('new')
+                    // fails, including the entire inherited lookup.
+                    if f.generated == Some(Accessor::Constructor) {
+                        fallback.get_or_insert(f);
+                        continue;
+                    }
+                    if let Some(Accessor::Group(provider)) = &f.generated
+                        && !self.lineage(class).any(|c| c == provider)
+                    {
+                        continue;
+                    }
+                    return Some(f);
                 }
-                return Some(f);
             }
         }
         fallback

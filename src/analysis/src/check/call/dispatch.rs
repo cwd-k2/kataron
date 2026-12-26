@@ -300,6 +300,19 @@ impl Check<'_> {
         if matches!(f.generated, Some(Property | Read | Write)) && mutates.contains(&0) {
             self.observe(call.site, call.name, &Effects::label("State"));
         }
+        if let Some(replaces) = owner.and_then(|cls| self.hierarchy.modifier(cls, call.name)) {
+            sig.effects = None;
+            mutates.extend(0..sig.args.len());
+            if replaces {
+                sig.ret = Unknown;
+                instance = None;
+                self.out.emit(
+                    call.site.span(),
+                    "Unchecked",
+                    "modifier may replace method result",
+                );
+            }
+        }
         let instance = match instance {
             Some(Instance::Invocant) if self.dynamic_receiver(*receiver) => {
                 Some(Instance::Invocant)

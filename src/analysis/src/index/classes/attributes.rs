@@ -63,7 +63,7 @@ pub(super) fn literal_attr<'a>(
     if !pairs.len().is_multiple_of(2) {
         return None;
     }
-    let options = pairs.chunks_exact(2).map(|pair| {
+    let options = pairs.as_chunks::<2>().0.iter().map(|pair| {
         let site = pair[1];
         Some(providers::attributes::OptionValue {
             key: extension::literal(pair[0])?,
