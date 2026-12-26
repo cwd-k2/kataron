@@ -42,6 +42,7 @@ pub(crate) fn value(
         body: Body::default(),
         out: &mut out,
         depth: 0,
+        unary_sites: Default::default(),
         array_items: Default::default(),
         given: vec![],
     };

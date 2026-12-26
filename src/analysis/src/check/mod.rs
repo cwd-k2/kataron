@@ -35,7 +35,7 @@ pub(crate) use refinement::decide;
 
 use crate::{
     Location, Report, Symbol,
-    index::{self, Index, qualify},
+    index::{self, Index, NumericUse, qualify},
     ir::{Binding, Op, Program},
     syntax::Expr,
     types::{Bindings, Effects, Names, Ty, Ty::*, Verdict},
@@ -77,6 +77,8 @@ struct Check<'a> {
     body: Body,
     out: &'a mut Report,
     depth: usize,
+    // Sites split by the enclosing list during this file check.
+    unary_sites: BTreeSet<usize>,
     array_items: BTreeMap<usize, Ty>,
     given: Vec<crate::types::Judgment>,
 }

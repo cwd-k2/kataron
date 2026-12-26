@@ -20,8 +20,8 @@ impl Catalog {
     pub fn topic_block(&self, key: &str) -> Option<TopicBlock> {
         self.topic_blocks.get(key).copied()
     }
-    pub fn scalar_prototype(&self, key: &str) -> bool {
-        self.scalar_prototypes.contains(key)
+    pub fn scalar_input(&self, key: &str) -> Option<ScalarInput> {
+        self.scalar_inputs.get(key).copied()
     }
     pub fn model(&self, key: &str, method: bool) -> Option<Model> {
         let entries = if method {

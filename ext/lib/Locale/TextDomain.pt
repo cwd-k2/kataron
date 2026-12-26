@@ -1,0 +1,13 @@
+package Locale::TextDomain;
+our @EXPORT = qw(__ __x __n __nx __xn __p __px __np __npx);
+# Message domains and lookup directories are configuration, not export names.
+# Restrict interpolation to plain text, numbers and absent values.
+sub __[IO | State | Exn]($message: Str): Str;
+sub __x[IO | State | Exn]($message: Str, @values: Str | Num | Undef): Str;
+sub __n[IO | State | Exn]($one: Str, $many: Str, $count: Int): Str;
+sub __nx[IO | State | Exn]($one: Str, $many: Str, $count: Int, @values: Str | Num | Undef): Str;
+sub __xn[IO | State | Exn]($one: Str, $many: Str, $count: Int, @values: Str | Num | Undef): Str;
+sub __p[IO | State | Exn]($context: Str, $message: Str): Str;
+sub __px[IO | State | Exn]($context: Str, $message: Str, @values: Str | Num | Undef): Str;
+sub __np[IO | State | Exn]($context: Str, $one: Str, $many: Str, $count: Int): Str;
+sub __npx[IO | State | Exn]($context: Str, $one: Str, $many: Str, $count: Int, @values: Str | Num | Undef): Str;

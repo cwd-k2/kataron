@@ -75,7 +75,7 @@ fn collect(h: &Hir, required: bool, slots: &mut Vec<Slot>) {
             let mut slot = Slot::implicit(if required { Str } else { Str.nullable() });
             slot.numeric = decimal(&c.sub);
             if slot.numeric {
-                slot.relation = Relation::Digits;
+                slot.relation = Relation::NumericIfNonempty;
             }
             // Capture indices follow opening parentheses, including nested groups.
             slots.push(slot);

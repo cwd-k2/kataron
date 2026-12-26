@@ -255,19 +255,52 @@ pub struct ImportArguments<'a> {
     // evaluation of a dynamic import argument.
     pub replaceable: Option<crate::Span>,
 }
+/// Perl passes only the list following a possible VERSION to import().
+/// Keep the version outside any span the emitter can rewrite.
+pub(crate) fn import_values(n: Expr<'_>) -> Vec<Expr<'_>> {
+    let skip = 1 + usize::from(n.field("version").is_some());
+    let mut args = n.children();
+    args.drain(..skip.min(args.len()));
+    args
+}
+
 pub fn import_arguments(n: Expr<'_>) -> Option<ImportArguments<'_>> {
-    // Pragmas take options, not names exported into the caller.
-    if matches!(
-        n.get("module"),
-        "parent" | "base" | "feature" | "warnings" | "strict" | "lib" | "mro"
-    ) {
-        return Some(ImportArguments {
+    let opaque = || {
+        Some(ImportArguments {
             names: vec![],
             replaceable: None,
-        });
+        })
+    };
+    // An unimport request must never introduce new bindings.
+    if n.text().starts_with("no")
+        || matches!(
+            n.get("module"),
+            "parent" | "base" | "feature" | "warnings" | "strict" | "lib" | "mro"
+        )
+    {
+        return opaque();
     }
-    let args = n.children();
-    let values = args.get(1..).unwrap_or_default();
+    let values = import_values(n);
+    if kataron_models::providers::PROVIDERS
+        .configured_defaults
+        .contains(n.get("module"))
+    {
+        // A nonempty literal configuration invokes import with the default
+        // export set. Never interpret a domain or directory as a symbol.
+        let mut payload = values.iter().flat_map(|v| v.list()).peekable();
+        if values.is_empty() {
+            return None;
+        }
+        if payload.peek().is_none()
+            || !payload.all(|arg| {
+                literal(arg).is_some()
+                    || arg.kind() == "quoted_word_list" && !arg.get("content").trim().is_empty()
+            })
+        {
+            return opaque();
+        }
+        return None;
+    }
     let mut replaceable = Some(values.first()?.span().start..values.last()?.span().end);
     let mut names = vec![];
     for arg in values.iter().flat_map(|v| v.list()) {

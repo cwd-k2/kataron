@@ -121,8 +121,8 @@ impl Check<'_> {
         {
             slot.numeric = true;
         }
-        // Capturing zero or more digits also allows an empty string.
-        // Only the nonempty path can use the text as a number.
+        // A capture or a callee may return no text. Consume conditional
+        // numeric evidence only after excluding the empty string.
         if matches!((cond.get("operator"), truth), ("eq", false) | ("ne", true))
             && let Some(left) = cond.field("left")
             && let Some(right) = cond.field("right")
@@ -131,7 +131,7 @@ impl Check<'_> {
                 if var.kind() == "scalar"
                     && crate::extension::literal(text) == Some("")
                     && let Some(slot) = self.env.get_mut(&self.program.binding(var))
-                    && slot.relation == Relation::Digits
+                    && slot.relation == Relation::NumericIfNonempty
                 {
                     slot.numeric = true;
                     slot.current = slot.current.defined();

@@ -664,3 +664,26 @@ fn batch_remembers_invalid_interface_text_and_deletes_old_exports() {
         assert!(!s.rechecked().contains("other"));
     }
 }
+
+#[test]
+fn same_string_signature_can_lose_numeric_evidence() {
+    let mut w = kataron::Workspace::default();
+    w.insert("cost.pm", "package Cost; sub rate { '1.25' }".into());
+    w.insert("bill.pl", "my $total=Cost::rate() * 3;".into());
+    w.insert("other.pm", "package Other; sub v {42}".into());
+    let mut state = w.snapshot();
+    assert!(state.reports()["bill.pl"].issues().is_empty());
+    for (value, bad) in [("free", true), ("1.25", false)] {
+        w.insert("cost.pm", format!("package Cost; sub rate {{ '{value}' }}"));
+        state.update(&w, "cost.pm");
+        assert_eq!(state.reports(), &w.analyze());
+        assert!(!state.rechecked().contains("other.pm"));
+        assert_eq!(
+            state.reports()["bill.pl"]
+                .issues()
+                .iter()
+                .any(|d| d.code == "TypeMismatch"),
+            bad
+        );
+    }
+}

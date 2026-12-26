@@ -157,7 +157,7 @@ pub(crate) fn link<'a>(
                 Function {
                     demands: Default::default(),
                     result_source: None,
-                    returns_digits: false,
+                    numeric_result: Default::default(),
                     generated: None,
                     instance: dynamic.then_some(Instance::Invocant),
                     widened: false,

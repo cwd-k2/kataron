@@ -60,3 +60,19 @@ With an existing Git checkout containing the pinned commit, run `perl tools/bin/
 ## Historical CI evidence
 
 The [acceptance run](https://github.com/cwd-k2/kataron/actions/runs/52014408993) executed both jobs on the dedicated branch. The application job passed 7,896 tests in 52 files in 20 seconds. The static job reproduced 27 mismatches, 17 unknown fields and 2,216 unchecked sites. The shared edit added five missing methods and repair restored the initial result. The fresh comparisons passed with 40 files rechecked per edit, 897 ms cold and 699 ms edit p95. Strict checking exited 1, leaving the workflow red and the report available as an artifact.
+
+## Local inference and interface comparison
+
+The same pinned sources were checked with project rules disabled. For the last row, append `ext/lib/Locale/TextDomain.pt` to the strict command above. This adds one declaration file. No Sqitch source, acceptance threshold or diagnostic filter changed.
+
+| Inputs | TypeMismatch | UnknownField | Unchecked | Types with Any or Unchecked / all |
+| --- | ---: | ---: | ---: | ---: |
+| Previous plain source | 27 | 17 | 2,216 | 2,693 / 3,326 |
+| Current plain source | 16 | 0 | 2,216 | 2,693 / 3,326 |
+| Current with localization declarations | 19 | 0 | 2,116 | 2,629 / 3,336 |
+
+All three strict runs exited 1. Restoring the comma tail after imported unary calls recovered missing hash fields. Conditional array removal, undefined counters and numeric return evidence account for the other eleven changes. The remaining sixteen arithmetic sites include nullable file ages, database versions, split fields and a hash lookup. The optional profile exposes two reference arguments to interpolation and a Num passed to an Int count. Its coverage remains limited to the supported value types.
+
+In the local gate the shared edit introduced five missing methods, repair restored the baseline and both snapshots agreed with fresh analysis. Cold analysis took 855 ms, edit p95 was 868 ms, each edit checked 40 files and peak RSS was 64,492 KiB. A [separate timing run](../reviews/local.md#local-release-measurements) illustrates host variation.
+
+The latest application suite failed in t/sqlite.t. The repeat deploy at t/lib/DBIEngineTest.pm line 1780 hit the SQLite unique key on events.change_id and events.committed_at. The same failure occurred in the pristine checkout running prove without Kataron. The timestamp has millisecond resolution and repeated inserts for one change can collide. The harness counted 7,896 tests in 52 files but the SQLite process exited 255 without a final plan. Earlier successful runs do not clear this failure. The runner retains the strict JSON and reports failure. External database servers were unavailable.

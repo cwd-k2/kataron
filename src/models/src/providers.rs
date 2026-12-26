@@ -33,6 +33,8 @@ pub struct Attributes {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Providers {
+    /// Literal arguments configure these providers without naming exports.
+    pub configured_defaults: std::collections::BTreeSet<String>,
     pub attributes: BTreeMap<String, Attributes>,
     pub objects: BTreeMap<String, Provider>,
     pub hash_base: Vec<String>,

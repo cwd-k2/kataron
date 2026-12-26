@@ -269,3 +269,98 @@ fn removing_from_an_undefined_lexical_vivifies_only_a_writable_reference() {
         }
     }
 }
+
+#[test]
+fn removing_from_conditional_references_joins_values_and_storage_separately() {
+    for op in ["shift", "pop"] {
+        let r = check(&format!(
+            "my $r; my $copy=$r; my $first=rand() // {op} @$r; my $item={op} @$r; my $rest=$r; my $old=$copy;"
+        ));
+        assert!(r.issues().is_empty(), "{op}: {:?}", r.issues());
+        for (name, ty) in [
+            ("$old", "Undef"),
+            ("$item", "Undef"),
+            ("$rest", "TupleRef<>"),
+        ] {
+            assert!(
+                r.symbols()
+                    .iter()
+                    .any(|s| s.declaration && s.name == name && s.notation() == ty),
+                "{name}: {:?}",
+                r.symbols()
+            );
+        }
+        let r = check(&format!(
+            "my $r=rand() ? [1,'end'] : undef; my $item={op} @$r; my $rest=$r;"
+        ));
+        assert!(r.issues().is_empty(), "{op}: {:?}", r.issues());
+        assert!(
+            r.symbols()
+                .iter()
+                .any(|s| s.name == "$rest" && s.ty.definitely_defined())
+        );
+        let r = check(&format!("my $r=rand() ? 'oops' : undef; {op} @$r;"));
+        assert!(r.issues().iter().any(|d| d.code == "TypeMismatch"));
+    }
+}
+
+#[test]
+fn an_unset_postfix_counter_returns_zero_only_for_increment() {
+    let r = check(
+        "my $i; my $j; my $k; my $l; my $a=$i++; my $b=$j--; my $c=++$k; my $d=--$l; my $x=rand() ? 1 : undef; my $e=$x++; my $v=$j;",
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, ty) in [
+        ("$a", "Int"),
+        ("$b", "Undef"),
+        ("$c", "Int"),
+        ("$d", "Int"),
+        ("$e", "Int"),
+        ("$v", "Int"),
+    ] {
+        assert!(
+            r.symbols()
+                .iter()
+                .any(|s| s.declaration && s.name == name && s.notation() == ty),
+            "{name}: {:?}",
+            r.symbols()
+        );
+    }
+}
+
+#[test]
+fn numeric_result_facts_keep_storage_and_unaudited_paths_distinct() {
+    let r = check(
+        r#"
+package Stamp;
+use constant release => '1.25';
+sub current {my $self=shift; my $v=$self->release; return $v >= 1}
+sub parse {my ($major) = $_[0] =~ /^([0-9]+)/; return $major || 0;}
+sub check {my $x=parse('23'); return $x < 2;}
+"#,
+    );
+    assert!(
+        !r.issues().iter().any(|d| d.code == "TypeMismatch"),
+        "{:?}",
+        r.issues()
+    );
+    assert!(
+        r.symbols()
+            .iter()
+            .any(|s| s.name == "$v" && s.notation() == "Str")
+    );
+    for bad in [
+        "sub value { if(rand()){return 'x'} return '1.25' } my $n=value()+1;",
+        "sub value { if(rand()){return undef} return '12' } my $n=value()+1;",
+        "sub value { '12' } my $n: Int=value();",
+        "sub value { '12' } my $n=value(); $n='bad'; my $x=$n+1;",
+        "sub value { my ($part)=$_[0]=~/(.*)/; $part || 0 } my $x=value('bad')+1;",
+    ] {
+        let r = check(bad);
+        assert!(
+            r.issues().iter().any(|d| d.code == "TypeMismatch"),
+            "{bad}: {:?}",
+            r.issues()
+        );
+    }
+}

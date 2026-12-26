@@ -37,9 +37,7 @@ pub(super) fn literal(text: &str) -> Ty {
     }
 }
 
-fn numeric_literal(text: &str) -> bool {
-    text.trim().parse::<f64>().is_ok()
-}
+use crate::source::numeric_literal;
 
 impl Check<'_> {
     // Only a fixed prefix has a known correspondence to the target slots.
@@ -58,7 +56,7 @@ impl Check<'_> {
     }
 
     pub(in crate::check) fn numeric_text(&self, n: Expr<'_>) -> bool {
-        if n.text() == r#""$]""# {
+        if self.call_numeric(n) == NumericUse::Always || n.text() == r#""$]""# {
             return true;
         }
         if n.kind() == "scalar" {

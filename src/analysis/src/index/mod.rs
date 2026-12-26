@@ -60,11 +60,21 @@ pub(crate) struct Demands {
     pub calls: std::collections::BTreeSet<Demand>,
     pub numeric: std::collections::BTreeSet<(Tag, usize)>,
 }
+/// Ordered by strength so the minimum is the evidence shared at a join.
+/// This supports arithmetic, never a subtype judgment or runtime elision.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum NumericUse {
+    #[default]
+    Unknown,
+    IfNonempty,
+    Always,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Function {
     pub demands: Demands,
     pub result_source: Option<ResultSource>,
-    pub returns_digits: bool,
+    pub numeric_result: NumericUse,
     pub generated: Option<Accessor>,
     pub instance: Option<Instance>,
     pub widened: bool,

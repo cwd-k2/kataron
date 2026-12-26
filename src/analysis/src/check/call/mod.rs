@@ -13,7 +13,9 @@ mod io;
 mod library;
 mod named;
 mod projection;
+mod prototypes;
 mod provider;
+mod removal;
 mod resolve;
 mod special;
 mod splice;
@@ -79,6 +81,13 @@ impl Check<'_> {
             parsed = n.field("arguments").map_or_else(Vec::new, Expr::list);
             &parsed
         };
+        let nodes = if self.unary_sites.contains(&n.id()) {
+            &nodes[..1]
+        } else {
+            nodes
+        };
+        let expanded = self.expand_unary_tail(nodes);
+        let nodes = expanded.as_deref().unwrap_or(nodes);
         let call = Call {
             site: n,
             name,
@@ -139,11 +148,10 @@ impl Check<'_> {
         }
         // A method or a source override does not inherit a Perl prototype.
         plan.scalar_first = kind == Kind::Function
-            && plan.is_open()
             && plan
                 .key
                 .as_deref()
-                .is_some_and(|key| self.catalog.scalar_prototype(key));
+                .is_some_and(|key| self.scalar_input(key).is_some());
         let Some(positions) = self.arguments(
             name,
             nodes,
@@ -169,11 +177,11 @@ impl Check<'_> {
             return Unknown;
         }
         if matches!(positions, Positions::Exact) {
-            if plan.returns_digits {
+            if plan.numeric_result != NumericUse::Unknown {
                 self.body
                     .tests
-                    .digit_calls
-                    .insert((n.span().start, n.span().end));
+                    .numeric_calls
+                    .insert((n.span().start, n.span().end), plan.numeric_result);
             }
             self.specialize_result(call, &mut plan, &args);
             if plan.open_class_result

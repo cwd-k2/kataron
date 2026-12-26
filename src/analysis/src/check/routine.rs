@@ -85,9 +85,11 @@ impl Check<'_> {
                 .result_paths
                 .insert(name.span().start, path.label());
         }
-        f.returns_digits = !f.annotated
-            && self.body.result.digits == Some(true)
-            && lists::scalar_projection(f.sig.ret.clone()).defined() == Str;
+        f.numeric_result = if !f.annotated && matches!(f.sig.ret, Str | Union(_)) {
+            self.body.result.numeric
+        } else {
+            NumericUse::Unknown
+        };
         let bound = f.sig.effects.as_ref().filter(|_| f.explicit_effects);
         self.check_effects(name, id, bound);
         if !f.explicit_effects {

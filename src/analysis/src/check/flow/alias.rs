@@ -18,10 +18,14 @@ impl Check<'_> {
         let Some(slot) = self.env.get(&key) else {
             return;
         };
-        if !matches!(
-            slot.current,
-            ScalarRef(_) | Record(_) | Open(..) | Array(_) | Hash(_) | TupleRef(_)
-        ) {
+        let optional_array = matches!(&slot.current, Union(arms)
+            if arms.iter().all(|arm| matches!(arm, Array(_) | TupleRef(_) | Undef)));
+        if !optional_array
+            && !matches!(
+                slot.current,
+                ScalarRef(_) | Record(_) | Open(..) | Array(_) | Hash(_) | TupleRef(_)
+            )
+        {
             return;
         }
         let from = if rhs.kind() == "refgen_expression" {

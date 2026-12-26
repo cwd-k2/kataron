@@ -66,7 +66,7 @@ pub(super) struct Predicates {
     // Successful list assignment removes end-of-iteration padding only.
     pub(super) each_value_defined: BTreeMap<usize, bool>,
     pub(super) numeric_tests: BTreeSet<usize>,
-    pub(super) digit_calls: BTreeSet<(usize, usize)>,
+    pub(super) numeric_calls: BTreeMap<(usize, usize), NumericUse>,
     pub(super) version_calls: BTreeSet<(usize, usize)>,
     pub(super) isa_tests: BTreeMap<usize, String>,
     pub(super) conditional_input: Option<index::Tag>,

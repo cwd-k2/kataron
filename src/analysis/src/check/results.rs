@@ -5,7 +5,7 @@ use super::*;
 pub(super) struct Results {
     returns: Vec<Ty>,
     scalar_exit: Option<Ty>,
-    pub(super) digits: Option<bool>,
+    pub(super) numeric: NumericUse,
     pub(super) contextual: bool,
     pub(super) expected: Option<Ty>,
     pub(super) path: Option<index::Projection>,
@@ -19,16 +19,18 @@ impl Results {
         ty: &Ty,
         path: Option<index::Projection>,
         class: Option<index::Instance>,
-        digits: Option<bool>,
+        numeric: NumericUse,
     ) {
         let first = self.returns.iter().all(|t| *t == Never);
         self.returns.push(ty.clone());
         if *ty == Never {
             return;
         }
-        if let Some(digits) = digits {
-            self.digits = Some(self.digits.unwrap_or(true) && digits);
-        }
+        self.numeric = if first {
+            numeric
+        } else {
+            self.numeric.min(numeric)
+        };
         if first {
             self.path = path;
             self.class = class;

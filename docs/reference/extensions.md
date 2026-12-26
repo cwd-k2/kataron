@@ -94,6 +94,9 @@ Check a client from the repository root with `kataron check --strict --types -Ie
 | Mojo::Util | Mojolicious 9.55 | Selected text, escaping, naming, comparison and time functions |
 | Module::Runtime | 0.018 | Module names, specifications, file names and loading helpers |
 | DBI, DBI::db, DBI::st | DBI 1.656 | Connection, statement preparation and single-row reads in scalar, list and void context |
+| Locale::TextDomain | libintl-perl 1.35 | Singular, plural and contextual translation with selected interpolation values |
+
+The localization profile accepts text, numbers and undef for interpolation. It does not check placeholder names or pairing and excludes object and reference interpolation. Calls retain IO, State and Exn. The model supplies argument grouping for bare `__` and scalar context for the first argument of `__x`. The optional declaration supplies the result types.
 
 The [database profile](../audit/database.md) assumes numeric, text and NULL columns. Use `kataron check --strict --types -Iext/lib tests/fixtures/ext/database.pl`. Check the connection before dereferencing it. A scalar result may be undefined even when the call succeeded. The profile keeps IO, state and possible exceptions visible, including when the result is ignored.
 
@@ -188,7 +191,7 @@ The runner packages literal local dependencies and loads them in Perl's usual or
 
 ## Standard library calls
 
-The checker uses the import defaults and qualified call models in [the call catalog](https://github.com/cwd-k2/kataron/tree/main/ext/models). A local contract takes precedence. An explicit empty import list disables the implicit exports.
+The checker uses the import defaults and qualified call models in [the call catalog](https://github.com/cwd-k2/kataron/tree/main/ext/models). A local contract takes precedence. An explicit empty import list disables the implicit exports. A leading module version stays outside the export list and survives emission. For example, `use Shop 1.20` requests defaults and `use Shop 1.20 ()` suppresses them. A `no` statement introduces no exports. Modules in `configured_defaults` in the provider catalog can supply defaults when passed nonempty literal configuration such as a message domain. Computed configuration gives no such evidence. The checker never calls the module's import routine.
 
 - Imported `List::Util` block calls bind `$_` to a list element. `first` can return the element or `Undef`. `any`, `all`, `none` and `notall` return `Bool`. The analyzer propagates effects and possible writes through scalar, array and element inputs. A block can run zero times. Dynamic prototypes, arbitrary lvalue functions and exact short-circuit positions are outside this model.
 - `Getopt::Long` supports literal GetOptions specifications with scalar destinations. A destination retains its earlier alternative when the option can be absent. Aliases share one value type. Callback, collection and computed forms may remain unchecked.

@@ -466,6 +466,7 @@ impl Check<'_> {
     // A literal hash and a reference to a lexical hash expose the same
     // known fields. Still visit every expression when a key is dynamic.
     fn record(&mut self, items: Vec<Expr<'_>>) -> Ty {
+        let items = self.expand_unary_tail(&items).unwrap_or(items);
         let mut fields = crate::types::Fields::new();
         let mut items = items.as_slice();
         let mut tail = None;

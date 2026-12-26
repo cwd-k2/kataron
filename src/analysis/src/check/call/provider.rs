@@ -14,7 +14,7 @@ impl Check<'_> {
         if model.modeled {
             plan.interface = None;
             plan.result_source = None;
-            plan.returns_digits = false;
+            plan.numeric_result = NumericUse::Unknown;
             if typed.is_none() {
                 plan.numeric_context = false;
             }

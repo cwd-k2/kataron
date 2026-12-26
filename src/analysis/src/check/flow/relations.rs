@@ -33,7 +33,7 @@ pub(in crate::check) enum Relation {
     MinLength(usize, Option<isize>),
     Accumulator,
     DecimalPart,
-    Digits,
+    NumericIfNonempty,
 }
 impl Check<'_> {
     pub(in crate::check) fn id_of(&self, n: Expr<'_>) -> Option<usize> {
@@ -68,20 +68,53 @@ impl Check<'_> {
             }
         }
     }
-    pub(in crate::check) fn digit_string(&self, node: Expr<'_>) -> bool {
+    pub(in crate::check) fn call_numeric(&self, n: Expr<'_>) -> NumericUse {
         self.body
             .tests
-            .digit_calls
-            .contains(&(node.span().start, node.span().end))
-            || node.kind() == "scalar"
-                && self
-                    .env
-                    .get(&self.program.binding(node))
-                    .is_some_and(|s| s.relation == Relation::Digits)
+            .numeric_calls
+            .get(&(n.span().start, n.span().end))
+            .copied()
+            .unwrap_or_default()
     }
+
+    fn numeric_evidence(&self, n: Expr<'_>) -> NumericUse {
+        if n.kind() == "number"
+            || crate::extension::literal(n).is_some_and(crate::source::numeric_literal)
+        {
+            return NumericUse::Always;
+        }
+        if n.kind() == "scalar"
+            && let Some(slot) = self.env.get(&self.program.binding(n))
+        {
+            if matches!(slot.current, Int | Num) {
+                return NumericUse::Always;
+            }
+            if slot.relation == Relation::NumericIfNonempty
+                || slot.numeric && slot.current.defined() == Str
+            {
+                return NumericUse::IfNonempty;
+            }
+        }
+        self.call_numeric(n)
+    }
+
+    pub(in crate::check) fn return_numeric(&self, n: Expr<'_>) -> NumericUse {
+        // The left operand contributes only on the true edge of ||.
+        // Defined-or also admits an empty string and cannot use this rule.
+        if matches!(n.get("operator"), "||" | "or")
+            && let (Some(left), Some(right)) = (n.field("left"), n.field("right"))
+            && self.numeric_evidence(left) >= NumericUse::IfNonempty
+        {
+            return self.numeric_evidence(right);
+        }
+        self.numeric_evidence(n)
+    }
+
     pub(in crate::check) fn relate(&mut self, var: Expr<'_>, rhs: Expr<'_>) {
         let relation = match (var.kind(), rhs.get("operator")) {
-            ("scalar", _) if self.digit_string(rhs) => Some(Relation::Digits),
+            ("scalar", _) if self.numeric_evidence(rhs) == NumericUse::IfNonempty => {
+                Some(Relation::NumericIfNonempty)
+            }
             ("array", "x")
                 if lists::spread_node(rhs)
                     && rhs.field("left").is_some_and(|l| l.list().len() == 1) =>

@@ -1022,3 +1022,163 @@ fn immutable_catalog_installs_and_updates_offline() {
     assert!(check().status.success());
     fs::remove_dir_all(tmp).unwrap();
 }
+
+#[test]
+fn version_and_configuration_are_not_export_requests() {
+    let mut w = Workspace::default();
+    w.insert("Shop/Catalog.pt", API.into());
+    w.insert(
+        "Locale/TextDomain.pt",
+        include_str!("../ext/lib/Locale/TextDomain.pt").into(),
+    );
+    for (path, src) in [
+        (
+            "version.pl",
+            "use Shop::Catalog 1.20; my $a=product(3)->{price};",
+        ),
+        (
+            "named.pl",
+            "use Shop::Catalog v1.2.3 qw(lookup); my $a=lookup(1);",
+        ),
+        (
+            "domain.pl",
+            "use Locale::TextDomain 1.20 qw(Orders-UI); my $a=__x('Hi {user}', user=>'Lin');",
+        ),
+        (
+            "dirs.pl",
+            "use Locale::TextDomain 'Shop', './catalog'; my $a=__n('one','many',2);",
+        ),
+        (
+            "off.pl",
+            "use Locale::TextDomain 1.20 (); my $a=__('test');",
+        ),
+        ("disabled.pl", "no Locale::TextDomain; my $a=__('test');"),
+        ("empty.pl", "use Locale::TextDomain qw(); my $a=__('test');"),
+        (
+            "dynamic.pl",
+            "use Locale::TextDomain get_domain(); my $a=__('test');",
+        ),
+        (
+            "error.pl",
+            "use Locale::TextDomain 'Shop'; my $a=__n('one','many',[]);",
+        ),
+        (
+            "effects.pl",
+            "use Locale::TextDomain 'Shop'; sub label[Pure](): Str { __('test') }",
+        ),
+    ] {
+        w.insert(path, src.into());
+    }
+    let reports = w.analyze();
+    for path in [
+        "Locale/TextDomain.pt",
+        "version.pl",
+        "named.pl",
+        "domain.pl",
+        "dirs.pl",
+    ] {
+        assert!(
+            reports[path].issues().is_empty(),
+            "{path}: {:?}",
+            reports[path].issues()
+        );
+    }
+    inferred(&reports["version.pl"], "$a", "Int");
+    inferred(&reports["domain.pl"], "$a", "Str");
+    for (path, code) in [
+        ("off.pl", "Unchecked"),
+        ("empty.pl", "Unchecked"),
+        ("disabled.pl", "Unchecked"),
+        ("dynamic.pl", "Unchecked"),
+        ("error.pl", "TypeMismatch"),
+        ("effects.pl", "EffectMismatch"),
+    ] {
+        assert!(
+            reports[path].issues().iter().any(|d| d.code == code),
+            "{path}: {:?}",
+            reports[path].issues()
+        );
+    }
+}
+
+#[test]
+fn unary_imports_leave_later_list_items_with_the_caller() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Locale/TextDomain.pt",
+        include_str!("../ext/lib/Locale/TextDomain.pt").into(),
+    );
+    w.insert(
+        "ui.pl",
+        r#"
+use Locale::TextDomain qw(Orders);
+my %labels=(add=>__ 'Add', edit=>' '. __ 'Edit', remove=>__ 'Remove', count=>3);
+my $name=$labels{edit};
+my $count=$labels{count};
+sub pair($text: Str, $id: Int): Int { $id }
+my $ok=pair(__ 'Close', 2);
+my ($label,$number)=(__ 'Open', 8);
+"#
+        .into(),
+    );
+    w.insert(
+        "bad.pl",
+        r#"
+package Bad;
+use Locale::TextDomain 'Orders';
+sub pair($text: Str, $id: Int): Int { $id }
+my $wrong=pair(__ 'Close', []);
+my $bad=__('Open', 8);
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let r = &reports["ui.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, expected) in [
+        ("$name", "Str"),
+        ("$count", "Int"),
+        ("$ok", "Int"),
+        ("$label", "Str"),
+        ("$number", "Int"),
+    ] {
+        inferred(r, name, expected);
+    }
+    assert_eq!(
+        reports["bad.pl"]
+            .issues()
+            .iter()
+            .map(|d| d.code)
+            .collect::<Vec<_>>(),
+        ["TypeMismatch", "ArityMismatch"]
+    );
+}
+
+#[test]
+fn version_is_outside_the_rewrite_span_and_providers_are_reversible() {
+    let doc = kataron::Document::new("use Shop::Catalog 1.20 qw(Item product);".into());
+    let args = kataron::source::import_arguments(doc.root().first().unwrap()).unwrap();
+    assert_eq!(&doc.text[args.replaceable.unwrap()], "qw(Item product)");
+    let mut w = Workspace::default();
+    w.insert(
+        "client.pl",
+        "use Locale::TextDomain 'Shop'; my $text=__('message');".into(),
+    );
+    let mut snap = w.snapshot();
+    let original = snap.reports().clone();
+    for enable in [true, false, true] {
+        let file = "Locale/TextDomain.pt";
+        if enable {
+            w.insert(file, include_str!("../ext/lib/Locale/TextDomain.pt").into());
+        } else {
+            w.docs.remove(file);
+        }
+        snap.update(&w, file);
+        assert_eq!(snap.reports(), &w.analyze());
+        if enable {
+            inferred(&snap.reports()["client.pl"], "$text", "Str");
+        } else {
+            assert_eq!(snap.reports(), &original);
+        }
+    }
+}

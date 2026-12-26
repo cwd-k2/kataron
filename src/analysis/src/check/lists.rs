@@ -341,6 +341,7 @@ impl Check<'_> {
         }
     }
     pub(super) fn sequence(&mut self, nodes: Vec<Expr<'_>>) -> Ty {
+        let nodes = self.expand_unary_tail(&nodes).unwrap_or(nodes);
         let mut slots = vec![];
         let mut spread = Never;
         let single = nodes.len() == 1;

@@ -316,7 +316,7 @@ flowchart TD
     F["Library model"]
     G["Project rule"]
     H["Open target"]
-    I["Arguments and context"]
+    I["Prototype-aware arguments and context"]
     J["Effects and writes"]
     K["Return or diagnostic"]
     A --> B
@@ -339,7 +339,7 @@ flowchart TD
     J --> K
 ```
 
-`src/analysis/src/check/call/mod.rs` · `src/analysis/src/check/call/resolve.rs` · `src/analysis/src/check/call/apply.rs` · `src/analysis/src/check/call/arguments.rs` · `src/analysis/src/check/call/fallback.rs`
+`src/analysis/src/check/call/mod.rs` · `src/analysis/src/check/call/resolve.rs` · `src/analysis/src/check/call/apply.rs` · `src/analysis/src/check/call/arguments.rs` · `src/analysis/src/check/call/fallback.rs` · `src/analysis/src/check/call/prototypes.rs` · `src/analysis/src/check/call/removal.rs`
 
 ## 11 · Union narrowing and matching
 

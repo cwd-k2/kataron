@@ -21,6 +21,31 @@ fn names(arg: Expr<'_>) -> Vec<(&str, crate::Span)> {
         .map(|s| vec![(s, arg.span())])
         .unwrap_or_default()
 }
+fn literal_constant<'a>(path: &str, n: Expr<'a>) -> Option<(&'a str, Function)> {
+    let values = n.children().get(1)?.list();
+    let [key, value] = values.as_slice() else {
+        return None;
+    };
+    let name = extension::literal(*key).filter(|s| crate::source::identifier(s))?;
+    let mut f = objects::binding(path, key.span());
+    f.minimum = 0;
+    f.sig.ret = match value.kind() {
+        "number" if value.text().parse::<i64>().is_ok() => Int,
+        "boolean" => Bool,
+        _ => {
+            let text = extension::literal(*value)?;
+            if hierarchy::class_name(text) {
+                f.generated = Some(Accessor::ClassConstant(text.to_owned()));
+            }
+            if crate::source::numeric_literal(text) {
+                f.numeric_result = NumericUse::Always;
+            }
+            Str
+        }
+    };
+    Some((name, f))
+}
+
 pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
     for (pkg, n) in root.module_items() {
         let mut insert = |key: String,
@@ -36,22 +61,13 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
         };
         if n.kind() == "use_statement" {
             let module = n.get("module");
-            if module == "constant"
-                && let Some(arg) = n.children().get(1)
-                && let [key, value] = arg.list().as_slice()
-                && let Some(name) = extension::literal(*key)
-                && crate::source::identifier(name)
-            {
-                let result = match value.kind() {
-                    "number" if value.text().parse::<i64>().is_ok() => Int,
-                    "string_literal" => Str,
-                    "boolean" => Bool,
-                    _ => continue,
-                };
-                let class = extension::literal(*value)
-                    .filter(|v| hierarchy::class_name(v))
-                    .map(|v| Accessor::ClassConstant(v.to_owned()));
-                insert(qualify(pkg, name), key.span(), result, 0, class);
+            if module == "constant" {
+                if n.text().starts_with("use")
+                    && let Some((name, f)) = literal_constant(path, n)
+                {
+                    idx.entry(qualify(pkg, name)).or_insert(f);
+                }
+                continue;
             }
             let hash = PROVIDERS.hash_base.iter().any(|m| m == module);
             if !hash && !PROVIDERS.accessors.iter().any(|m| m == module) {

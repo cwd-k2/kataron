@@ -4,6 +4,15 @@ use std::{collections::BTreeMap, sync::LazyLock};
 mod model;
 pub use model::{CallSpec, Model, Operation};
 mod lookup;
+/// Scalar context and list binding are independent. Only a unary
+/// prototype returns following comma operands to the surrounding list.
+#[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScalarInput {
+    First,
+    Unary,
+}
+
 /// A block prototype followed by a list. The callback sees an aliased $_.
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,7 +47,7 @@ pub struct Catalog {
     defaults: BTreeMap<String, Vec<String>>,
     behaviors: BTreeMap<String, Behavior>,
     topic_blocks: BTreeMap<String, TopicBlock>,
-    scalar_prototypes: std::collections::BTreeSet<String>,
+    scalar_inputs: BTreeMap<String, ScalarInput>,
     function_models: BTreeMap<String, Model>,
     method_models: BTreeMap<String, Model>,
     methods: Packages<Contract>,
@@ -102,7 +111,7 @@ static API: LazyLock<Catalog> = LazyLock::new(|| {
         expand(&mut api.defaults, spec.defaults);
         expand(&mut api.behaviors, spec.behaviors);
         expand(&mut api.topic_blocks, spec.topic_blocks);
-        api.scalar_prototypes.extend(spec.scalar_prototypes);
+        expand(&mut api.scalar_inputs, spec.scalar_inputs);
         expand(&mut api.function_models, spec.function_models);
         expand(&mut api.method_models, spec.method_models);
         merge(&mut api.callback_tables, spec.callback_tables);

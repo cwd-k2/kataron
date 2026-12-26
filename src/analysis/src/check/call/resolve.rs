@@ -46,7 +46,7 @@ pub(super) struct Resolution<'a> {
     pub interface: Option<&'static api::Contract>,
     pub retry: bool,
     pub recursive: bool,
-    pub returns_digits: bool,
+    pub numeric_result: NumericUse,
     pub annotated: bool,
     pub numeric_context: bool,
     pub parameters: &'a [String],
@@ -60,7 +60,7 @@ impl<'a> Resolution<'a> {
     }
     pub(super) fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
         self.annotated = f.annotated;
-        self.returns_digits = f.returns_digits;
+        self.numeric_result = f.numeric_result;
         self.numeric_context = !f.annotated && !f.demands.forwards_contract;
         self.mutates = writes;
         self.parameters = &f.parameters;

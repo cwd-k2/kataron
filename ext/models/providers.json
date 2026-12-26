@@ -1,4 +1,5 @@
 {
+  "configured_defaults": ["Locale::TextDomain"],
   "attributes": {
     "Mouse": {"named_constraints": true, "role_options": {"alias":"-alias","excludes":"-excludes"}, "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": false},
     "Mouse::Role": {"named_constraints": true, "role_options": {"alias":"-alias","excludes":"-excludes"}, "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": true},

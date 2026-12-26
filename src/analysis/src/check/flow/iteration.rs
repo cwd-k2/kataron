@@ -252,10 +252,18 @@ impl Check<'_> {
                 "increment",
             );
         }
-        if n.kind() == "postinc_expression" {
-            old
-        } else {
+        // Perl exposes zero for an uninitialized postfix increment.
+        // Decrement returns the old undef even though it also writes an Int.
+        if n.kind() != "postinc_expression" {
             new
+        } else if n.get("operator") == "++" {
+            match old {
+                Undef => Int,
+                Union(ref arms) if arms.contains(&Undef) => old.defined().join(Int),
+                _ => old,
+            }
+        } else {
+            old
         }
     }
 }

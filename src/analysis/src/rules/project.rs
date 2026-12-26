@@ -19,7 +19,7 @@ fn function(def: Location, args: Vec<Ty>, ret: Ty, minimum: usize) -> Function {
     Function {
         demands: Default::default(),
         result_source: None,
-        returns_digits: false,
+        numeric_result: Default::default(),
         generated: None,
         instance: None,
         widened: false,

@@ -29,6 +29,7 @@ pub(crate) fn file(
         body: Body::default(),
         out,
         depth: 0,
+        unary_sites: Default::default(),
         array_items: BTreeMap::new(),
         given: vec![],
     };

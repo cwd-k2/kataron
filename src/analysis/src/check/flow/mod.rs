@@ -120,7 +120,11 @@ impl Check<'_> {
         explicit: bool,
     ) {
         let reachable = expr.filter(|_| *ty != Never);
-        let digits = (*ty != Undef).then(|| reachable.is_some_and(|v| self.digit_string(v)));
+        let numeric = match ty {
+            Int | Num => NumericUse::Always,
+            Undef => NumericUse::IfNonempty,
+            _ => reachable.map_or(NumericUse::Unknown, |v| self.return_numeric(v)),
+        };
         let path = reachable.and_then(|v| self.projection(v));
         let class = reachable.and_then(|v| self.instance(v));
         if self.body.late_result
@@ -135,7 +139,7 @@ impl Check<'_> {
                 "__CLASS__ return must preserve the receiver class",
             );
         }
-        self.body.result.record(ty, path, class, digits);
+        self.body.result.record(ty, path, class, numeric);
         let Some(expected) = self.body.result.expected.clone() else {
             return;
         };
