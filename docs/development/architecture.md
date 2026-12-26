@@ -1,5 +1,7 @@
 # Architecture
 
+Use the [architecture review guide](architecture-review.md) to check how these responsibilities change during development.
+
 The Rust library is the only static checker. The Perl distribution links the shared C scanner into a small XS extension. The Rust library builds that scanner independently through Cargo. The extension has no Rust dependency. Static analysis never imports the program it reads.
 
 ## Build boundaries

@@ -58,6 +58,8 @@ To try the extension without installing it, omit `make install` and run `perl -M
 
 ## Development
 
+Follow the [architecture review guide](docs/development/architecture-review.md) for changes to component responsibilities and for whole-system reviews at milestones.
+
 After cloning, run `perl tools/bin/kataron-dev hooks` once to enable the [local checks](docs/development/verification.md#git-hooks). Commits check the staged layout and architecture. Pushes also test the proposed revisions with stock Perl and Magic v2. Run `perl tools/bin/kataron-dev test-deps` before the first push to prepare the isolated interpreter and pinned Moo and Mouse test dependencies. These dependencies are confined to development tests.
 
 Run `cargo test --locked --workspace` to include library tests after building XS. For development-only commands, run `perl tools/bin/kataron-dev help` and see the [tooling guide](tools/README.md). Start with the [repository layout](docs/development/layout.md), [architecture](docs/development/architecture.md) and [build and verification guide](docs/development/verification.md).

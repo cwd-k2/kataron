@@ -35,6 +35,7 @@ nav:
   - Development:
       - Repository layout: development/layout.md
       - Architecture: development/architecture.md
+      - Architecture review: development/architecture-review.md
       - Compilation phases: development/phases.md
       - Verification: development/verification.md
   - Reviews: reviews/editor.md

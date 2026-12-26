@@ -64,5 +64,6 @@ See the [syntax reference](reference/syntax.md), [CLI and editor](reference/tool
 | What can I write? | [Syntax](reference/syntax.md), [types](reference/types.md), [tools](reference/tools.md) |
 | How do I extend checking? | [Rule providers](rules/providers.md) |
 | How is the implementation organized? | [Architecture](development/architecture.md), [decisions](decisions/analysis.md), [development checks](development/verification.md) |
+| How do we maintain component boundaries? | [Architecture review](development/architecture-review.md) |
 | How was it evaluated? | [Editor review](reviews/editor.md), [diagnostic audit](audit/perl-corpus.md) |
 | What has changed and what is planned? | [History](history/milestones.md), [roadmap](roadmap/overview.md) |

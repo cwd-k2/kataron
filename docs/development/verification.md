@@ -2,6 +2,8 @@
 
 Keep a single current grammar. When syntax or APIs change, migrate implementations, examples, documentation and tests together. Test the behavior of current programs and the invariants of the current grammar. Remove superseded paths and fixtures, including tests whose sole purpose is to reject a previous spelling.
 
+Pair the automated checks with the [architecture review](architecture-review.md) for each change and at milestones.
+
 ## Git hooks
 
 Run `perl tools/bin/kataron-dev hooks` or `mise run hooks` once per clone. This sets the local `core.hooksPath` to `tools/hooks`. If you already use another hook directory, integrate the two entry points there instead. Restore the default with `git config --local --unset core.hooksPath`.
