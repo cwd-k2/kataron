@@ -7,6 +7,7 @@ pub(crate) use arguments::{ParameterSetup, is_arguments};
 mod source;
 use crate::syntax::Expr;
 pub(crate) use perl::Compiled;
+pub(crate) use source::lower as source_instruction;
 use std::collections::HashMap;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

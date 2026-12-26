@@ -577,3 +577,75 @@ fn generated_writes_and_lazy_reads_are_not_pure() {
         "EffectMismatch",
     );
 }
+
+#[test]
+fn all_normal_exits_must_establish_the_field() {
+    let native = |body: &str| format!("class Meter; field $n: Int :reader; ADJUST {{ {body} }}");
+    for body in [
+        "if (rand()) {if (rand()) {die 'x'} else {$n=1}} elsif(rand()) {$n=2} else {$n=3}",
+        "if (rand()) {my $n=1} $n=2",
+        "while (rand()) {last if rand(); $n=1} $n=2",
+        "{my $n=1} $n=2",
+        "die 'x' unless rand(); $n=2",
+    ] {
+        let r = analyze(&native(body));
+        assert!(
+            !r.issues().iter().any(|d| d.code == "UninitializedField"),
+            "{body}: {:?}",
+            r.issues()
+        );
+    }
+    for body in [
+        "while (rand()) {$n=1}",
+        "if (rand()) {$n=1} elsif (rand()) {$n=2}",
+        "if (rand()) {my $n=1} else {$n=2}",
+        "$n=1; undef $n",
+        "$n=1; while (rand()) {undef $n; last}",
+        "my $r=\\$n; $$r=1",
+    ] {
+        has_issue(&native(body), "UninitializedField");
+    }
+    let wrong = native("if(rand()) {$n=1} else {$n='bad'}");
+    has_issue(&wrong, "TypeMismatch");
+    assert!(
+        !analyze(&wrong)
+            .issues()
+            .iter()
+            .any(|d| d.code == "UninitializedField")
+    );
+}
+
+#[test]
+fn construction_tracks_aliases_and_returns() {
+    let build = |body: &str| {
+        format!(
+            "package Meter {{ use Mouse; def __PACKAGE__: Type {{ n: Int }} has n => (is=>'ro',init_arg=>undef); sub BUILD($self,$args) {{ {body} }} }}"
+        )
+    };
+    for body in [
+        "my $s=$self; $s->{n}=1",
+        "if (rand()) {$self->{n}=2; return} $self->{n}=1",
+        "die 'x' if rand(); $self->{n}=1",
+        "my $s=$self; $self=$args; $s->{n}=2",
+        "{my $self=$args} $self->{n}=1",
+    ] {
+        let r = analyze(&build(body));
+        assert!(
+            !r.issues().iter().any(|d| d.code == "UninitializedField"),
+            "{body}: {:?}",
+            r.issues()
+        );
+    }
+    for body in [
+        "return if rand(); $self->{n}=1",
+        "{ $self=$args; my $self=1 } $self->{n}=1",
+        "while(rand()) {return} $self->{n}=1",
+        "my $s=$self; $s=$args if rand(); $s->{n}=1",
+        "my $s=$self; $s->{n}=1; delete $self->{n}",
+        "$self->{n}=1; my $s=$self; delete $s->{n}",
+        "$self->{n}=1; unknown($self)",
+    ] {
+        has_issue(&build(body), "UninitializedField");
+    }
+    has_issue(&build("my $s=$self; $s->{n}='bad'"), "TypeMismatch");
+}

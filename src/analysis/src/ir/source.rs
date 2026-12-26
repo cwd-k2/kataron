@@ -1,7 +1,7 @@
 use super::{Inst, Op};
 use crate::syntax::Expr;
 
-pub(super) fn lower(n: Expr<'_>) -> Inst<'_> {
+pub(crate) fn lower(n: Expr<'_>) -> Inst<'_> {
     let mut inputs = vec![];
     let op = match n.kind() {
         "block" | "block_statement" => {

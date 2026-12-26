@@ -36,4 +36,21 @@ class Adjusted {
 }
 say Adjusted->new->value;
 SOURCE
+runs(<<'SOURCE', "1\n2\n", 'normal branch exits agree with final storage checks');
+use v5.40;
+use feature 'class';
+no warnings 'experimental::class';
+use Kataron ':runtime';
+class Branch {
+    field $which: Int :param;
+    field $n: Int :reader;
+    ADJUST {
+        if ($which == 1) { $n = 1 }
+        elsif ($which == 2) { $n = 2 }
+        else { die 'bad selector' }
+    }
+}
+say Branch->new(which => 1)->n;
+say Branch->new(which => 2)->n;
+SOURCE
 done_testing;

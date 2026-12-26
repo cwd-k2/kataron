@@ -830,6 +830,8 @@ flowchart TD
 
 ## 27 · Initialization evidence
 
+See the [construction flow review](construction.md) for the normal-exit analysis and its conservative limits.
+
 A required input, an evaluated initializer, and a guaranteed write in a construction hook are independent ways to establish presence. The ordinary expression checker still has to validate the type of the value. A missing optional input without a producer can leave a nullable reader.
 
 ```mermaid

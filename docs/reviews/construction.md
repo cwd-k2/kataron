@@ -1,0 +1,66 @@
+# Construction and workspace review
+
+## Before implementation (5cb6aca)
+
+```mermaid
+flowchart TD
+    A[Source] --> B[Attribute scan per field]
+    B --> C[First write or first branch]
+    C --> D[Reader type]
+    A --> E[IR and checker]
+    E --> F[Store types]
+    A --> G[Flat role DFS]
+    G --> H[Method lookup]
+    I[Import] --> J[Exact path pin]
+    J --> K[Installed documents]
+    L[Hierarchy or rule edit] --> M[Cold snapshot]
+    M --> N[All bodies]
+```
+
+The field scan stops before later writes or deletes. A flattened provider list loses the edge where a name changes. A release directory alone does not identify an installed version. A global restart loses unrelated solved bodies. The Depot benchmark includes synthetic consumers only in its scale series.
+
+## Target
+
+```mermaid
+flowchart TD
+    A[Source IR] --> B[Lexical bindings and normal exits]
+    B --> C[Definite fields]
+    A --> D[Value and effect checker]
+    C --> E[Reader contract]
+    D --> F[Store diagnostics]
+    G[Provider declarations] --> H[Role edge transformations]
+    H --> I[Effective method origins]
+    J[Nominal lineage] --> I
+    K[Literal version and lock] --> L[Local interface selection]
+    L --> M[Watched inputs and misses]
+    I --> N[Dependency delta]
+    M --> N
+    N --> O[Recheck affected bodies]
+    O --> P[Compare with cold reports]
+```
+
+Keep lexical facts within a hook. Join by intersection at continuing edges and normal returns. Exceptions have no normal successor. Treat unknown writes conservatively. Keep runtime validation in the class scope. Attach library syntax to providers, preserve method identities, and keep role membership out of subtyping. Read bounded metadata without loading modules. Track misses on error as well as success. Retain full checking as the oracle for changes to shared inputs. Measure real application sources independently of generated stress inputs.
+
+The 29 diagrams in packages.md are the baseline. Sections 08, 13, 14 and 27 cover construction, 09, 10 and 28 dispatch, 03, 17, 20 and 29 selection, 15, 16 and 18 revision ownership, 21–24 execution and build. All listed source paths existed at baseline. The arrows from hooks to presence in 27 describe the intended result but omit early termination of the old scan.
+
+## Implemented construction flow
+
+```mermaid
+flowchart TD
+    A[Project all attributes] --> B[Seed constructor and producer facts]
+    B --> C[Hook source IR]
+    C --> D[Lexical identity stacks]
+    D --> E[Branch intersection]
+    D --> F[Loop fixed point]
+    D --> G[Normal return]
+    D --> H[Throw]
+    E --> I[Continuation]
+    F --> I
+    I --> J[Meet normal exits]
+    G --> J
+    J --> K[Next hook or reader]
+    C --> L[Ordinary store checker]
+    L --> M[Runtime boundary]
+```
+
+All attributes in a package share one traversal per hook. A loop head loses fields and definite identities monotonically, with at most one loss per fact. Joins cost a traversal of live facts with ordered map lookups. No path enumeration or cross-revision cache is involved. Direct receiver copies are tracked. Unknown calls and indirect writes can invalidate evidence. Arbitrary symbolic references, exception handlers and nonlocal loop labels are not precise. A store of the wrong type remains a type error even when present. The native final adjustment remains independent. See tests/packages.rs and perl/t/integration/fields.t.

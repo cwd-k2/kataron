@@ -90,7 +90,14 @@ pub(super) fn literal_attr<'a>(
         initializer: projection.initializer,
     })
 }
-impl Attribute<'_> {
+impl<'a> Attribute<'a> {
+    pub(super) fn name(&self) -> &'a str {
+        self.name
+    }
+    pub(super) fn seeded(&self) -> bool {
+        self.required && self.input.is_some() || self.initializer.is_some()
+    }
+
     pub(super) fn resolve_type(
         &mut self,
         layouts: &Layouts,
@@ -117,19 +124,11 @@ impl Attribute<'_> {
         &mut self,
         pkg: &str,
         call: Expr<'_>,
-        statements: &[(&str, Expr<'_>)],
+        established: bool,
         layouts: &Layouts,
         out: &mut Report,
     ) {
-        self.established = self.required && self.input.is_some() || self.initializer.is_some();
-        if self.established {
-            return;
-        }
-        self.established = statements.iter().any(|&(owner, stmt)| {
-            owner == pkg
-                && (!self.native || stmt.span().start > call.span().start)
-                && initialization::initializes(stmt, self.name, self.native)
-        });
+        self.established = established;
         let promised = self.native
             || layouts
                 .fields(pkg)

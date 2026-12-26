@@ -50,7 +50,7 @@ impl Members<'_> {
                 continue;
             }
             let names = &packages[pkg];
-            let Some(class) = names.get("__PACKAGE__") else {
+            if !names.contains_key("__PACKAGE__") {
                 continue;
             };
             let at = call.span().start;
@@ -88,7 +88,16 @@ impl Members<'_> {
             if !projected.insert(at) {
                 continue;
             }
-            a.verify_presence(pkg, call, statements, layouts, out);
+            attributes.insert(at, a);
+        }
+        let present = initialization::analyze(statements, &attributes, layouts);
+        for &(pkg, stmt) in statements {
+            let Some(call) = stmt.first() else { continue };
+            let Some(a) = attributes.get_mut(&call.span().start) else {
+                continue;
+            };
+            let class = &packages[pkg]["__PACKAGE__"];
+            a.verify_presence(pkg, call, present[pkg].contains(a.name()), layouts, out);
             a.install(
                 path,
                 call.span(),
@@ -97,7 +106,6 @@ impl Members<'_> {
                 idx,
                 constructors.entry(pkg).or_default(),
             );
-            attributes.insert(at, a);
         }
         self.install_constructors(idx, constructors, custom);
         attributes
