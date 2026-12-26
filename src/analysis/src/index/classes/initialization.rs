@@ -101,6 +101,7 @@ fn merge<'a>(a: Option<State<'a>>, b: Option<State<'a>>) -> Option<State<'a>> {
 
 #[derive(Default)]
 struct Flow<'a> {
+    receiver_site: Option<usize>,
     returns: Option<State<'a>>,
     loops: Vec<Option<State<'a>>>,
 }
@@ -141,17 +142,8 @@ impl<'a> Flow<'a> {
                 return None;
             }
             (Op::Call("die" | "exit") | Op::Builtin("die" | "exit"), _) => return None,
-            (Op::Assign("="), [lhs, rhs]) => {
+            (Op::Assign("="), [target, rhs]) => {
                 s = self.step(*rhs, s)?;
-                let target = if lhs.kind() == "variable_declaration" {
-                    lhs.child("scalar")
-                } else {
-                    Some(*lhs)
-                };
-                let Some(target) = target else {
-                    s.invalidate(*lhs);
-                    return Some(s);
-                };
                 let id = if rhs.kind() == "refgen_expression" {
                     rhs.first()
                         .and_then(|v| s.slot(v))
@@ -162,21 +154,17 @@ impl<'a> Flow<'a> {
                         other => other,
                     }
                 };
-                if lhs.kind() == "variable_declaration" {
-                    s.bind(target.text(), id);
-                } else if let Some(key) = s.slot(target) {
+                if target.kind() == "variable_declaration" {
+                    self.declare(*target, id, &mut s);
+                } else if let Some(key) = s.slot(*target) {
                     s.fields.insert(key);
                 } else if let Some(pair) = s.current(target.text()) {
                     *pair = id;
                 } else if target.kind() != "scalar" || target.text().starts_with("$$") {
-                    s.invalidate(target);
+                    s.invalidate(*target);
                 }
             }
-            (Op::Declare, _) => {
-                for v in n.children().into_iter().filter(|v| v.kind() == "scalar") {
-                    s.bind(v.text(), Identity::Other);
-                }
-            }
+            (Op::Declare, _) => self.declare(n, Identity::Other, &mut s),
             (Op::Binary("and" | "or" | "&&" | "||" | "//"), [a, b]) => {
                 s = self.step(*a, s)?;
                 return merge(Some(s.clone()), self.step(*b, s));
@@ -219,6 +207,22 @@ impl<'a> Flow<'a> {
         Some(s)
     }
 
+    fn declare(&self, lhs: Expr<'a>, value: Identity<'a>, state: &mut State<'a>) {
+        // All slots shadow outer names. A scalar assignment can copy
+        // identity directly, a destructuring assignment needs a known slot.
+        let single = lhs.field("variable").is_some();
+        for var in lhs.children().into_iter().filter(|v| v.kind() == "scalar") {
+            let id = if self.receiver_site == Some(var.id()) {
+                Identity::Receiver
+            } else if single {
+                value
+            } else {
+                Identity::Other
+            };
+            state.bind(var.text(), id);
+        }
+    }
+
     fn iterate(&mut self, n: Expr<'a>, mut head: State<'a>) -> Option<State<'a>> {
         let Some(body) = n.field("block").or_else(|| n.first()) else {
             return Some(head);
@@ -252,6 +256,7 @@ pub(super) fn analyze<'a>(
     statements: &[(&'a str, Expr<'a>)],
     attrs: &BTreeMap<usize, Attribute<'a>>,
     layouts: &Layouts,
+    hooks: &BTreeMap<usize, Hook<'a>>,
 ) -> BTreeMap<&'a str, NamesSet<'a>> {
     let mut present = BTreeMap::<&str, NamesSet>::new();
     let mut declared = BTreeMap::<&str, NamesSet>::new();
@@ -271,6 +276,7 @@ pub(super) fn analyze<'a>(
         let Some(fields) = present.get_mut(pkg) else {
             continue;
         };
+        let mut flow = Flow::default();
         let mut input = State::default();
         let body = if layouts.is_native(pkg) {
             let scope = visible.entry(pkg).or_default();
@@ -284,12 +290,13 @@ pub(super) fn analyze<'a>(
                 input.bind(name, Identity::Field);
             }
             stmt.child("block")
-        } else if stmt.kind() == "subroutine_declaration_statement" && stmt.get("name") == "BUILD" {
-            if let Some(param) = crate::source::params(stmt)
-                .first()
-                .and_then(|p| p.child("scalar"))
-            {
-                input.bind(param.text(), Identity::Receiver);
+        } else if let Some(hook) = hooks.get(&stmt.id()) {
+            if let Some(param) = hook.receiver {
+                if stmt.child("signature").is_some() {
+                    input.bind(param.text(), Identity::Receiver);
+                } else {
+                    flow.receiver_site = Some(param.id());
+                }
             }
             stmt.field("body")
         } else {
@@ -297,7 +304,6 @@ pub(super) fn analyze<'a>(
         };
         let Some(body) = body else { continue };
         input.fields = std::mem::take(fields);
-        let mut flow = Flow::default();
         let tail = flow.step(body, input);
         *fields = merge(tail, flow.returns).map_or_else(|| declared[pkg].clone(), |s| s.fields);
     }

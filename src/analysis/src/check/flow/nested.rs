@@ -2,6 +2,8 @@
 //! sibling subs. Follow direct calls from the visible entry points using
 //! the normal expression transfer functions, independently of source order.
 use super::*;
+use crate::index::infer::receiver;
+
 type Input = BTreeMap<usize, Ty>;
 pub(in crate::check) type Entries = BTreeMap<String, Input>;
 
@@ -26,12 +28,6 @@ fn merge(target: &mut Input, incoming: Input) -> bool {
     changed
 }
 
-fn receiver(sub: Expr<'_>) -> Option<Expr<'_>> {
-    index::params(sub)
-        .first()
-        .and_then(|p| p.child("scalar"))
-        .or_else(|| index::implicit_parameters(sub).first().copied())
-}
 impl Probe {
     pub(in crate::check) fn on_receiver(&self, slot: Option<&Slot>) -> bool {
         slot.is_some_and(|s| Some(s.def.start) == self.receiver)

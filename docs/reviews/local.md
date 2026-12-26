@@ -208,3 +208,45 @@ A nonempty digit capture with a numeric fallback can participate in arithmetic. 
 | Sqitch shared accessor | 54 | 776.64 | 1,132.80 | 40 | 64,496 |
 
 Each row is one Linux process using the release examples bench_workspace, bench_depot and bench_project respectively. The mixed graph is synthetic. Depot uses only handwritten files. Peak memory is the process high-water mark. These runs overlap other tests. The fan-out of the shared edits still dominates both applications. See the [Sqitch comparison](../audit/sqitch.md#local-inference-and-interface-comparison) for strict results.
+
+## Constructor receiver before and target
+
+In an ordinary Mouse BUILD, both `my $obj = shift` and `my ($obj, $args) = @_` left the receiver unknown. The presence analysis rejected a valid field write and the type checker missed an invalid value. A list declaration could also leave a shadowed outer variable visible.
+
+```mermaid
+flowchart TD
+    S[Explicit parameter] --> A[Existing presence analysis]
+    M[Name convention] --> B[Existing type link]
+    P[Perl argument setup] --> C[Ordinary body inference]
+    S --> D[Target first argument site]
+    P --> D
+    F[Provider hook] --> D
+    D --> E[Bind identity at declaration]
+    D --> G[Link package type]
+```
+
+Use the same first input site as ordinary inference. A discarded slot, unrelated shift or later lexical with the same spelling cannot acquire the receiver. Keep field presence and value compatibility as separate results. Read hook names from provider metadata and leave ordinary subs alone.
+
+## Implemented constructor receiver
+
+```mermaid
+flowchart TD
+    M[Provider metadata] --> H[Hook and role flag]
+    S[Signature] --> R[First scalar input site]
+    P[Shared argument prologue] --> R
+    R --> H
+    H --> I[Bind at lexical declaration]
+    I --> A[Intersect initialized fields]
+    H --> D{Role}
+    D -->|Yes| C[Consumer method requirements]
+    D -->|No| T[Package receiver type]
+    T --> V[Check stored value]
+```
+
+The index retains one hook entry per declaration while linking the file. A missing scalar receiver still permits checking normal exits. A local copy can carry identity, and every scalar in a destructuring declaration shadows an outer binding. The checker keeps using the ordinary argument tuple. There is no extra scan of method bodies during a field read. A discarded first argument, a second shift, an unrelated array, a reassignment and an early return all fail to establish presence in the regression cases.
+
+Mouse and Moo each returned 42 through the reader after writes via both shift and list unpacking. An incompatible store in either form raises TypeMismatch independently of presence. This comparison covers ordinary Perl construction and static detection. Arbitrary direct hash writes do not acquire a new runtime guard.
+
+An intermediate version bound a role hook to the role's package. On Sqitch this lost the demands for command and properties and added five unverified calls. The corrected linker leaves the consumer open and preserves both demands. The paired regression checks the requirement itself, including for an explicit signature. It cannot pass by dropping a diagnostic alone.
+
+On the final release build, both the plain and localization-enabled Sqitch CLI reports matched their pre-hook JSON byte for byte. The shared accessor replay checked 40 files at 1,071 ms p95, 861 ms cold and 64,444 KiB peak. Breaking and repairing the accessor added and removed five missing methods and matched a fresh solve. Depot measured 175 ms cold and 64,100 KiB peak. The model edit touched 50 files at 229 ms p95 and the invoice edit touched three at 11.8 ms p95. The 508-file graph retained maxima of 2, 3, 2 and 7 files with 69 ms cold, p95 of 133, 26, 23 and 21 ms respectively and 22,304 KiB peak. The concurrent test load makes the timing spread too large to infer a speedup.

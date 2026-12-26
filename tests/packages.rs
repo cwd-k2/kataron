@@ -738,3 +738,68 @@ fn opaque_role_accessor_shadows_parent_without_inheriting_its_type() {
             .any(|s| s.name == "$value" && s.notation() == "Int")
     );
 }
+
+#[test]
+fn construction_binds_the_original_perl_argument_slot() {
+    for framework in ["Mouse", "Moo"] {
+        let build = |body: &str| {
+            format!(
+                "package Meter {{ use {framework}; def __PACKAGE__: Type {{ n: Int }} has n => (is=>'ro',init_arg=>undef); sub BUILD {body} }}"
+            )
+        };
+        for setup in [
+            "{my $obj=shift;",
+            "{my ($obj,$args)=@_;",
+            "($obj,$args) {",
+            "{my $obj=shift @_;",
+        ] {
+            let ok = build(&format!("{setup} $obj->{{n}}=1 }}"));
+            let report = analyze(&ok);
+            assert!(report.issues().is_empty(), "{ok}: {:?}", report.issues());
+            let invalid = analyze(&ok.replace("=1 }", "='bad' }"));
+            assert!(
+                invalid.issues().iter().any(|d| d.code == "TypeMismatch"),
+                "{ok}: {:?}",
+                invalid.issues()
+            );
+            assert!(
+                !invalid
+                    .issues()
+                    .iter()
+                    .any(|d| d.code == "UninitializedField")
+            );
+        }
+        for body in [
+            "{my (undef,$obj)=@_; $obj->{n}=1}",
+            "{my $first=shift; my $obj=shift; $obj->{n}=1}",
+            "{my ($obj,$args)=@_; $obj=$args; $obj->{n}=1}",
+            "{my ($obj,$args)=@_; {my ($tmp,$obj)=@_; $obj->{n}=1}}",
+            "{my $obj=shift @other; $obj->{n}=1}",
+            "{my ($obj,$args)=@_; return if rand(); $obj->{n}=1}",
+        ] {
+            has_issue(&build(body), "UninitializedField");
+        }
+    }
+    has_issue(
+        "class Meter; field $n: Int :reader; ADJUST { my ($x,$n)=(1,2); $n=3 }",
+        "UninitializedField",
+    );
+}
+
+#[test]
+fn role_construction_requires_the_consumer_to_supply_methods() {
+    for framework in ["Moo", "Mouse"] {
+        for receiver in ["{my $self=shift;", "($self) {"] {
+            let source = format!(
+                "package R {{use {framework}::Role; requires 'token'; sub BUILD {receiver} $self->token }} }}"
+            );
+            let r = analyze(&source);
+            assert!(r.issues().is_empty(), "{source}: {:?}", r.issues());
+            let req = r.requirements_at(source.find("BUILD").unwrap());
+            assert!(
+                req.is_some_and(|req| req.contains("arg 1: token/0")),
+                "{source}: {req:?}"
+            );
+        }
+    }
+}

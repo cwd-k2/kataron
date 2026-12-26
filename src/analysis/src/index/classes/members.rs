@@ -4,6 +4,13 @@ use super::attributes::{field, literal_attr};
 use super::*;
 use crate::types::Fields;
 use std::collections::BTreeSet;
+#[derive(Default)]
+pub(in crate::index) struct Projection<'a> {
+    pub attributes: BTreeMap<usize, Attribute<'a>>,
+    // A hook can mutate the object even without a named receiver.
+    pub hooks: BTreeMap<usize, Hook<'a>>,
+}
+
 pub(in crate::index) struct Members<'a> {
     pub path: &'a str,
     pub packages: &'a BTreeMap<String, Names>,
@@ -18,8 +25,9 @@ impl Members<'_> {
         out: &mut Report,
         projected: &mut BTreeSet<usize>,
         compositions: &mut BTreeSet<usize>,
-    ) -> BTreeMap<usize, Attribute<'s>> {
-        let mut attributes = BTreeMap::new();
+    ) -> Projection<'s> {
+        let mut result = Projection::default();
+        let Projection { attributes, hooks } = &mut result;
         let Self {
             path,
             packages,
@@ -38,8 +46,21 @@ impl Members<'_> {
             {
                 frameworks.insert(pkg, model);
             }
-            if n.get("name") == "BUILDARGS" {
-                custom.insert(pkg);
+            if n.kind() == "subroutine_declaration_statement"
+                && let Some(model) = frameworks.get(pkg)
+            {
+                if n.get("name") == model.argument_builder {
+                    custom.insert(pkg);
+                }
+                if n.get("name") == model.initializer {
+                    hooks.insert(
+                        n.id(),
+                        Hook {
+                            receiver: crate::index::infer::receiver(n),
+                            role: model.role,
+                        },
+                    );
+                }
             }
             if n.kind() != "expression_statement" {
                 continue;
@@ -95,7 +116,7 @@ impl Members<'_> {
             }
             attributes.insert(at, a);
         }
-        let present = initialization::analyze(statements, &attributes, layouts);
+        let present = initialization::analyze(statements, attributes, layouts, hooks);
         for &(pkg, stmt) in statements {
             let Some(call) = stmt.first() else { continue };
             let Some(a) = attributes.get_mut(&call.span().start) else {
@@ -113,7 +134,7 @@ impl Members<'_> {
             );
         }
         self.install_constructors(idx, constructors, custom);
-        attributes
+        result
     }
     fn install_constructors(
         &self,

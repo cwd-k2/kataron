@@ -1,10 +1,10 @@
 {
   "configured_defaults": ["Locale::TextDomain"],
   "attributes": {
-    "Mouse": {"named_constraints": true, "role_options": {"alias":"-alias","excludes":"-excludes"}, "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": false},
-    "Mouse::Role": {"named_constraints": true, "role_options": {"alias":"-alias","excludes":"-excludes"}, "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": true},
-    "Moo": {"named_constraints": false, "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": false},
-    "Moo::Role": {"named_constraints": false, "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": true}
+    "Mouse": {"named_constraints": true, "role_options": {"alias":"-alias","excludes":"-excludes"}, "initializer": "BUILD", "argument_builder": "BUILDARGS", "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": false},
+    "Mouse::Role": {"named_constraints": true, "role_options": {"alias":"-alias","excludes":"-excludes"}, "initializer": "BUILD", "argument_builder": "BUILDARGS", "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": true},
+    "Moo": {"named_constraints": false, "initializer": "BUILD", "argument_builder": "BUILDARGS", "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": false},
+    "Moo::Role": {"named_constraints": false, "initializer": "BUILD", "argument_builder": "BUILDARGS", "declaration": "has", "parent": "extends", "compose": "with", "modifiers": {"before":false,"after":false,"around":true}, "require": "requires", "role": true}
   },
   "objects": {
     "Mojo::Base": {

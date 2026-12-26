@@ -24,6 +24,8 @@ pub struct Attributes {
     // Whether the modifier replaces the result.
     pub modifiers: BTreeMap<String, bool>,
     pub named_constraints: bool,
+    pub initializer: String,
+    pub argument_builder: String,
     pub declaration: String,
     pub parent: String,
     pub compose: String,

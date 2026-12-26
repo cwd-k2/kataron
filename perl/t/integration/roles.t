@@ -42,6 +42,22 @@ ok !$box->isa('RoleTest::Measure'), 'roles are not ancestors';
 
 our @order;
 for my $provider (qw(Mouse Moo)) {
+    my $build = <<'PERL';
+package DemoPROVIDER::Shift;
+use PROVIDER;
+has n => (is => 'ro', init_arg => undef);
+sub BUILD { my $obj = shift; $obj->{n} = 42 }
+package DemoPROVIDER::List;
+use PROVIDER;
+has n => (is => 'ro', init_arg => undef);
+sub BUILD { my ($obj, $args) = @_; $obj->{n} = 42 }
+[DemoPROVIDER::Shift->new->n, DemoPROVIDER::List->new->n]
+PERL
+    $build =~ s/PROVIDER/$provider/g;
+    my $values = eval $build;
+    is $@, '', "$provider runs BUILD for both argument forms";
+    is_deeply $values, [42, 42], "$provider passes the instance first";
+
     @order = ();
     my $code = <<'PERL';
 package DemoPROVIDER::Trace;

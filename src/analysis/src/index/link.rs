@@ -18,7 +18,7 @@ pub(crate) fn link<'a>(
     let (mut projected, pending) =
         crate::rules::project(rules, path, &statements, &packages, idx, out);
     let mut compositions = Default::default();
-    let attributes = classes::Members {
+    let members = classes::Members {
         path,
         packages: &packages,
         layouts,
@@ -126,6 +126,15 @@ pub(crate) fn link<'a>(
             if n.native_method() {
                 sig.args.insert(0, class.body.clone());
                 minimum += 1;
+            } else if let Some(hook) = members.hooks.get(&n.id()) {
+                // A role hook runs on the consumer. Retain structural
+                // requirements until composition supplies that receiver.
+                if !hook.role
+                    && hook.receiver.is_some()
+                    && let Some(t @ Unknown) = sig.args.first_mut()
+                {
+                    *t = class.body.clone();
+                }
             } else if let Some(receiver) = ps.first().and_then(|p| p.first())
                 && let Some(t @ Unknown) = sig.args.first_mut()
                 && (typed || layouts.fields(pkg).is_some())
@@ -195,7 +204,7 @@ pub(crate) fn link<'a>(
         defaults: Default::default(),
         packages,
         blocked: out.blocked_imports.clone(),
-        attributes,
+        attributes: members.attributes,
         compositions,
         projected,
         rules,

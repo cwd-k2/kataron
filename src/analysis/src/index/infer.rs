@@ -95,6 +95,18 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
     sig
 }
 
+/// Identify the first input by declaration site. A discarded or slurpy
+/// first parameter does not make a later scalar the invocant.
+pub(crate) fn receiver(sub: Expr<'_>) -> Option<Expr<'_>> {
+    if sub.child("signature").is_some() {
+        return crate::source::params(sub).first()?.child("scalar");
+    }
+    implicit_parameters(sub)
+        .first()
+        .copied()
+        .filter(|v| v.kind() == "scalar")
+}
+
 pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
     crate::ir::ParameterSetup::read(n).vars
 }

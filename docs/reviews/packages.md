@@ -840,6 +840,9 @@ flowchart TD
     C --> D["Named constructor input"]
     C --> E["Default or builder"]
     C --> F["Adjustment or BUILD"]
+    B --> P["First input declaration"]
+    P --> F
+    P --> J
     D --> G["Check presence"]
     E --> G
     F --> O["Intersect normal exits"]
@@ -851,7 +854,7 @@ flowchart TD
     M["Resolved direct assignment"] --> N["Validate before store"]
 ```
 
-`src/models/src/providers/attributes.rs` · `src/analysis/src/index/classes/initialization.rs` · `src/analysis/src/check/initialization.rs` · `src/emit/src/emit/fields.rs` · `perl/t/integration/fields.t`
+`src/models/src/providers/attributes.rs` · `src/analysis/src/index/classes/initialization.rs` · `src/analysis/src/ir/arguments.rs` · `src/analysis/src/check/initialization.rs` · `src/emit/src/emit/fields.rs` · `perl/t/integration/fields.t`
 
 ## 28 · Roles and dispatch
 

@@ -10,6 +10,11 @@ pub(crate) use attributes::{Attribute, Initializer, method_names};
 pub(crate) use layouts::Layouts;
 pub(super) use members::Members;
 
+pub(super) struct Hook<'a> {
+    pub receiver: Option<Expr<'a>>,
+    pub role: bool,
+}
+
 pub(crate) fn is_contract(text: &str) -> bool {
     text.strip_prefix("def")
         .and_then(|tail| tail.trim_start().strip_prefix("__PACKAGE__"))
