@@ -1,0 +1,39 @@
+# Sqitch whole-application trial
+
+The medium application milestone remains open. [Sqitch at b08e5c8](https://github.com/sqitchers/sqitch/tree/b08e5c8a773ee4ab5ea4ab7cf6f7a16c55d6994e) was a fresh upstream checkout. The 53 modules in lib contain 25,650 physical lines, approximately 13,261 excluding blank lines, standalone comments, POD and everything from a data or end marker. No fixtures, generated scale clients or test files enter the count. The executable bin/sqitch is a single entry point with several command modules. That does not meet the multiple-entry requirement.
+
+## Method
+
+Keep the upstream checkout outside Kataron. Run the upstream tests in a separate environment with the application dependencies, SQLite and its driver available. The analyzer itself only reads source files. The measurement used Linux, system Perl 5.40.1 for Sqitch and a release build for analysis.
+
+```sh
+git clone https://github.com/sqitchers/sqitch ../sqitch
+git -C ../sqitch checkout --detach b08e5c8a773ee4ab5ea4ab7cf6f7a16c55d6994e
+(cd ../sqitch && prove -lrv t)
+cargo build --locked --release --bin kataron --example bench_project
+target/release/examples/bench_project ../sqitch/lib/App/Sqitch/Command.pm \
+    'has sqitch =>' 'has owner =>' ../sqitch/lib ../sqitch/bin/sqitch
+target/release/kataron check --strict --types --json --no-project-rules \
+    ../sqitch/lib ../sqitch/bin/sqitch > /tmp/sqitch-strict.json
+```
+
+## Results
+
+| Strict diagnostics | Before this trial | After |
+| --- | ---: | ---: |
+| MissingMethod | 48 | 0 |
+| TypeMismatch | 36 | 27 |
+| UnknownField | 17 | 17 |
+| Syntax | 1 | 1 |
+| Unchecked | 2,215 | 2,214 |
+| Total, exit status 1 | 2,317 | 2,259 |
+
+All 54 files reached a fixed point. Of 3,326 reported types, 2,693 contain Any or Unchecked in the rendered type. This count includes internal symbols. There is no clean public surface. The unresolved syntax includes a postfix unless after a try and catch sequence in Engine.pm. External calls, dynamic dispatch and hash construction still need work.
+
+The before measurement used efcce06. Required method lookup now distinguishes a literal generated name from an inferred result contract. A custom validator can hide a type while leaving the reader name known. An opaque method blocks fallback to an inherited signature. Removal from an undefined writable array reference can vivify its storage and return undef. A fixed Undef contract still rejects the write. The regression cases in tests/packages.rs and tests/perl_inference.rs use independent examples.
+
+Renaming the shared sqitch accessor in memory produced five new MissingMethod diagnostics, with all other counts stable. Restoring it removed those five. The benchmark compares every report with a fresh solve for the first broken and repaired revisions. It times 20 alternating edits, excluding the oracle from edit time. Cold load took 855.8 ms, p95 857.2 ms, 40 files rechecked per edit and peak RSS 64,592 KiB including the oracle. The shared edit remains expensive.
+
+The application suite passed 7,896 tests in 52 files in 23 s on a verbose rerun. The first run had an SQLite unique constraint failure on the event change and commit time. No source was changed between attempts. External database services were not provisioned. Twenty fresh invocations of `perl -CAS -Ilib bin/sqitch help` with captured output measured a median of 258 ms, p95 524 ms and maximum child RSS 33,008 KiB. This measures command startup, not database throughput. Timings here and in the [structural review](../reviews/construction.md) are single-host observations with concurrent test activity.
+
+Depot remains the independently checked multi-entry application. Its 1,795 handwritten lines fall below the size threshold. Its strict result cannot be combined with the line count of Sqitch.

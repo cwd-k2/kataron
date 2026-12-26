@@ -40,6 +40,7 @@ nav:
       - Verification: development/verification.md
   - Reviews:
       - Package contracts and system diagrams: reviews/packages.md
+      - Construction and revisions: reviews/construction.md
       - Editor: reviews/editor.md
   - Audit:
       - Caller requirements: audit/requirements.md
@@ -48,6 +49,7 @@ nav:
       - Backend and inference: audit/backend.md
       - Released scripts: audit/scripts.md
       - Small applications: audit/projects.md
+      - Sqitch application: audit/sqitch.md
       - Guarded scalar returns: audit/guarded-returns.md
       - Checkout and callbacks: audit/checkout.md
       - DBI and call context: audit/database.md

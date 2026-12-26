@@ -60,6 +60,18 @@ impl Check<'_> {
         }
         let ty = if let Some(arg) = array {
             let (ty, flexible) = self.array_target(arg);
+            // Destructive array dereference vivifies a writable undef
+            // lexical. A fixed storage contract still bounds that write.
+            let base = aggregate_base(arg);
+            if ty == Undef && flexible && base.kind() == "scalar" && base.id() != arg.id() {
+                self.mutate_slot(
+                    base,
+                    key,
+                    Mutation::Replace(TupleRef(Vec::new())),
+                    "array autovivification",
+                );
+                return Undef;
+            }
             if let TupleRef(items) = &ty
                 && flexible
                 && !self.env.contains_key(&key)

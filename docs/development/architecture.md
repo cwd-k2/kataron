@@ -343,7 +343,7 @@ The workspace collects declarations once. The solver checks all selected bodies,
 
 A field owner can be a return type declared in a bodyless interface. Navigation follows that declaration. A rename touching any installed declaration fails before edits are returned.
 
-The update pass starts from the changed file. When the declarations are stable, it can first compare the new inferred interface with the previous one. A changed interface or a possible cycle requires a fresh solve over the transitive readers of old and new names. Module edges also reach consumers that only import types. The update discards obsolete reads before collecting new ones. Global inputs and ambiguous providers can require a full rebuild. See [design decisions](../decisions/analysis.md) and [verification](verification.md).
+The update pass starts from the changed file. When the declarations are stable, it can first compare the new inferred interface with the previous one. A changed interface or a possible cycle requires a fresh solve over the transitive readers of old and new names. Module edges also reach consumers that only import types. The update discards obsolete reads before collecting new ones. Shared edits compare old and new dispatch origins, nominal lineage and proof predicates, including unsatisfied requests. Non-predicate program changes and ambiguous providers can require a full rebuild. See the [revision diagram](../reviews/construction.md#implemented-incremental-analysis). See [design decisions](../decisions/analysis.md) and [verification](verification.md).
 
 ## Standalone execution and invalidation
 
@@ -388,4 +388,4 @@ The source declaration owns parameter names and structural requirements througho
 | Alternative method calls | `analysis/src/check/call/union.rs` shares application and invalidation rules with single calls |
 | Snapshot reuse after declaration relinking | `analysis/src/workspace/shared.rs` |
 | Private field checks in executable Perl | `emit/src/emit/fields.rs` consumes checked storage bounds |
-| Pinned external declarations | `project/src/pins.rs` validates release selections shared by editor and CLI |
+| Pinned external declarations | `project/src/pins.rs` validates intervals and release selections shared by editor and CLI. `project/src/version.rs` reads inert versions |

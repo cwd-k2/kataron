@@ -154,7 +154,7 @@ The language server remembers each selected declaration and the missing candidat
 
 The CLI and LSP query the `perl` on `PATH` using a fixed command with site customization and `PERL5OPT` disabled. The server reads this path once at startup. Restart it after changing the interpreter or environment. If Perl is unavailable, explicit include directories and `PERL5LIB` (or `PERLLIB` when unset) still work. Perl's `:check` mode receives the running interpreter's directory entries directly.
 
-The standalone tools read declarations as data. They do not execute imports, `BEGIN` blocks or hooks in `@INC`. Dynamically computed paths and version selection for the installed distribution are outside this lookup. To check a module implementation too, include its source explicitly.
+The standalone tools read declarations as data. They do not execute imports, `BEGIN` blocks or hooks in `@INC`. Dynamically computed paths and versions remain unsupported. Version selection requires explicit lock intervals. To check a module implementation too, include its source explicitly.
 
 ## Shared refinements
 

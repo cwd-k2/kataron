@@ -2,6 +2,8 @@
 
 The CLI and editor check ordinary Perl without building the project. The [language reference](../reference/syntax.md) describes the optional contracts. The [roadmap](../roadmap/overview.md) sets milestones for the type system, inference and external libraries.
 
+The [construction review](../reviews/construction.md) covers normal hook exits, role transformations, installed versions and incremental invalidation. The [Sqitch trial](../audit/sqitch.md) is still failing strict checking. The smaller Depot application passes separately.
+
 ## External libraries
 
 The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. [Exact offline pins](../reference/extensions.md#offline-release-selection) are available. Distribution and automatic version compatibility remain on the [roadmap](../roadmap/ecosystem.md).

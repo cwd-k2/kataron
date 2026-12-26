@@ -11,12 +11,16 @@ use std::collections::BTreeSet;
 #[derive(Default, PartialEq)]
 struct Source {
     roles: BTreeMap<String, roles::Role>,
+    symbols: BTreeMap<String, BTreeSet<String>>,
     edges: Edges,
     policies: BTreeMap<String, Algorithm>,
 }
 impl Source {
     fn is_empty(&self) -> bool {
-        self.roles.is_empty() && self.edges.is_empty() && self.policies.is_empty()
+        self.roles.is_empty()
+            && self.symbols.is_empty()
+            && self.edges.is_empty()
+            && self.policies.is_empty()
     }
 }
 
@@ -24,6 +28,7 @@ impl Source {
 pub(crate) struct Hierarchy {
     sources: BTreeMap<String, Source>,
     roles: BTreeSet<String>,
+    symbols: BTreeMap<String, BTreeSet<String>>,
     requirements: BTreeMap<String, BTreeSet<String>>,
     composed: BTreeMap<String, Vec<String>>,
     exports: BTreeMap<String, roles::Exports>,
@@ -64,7 +69,16 @@ fn read(doc: &Document) -> Source {
     let mut edges = Edges::new();
     let mut policies = BTreeMap::new();
     let mut frameworks = BTreeMap::new();
+    let mut symbols = BTreeMap::<String, BTreeSet<String>>::new();
     for (pkg, node) in doc.root().module_items() {
+        if node.kind() == "use_statement"
+            && node.get("module") == "constant"
+            && let Some(arg) = node.children().get(1)
+            && let Some(name) = arg.list().first().copied().and_then(extension::literal)
+            && crate::source::identifier(name)
+        {
+            symbols.entry(pkg.into()).or_default().insert(name.into());
+        }
         if node.native_class()
             && let Some(attrs) = node.child("attrlist")
         {
@@ -91,7 +105,14 @@ fn read(doc: &Document) -> Source {
             && let Some(call) = node.first()
         {
             let name = call.get("function");
-            if name == model.parent {
+            if name == model.declaration {
+                if let Some(methods) = classes::method_names(call, model) {
+                    symbols
+                        .entry(pkg.into())
+                        .or_default()
+                        .extend(methods.into_iter().map(String::from));
+                }
+            } else if name == model.parent {
                 add(&mut edges, pkg, call.field("arguments").and_then(parents));
             } else if name == model.compose
                 || model.role && name == model.require
@@ -185,6 +206,7 @@ fn read(doc: &Document) -> Source {
         }
     }
     Source {
+        symbols,
         edges,
         policies,
         roles,
@@ -198,6 +220,12 @@ impl Hierarchy {
         let mut policies = BTreeMap::new();
         for (path, doc) in docs {
             let source = read(doc);
+            for (pkg, methods) in &source.symbols {
+                h.symbols
+                    .entry(pkg.clone())
+                    .or_default()
+                    .extend(methods.iter().cloned());
+            }
             for (class, base) in &source.edges {
                 add(&mut all, class, base.clone());
             }
@@ -334,6 +362,10 @@ impl Hierarchy {
                     }
                     return Some(f);
                 }
+                // An opaque override shadows the inherited contract too.
+                if self.declares(class, method) {
+                    return None;
+                }
             }
         }
         fallback
@@ -350,6 +382,7 @@ impl Hierarchy {
                 h.sources.values().flat_map(|s| {
                     s.roles
                         .keys()
+                        .chain(s.symbols.keys())
                         .chain(s.edges.keys())
                         .chain(s.policies.keys())
                 })
@@ -357,7 +390,8 @@ impl Hierarchy {
             .collect::<BTreeSet<_>>();
         let mut changed = BTreeSet::new();
         for name in candidates {
-            if self.order.get(name) != next.order.get(name)
+            if self.symbols.get(name) != next.symbols.get(name)
+                || self.order.get(name) != next.order.get(name)
                 || self.c3.get(name) != next.c3.get(name)
                 || self.composed.get(name) != next.composed.get(name)
                 || self.exports.get(name) != next.exports.get(name)

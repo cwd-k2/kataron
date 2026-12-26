@@ -48,11 +48,8 @@ pub(super) fn field<'a>(node: Expr<'a>, annotations: &Annotations) -> Option<Att
     a.required = a.input.is_some() && a.initializer.is_none();
     Some(a)
 }
-pub(super) fn literal_attr<'a>(
-    call: Expr<'a>,
-    names: &Names,
-    model: &providers::Attributes,
-) -> Option<Attribute<'a>> {
+type Options<'a> = Vec<Option<providers::attributes::OptionValue<'a, Expr<'a>>>>;
+fn options(call: Expr<'_>) -> Option<(&str, Options<'_>)> {
     let args = call.field("arguments")?.list();
     let name = extension::literal(*args.first()?)?;
     let pairs = match args.as_slice() {
@@ -63,15 +60,36 @@ pub(super) fn literal_attr<'a>(
     if !pairs.len().is_multiple_of(2) {
         return None;
     }
-    let options = pairs.as_chunks::<2>().0.iter().map(|pair| {
-        let site = pair[1];
-        Some(providers::attributes::OptionValue {
-            key: extension::literal(pair[0])?,
-            literal: extension::literal(site),
-            text: site.text(),
-            site,
+    let options = pairs
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            let site = pair[1];
+            Some(providers::attributes::OptionValue {
+                key: extension::literal(pair[0])?,
+                literal: extension::literal(site),
+                text: site.text(),
+                site,
+            })
         })
-    });
+        .collect();
+    Some((name, options))
+}
+pub(crate) fn method_names<'a>(
+    call: Expr<'a>,
+    model: &providers::Attributes,
+) -> Option<std::collections::BTreeSet<&'a str>> {
+    let (name, args) = options(call)?;
+    model.method_names(name, args)
+}
+
+pub(super) fn literal_attr<'a>(
+    call: Expr<'a>,
+    names: &Names,
+    model: &providers::Attributes,
+) -> Option<Attribute<'a>> {
+    let (name, options) = options(call)?;
     let projection = model.project(name, options)?;
     let ty = match projection.constraint {
         Some(raw) => signature::contract::value(raw, names, &[]).ok()?,

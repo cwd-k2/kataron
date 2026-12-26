@@ -49,7 +49,9 @@ Keep the three tracks and their ordering. Separate evaluation of contract enforc
 | --- | --- | --- |
 | A | A1 has executable checks for the reviewed subset. A2 has a [scalar fragment](../audit/guarded-returns.md) and interpreter comparisons. | Extend the argument to records, mutable locations and exceptions before generalizing to A3. Maintain runtime and proof invalidation tests throughout. |
 | B | The [17 plain misses](../audit/projects.md#first-missing-premise) have paired controls. The [writer review](../audit/objects.md#generated-writers-and-mapped-elements) checks two applications with explicit provider evidence. | Preserve diagnostics across mapped outputs and test call-site evidence for numeric helpers in a fresh project. Measure unassisted inference separately. |
-| C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Retain literal role and inherited generated-method tests. Extend exact local release pins to automated compatibility checks and independently distributed definitions. |
+| C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Retain literal role and inherited generated-method tests. Verify independently distributed updates beyond [local version ranges](../reference/extensions.md#installed-declarations). |
+
+The [medium application trial](../audit/sqitch.md) exposed unresolved contracts in a new project. Keep the strict gate open until one application meets every condition.
 
 ## How to judge progress
 

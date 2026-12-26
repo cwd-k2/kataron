@@ -87,6 +87,10 @@ impl Hierarchy {
         spec.sites.get(&node.span().start).cloned()
     }
 
+    pub(super) fn declares(&self, class: &str, name: &str) -> bool {
+        self.symbols.get(class).is_some_and(|s| s.contains(name))
+    }
+
     pub(crate) fn validate_roles(
         &self,
         owner: &str,
@@ -124,7 +128,15 @@ impl Hierarchy {
                     .flatten()
                     .chain(self.modified.get(role).into_iter().flat_map(|m| m.keys()))
                 {
-                    if self.resolve(idx, owner, name).is_none() {
+                    if self.resolve(idx, owner, name).is_none()
+                        && !self.lineage(owner).any(|class| {
+                            self.declares(class, name)
+                                || self
+                                    .exports
+                                    .get(class)
+                                    .is_some_and(|e| e.contains_key(name))
+                        })
+                    {
                         out.emit(
                             at.clone(),
                             "MissingMethod",
@@ -136,6 +148,7 @@ impl Hierarchy {
         }
         for (name, origins) in self.exports.get(owner).into_iter().flatten() {
             if origins.len() > 1
+                && !self.declares(owner, name)
                 && !idx.contains_key(&qualify(owner, name))
                 && !idx.contains_key(&MemberKey::Method(owner, name).key())
             {
@@ -150,6 +163,17 @@ impl Hierarchy {
 
     pub(super) fn index_roles(&mut self, idx: &Index) {
         let mut own = BTreeMap::<String, Exports>::new();
+        for (class, names) in &self.symbols {
+            if self.is_role(class) {
+                let methods = own.entry(class.clone()).or_default();
+                for name in names {
+                    methods
+                        .entry(name.clone())
+                        .or_default()
+                        .insert((class.clone(), name.clone()));
+                }
+            }
+        }
         for key in idx.keys() {
             if let Some((class, method)) = MemberKey::method_parts(key)
                 && self.is_role(class)

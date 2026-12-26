@@ -6,7 +6,7 @@ mod attributes;
 mod initialization;
 mod layouts;
 mod members;
-pub(crate) use attributes::{Attribute, Initializer};
+pub(crate) use attributes::{Attribute, Initializer, method_names};
 pub(crate) use layouts::Layouts;
 pub(super) use members::Members;
 

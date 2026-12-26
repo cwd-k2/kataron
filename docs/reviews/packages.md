@@ -493,13 +493,13 @@ flowchart TD
 
 ## 16 · Incremental invalidation
 
-Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. Changes to global rules, composition or hierarchy retain conservative fallback paths. Tests compare full reports with a fresh solve.
+Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. A shared edit compares dispatch origins, ancestors and predicate dependencies. Other global rule programs can still require a fresh solve. Tests compare full reports with a fresh solve.
 
 ```mermaid
 flowchart TD
     A["Changed document"]
     B["Snapshot checks"]
-    C["Global change"]
+    C["Unbounded global change"]
     D["Fresh solve"]
     J["Relink shared declarations"]
     E["Local candidate"]
@@ -512,7 +512,8 @@ flowchart TD
     C --> D
     B --> E
     B --> J
-    J --> F
+    J --> K["Dispatch and proof changes"]
+    K --> F
     E --> F
     F --> G
     F --> D
@@ -843,7 +844,8 @@ flowchart TD
     C --> F["Adjustment or BUILD"]
     D --> G["Check presence"]
     E --> G
-    F --> G
+    F --> O["Intersect normal exits"]
+    O --> G
     E --> I["Check producer result"]
     F --> J["Check store"]
     G --> H["Reader result or diagnostic"]
@@ -862,11 +864,13 @@ flowchart TD
     A["Class"] --> B["Nominal ancestors"]
     A --> C["Role composition graph"]
     C --> D["Cycles or unresolved roles"]
-    C --> E["Method conflicts"]
-    C --> F["Required methods"]
+    C --> J["Apply edge aliases and exclusions"]
+    J --> E["Method conflicts"]
+    C --> F["Required methods and modifier targets"]
     B --> G["Class and role providers in order"]
-    C --> G
-    G --> H["Method or constructor lookup"]
+    J --> G
+    G --> H["Method lookup"]
+    C --> K["Constructor inputs"]
     F --> H
     B --> I["isa refinement"]
 ```
@@ -881,8 +885,12 @@ A local interface wins. With no local definition, a pin selects a version-specif
 flowchart TD
     A["Imported module"] --> B{"Local interface?"}
     B -->|Yes| C["Project declaration"]
-    B -->|No| D{"Exact release pin?"}
-    D -->|Yes| E["Validate path and package"]
+    B -->|No| D{"Interface lock entry?"}
+    D -->|Exact| E["Validate path and package"]
+    D -->|Ranged| J["Installed version literal"]
+    J --> K["Select unique release"]
+    K --> E
+    K --> G
     D -->|No| F["Perl include path"]
     E --> G["Selection error"]
     C --> H["Workspace"]

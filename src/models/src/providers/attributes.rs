@@ -100,3 +100,41 @@ impl Attributes {
         Some(a)
     }
 }
+
+impl Attributes {
+    /// Method existence does not imply any result type, purity or guarantee
+    /// that the storage was initialized. A validator may be opaque here.
+    pub fn method_names<'a, T>(
+        &self,
+        name: &'a str,
+        options: impl IntoIterator<Item = Option<OptionValue<'a, T>>>,
+    ) -> Option<BTreeSet<&'a str>> {
+        let mut seen = BTreeSet::new();
+        let mut methods = BTreeSet::new();
+        let mut reader = None;
+        for option in options {
+            let option = option?;
+            if !seen.insert(option.key) {
+                return None;
+            }
+            match option.key {
+                "is" => match option.literal? {
+                    "ro" | "rw" => {
+                        reader.get_or_insert(name);
+                    }
+                    "bare" => (),
+                    _ => return None,
+                },
+                "reader" => reader = Some(option.literal?),
+                "writer" | "predicate" | "clearer" => {
+                    methods.insert(option.literal?);
+                }
+                "isa" | "default" | "builder" | "required" | "lazy" | "init_arg" | "weak_ref"
+                | "handles" | "trigger" | "coerce" => (),
+                _ => return None,
+            }
+        }
+        methods.extend(reader);
+        Some(methods)
+    }
+}

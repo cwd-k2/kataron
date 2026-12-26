@@ -127,3 +127,26 @@ flowchart TD
 Hierarchy, role membership, changed predicate conclusions and unsatisfied obligations have reverse dependencies. The proof graph follows premises from both old and new programs. Body-only edits can reuse the effective source theory. Changing a manifest in the editor uses the same update path. A staged multi-file revision, incompatible export sets, compiled inputs or changes to non-predicate rule programs can still require a fresh solve. Shared declaration binding and linking remain workspace-wide.
 
 Run `cargo run --release --locked --example bench_workspace -- 500 shared`. On one Linux host the 508-file workload loaded in 48.0 ms, with process high water 22,112 KiB including fresh comparisons. In 20 alternating break and repair edits per case the parent edit checked at most two files (p95 19.0 ms), role three (18.2 ms), axiom two (17.2 ms). The 500 unrelated modules are synthetic. The separate original 55-file Depot run took 163.0 ms cold, 254.4 ms p95 for 50 affected model consumers and 10.0 ms for three invoice files, peak 64,256 KiB. Full Report equality covers diagnostics, symbols, evidence, writes and completion.
+
+## Real application and final review
+
+```mermaid
+flowchart TD
+    A[Unchanged checkout] --> B[Application tests]
+    A --> C[Strict CLI]
+    A --> D[Workspace snapshot]
+    D --> E[Break shared accessor]
+    E --> F[Check consumers]
+    F --> G[Restore accessor]
+    G --> H[Check restored reports]
+    E --> I[Fresh oracle]
+    G --> I
+    I --> J[Compare all reports]
+    F --> J
+    H --> J
+    C --> K[Record failing gate]
+```
+
+The [Sqitch trial](../audit/sqitch.md) exposed a missing distinction between known names and known signatures. Provider metadata owns the name projection. The hierarchy applies renaming to both kinds of exports. A symbol without a signature masks a typed parent. Lookup never synthesizes a return contract from presence. Field references and copies now invalidate the corresponding initialization fact when passed to unknown code or written indirectly. The analysis still cannot track arbitrary reference chains through collections.
+
+A final release build measured 61.5 ms cold and 22,348 KiB peak on the same 508-file mixed workload with other tests running. Parent, role and axiom edits retained maxima of two, three and two files and p95 times of 26.9, 24.8 and 26.8 ms. The 55-file Depot run measured 170.9 ms cold and 64,164 KiB peak. Model and invoice edits took 166.8 and 13.2 ms p95, touching 50 and three files. The integration test compares complete reports on all five broken and restored edits. These measurements describe host variability, not a speedup claim.

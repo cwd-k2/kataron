@@ -81,16 +81,10 @@ fn shared_contract_and_body_edits_agree_with_a_fresh_solve() {
             );
             state.update(&ws, &path);
             let fresh = ws.analyze();
+            assert_eq!(state.reports().len(), fresh.len());
             for (file, r) in &fresh {
                 let current = &state.reports()[file];
-                assert!(
-                    current.issues() == r.issues(),
-                    "stale diagnostics: {file} after {path}"
-                );
-                assert!(
-                    current.symbols() == r.symbols(),
-                    "stale symbols: {file} after {path}"
-                );
+                assert!(current == r, "stale report: {file} after {path}");
                 assert!(current.inference_complete());
             }
             let problems = fresh

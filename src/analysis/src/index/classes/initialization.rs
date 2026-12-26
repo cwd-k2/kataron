@@ -10,10 +10,11 @@ type NamesSet<'a> = BTreeSet<&'a str>;
 struct State<'a> {
     fields: NamesSet<'a>,
     // Keep an outer reassignment even when a later declaration shadows it.
-    bindings: BTreeMap<&'a str, Vec<Identity>>,
+    bindings: BTreeMap<&'a str, Vec<Identity<'a>>>,
 }
 #[derive(Clone, Copy, PartialEq)]
-enum Identity {
+enum Identity<'a> {
+    SlotRef(&'a str),
     Receiver,
     Field,
     Other,
@@ -21,17 +22,17 @@ enum Identity {
 }
 
 impl<'a> State<'a> {
-    fn identity(&self, name: &str) -> Identity {
+    fn identity(&self, name: &str) -> Identity<'a> {
         self.bindings
             .get(name)
             .and_then(|v| v.last())
             .copied()
             .unwrap_or(Identity::Other)
     }
-    fn bind(&mut self, name: &'a str, id: Identity) {
+    fn bind(&mut self, name: &'a str, id: Identity<'a>) {
         self.bindings.entry(name).or_default().push(id);
     }
-    fn current(&mut self, name: &str) -> Option<&mut Identity> {
+    fn current(&mut self, name: &str) -> Option<&mut Identity<'a>> {
         self.bindings.get_mut(name)?.last_mut()
     }
     fn meet(&mut self, other: &Self) {
@@ -59,7 +60,8 @@ impl<'a> State<'a> {
                 lhs.text().strip_prefix('$')
             }
             "hash_element_expression"
-                if self.identity(lhs.first()?.text()) == Identity::Receiver =>
+                if lhs.first()?.kind() == "scalar"
+                    && self.identity(lhs.first()?.text()) == Identity::Receiver =>
             {
                 lhs.field("key").and_then(extension::literal)
             }
@@ -68,6 +70,8 @@ impl<'a> State<'a> {
     }
     fn invalidate(&mut self, n: Expr<'a>) {
         if let Some(key) = self.slot(n) {
+            self.fields.remove(key);
+        } else if let Identity::SlotRef(key) = self.identity(n.text()) {
             self.fields.remove(key);
         } else if matches!(
             self.identity(n.text()),
@@ -148,9 +152,15 @@ impl<'a> Flow<'a> {
                     s.invalidate(*lhs);
                     return Some(s);
                 };
-                let id = match s.identity(rhs.text()) {
-                    Identity::Field => Identity::Other,
-                    other => other,
+                let id = if rhs.kind() == "refgen_expression" {
+                    rhs.first()
+                        .and_then(|v| s.slot(v))
+                        .map_or(Identity::Other, Identity::SlotRef)
+                } else {
+                    match s.identity(rhs.text()) {
+                        Identity::Field => Identity::Other,
+                        other => other,
+                    }
                 };
                 if lhs.kind() == "variable_declaration" {
                     s.bind(target.text(), id);

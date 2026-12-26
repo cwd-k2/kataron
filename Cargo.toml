@@ -77,3 +77,7 @@ strip = true
 [[example]]
 name = "bench_depot"
 path = "tools/bench/depot.rs"
+
+[[example]]
+name = "bench_project"
+path = "tools/bench/project.rs"

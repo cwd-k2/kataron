@@ -602,6 +602,8 @@ fn all_normal_exits_must_establish_the_field() {
         "$n=1; undef $n",
         "$n=1; while (rand()) {undef $n; last}",
         "my $r=\\$n; $$r=1",
+        "my $r=\\$n; $n=1; undef $$r",
+        "my $r=\\$n; my $s=$r; $n=1; unknown($s)",
     ] {
         has_issue(&native(body), "UninitializedField");
     }
@@ -644,6 +646,8 @@ fn construction_tracks_aliases_and_returns() {
         "my $s=$self; $s->{n}=1; delete $self->{n}",
         "$self->{n}=1; my $s=$self; delete $s->{n}",
         "$self->{n}=1; unknown($self)",
+        "$self{n}=1",
+        "my $r=\\$self->{n}; $self->{n}=1; undef $$r",
     ] {
         has_issue(&build(body), "UninitializedField");
     }
@@ -688,4 +692,49 @@ fn role_modifiers_need_a_target_and_around_can_replace_results() {
             "TypeMismatch",
         );
     }
+}
+
+#[test]
+fn method_existence_does_not_certify_an_opaque_accessor() {
+    let source = r#"
+        package Needs { use Moo::Role; requires qw(owner tags); }
+        package Parent { use Moo; has owner => (is=>'ro',isa=>custom(), required=>1); }
+        package Child { use Moo; extends 'Parent'; use constant tags => (); with 'Needs'; }
+        my $name=Child->new->owner;
+    "#;
+    let r = analyze(source);
+    assert!(
+        !r.issues().iter().any(|i| i.code == "MissingMethod"),
+        "{:?}",
+        r.issues()
+    );
+    assert!(r.issues().iter().any(|i| i.code == "Unchecked"));
+    has_issue(&source.replace("is=>'ro'", "is=>'bare'"), "MissingMethod");
+    has_issue(
+        &source.replace("constant tags", "constant others"),
+        "MissingMethod",
+    );
+}
+
+#[test]
+fn opaque_role_accessor_shadows_parent_without_inheriting_its_type() {
+    let r = analyze(
+        r#"
+        package Named { use Moo::Role; requires 'name'; }
+        package Name { use Moo::Role; has name => (is=>'ro', isa=>check_str()); }
+        package Parent { use Moo; sub name($self): Int { 10 } }
+        package Child { use Moo; extends 'Parent'; with 'Name', 'Named'; }
+        my $value=Child->new->name;
+    "#,
+    );
+    assert!(
+        !r.issues().iter().any(|i| i.code == "MissingMethod"),
+        "{:?}",
+        r.issues()
+    );
+    assert!(
+        !r.symbols()
+            .iter()
+            .any(|s| s.name == "$value" && s.notation() == "Int")
+    );
 }

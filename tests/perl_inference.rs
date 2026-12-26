@@ -241,3 +241,31 @@ my $label=mirror(1,"ok");
         }
     }
 }
+
+#[test]
+fn removing_from_an_undefined_lexical_vivifies_only_a_writable_reference() {
+    for op in ["shift", "pop"] {
+        let r = check(&format!(
+            "my $items; my $first={op} @{{$items}}; my $rest=$items;"
+        ));
+        assert!(r.issues().is_empty(), "{:?}", r.issues());
+        assert!(
+            r.symbols()
+                .iter()
+                .any(|s| s.name == "$first" && s.notation() == "Undef")
+        );
+        assert!(
+            r.symbols()
+                .iter()
+                .any(|s| s.name == "$rest" && s.ty == kataron::types::Ty::TupleRef(vec![]))
+        );
+        for value in ["my $items:Undef=undef", "my $items=1"] {
+            let r = check(&format!("{value}; {op} @$items;"));
+            assert!(
+                r.issues().iter().any(|i| i.code == "TypeMismatch"),
+                "{:?}",
+                r.issues()
+            );
+        }
+    }
+}
