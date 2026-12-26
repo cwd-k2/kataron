@@ -4,9 +4,9 @@ Kataron should reject a broken contract, infer useful types in an ordinary Perl 
 
 The [current support page](../current/status.md) describes shipped behavior. The milestones below are plans. The starting point is [e04114e](https://github.com/cwd-k2/kataron/commit/e04114e7994ac07aacb35160c08269c0e814717f).
 
-The [checkout review](../audit/checkout.md) records executable evidence for A1, B1 and C1 and the first List::Util cases of C2. The joint test includes removal and repair in a running editor. Formal soundness and independent distribution remain open.
+The [checkout review](../audit/checkout.md) records executable evidence for A1, B1 and C1 and the first List::Util cases of C2. The joint test includes removal and repair in a running editor. Formal soundness and a shared release channel remain open.
 
-The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. The [object model](../reference/extensions.md#object-systems) supports literal role composition and inherited members. Exact offline pins select definitions. Dynamic composition and automatic version compatibility remain open.
+The [DBI review](../audit/database.md) covers context-sensitive declarations, typed list arguments and runtime observations for C2. The [object review](../audit/objects.md) covers literal Moo and Mouse declarations and Type::Tiny validation. The [object model](../reference/extensions.md#object-systems) supports literal role composition and inherited members. [Version ranges](../reference/extensions.md#offline-release-selection) select pinned declarations using literal installed versions. Dynamic composition, computed versions and broad upstream compatibility tests remain open.
 
 ## Adoption goals
 

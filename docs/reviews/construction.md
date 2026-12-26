@@ -275,3 +275,24 @@ flowchart TD
 The retry is confined to source parsing. The original source, emission and runtime remain unchanged. The marker on the recovered operator identifies the handler before expression lowering. The checker visits both blocks with independent return frames. It merges outer writes and keeps effects uncertain. This does not model every throw location, exception payload, finally block or dynamic import.
 
 The parser and installed module reader share one Perl version comparison implementation. On Perl 5.40.1 with Try::Tiny 0.32, the same modified callback under v5.16, v5.36 and v5.38 returned 0 for a skipped call, 1 on success and 2 after an exception. Enabling the v5.40 feature bundle caused a native catch syntax error. Regression tests preserve that error and exercise literal imports, feature toggles, invalid handlers, two bad stores and the declaration following the callbacks.
+
+## Acceptance workflow review
+
+An upstream dependency download failed on both attempts before any application tests ran. The same upstream revision had already passed locally on Debian 13. The acceptance job now installs the matching distribution dependencies from signed package indexes and verifies the XML::Tiny archive against the digest measured locally. Only the application job executes the upstream test suite. Both checkouts pin the same revision and disable Git credential persistence.
+
+```mermaid
+flowchart TD
+    A[Pinned upstream] --> B[Application job]
+    A --> C[Static job]
+    B --> D[Debian Perl and SQLite]
+    D --> E[Upstream suite]
+    C --> F[Shared accessor edit and repair]
+    F --> G[Compare fresh reports]
+    G --> H[Strict check]
+    H --> I[Preserve JSON on failure]
+    E --> J{Both jobs pass}
+    H --> J
+    J -->|No| K[Milestone remains open]
+```
+
+The 508-file benchmark repeated with the parser changes measured 112.3 ms cold and peak RSS 22,344 KiB. The parent, role, axiom and batch edits reached at most 2, 3, 2 and 7 files at p95 20.8, 19.5, 19.8 and 17.8 ms respectively. Depot repeated at 263.4 ms cold with 64,188 KiB peak. Its model change reached 50 files at p95 156.0 ms and its invoice change reached three at 9.2 ms. The [application audit](../audit/sqitch.md) records the larger edit and SQLite measurements. Timing varies with shared host load. The number of bodies checked and agreement with the full reports were stable.

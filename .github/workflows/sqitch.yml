@@ -1,6 +1,8 @@
 name: Sqitch acceptance
 on:
   workflow_dispatch:
+  push:
+    branches: [work/sqitch-acceptance]
 
 permissions:
   contents: read
@@ -8,25 +10,37 @@ permissions:
 jobs:
   application:
     runs-on: ubuntu-latest
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
     steps:
+      - name: Install the application dependencies on Perl 5.40
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends perl git ca-certificates curl sqlite3 \
+            libalgorithm-backoff-perl libclone-perl libconfig-gitlike-perl libdatetime-perl \
+            libdatetime-timezone-perl libdbd-sqlite3-perl libdbi-perl libdevel-stacktrace-perl \
+            libencode-locale-perl libhash-merge-perl libintl-perl libio-pager-perl libipc-run3-perl \
+            libipc-system-simple-perl liblist-moreutils-perl libmoo-perl libnamespace-autoclean-perl \
+            libpath-class-perl libperlio-utf8-strict-perl libpod-parser-perl libstring-formatter-perl \
+            libstring-shellquote-perl libsub-exporter-perl libtemplate-tiny-perl libthrowable-perl \
+            libtry-tiny-perl libtype-tiny-perl liburi-db-perl liburi-perl libyaml-tiny-perl \
+            libtest-deep-perl libtest-dir-perl libtest-exception-perl libtest-exit-perl \
+            libtest-file-perl libtest-file-contents-perl libtest-mockmodule-perl \
+            libtest-mockobject-perl libtest-nowarnings-perl libtest-warn-perl libcapture-tiny-perl
       - uses: actions/checkout@v4
         with:
           repository: sqitchers/sqitch
           ref: b08e5c8a773ee4ab5ea4ab7cf6f7a16c55d6994e
           persist-credentials: false
-      - uses: shogo82148/actions-setup-perl@v1
-        with:
-          perl-version: '5.40'
-      - name: Install test dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y sqlite3
-          cpm install --top-level-phase configure,build,test,runtime --no-test --top-level-relationship requires,recommends --cpanfile dist/cpanfile
-          cpm install --no-test DBD::SQLite XML::Tiny
       - name: Test the application with SQLite
         env:
           LIVE_SQLITE_REQUIRED: 'true'
-        run: PERL5LIB="$PWD/local/lib/perl5" prove -lrv t
+        run: |
+          curl -fsSL --retry 3 https://cpan.metacpan.org/authors/id/D/DC/DCANTRELL/XML-Tiny-2.07.tar.gz -o /tmp/xml.tar.gz
+          echo 'ce39fcb53e0fe9f1cbcd86ddf152e1db48566266b70ec0769ef364eeabdd8941  /tmp/xml.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/xml.tar.gz -C /tmp
+          PERL5LIB=/tmp/XML-Tiny-2.07/lib prove -lrv t
 
   strict:
     runs-on: ubuntu-latest

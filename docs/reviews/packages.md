@@ -742,7 +742,7 @@ flowchart TD
 
 ## 24 · Build, verification and publication
 
-The repository has separate Rust, Perl and development checks. Push workflows run Depot, portable and native checks and documentation deployment. The independent Sqitch acceptance run is manual and remains a failing strict gate.
+The repository has separate Rust, Perl and development checks. Push workflows run Depot, portable and native checks and documentation deployment. Sqitch acceptance runs manually and on its dedicated branch. Its strict gate remains open.
 
 ```mermaid
 flowchart TD
@@ -766,7 +766,7 @@ flowchart TD
     A --> H
     H --> C
     H --> E
-    A --> L["Manual Sqitch workflow"]
+    A --> L["Sqitch acceptance workflow"]
     L --> M["Upstream tests"]
     L --> N["Strict and incremental checks"]
     A --> I

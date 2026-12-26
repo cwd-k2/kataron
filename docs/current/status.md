@@ -6,7 +6,7 @@ The [construction review](../reviews/construction.md) covers normal hook exits, 
 
 ## External libraries
 
-The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. [Exact offline pins](../reference/extensions.md#offline-release-selection) are available. Distribution and automatic version compatibility remain on the [roadmap](../roadmap/ecosystem.md).
+The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. [Offline release selection](../reference/extensions.md#offline-release-selection) supports exact pins and installed version ranges. The installer copies independently versioned declarations from a local catalog. Remote updates and broader upstream compatibility tests remain on the [roadmap](../roadmap/ecosystem.md).
 
 The [optional interface collection](../reference/extensions.md#optional-interface-collection) covers the five original modules and [DBI](../audit/database.md). On the [catalog fixture](../audit/perl-corpus.md#client-and-source-measurements) all 14 client variables have types without unknown components. Independent inference on unmodified sources also tracks direct positional projections into fresh records and arrays, block-local package scalars, and static configuration expressions.
 

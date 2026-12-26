@@ -9,7 +9,7 @@ Keep the upstream checkout outside Kataron. Run the upstream tests in a separate
 ```sh
 git clone https://github.com/sqitchers/sqitch ../sqitch
 git -C ../sqitch checkout --detach b08e5c8a773ee4ab5ea4ab7cf6f7a16c55d6994e
-(cd ../sqitch && prove -lrv t)
+(cd ../sqitch && LIVE_SQLITE_REQUIRED=true prove -lrv t)
 cargo build --locked --release --bin kataron --example bench_project
 target/release/examples/bench_project ../sqitch/lib/App/Sqitch/Command.pm \
     'has sqitch =>' 'has owner =>' ../sqitch/lib ../sqitch/bin/sqitch
@@ -37,3 +37,22 @@ Renaming the shared sqitch accessor in memory produced five new MissingMethod di
 The application suite passed 7,896 tests in 52 files in 23 s on a verbose rerun. The first run had an SQLite unique constraint failure on the event change and commit time. No source was changed between attempts. External database services were not provisioned. Twenty fresh invocations of `perl -CAS -Ilib bin/sqitch help` with captured output measured a median of 258 ms, p95 524 ms and maximum child RSS 33,008 KiB. This measures command startup, not database throughput. Timings here and in the [structural review](../reviews/construction.md) are single-host observations with concurrent test activity.
 
 Depot remains the independently checked multi-entry application. Its 1,795 handwritten lines fall below the size threshold. Its strict result cannot be combined with the line count of Sqitch.
+
+## SQLite and shared edits
+
+With `LIVE_SQLITE_REQUIRED=true`, the same 52 files passed all 7,896 tests locally. In a separate scratch project, a migration created a products table. Its verify script selected a missing column in the negative case. The command exited 2 and succeeded after repairing the query. Each of 20 measured cycles deployed the change to a local SQLite database, verified it and reverted it. The driver checked table presence after deploy and absence after revert.
+
+| Operation | Median, ms | p95, ms |
+| --- | ---: | ---: |
+| Deploy | 339 | 402 |
+| Verify | 328 | 460 |
+| Revert | 339 | 375 |
+| Cycle | 1,030 | 1,240 |
+
+Maximum child RSS was 52,824 KiB. These are end-to-end command measurements with process startup. They cover only the local database.
+
+A separate repeat of the shared edit experiment measured 734 ms cold and 959 ms edit p95. It rechecked 40 files and peaked at 64,512 KiB. Five extra diagnostics appeared on the broken revision and disappeared on repair. This measures agreement with full analysis while the original 2,260 findings remain.
+
+## CI evidence
+
+The [acceptance run](https://github.com/cwd-k2/kataron/actions/runs/52014408993) executed both jobs on the dedicated branch. The application job passed 7,896 tests in 52 files in 20 seconds. The static job reproduced 27 mismatches, 17 unknown fields and 2,216 unchecked sites. The shared edit added five missing methods and repair restored the initial result. The fresh comparisons passed with 40 files rechecked per edit, 897 ms cold and 699 ms edit p95. Strict checking exited 1, leaving the workflow red and the report available as an artifact.
