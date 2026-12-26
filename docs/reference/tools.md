@@ -75,7 +75,25 @@ Use `--verbose` during adoption and `--strict` to require all reported checks to
 
 Place `use Kataron;` before the first annotation in each Perl file. Run it with `perl script.pl` after installing the [Perl extension](../index.md). The XS keyword hook handles annotated `my` and `sub`, including closures, generics, effects and `where`. It skips static definitions and proofs, installs value constructors and executable predicates, and supports `match` and `decide`. It leaves normal Perl argument binding, evaluation order, phases and module loading in place. `no Kataron;` disables the syntax hook in the current lexical scope.
 
-For checks, replace the import at the top of the file. Set up any `use lib` paths first.
+To annotate one subroutine in an existing module, put the import inside a block. Its syntax and Perl features stay in that block. The named subroutine remains available through the same package.
+
+```perl
+package Invoice;
+use strict;
+use warnings;
+sub unit_price { 21 }
+
+{
+    use Kataron;
+    sub total($count: Int): Int { unit_price() * $count }
+}
+
+1;
+```
+
+Save this as `lib/Invoice.pm`. With the extension installed, `perl -Ilib -MInvoice -e 'print Invoice::total(2)'` prints `42`. The caller needs no Kataron import. There is no generated file to run or deploy. Run `kataron check lib` separately for static diagnostics.
+
+For checks during Perl compilation, move the import to the top of the file and select flags below. Set up any `use lib` paths first.
 
 | Import | Static errors | Runtime contracts | Requirements |
 | --- | --- | --- | --- |

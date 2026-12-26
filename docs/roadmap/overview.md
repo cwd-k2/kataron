@@ -12,6 +12,8 @@ The [DBI review](../audit/database.md) covers context-sensitive declarations, ty
 
 Kataron has two independent acceptance cases. Both use the same type judgments. They differ in which code a team commits to checking strictly. Neither case has passed at project scale yet.
 
+Both cases must work directly from the same `.pl` and `.pm` files that developers edit, check and ship. After installing the Perl extension, ordinary annotations must work with `perl`, `perl -c`, `use`, `require` and `prove` without a transpilation step, generated source tree or checker on the production path. Keep source locations intact. Static analysis can run separately in the editor and CI. Measure the additional dependencies and startup cost of opt-in runtime contracts separately.
+
 ### Build a medium-sized application
 
 Use a complete application with multiple entry points, shared modules, persistence and external calls. An initial test size is 10,000–50,000 lines of application code across 50–200 modules. Record the actual size separately from dependencies and tests.
@@ -26,6 +28,7 @@ Choose an existing application with an upstream test suite. Keep the existing en
 
 | Change to test | Required outcome |
 | --- | --- |
+| Annotate one existing subroutine in place | Run the unchanged callers and tests before, during and after adoption. Keep the package name, public API and lexical behavior of neighboring Perl code intact. |
 | An unrelated legacy module already contains unresolved calls | Keep those findings visible. The feature can pass CI without annotating unrelated modules. |
 | The feature introduces a type error or an unresolved obligation inside the selected scope | Fail CI even when the rest of the file or project remains untyped. Report the affected expression in the editor. |
 | The new code consumes an unknown service result | Require evidence before treating it as a domain value. Exercise a malformed response at runtime. A declaration alone cannot justify skipping validation. |
