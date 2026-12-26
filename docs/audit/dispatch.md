@@ -2,7 +2,7 @@
 
 For the later comparison against this baseline, see [method results](results.md).
 
-The target in the [previous audit](backend.md) was at most 10,248 Unchecked diagnostics on the original 22 releases, half of 20,496. The comparison below uses [the immediately preceding revision](https://github.com/cwd-k2/typist/commit/b993a2ab05ff2736ceb53b7a71f25b87af6176fc). Both checkers analyze the same SHA-256 verified releases independently with project rules disabled.
+The target in the [previous audit](backend.md) was at most 10,248 Unchecked diagnostics on the original 22 releases, half of 20,496. The comparison below uses [the immediately preceding revision](https://github.com/cwd-k2/kataron/commit/b993a2ab05ff2736ceb53b7a71f25b87af6176fc). Both checkers analyze the same SHA-256 verified releases independently with project rules disabled.
 
 | Input | Previous Unchecked | Unchecked | Previous errors | Errors |
 | --- | ---: | ---: | ---: | ---: |
@@ -27,7 +27,7 @@ A resolved call does not guarantee a known result, a pure implementation or a fu
 
 ## Review of the six previous findings
 
-The [ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-backend.csv) retains all six sites. No changes to the original source are required to clear the first five.
+The [ledger](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-backend.csv) retains all six sites. No changes to the original source are required to clear the first five.
 
 - DateTime 1.68 lines 1011, 1015 and 1582 concern month and quarter lengths on valid finite dates. Month is in 1–12 and quarter is in 1–4. The month-length postcondition requires the month producer. Passing 13 directly does not supply this evidence. The separate quarter-length contract assumes a finite DateTime. Infinite dates and arbitrary overrides are outside this validation.
 - Both comparisons at line 2035 have bounds under the contract of `is_between`. An explicitly absent bound produces an error. A direct `compare(undef)` retains a possibly undefined result.
@@ -37,7 +37,7 @@ As a separate check, the pure Perl calendar core in DateTime 1.68 round-tripped 
 
 ## Newly visible diagnostics
 
-The [12 additional sites](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-dispatch.csv) include dependent uses of the same input. Perl accepts many numeric strings. These findings indicate missing evidence about the input and do not establish 12 independent upstream bugs.
+The [12 additional sites](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-dispatch.csv) include dependent uses of the same input. Perl accepts many numeric strings. These findings indicate missing evidence about the input and do not establish 12 independent upstream bugs.
 
 | Distribution | Sites | Evidence missing |
 | --- | ---: | --- |
@@ -50,7 +50,7 @@ The runner tests repairs on disposable copies. The main set must clear the error
 
 ## Scripts
 
-The [script ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-scripts.csv) covers each error in 21 separate programs. The directory entries from list-context `readdir` in git-send-email are strings. In zipdetails a copied scalar can retain its optional type after a call. This exposes 14 more uses of offsets from potentially short reads. Two assignments also require a successful directory lookup. Two existing messages changed their displayed unions.
+The [script ledger](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-scripts.csv) covers each error in 21 separate programs. The directory entries from list-context `readdir` in git-send-email are strings. In zipdetails a copied scalar can retain its optional type after a call. This exposes 14 more uses of offsets from potentially short reads. Two assignments also require a successful directory lookup. Two existing messages changed their displayed unions.
 
 On a disposable copy of zipdetails, checking eleven field reads reduced the 111 findings to 71. Checking the directory result left 69. Checking the separate ZIP64 locator left 66. These controls change the behavior on invalid input. The original programs are counted without these edits.
 

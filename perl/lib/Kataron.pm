@@ -1,6 +1,6 @@
 package Kataron;
 use v5.40;
-our $VERSION = '0.209';
+our $VERSION = '0.1.0';
 use XSLoader ();
 XSLoader::load(__PACKAGE__, $VERSION);
 

@@ -1,6 +1,6 @@
 # Generated methods and external validators
 
-This C2 review uses [83114e5](https://github.com/cwd-k2/typist/commit/83114e57c2671e4343391a15a00ae2ade6b0e104) as the baseline and the revision adding this page for the comparison. [The dependency lock](https://github.com/cwd-k2/typist/blob/develop/tools/deps/perl.lock) pins Moo 2.005005, Mouse v2.6.2, Type::Tiny 2.010001 (including Types::Standard and Type::Params) and Exporter::Tiny 1.006003.
+This C2 review uses [83114e5](https://github.com/cwd-k2/kataron/commit/83114e57c2671e4343391a15a00ae2ade6b0e104) as the baseline and the revision adding this page for the comparison. [The dependency lock](https://github.com/cwd-k2/kataron/blob/main/tools/deps/perl.lock) pins Moo 2.005005, Mouse v2.6.2, Type::Tiny 2.010001 (including Types::Standard and Type::Params) and Exporter::Tiny 1.006003.
 
 ## What a declaration establishes
 

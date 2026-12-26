@@ -125,7 +125,7 @@ Completion after an arrow or a nested projection uses the inferred receiver, inc
 
 ### Semantic highlighting
 
-The VS Code client enables semantic highlighting for Perl. Your theme chooses the colors. To use the checkout demo colors, merge the [dark palette](https://github.com/cwd-k2/typist/blob/develop/editors/vscode/examples/dark.json) into your VS Code `settings.json`. The selectors apply only to Perl. To disable the feature, set `editor.semanticHighlighting.enabled` to `false` under `[perl]`.
+The VS Code client enables semantic highlighting for Perl. Your theme chooses the colors. To use the checkout demo colors, merge the [dark palette](https://github.com/cwd-k2/kataron/blob/main/editors/vscode/examples/dark.json) into your VS Code `settings.json`. The selectors apply only to Perl. To disable the feature, set `editor.semanticHighlighting.enabled` to `false` under `[perl]`.
 
 In `my $price = $order->{item}{price};`, both keys are properties. The destination is a variable declaration. In `shipping($subtotal)`, `shipping` is a function, while in `$order->{quote}{shipping}` it is a property. Hover shows the inferred type independently of the color. For example, a dynamic key such as `$key` in `$item->{$key}` is a variable even when the checker cannot identify the selected field.
 

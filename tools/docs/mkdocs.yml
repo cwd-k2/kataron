@@ -2,7 +2,7 @@ site_name: Kataron
 docs_dir: ../../docs
 site_dir: ../../target/site
 site_description: Static typing, contracts and proof obligations for Perl
-repo_url: https://github.com/cwd-k2/typist
+repo_url: https://github.com/cwd-k2/kataron
 theme:
   name: material
   features:

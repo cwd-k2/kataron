@@ -144,7 +144,7 @@ The runner packages literal local dependencies and loads them in Perl's usual or
 
 ## Standard library calls
 
-The checker uses the import defaults and qualified call models in [the call catalog](https://github.com/cwd-k2/typist/tree/develop/ext/models). A local contract takes precedence. An explicit empty import list disables the implicit exports.
+The checker uses the import defaults and qualified call models in [the call catalog](https://github.com/cwd-k2/kataron/tree/main/ext/models). A local contract takes precedence. An explicit empty import list disables the implicit exports.
 
 - Imported `List::Util` block calls bind `$_` to a list element. `first` can return the element or `Undef`. `any`, `all`, `none` and `notall` return `Bool`. The analyzer propagates effects and possible writes through scalar, array and element inputs. A block can run zero times. Dynamic prototypes, arbitrary lvalue functions and exact short-circuit positions are outside this model.
 - `Getopt::Long` supports literal GetOptions specifications with scalar destinations. A destination retains its earlier alternative when the option can be absent. Aliases share one value type. Callback, collection and computed forms may remain unchecked.
@@ -159,7 +159,7 @@ A capture in a supported literal pattern is a string. A successful match can est
 
 ## Object systems
 
-The [inventory script](https://github.com/cwd-k2/typist/blob/develop/example/extension/inventory.pl) uses a plain [Moo class](https://github.com/cwd-k2/typist/blob/develop/example/extension/LineItem.pm). Check from the repository root with the supplied manifest. No Perl module is loaded during analysis.
+The [inventory script](https://github.com/cwd-k2/kataron/blob/main/example/extension/inventory.pl) uses a plain [Moo class](https://github.com/cwd-k2/kataron/blob/main/example/extension/LineItem.pm). Check from the repository root with the supplied manifest. No Perl module is loaded during analysis.
 
 ```sh
 kataron check --strict --types --rules example/extension/kataron.rules.json example/extension

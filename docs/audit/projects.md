@@ -2,7 +2,7 @@
 
 ## Protocol
 
-The comparison starts at [a937eac](https://github.com/cwd-k2/typist/commit/a937eacd19ceb82d80a304722bb409420b863add). Use the revision introducing this page for the second build. Run from the checkout with the default LSP feature.
+The comparison starts at [a937eac](https://github.com/cwd-k2/kataron/commit/a937eacd19ceb82d80a304722bb409420b863add). Use the revision introducing this page for the second build. Run from the checkout with the default LSP feature.
 
 ```sh
 cargo build --locked --release
@@ -10,7 +10,7 @@ perl tools/bin/kataron-dev projects --baseline /path/to/a937eac/kataron
 kataron check --no-project-rules --strict --types tests/fixtures/daily example/daily
 ```
 
-Omit `--baseline` for the regression test. Supply `--archives DIR` for offline use. The [manifest](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/projects.json) pins the MetaCPAN archive paths and SHA-256 digests, the entry points, the boundary replacements and the expected findings. Each project is checked in isolation with all its `lib/**/*.pm` files and the named executable. No upstream code runs. No optional interfaces, project rules or generated stubs participate.
+Omit `--baseline` for the regression test. Supply `--archives DIR` for offline use. The [manifest](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/projects.json) pins the MetaCPAN archive paths and SHA-256 digests, the entry points, the boundary replacements and the expected findings. Each project is checked in isolation with all its `lib/**/*.pm` files and the named executable. No upstream code runs. No optional interfaces, project rules or generated stubs participate.
 
 The five distributions were outside the previous script and library sets. We fixed the release list before examining diagnostics and reserved HTTPThis and Pod-Markdown until the first corrections had passed the daily tests. The first build tested on those two still reported the optional configuration read in HTTPThis. That finding informed a subsequent change. Boundaries and mutations were designed after reading each project. All five are now regression cases. Assessing accuracy on new projects requires fresh inputs.
 

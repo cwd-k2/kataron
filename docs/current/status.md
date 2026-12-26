@@ -16,7 +16,7 @@ The [B2 review](../audit/projects.md) checks five released applications and thei
 
 ## Daily scripts
 
-Run `kataron check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/typist/tree/develop/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
+Run `kataron check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/kataron/tree/main/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
 
 | Input | Evidence checked |
 | --- | --- |
@@ -31,7 +31,7 @@ Run `kataron check --strict --no-project-rules --types tests/fixtures/daily exam
 
 ## Checkout example
 
-The [checkout example](https://github.com/cwd-k2/typist/tree/develop/example/checkout) separates a Perl CGI endpoint from typed pricing functions. A receipt script reads nested fields from the item and quote and supplies a default for a missing tracking number. The order endpoint and order module share pricing with the quote endpoint. All five files must pass strict checking.
+The [checkout example](https://github.com/cwd-k2/kataron/tree/main/example/checkout) separates a Perl CGI endpoint from typed pricing functions. A receipt script reads nested fields from the item and quote and supplies a default for a missing tracking number. The order endpoint and order module share pricing with the quote endpoint. All five files must pass strict checking.
 
 Run from the repository root after building the CLI and Perl extension.
 
@@ -51,7 +51,7 @@ See the [external corpus audit](../audit/perl-corpus.md#client-and-source-measur
 
 ## Notation coverage
 
-The [original design](https://github.com/cwd-k2/typist/blob/5caf16db2e0f1d5a56fe41164bc384ea7f5e2003/docs/provisional-syntax.md) and the [language reference](../reference/syntax.md) each contain 15 examples. The original examples were checked with earlier declarations in scope, including the explicit `[Pure]` annotations. The current examples are exercised by the reference tests. Type inference can supply omitted effects.
+The [original design](https://github.com/cwd-k2/kataron/blob/5caf16db2e0f1d5a56fe41164bc384ea7f5e2003/docs/provisional-syntax.md) and the [language reference](../reference/syntax.md) each contain 15 examples. The original examples were checked with earlier declarations in scope, including the explicit `[Pure]` annotations. The current examples are exercised by the reference tests. Type inference can supply omitted effects.
 
 Ordinary `use Kataron;` reads the syntax and leaves type checks off. Executable validation and dictionary lookup need `:runtime`. A computed declaration in a trusted generator must be materialized for strict static analysis. An editor session cannot obtain evidence by running `BEGIN`. The [proof rules](../reference/constraints.md) restrict which expressions establish obligations.
 

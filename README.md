@@ -59,6 +59,8 @@ To try the extension without installing it, omit `make install` and run `perl -M
 
 ## Development
 
+Kataron is a work in progress. The Rust workspace, Perl distribution and VS Code extension stay at `0.1.0` during this period. Use the Git commit for exact build identification. If a build needs a separate label, append a suffix to `0.1.0` without incrementing the numeric version.
+
 Follow the [architecture review guide](docs/development/architecture-review.md) for changes to component responsibilities and for whole-system reviews at milestones.
 
 After cloning, run `perl tools/bin/kataron-dev hooks` once to enable the [local checks](docs/development/verification.md#git-hooks). Commits check the staged layout and architecture. Pushes also test the proposed revisions with stock Perl and Magic v2. Run `perl tools/bin/kataron-dev test-deps` before the first push to prepare the isolated interpreter and pinned Moo, Mouse and Type::Tiny test dependencies. These dependencies are confined to development tests.

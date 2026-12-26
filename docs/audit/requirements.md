@@ -1,6 +1,6 @@
 # Caller requirements and method coverage
 
-The baseline is [92ec275](https://github.com/cwd-k2/typist/commit/92ec2752757bc89c53b744288e6528055fcb390b), documented in the [method result audit](results.md). Both checkers analyzed the same 22 pinned releases with project rules disabled.
+The baseline is [92ec275](https://github.com/cwd-k2/kataron/commit/92ec2752757bc89c53b744288e6528055fcb390b), documented in the [method result audit](results.md). Both checkers analyzed the same 22 pinned releases with project rules disabled.
 
 ## Unmodified sources
 

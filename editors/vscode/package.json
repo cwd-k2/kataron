@@ -2,12 +2,12 @@
   "name": "kataron",
   "displayName": "Kataron",
   "description": "Kataron — a static type system for Perl 5",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "cwd-k2",
   "license": "SEE LICENSE IN out/LICENSE.txt",
   "repository": {
     "type": "git",
-    "url": "https://github.com/cwd-k2/typist.git",
+    "url": "https://github.com/cwd-k2/kataron.git",
     "directory": "editors/vscode"
   },
   "engines": {

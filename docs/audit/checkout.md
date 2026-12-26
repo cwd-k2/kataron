@@ -1,6 +1,6 @@
 # Checked boundaries and Perl list callbacks
 
-This review compares [97b50d6](https://github.com/cwd-k2/typist/commit/97b50d67d4345669fa0b20a00f6fe4c857322c2d) with the revision introducing this file. Use the same fixtures and pinned archives in both runs. Optional declarations are loaded only in tests that explicitly request them.
+This review compares [97b50d6](https://github.com/cwd-k2/kataron/commit/97b50d67d4345669fa0b20a00f6fe4c857322c2d) with the revision introducing this file. Use the same fixtures and pinned archives in both runs. Optional declarations are loaded only in tests that explicitly request them.
 
 ## Evidence for the checked subset
 

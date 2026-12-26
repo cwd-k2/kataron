@@ -11,7 +11,7 @@ cargo build --locked --release
 perl tools/bin/kataron-dev scripts --baseline /path/to/prior/kataron
 ```
 
-The optional baseline here is [b15c481](https://github.com/cwd-k2/typist/commit/b15c48124a5144d9ef17f109966440eab1916495). The [runner](https://github.com/cwd-k2/typist/blob/develop/tools/lib/Kataron/Dev/Corpus/Scripts.pm) verifies SHA-256 before reading named regular files. Use `--archives /path/to/downloads` to reuse local archives. Both runs use `--no-project-rules --json --types`. Lines include POD and comments.
+The optional baseline here is [b15c481](https://github.com/cwd-k2/kataron/commit/b15c48124a5144d9ef17f109966440eab1916495). The [runner](https://github.com/cwd-k2/kataron/blob/main/tools/lib/Kataron/Dev/Corpus/Scripts.pm) verifies SHA-256 before reading named regular files. Use `--archives /path/to/downloads` to reuse local archives. Both runs use `--no-project-rules --json --types`. Lines include POD and comments.
 
 ## Unmodified source
 
@@ -40,7 +40,7 @@ The optional baseline here is [b15c481](https://github.com/cwd-k2/typist/commit/
 | `lwp-download` | 335 | 5 | 5 | 46 | 44 |
 | Total | 25,194 | 61 | 122 | 2,324 | 1,836 |
 
-Thirteen programs have zero errors. All have hints, so none passes strict mode. Of 4,006 declarations matched by name and position, 109 lost their last `Unchecked` component and none gained one. The current report contains 4,007 declarations. Tracking package-qualified constants and integer masks accounts for 36 fewer hints in `zipdetails` compared with [a3d628f](https://github.com/cwd-k2/typist/commit/a3d628f42159173d7e0e7a119545a2354f52484b). The same 122 errors remain. These counts only measure the sites the checker recognizes.
+Thirteen programs have zero errors. All have hints, so none passes strict mode. Of 4,006 declarations matched by name and position, 109 lost their last `Unchecked` component and none gained one. The current report contains 4,007 declarations. Tracking package-qualified constants and integer masks accounts for 36 fewer hints in `zipdetails` compared with [a3d628f](https://github.com/cwd-k2/kataron/commit/a3d628f42159173d7e0e7a119545a2354f52484b). The same 122 errors remain. These counts only measure the sites the checker recognizes.
 
 Seventeen prior errors disappeared, including eight parser diagnostics. The checker retries a failed parse for apparent interpolation inside extended regex comments and imported catch clauses. It also tracks counted array initialization and recognizes validated numeric strings at inferred arithmetic boundaries. Explicit numeric contracts still require the declared type.
 

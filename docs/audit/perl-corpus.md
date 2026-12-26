@@ -16,7 +16,7 @@ For each function the probe checks a valid call, its inferred result and a bad a
 
 See the [checkout review](checkout.md) for per-provider removal, obligations inside the implementation and client diagnostics after edits.
 
-Compare against [6b01948](https://github.com/cwd-k2/typist/commit/6b01948c10a058b5a15d53fab26ee71a92c51747) with project rules off. Use `perl tools/bin/kataron-dev catalog` for the [five optional interfaces](../reference/extensions.md#optional-interface-collection). The script accepts the same offline archive directory as the larger suites.
+Compare against [6b01948](https://github.com/cwd-k2/kataron/commit/6b01948c10a058b5a15d53fab26ee71a92c51747) with project rules off. Use `perl tools/bin/kataron-dev catalog` for the [five optional interfaces](../reference/extensions.md#optional-interface-collection). The script accepts the same offline archive directory as the larger suites.
 
 The unchanged catalog client has 14 variables. Counting only declarations from the client file, 2 are complete with the default checker and 14 with `-Iext/lib`. Unchecked diagnostics fall from 11 to 0. Tests check the actual class names, status union, response fields, missing arguments, wrong receiver types and invalid form values. The client never runs during the check.
 
@@ -48,20 +48,20 @@ perl tools/bin/kataron-dev libraries --runs 3 --lsp
 Use `--archives /path/to/downloads` for offline runs. The runner verifies
 SHA-256 before extracting regular `lib/**/*.pm` files and the top-level
 `DBI.pm`. The suite invokes `kataron check --no-project-rules --json --types`. For a new comparison, supply `--baseline /path/to/other/kataron`. Both executables must support `kataron check`. The historical baseline came from
-[b15c481](https://github.com/cwd-k2/typist/commit/b15c48124a5144d9ef17f109966440eab1916495).
+[b15c481](https://github.com/cwd-k2/kataron/commit/b15c48124a5144d9ef17f109966440eab1916495).
 
 ## Acceptance criteria
 
 - Check all 859 modules. Require convergence and identical reports on repeated runs.
   Count at least 6,559 function declarations. Every raw function name must
   remain in the same file with at least the same multiplicity after annotation.
-- Check the [original 131 findings](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit.csv) and the
-  [extended audit](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-extended.csv). The latter records
+- Check the [original 131 findings](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit.csv) and the
+  [extended audit](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-extended.csv). The latter records
   the 46 previous findings, 27 from newly added libraries and three new
   findings from more precise analysis. The first two ledgers include the same four
-  DBI declarations. The [I/O ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-io.csv) adds six findings at three file-size lookups.
-  The [flow ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-flow.csv) records the two event ID uses and six additional input checks.
-  The [backend ledger](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/audit/perl-audit-backend.csv) adds six rows to the previous 221. Together these checks cover 227 audit rows. The runner compares the exact error multiset by path,
+  DBI declarations. The [I/O ledger](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-io.csv) adds six findings at three file-size lookups.
+  The [flow ledger](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-flow.csv) records the two event ID uses and six additional input checks.
+  The [backend ledger](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/audit/perl-audit-backend.csv) adds six rows to the previous 221. Together these checks cover 227 audit rows. The runner compares the exact error multiset by path,
   line, column, code and message. It rejects extra `Unchecked` hints at any
   audited position, including positions that already had a hint.
 - Allow at most 18,750 `Unchecked` diagnostics in each of the raw and
@@ -136,7 +136,7 @@ establish a reachable defect.
 The nine guarded workspaces preserve the hint counts of the corresponding
 inputs, using the isolated core for DBI. None of the controls changes the raw
 source measurement.
-The [release catalog](https://github.com/cwd-k2/typist/blob/develop/tools/bench/corpus/releases.json) contains the edits. No library name
+The [release catalog](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/releases.json) contains the edits. No library name
 or source position is used to suppress a checker diagnostic.
 
 ## Inference and negative controls
@@ -149,7 +149,7 @@ Use the [editor review](../reviews/editor.md) for interactive timings.
 The checker tracks scalar and list projections, declaration scope,
 conditional initialization, index ranges, alias writes and callback returns.
 External assumptions such as `Time::HiRes::gettimeofday` are recorded in
-[the call catalog](https://github.com/cwd-k2/typist/tree/develop/ext/models). They supply no runtime proof.
+[the call catalog](https://github.com/cwd-k2/kataron/tree/main/ext/models). They supply no runtime proof.
 Across both samples, the 20,496 raw hints include 13,911 unresolved
 methods, 3,384 unresolved calls and 1,061 unresolved barewords. These
 counts group JSON diagnostics with code `Unchecked` by the first two

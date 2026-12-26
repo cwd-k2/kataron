@@ -2,7 +2,7 @@
 
 Kataron should reject a broken contract, infer useful types in an ordinary Perl script and let a library author describe an API independently. When these goals conflict, preserve the validity of the type judgment first, then improve inference, then expand coverage.
 
-The [current support page](../current/status.md) describes shipped behavior. The milestones below are plans. The starting point is [e04114e](https://github.com/cwd-k2/typist/commit/e04114e7994ac07aacb35160c08269c0e814717f).
+The [current support page](../current/status.md) describes shipped behavior. The milestones below are plans. The starting point is [e04114e](https://github.com/cwd-k2/kataron/commit/e04114e7994ac07aacb35160c08269c0e814717f).
 
 The [checkout review](../audit/checkout.md) records executable evidence for A1, B1 and C1 and the first List::Util cases of C2. The joint test includes removal and repair in a running editor. Formal soundness and independent distribution remain open.
 
