@@ -33,6 +33,16 @@ pub(crate) fn run(mut argv: impl Iterator<Item = String>) -> Result<u8, String> 
                 Lsp => kataron_lsp::serve()
                     .map(|()| 0)
                     .map_err(|e| format!("lsp: {e}")),
+                VendorInterfaces => {
+                    let [catalog] = opts.paths.as_slice() else {
+                        return Err("vendor-interfaces requires one catalog directory".into());
+                    };
+                    let root = opts.root.as_deref().unwrap_or(std::path::Path::new("."));
+                    let count = kataron_project::vendor_interfaces(root, catalog)
+                        .map_err(|e| e.to_string())?;
+                    println!("{count} interface files verified");
+                    Ok(0)
+                }
                 Fmt | Materialize => transform(spec.command, &opts),
                 Check | RuntimeProofs | Prove | Verify | Emit | Run => analyze(spec.command, opts),
             };

@@ -4,6 +4,13 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 mod validate;
 
+/// Syntax and declaration surface only. Imports are linked by the workspace.
+pub fn validate_interface(doc: &Document) -> crate::Report {
+    let mut report = crate::Report::default();
+    validate::validate(doc, &mut report);
+    report
+}
+
 type Documents = BTreeMap<String, Document>;
 
 // Preserve the original buffer and offsets for the editor. Only an invalid

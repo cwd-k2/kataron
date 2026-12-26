@@ -10,6 +10,12 @@ mod protocol;
 mod session;
 use protocol::{offset, path, position, range, uri};
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+// Keep editable text even if its interface is rejected by the project.
+// Document clones share the same immutable revision.
+struct Buffer {
+    version: i64,
+    doc: Document,
+}
 #[derive(Default)]
 struct Server {
     ws: Workspace,
@@ -19,7 +25,7 @@ struct Server {
     watches: session::Watches,
     manifest: Option<std::path::PathBuf>,
     analysis: Snapshot,
-    open: BTreeMap<String, i64>,
+    open: BTreeMap<String, Buffer>,
 }
 pub fn serve() -> Result<()> {
     let (c, threads) = Connection::stdio();

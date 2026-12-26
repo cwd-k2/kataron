@@ -36,7 +36,9 @@ pub(super) fn manifest(
 
 fn render(snapshot: &Snapshot, file: &str) -> Vec<Json> {
     let docs = &snapshot.workspace().docs;
-    let report = &snapshot.reports()[file];
+    let Some(report) = snapshot.reports().get(file) else {
+        return vec![];
+    };
     report
         .issues()
         .iter()
@@ -60,9 +62,14 @@ fn render(snapshot: &Snapshot, file: &str) -> Vec<Json> {
 }
 impl Server {
     pub(super) fn publish_open(&self, c: &Connection, only: Option<&str>) -> Result<()> {
-        for (file, version) in &self.open {
+        for (file, buffer) in &self.open {
             if only.is_none_or(|name| name == file) {
-                publish(c, &uri(file), Some(*version), render(&self.analysis, file))?;
+                publish(
+                    c,
+                    &uri(file),
+                    Some(buffer.version),
+                    render(&self.analysis, file),
+                )?;
             }
         }
         Ok(())

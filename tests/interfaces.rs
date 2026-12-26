@@ -951,3 +951,74 @@ fn select_interfaces_from_literal_versions_without_running_code() {
     inferred(&w.analyze()["main.pl"], "$n", "Int");
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn immutable_catalog_installs_and_updates_offline() {
+    use kataron_project::LOCK;
+    use std::fs;
+    let tmp = std::env::temp_dir().join(format!("kataron-vendor-{}", std::process::id()));
+    let root = tmp.join("app");
+    let catalog = tmp.join("catalog");
+    let first = "package Pricing; sub price(): Int;";
+    let next = "package Pricing; sub price(): Str;";
+    let a = "67998e97f7003c1ff1f9d8b555214018ea382a9305c0971d2ed99ea97c39e777";
+    let b = "af502e705d61b8b60f0e386e65caa7be331b5b723059161bf07592689562692d";
+    fs::create_dir_all(&root).unwrap();
+    for (r, data) in [
+        ("1", first),
+        ("2", next),
+        ("3", "package Pricing; BEGIN { die };"),
+    ] {
+        let dir = catalog.join("Shop").join(r);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Pricing.pt"), data).unwrap();
+    }
+    let client = root.join("app.pl");
+    fs::write(&client, "use Pricing; my $price: Int=Pricing::price();").unwrap();
+    let lock = root.join(LOCK);
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kataron"))
+            .args(args)
+            .current_dir(&root)
+            .output()
+            .unwrap()
+    };
+    let install = || run(&["vendor-interfaces", catalog.to_str().unwrap()]);
+    let check = || run(&["check", "--strict", "--json", "app.pl"]);
+    let old = root.join(".kataron/interfaces/Shop/1/Pricing.pt");
+    for invalid in [
+        "Pricing Shop 1",
+        "Pricing Shop 1 sha256=123",
+        "Pricing Shop 3 sha256=d6452d22a88698ec9a6ec0b6328e310443b8edeb48ed9115268a6b239bcc8143",
+    ] {
+        fs::write(&lock, invalid).unwrap();
+        assert!(!install().status.success());
+        assert!(!old.exists());
+    }
+    fs::write(&lock, format!("Pricing Shop 1 sha256={a}")).unwrap();
+    assert!(install().status.success());
+    assert!(install().status.success());
+    assert!(check().status.success());
+    fs::write(&old, next).unwrap();
+    assert!(!install().status.success());
+    assert_eq!(fs::read_to_string(&old).unwrap(), next);
+    let bad = check();
+    assert!(!bad.status.success());
+    assert!(
+        String::from_utf8_lossy(&bad.stderr).contains("SHA-256"),
+        "{bad:?}"
+    );
+    fs::remove_file(&old).unwrap();
+    assert!(install().status.success());
+    fs::write(&lock, format!("Pricing Shop 2 sha256={b}")).unwrap();
+    assert!(install().status.success());
+    fs::remove_dir_all(catalog).unwrap();
+    let updated = check();
+    assert!(
+        String::from_utf8_lossy(&updated.stdout).contains("TypeMismatch"),
+        "{updated:?}"
+    );
+    fs::write(&lock, format!("Pricing Shop 1 sha256={a}")).unwrap();
+    assert!(check().status.success());
+    fs::remove_dir_all(tmp).unwrap();
+}

@@ -78,6 +78,8 @@ flowchart TD
     C --> F
     C --> G
     C --> H
+    C --> L["Install locked interfaces"]
+    L --> M["Verified local store"]
     D --> I
     I --> J
     I --> K
@@ -626,8 +628,9 @@ flowchart TD
     J["Diagnostics"]
     A --> B
     B --> C
-    C --> E
-    D --> E
+    C --> K["Resolve and verify overlays"]
+    D --> K
+    K --> E
     E --> F
     F --> G
     G --> H
@@ -734,7 +737,7 @@ flowchart TD
 
 ## 24 · Build, verification and publication
 
-The repository has separate Rust, Perl and development checks. The two GitHub workflows cover Depot and documentation. Passing them alone does not exercise the complete package contract matrix.
+The repository has separate Rust, Perl and development checks. Push workflows run Depot, portable and native checks and documentation deployment. The independent Sqitch acceptance run is manual and remains a failing strict gate.
 
 ```mermaid
 flowchart TD
@@ -756,12 +759,17 @@ flowchart TD
     A --> F
     F --> G
     A --> H
+    H --> C
+    H --> E
+    A --> L["Manual Sqitch workflow"]
+    L --> M["Upstream tests"]
+    L --> N["Strict and incremental checks"]
     A --> I
     I --> J
     J --> K
 ```
 
-`Cargo.toml` · `perl/Makefile.PL` · `tools/bin/kataron-dev` · `tools/lib/Kataron/Dev/Docs.pm` · `.github/workflows/depot.yml` · `.github/workflows/docs.yml` · `tests/depot.rs`
+`Cargo.toml` · `perl/Makefile.PL` · `tools/bin/kataron-dev` · `tools/lib/Kataron/Dev/Docs.pm` · `.github/workflows/depot.yml` · `.github/workflows/docs.yml` · `.github/workflows/sqitch.yml` · `tests/depot.rs`
 
 ## 25 · Pairing implementation and interface
 
@@ -886,7 +894,7 @@ flowchart TD
     A["Imported module"] --> B{"Local interface?"}
     B -->|Yes| C["Project declaration"]
     B -->|No| D{"Interface lock entry?"}
-    D -->|Exact| E["Validate path and package"]
+    D -->|Exact| E["Validate path, digest and package"]
     D -->|Ranged| J["Installed version literal"]
     J --> K["Select unique release"]
     K --> E

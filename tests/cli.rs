@@ -22,6 +22,7 @@ fn every_public_command_has_scoped_help() {
         "prove",
         "verify",
         "runtime-proofs",
+        "vendor-interfaces",
     ];
     if cfg!(feature = "lsp") {
         commands.push("lsp");

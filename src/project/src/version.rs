@@ -11,9 +11,23 @@ use std::{
 pub(super) struct Version(Vec<u32>);
 impl Version {
     pub fn parse(raw: &str) -> Option<Self> {
+        if raw.len() > 256 || raw == "." {
+            return None;
+        }
+        // Perl version accepts a missing zero in .01 or 1. but
+        // rejects a missing final component in a dotted triple.
+        let normalized;
+        let raw = if raw.starts_with('.') {
+            normalized = format!("0{raw}");
+            &normalized
+        } else if raw.ends_with('.') && raw.matches('.').count() == 1 && raw != "v." {
+            normalized = format!("{raw}0");
+            &normalized
+        } else {
+            raw
+        };
         let value = raw.strip_prefix('v').unwrap_or(raw);
         if value.is_empty()
-            || value.len() > 256
             || value.matches('_').count() > 1
             || value
                 .split(['.', '_'])
@@ -129,11 +143,15 @@ mod tests {
             ("1.23_01", "v1.230.100"),
             ("v1.2.3_4", "1.002034"),
             ("0", "v0.0.0"),
+            (".01", "v0.10.0"),
+            ("1.", "v1.0.0"),
         ] {
             assert_eq!(Version::parse(a).unwrap(), Version::parse(b).unwrap());
         }
         assert!(Version::parse("1.2") > Version::parse("v1.2.0"));
-        for invalid in ["1.", "1..2", "_1", "1.2_3_4", "1_0", "v", "1e2", "1.2_3.4"] {
+        for invalid in [
+            ".", "..", "1.2.", "v.", "v.2", "1..2", "_1", "1.2_3_4", "1_0", "v", "1e2", "1.2_3.4",
+        ] {
             assert!(Version::parse(invalid).is_none());
         }
     }

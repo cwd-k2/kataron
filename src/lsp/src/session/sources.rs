@@ -11,11 +11,6 @@ impl Server {
             eprintln!("kataron lsp: {e}");
             return;
         }
-        for file in self.open.keys() {
-            if let Some(doc) = self.ws.docs.remove(file) {
-                fresh.docs.insert(file.clone(), doc);
-            }
-        }
         self.ws.docs = fresh.docs;
         self.resolve_installed();
     }
@@ -27,6 +22,11 @@ impl Server {
             .as_deref()
             .and_then(Path::parent)
             .unwrap_or(Path::new("."));
+        self.ws.docs.extend(
+            self.open
+                .iter()
+                .map(|(path, buffer)| (path.clone(), buffer.doc.clone())),
+        );
         self.interface_error = self
             .installed
             .refresh(&mut self.ws, &self.inc, base, |file| {

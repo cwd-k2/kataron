@@ -150,3 +150,43 @@ flowchart TD
 The [Sqitch trial](../audit/sqitch.md) exposed a missing distinction between known names and known signatures. Provider metadata owns the name projection. The hierarchy applies renaming to both kinds of exports. A symbol without a signature masks a typed parent. Lookup never synthesizes a return contract from presence. Field references and copies now invalidate the corresponding initialization fact when passed to unknown code or written indirectly. The analysis still cannot track arbitrary reference chains through collections.
 
 A final release build measured 61.5 ms cold and 22,348 KiB peak on the same 508-file mixed workload with other tests running. Parent, role and axiom edits retained maxima of two, three and two files and p95 times of 26.9, 24.8 and 26.8 ms. The 55-file Depot run measured 170.9 ms cold and 64,164 KiB peak. Model and invoice edits took 166.8 and 13.2 ms p95, touching 50 and three files. The integration test compares complete reports on all five broken and restored edits. These measurements describe host variability, not a speedup claim.
+
+## Offline distribution review
+
+The range resolver selects files already copied by hand. A publisher can change a file without changing its release string. The desired boundary keeps dependency selection in one parser and makes publication explicit. Read a local catalog only during installation, verify names and bytes before publishing each immutable path and check the same digest on every pinned import. A repair must work without deleting a previously functional version.
+
+```mermaid
+flowchart TD
+    A[Project lock] --> B[Parse release alternatives]
+    B --> C[Read catalog]
+    C --> D[Validate interface and digest]
+    D --> E[Publish immutable file]
+    E --> F[Offline store]
+    B --> G[Resolve installed version]
+    G --> H[Verify selected document]
+    F --> H
+    H --> I[CLI and editor]
+    H --> J[Reject mismatch and watch path]
+```
+
+The installer now consumes the same lock parser as selection. It uses RustCrypto sha2 in the project crate. Checking each unique declaration takes linear time in its size. Only one catalog document is parsed at a time. Earlier immutable files can remain after an interrupted batch. Publishing a new file does not replace another release or edit the lock.
+
+```mermaid
+flowchart TD
+    A[Editor buffers] --> B[Shared document revisions]
+    B --> C[Local project]
+    B --> D[Store overlays]
+    C --> E[Selected path]
+    F[Installed bytes] --> G[Verify selected input]
+    D --> G
+    E --> G
+    G --> H[Follow imports]
+    G --> I[Report invalid pin]
+    H --> J[Analysis snapshot]
+    I --> K[Retain editable text]
+    K --> A
+```
+
+An open file in the store previously counted as a local declaration. The editor now retains its revision independently of whether the project accepted it. Tests cover installation, repeat installation, conflicting contents, invalid syntax, a changed upstream contract, rollback without a catalog, on-disk tampering and restoration by unsaved edits.
+
+An isolated catalog containing all 11 declarations under ext/lib installed in 5.6 ms. Over 20 repeat invocations, p95 was 12.1 ms including process startup and verification of both source and destination. Every file used its actual SHA-256 digest. The test did not contact a registry. The 29 diagrams in the package review retain their numbering. This pass updated entry points, revisions, editor overlays, build jobs, hook exits, role origins and lock selection.

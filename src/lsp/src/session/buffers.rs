@@ -18,10 +18,11 @@ impl Server {
             }
             "textDocument/didChange" => {
                 let v = td["version"].as_i64()?;
-                if self.open.get(&file).is_some_and(|old| *old >= v) {
+                let old = self.open.get(&file)?;
+                if old.version >= v {
                     return None;
                 }
-                let mut draft = self.ws.docs.get(&file)?.clone();
+                let mut draft = old.doc.clone();
                 let doc = &mut draft;
                 for change in p["contentChanges"].as_array()? {
                     let text = change["text"].as_str()?;
@@ -37,7 +38,8 @@ impl Server {
                     }
                 }
                 // Ordinary body edits do not change the lookup paths.
-                let old = &self.ws.docs[&file];
+                discover |= !self.ws.docs.contains_key(&file);
+                let old = &old.doc;
                 discover |= !provider_imports(old).eq(provider_imports(&draft))
                     || kataron::source::is_interface(&file)
                         && interface_package(old) != interface_package(&draft);
@@ -62,8 +64,13 @@ impl Server {
             "textDocument/didSave" => return Some((file, discover)),
             _ => return None,
         }
-        self.open
-            .insert(file.clone(), td["version"].as_i64().unwrap_or(0));
+        self.open.insert(
+            file.clone(),
+            Buffer {
+                version: td["version"].as_i64().unwrap_or(0),
+                doc: self.ws.docs[&file].clone(),
+            },
+        );
         Some((file, discover))
     }
 }

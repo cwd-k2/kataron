@@ -134,7 +134,21 @@ Shop::Pricing Shop-Types 4.0 v1.3.0 v2.0.0
 
 An installed `1.002_003` selects `.kataron/interfaces/Shop-Types/3.0/Shop/Pricing.pt`. A declaration of `v1.3.0` selects release 4.0. To update, add the new directory and change the lock in the same revision. Keep the pinned inputs for offline CI. A three-field pin works without installed Perl source. For ranged selection, reproduce the installed module version as well.
 
-Only literal package versions and top-level assignments to the package version are recognized. The resolver parses at most 4 MiB of installed source per lookup, without loading the module. Computed, missing or conflicting declarations, overlapping intervals and incompatible releases fail selection. Installed::selection records the implementation path and literal version, the interface distribution and release, and the selected file. The editor watches missed search paths as well as successful matches. This is a local distribution format. It does not download packages or certify the contents of a mutable directory.
+Only literal package versions and top-level assignments to the package version are recognized. The resolver parses at most 4 MiB of installed source per lookup, without loading the module. Computed, missing or conflicting declarations, overlapping intervals and incompatible releases fail selection. Installed::selection records the implementation path and literal version, the interface distribution and release, and the selected file. The editor watches missed search paths as well as successful matches. This is a local distribution format. No command downloads packages. Release-only pins rely on the integrity of the local directory.
+
+#### Installing an independent interface release
+
+The catalog layout is `DISTRIBUTION/RELEASE/Module/Name.pt`. Interface releases use portable directory names, so use a leading and trailing digit around decimal points. A publisher can supply a SHA-256 digest for each UTF-8 file. Append `sha256=` and the 64 hex digits to either form of a lock entry. Review the origin before accepting the digest. It pins bytes and makes no claim about the truth of a contract.
+
+For example, for the exact bytes `package Pricing; sub price(): Int;` with no trailing newline, put the following line in `kataron.interfaces.lock`.
+
+```text
+Pricing Shop 1 sha256=67998e97f7003c1ff1f9d8b555214018ea382a9305c0971d2ed99ea97c39e777
+```
+
+Run `kataron vendor-interfaces ../catalog` from the project root. The command reads `../catalog/Shop/1/Pricing.pt`, checks the name, declaration syntax and content hash, and publishes the verified file under `.kataron/interfaces/Shop/1/Pricing.pt`. Installation requires digests for all entries and covers every alternative so later selection works offline. Existing matching files are reusable. A different file at the same location fails installation. Source files are limited to 4 MiB. Publication uses a hard link within the destination directory and requires filesystem support for it.
+
+To update, review a new release and digest, edit the lock, rerun the installer and commit the new files with the lock. Installation is atomic per file. If one entry fails, earlier verified files can remain in the store. Correct the failing input and rerun the command. Previous releases remain available for rollback by restoring the lock. Both CLI and editor check a selected digest before following the imports in that file. Edited copies with a mismatching hash cannot supply signatures.
 
 ### Installed declarations
 

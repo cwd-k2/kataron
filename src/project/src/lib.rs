@@ -3,7 +3,7 @@ mod load;
 mod perl_path;
 mod pins;
 mod version;
-pub use pins::{LOCK, Selection};
+pub use pins::{LOCK, Selection, vendor_interfaces};
 mod providers;
 pub mod rules;
 use kataron::{Document, Workspace};

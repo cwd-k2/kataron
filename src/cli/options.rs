@@ -55,7 +55,7 @@ pub(super) fn parse(
             continue;
         }
         if arg == "-" {
-            if opts.stdin || matches!(command, Prove | Verify | RuntimeProofs) {
+            if opts.stdin || matches!(command, Prove | Verify | RuntimeProofs | VendorInterfaces) {
                 return Err(format!("invalid stdin input for {}", spec.name));
             }
             opts.stdin = true;

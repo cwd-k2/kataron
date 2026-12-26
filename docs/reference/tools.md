@@ -14,6 +14,7 @@ Install one executable with `cargo install --locked --path .`. Run `kataron --he
 | `kataron prove [PATH ...]` | Produce certificates for sources or project goals |
 | `kataron verify PROOF.json [PATH ...]` | Replay certificates against sources or project rules |
 | `kataron runtime-proofs PATH ...` | Export a JSON evidence batch for the native runtime |
+| `kataron vendor-interfaces [--root DIR] CATALOG` | Copy and verify [locked declarations](extensions.md#offline-release-selection) from a local directory |
 | `kataron lsp` | Serve editor requests over stdio with the default build |
 
 Use `-` for standard input with `check`, `run`, `emit`, `fmt` and `materialize`. Formatting and materialization each read one document independently of project rules. A build with `--no-default-features` omits the language server.

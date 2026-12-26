@@ -2,6 +2,8 @@
 
 This page expands track C of the [Kataron roadmap](overview.md). The [optional collection](../reference/extensions.md#optional-interface-collection) is the starting point for C1. The extension cases below belong to C2, and independent distribution belongs to C3. CPAN packaging remains deferred.
 
+The [local catalog installer](../reference/extensions.md#installing-an-independent-interface-release) supports immutable offline releases and selection by installed versions. Publishing a shared catalog, gathering upstream release evidence and operating a remote update channel remain open.
+
 ## Make library coverage independently maintainable
 
 Use [local and installed .pt interfaces](../reference/extensions.md#installed-declarations) and the existing rule manifest as the starting point for a versioned

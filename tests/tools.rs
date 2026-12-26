@@ -1455,10 +1455,21 @@ fn watched_providers_follow_misses_precedence_and_recreation() {
     verify(14, Some((&module, 2)), "Int");
     fs::remove_file(&module).unwrap();
     verify(15, Some((&module, 3)), "Unchecked");
+    let target = pinned.join("Pricing.pt");
+    fs::write(
+        &lock,
+        "Pricing Shop 1.0 sha256=0aeae925de4a6dbdddf0b7927f8bfc27d8937566af1e2475f252309da9b75f7f",
+    )
+    .unwrap();
+    verify(16, Some((&lock, 2)), "Int");
+    fs::write(&target, "package Pricing; sub unit(): Str;").unwrap();
+    verify(17, Some((&target, 2)), "Unchecked");
+    fs::write(&target, "package Pricing; sub unit(): Int;").unwrap();
+    verify(18, Some((&target, 2)), "Int");
     fs::remove_file(&lock).unwrap();
-    verify(16, Some((&lock, 3)), "Str");
+    verify(19, Some((&lock, 3)), "Str");
     assert!(registered);
-    send(json!({"method":"shutdown","id":17,"params":null}));
+    send(json!({"method":"shutdown","id":20,"params":null}));
     send(json!({"method":"exit","params":null}));
     assert!(child.wait().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
@@ -1595,4 +1606,50 @@ fn generated_reader_loses_its_type_when_the_validator_import_changes() {
             .any(|d| d["code"] == "TypeMismatch")
     );
     assert_eq!(diagnostics[0], diagnostics[2]);
+}
+
+#[test]
+fn edited_pinned_interface_cannot_publish_unverified_exports() {
+    let root = std::env::temp_dir().join(format!("kt-overlay-pin-{}", std::process::id()));
+    let dir = root.join(".kataron/interfaces/Shop/1");
+    fs::create_dir_all(&dir).unwrap();
+    let source = "package Pricing; sub price(): Int;";
+    let pinned = dir.join("Pricing.pt");
+    fs::write(&pinned, source).unwrap();
+    fs::write(
+        root.join("kataron.interfaces.lock"),
+        "Pricing Shop 1 sha256=67998e97f7003c1ff1f9d8b555214018ea382a9305c0971d2ed99ea97c39e777",
+    )
+    .unwrap();
+    let app = Url::from_file_path(root.join("client.pl"))
+        .unwrap()
+        .to_string();
+    let api = Url::from_file_path(pinned).unwrap().to_string();
+    let mut msgs = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"rootUri":Url::from_directory_path(&root).unwrap().to_string()}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":app,"version":1,"text":"use Pricing; my $price = Pricing::price();"}}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":api,"version":1,"text":source}}}),
+    ];
+    for (version, result) in [(1, "Int"), (2, "Str"), (3, "Int")] {
+        if version > 1 {
+            msgs.push(json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":api,"version":version},"contentChanges":[{"text":source.replace("Int",result)}]}}));
+        }
+        msgs.push(json!({"id":version+10,"method":"textDocument/hover","params":{"textDocument":{"uri":app},"position":{"line":0,"character":18}}}));
+    }
+    msgs.push(json!({"method":"shutdown","id":20,"params":null}));
+    msgs.push(json!({"method":"exit","params":null}));
+    for m in &mut msgs {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&msgs);
+    fs::remove_dir_all(root).unwrap();
+    for (id, ty) in [(11, "Int"), (12, "Unchecked"), (13, "Int")] {
+        let reply = replies.iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(
+            reply["result"]["contents"]["value"],
+            format!("$price: {ty}"),
+            "{reply}"
+        );
+    }
 }

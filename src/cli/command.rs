@@ -9,6 +9,7 @@ pub(super) enum Command {
     Prove,
     Verify,
     RuntimeProofs,
+    VendorInterfaces,
     #[cfg(feature = "lsp")]
     Lsp,
 }
@@ -79,6 +80,12 @@ const COMMANDS: &[Spec] = &[
         "runtime-proofs",
         "FILE|DIR ...",
         "Export native runtime evidence as JSON",
+    ),
+    spec(
+        VendorInterfaces,
+        "vendor-interfaces",
+        "CATALOG",
+        "Install locked declarations from a local catalog",
     ),
     #[cfg(feature = "lsp")]
     spec(Lsp, "lsp", "", "Start the language server over stdio"),
@@ -170,6 +177,7 @@ impl Command {
             "--types" | "--json" | "--explain" => self == Check,
             "--verbose" | "--perl-ops" => matches!(self, Check | RuntimeProofs),
             "--native" | "--runtime-only" => matches!(self, Run | Emit),
+            "--root" if self == VendorInterfaces => true,
             "-I" | "--root" | "--rules" | "--no-project-rules" => {
                 matches!(self, Check | Prove | Verify | Run | Emit | RuntimeProofs)
             }

@@ -1,13 +1,16 @@
 //! Project-local release selection by exact pin or disjoint compatibility intervals. Never load the distribution or
 //! search the network. File names are derived from validated components.
+mod vendor;
 use crate::version::Version;
 use kataron::source::module_name;
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
 };
+pub use vendor::vendor_interfaces;
 
 pub const LOCK: &str = "kataron.interfaces.lock";
 
@@ -19,12 +22,14 @@ struct Release {
     dist: String,
     release: String,
     range: Option<(Version, Version)>,
+    sha256: Option<String>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Selection {
     pub distribution: String,
     pub release: String,
     pub interface: PathBuf,
+    pub sha256: Option<String>,
     pub implementation: Option<(PathBuf, String)>,
 }
 
@@ -67,10 +72,22 @@ impl Pins {
                 || !dist
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                // A release also names a portable directory component.
+                || version.starts_with('.') || version.ends_with('.')
                 || Version::parse(version).is_none()
             {
                 return Err(error("invalid module, distribution or version"));
             }
+            let (bounds, sha256) = match bounds {
+                [rest @ .., last] if last.starts_with("sha256=") => {
+                    let hash = &last[7..];
+                    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+                        return Err(error("invalid SHA-256"));
+                    }
+                    (rest, Some(hash.to_ascii_lowercase()))
+                }
+                _ => (bounds, None),
+            };
             let range = match bounds {
                 [] => None,
                 [min, max] => {
@@ -108,6 +125,7 @@ impl Pins {
             choices.push(Release {
                 path,
                 range,
+                sha256,
                 dist: (*dist).to_owned(),
                 release: (*version).to_owned(),
             });
@@ -156,7 +174,42 @@ impl Pins {
             distribution: selected.dist.clone(),
             release: selected.release.clone(),
             interface: selected.path.clone(),
+            sha256: selected.sha256.clone(),
             implementation,
         }))
     }
+}
+
+pub(super) fn verify(
+    path: &Path,
+    doc: &kataron::Document,
+    expected: Option<&str>,
+) -> io::Result<()> {
+    if let Some(expected) = expected
+        && (doc.recoded() || format!("{:x}", Sha256::digest(doc.text.as_bytes())) != expected)
+    {
+        return Err(invalid(format!(
+            "{}: SHA-256 mismatch or non-UTF-8 input",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn read_interface(path: &Path) -> io::Result<kataron::Document> {
+    if !path.is_file() || path.canonicalize()? != path {
+        return Err(invalid(format!(
+            "missing or unsafe interface {}",
+            path.display()
+        )));
+    }
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(invalid(format!("{} exceeds 4 MiB", path.display())));
+    }
+    kataron::Document::from_bytes(bytes)
 }

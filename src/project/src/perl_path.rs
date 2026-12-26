@@ -190,11 +190,28 @@ impl Installed {
                 previous.insert(file.clone(), doc);
             }
         }
+        // A buffer under the locked store is an alternative input for a
+        // selected path, never an additional local provider.
+        let store = base.canonicalize()?.join(".kataron/interfaces");
+        let mut overlays = BTreeMap::new();
+        ws.docs.retain(|file, doc| {
+            if !Path::new(file).starts_with(&store) {
+                return true;
+            }
+            if open(file) {
+                overlays.insert(file.clone(), doc.clone());
+            }
+            false
+        });
         let mut observed = BTreeSet::new();
-        match discover(ws, inc, base, &mut observed) {
+        match discover(ws, inc, base, &mut observed, &overlays) {
             Ok(mut next) => {
-                next.files
-                    .extend(self.files.iter().filter(|p| open(p)).cloned());
+                next.files.extend(
+                    self.files
+                        .iter()
+                        .filter(|p| open(p) && ws.docs.contains_key(*p))
+                        .cloned(),
+                );
                 *self = next;
                 Ok(())
             }
@@ -217,7 +234,7 @@ impl Installed {
 /// Run after all local inputs and editor overlays are known, so a local
 /// declaration wins even when its file name differs from the package.
 pub fn load_installed(ws: &mut Workspace, inc: &PerlPath, base: &Path) -> io::Result<Installed> {
-    discover(ws, inc, base, &mut BTreeSet::new())
+    discover(ws, inc, base, &mut BTreeSet::new(), &BTreeMap::new())
 }
 
 fn discover(
@@ -225,18 +242,19 @@ fn discover(
     inc: &PerlPath,
     base: &Path,
     candidates: &mut BTreeSet<PathBuf>,
+    overlays: &BTreeMap<String, Document>,
 ) -> io::Result<Installed> {
+    let store = base.canonicalize()?.join(".kataron/interfaces");
     let local: BTreeSet<_> = ws
         .docs
         .iter()
-        .filter(|(p, _)| is_interface(p))
+        .filter(|(p, _)| is_interface(p) && !Path::new(p).starts_with(&store))
         .filter_map(|(_, d)| interface_package(d).map(str::to_owned))
         .collect();
     let pins = crate::pins::Pins::read(base)?;
     candidates.insert(candidate_key(&base.join(crate::LOCK)));
     let mut selections = BTreeMap::new();
     let mut releases = BTreeMap::new();
-    let mut selected = BTreeMap::new();
     let mut error = None;
     let mut searched = BTreeSet::new();
     let mut pending = Vec::new();
@@ -295,8 +313,11 @@ fn discover(
                         ));
                         return;
                     }
-                    selected.insert(path.clone(), name.to_owned());
-                    pending.push((path, extra.to_vec()));
+                    pending.push((
+                        path,
+                        extra.to_vec(),
+                        Some((name.to_owned(), selection.sha256)),
+                    ));
                     return;
                 }
                 Err(e) => {
@@ -312,7 +333,7 @@ fn discover(
                 })
                 .filter(|p| is_interface(p))
             {
-                pending.push((path, extra.to_vec()));
+                pending.push((path, extra.to_vec(), None));
             }
         });
     };
@@ -321,32 +342,39 @@ fn discover(
     }
     // Commit the external set only after every selected file was read.
     let mut loaded = BTreeMap::new();
-    while let Some((path, inherited)) = pending.pop() {
+    while let Some((path, inherited, pin)) = pending.pop() {
         let key = path.to_string_lossy().into_owned();
-        if ws.docs.contains_key(&key) || loaded.contains_key(&key) {
-            continue;
-        }
-        let doc = crate::read_document(&path)
+        let existing = ws.docs.get(&key).or_else(|| loaded.get(&key));
+        let owned;
+        let doc = if let Some(doc) = existing.or_else(|| overlays.get(&key)) {
+            doc
+        } else {
+            owned = if pin.is_some() {
+                crate::pins::read_interface(&path)
+            } else {
+                crate::read_document(&path)
+            }
             .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
-        collect(&doc, &inherited, &mut pending);
-        loaded.insert(key, doc);
+            &owned
+        };
+        // Verify before following imports in this document. An open buffer
+        // for a locked file must satisfy the same pin as the on-disk bytes.
+        if let Some((expected, hash)) = pin {
+            crate::pins::verify(&path, doc, hash.as_deref())?;
+            if interface_package(doc) != Some(expected.as_str()) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{}: expected package {expected}", path.display()),
+                ));
+            }
+        }
+        if existing.is_none() {
+            collect(doc, &inherited, &mut pending);
+            loaded.insert(key, doc.clone());
+        }
     }
     if let Some(e) = error {
         return Err(e);
-    }
-    for (path, expected) in selected {
-        let key = path.to_string_lossy();
-        if loaded
-            .get(key.as_ref())
-            .or_else(|| ws.docs.get(key.as_ref()))
-            .and_then(interface_package)
-            != Some(expected.as_str())
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("{}: expected package {expected}", path.display()),
-            ));
-        }
     }
     let files = loaded.keys().cloned().collect();
     ws.docs.append(&mut loaded);
