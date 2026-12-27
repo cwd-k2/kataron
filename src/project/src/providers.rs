@@ -74,7 +74,7 @@ impl Search<'_> {
         if self.check && entry {
             found.extend(adjacent(path));
         }
-        super::perl_path::modules(doc, Path::new("."), &[], |name, extra| {
+        super::imports::modules(doc, Path::new("."), &[], |name, extra| {
             let module = PathBuf::from(name.replace("::", "/"));
             if self.check {
                 let rel = module.with_extension("pt");

@@ -16,7 +16,7 @@ CI では各コマンドを独立に実行します。Kataron は Perl::Critic �
 
 ### 最初の一歩
 
-[最小の例](../example/first/) のように、通常の `.pm` の横に `.pt` で型宣言を置きます。既存の Perl ソースをそのままコンパイルし、整形し、規約を検査できます。次のコマンドはリポジトリのルートで実行します。
+[最小の例](https://github.com/cwd-k2/kataron/tree/main/example/first) のように、通常の `.pm` の横に `.pt` で型宣言を置きます。既存の Perl ソースをそのままコンパイルし、整形し、規約を検査できます。次のコマンドはリポジトリのルートで実行します。
 
 ```sh
 perlcritic --noprofile --severity 5 example/first/show.pl example/first/lib/Ticket.pm
@@ -62,7 +62,7 @@ Kataron が提供する連携は `Kataron::` の下に置きます。名前の�
 
 `TypeTiny` は既存の公開名で、規則生成側と実行時側で共通の短い識別子です。依存先のモジュール名や import 元は常に `Type::Tiny` と書きます。`Kataron::Adapter::Type::Tiny` への改名は既存の import と保存済み規則に影響します。全モジュールから機械的に `::` を消す規則も設けません。無関係な名前が衝突し得るためです。
 
-現在も `Kataron::Adapter::TypeTiny` から `mouse_type` を import できます。新しいコードでは Mouse 側から import してください。Type::Tiny のネイティブな `->mouse_type` は型変換も引き継ぐ場合があります。ここでの `mouse_type` は述語だけを引き継ぎます。正規化や既定値は既存の呼び出し側が管理できます。[段階移行の例](../example/migration/) と [規則の書き方](rules/providers.md) に実装例があります。
+現在も `Kataron::Adapter::TypeTiny` から `mouse_type` を import できます。新しいコードでは Mouse 側から import してください。Type::Tiny のネイティブな `->mouse_type` は型変換も引き継ぐ場合があります。ここでの `mouse_type` は述語だけを引き継ぎます。正規化や既定値は既存の呼び出し側が管理できます。[段階移行の例](https://github.com/cwd-k2/kataron/tree/main/example/migration) と [規則の書き方](rules/providers.md) に実装例があります。
 
 ## 再現した組み合わせ
 

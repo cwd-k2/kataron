@@ -108,7 +108,7 @@ impl Check<'_> {
                                 format!("cannot delete required field {name}"),
                             );
                         }
-                        self.delete_binding(binding, key.map(|k| k.text()))
+                        self.write_binding(binding, Store::Delete(key.map(|k| k.text())))
                     }
                     // The operand was read before the write. Deleting an
                     // absent key returns undef, slices have list semantics.

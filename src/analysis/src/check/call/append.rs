@@ -62,7 +62,7 @@ impl Check<'_> {
         }
         if flexible && matches!(target, Array(_)) {
             for item in &added {
-                self.write_binding(self.program.binding(base), None, item, true);
+                self.write_binding(self.program.binding(base), Store::Element(None, item));
             }
         }
         // Argument evaluation can invalidate the old bounds. Only the

@@ -55,7 +55,14 @@ sub boundary ($file, $text) {
         && $text =~ /\bcrate::(?:\{[^}]*?\b)?workspace\b/;
     return 'emitter must consume analyzed contracts' if $file =~ m{^src/emit/src/} && $text =~ /\bsignature::|\bkataron::(?:\{[^}]*?\b)?signature\b/;
     return 'editor must stay protocol-independent' if $file =~ m{^src/editor/src/} && $text =~ /\b(?:lsp_server|serde_json)::/;
-    return 'buffer editing must not send protocol messages' if $file =~ m{/session/buffers\.rs$} && $text =~ /\bConnection\b|\.sender\b/;
+    return 'import inspection must not perform I/O' if $file eq 'src/project/src/imports.rs'
+        && $text =~ /\bstd::(?:\{[^}]*?\b)?(?:fs|process)\b/;
+    return 'edit decoding must be independent of project and session state' if
+        $file =~ m{/session/buffers\.rs$} && $text =~ /\b(?:Connection|Workspace|Server|kataron_project)\b|\.sender\b/;
+    return 'source updates must not publish or run analysis' if
+        $file =~ m{/session/sources\.rs$} && $text =~ /\bConnection\b|\.sender\b|\.analysis\b|diagnostics::publish/;
+    return 'watch registration must not publish diagnostics' if
+        $file =~ m{/session/watches\.rs$} && $text =~ /publishDiagnostics|diagnostics::publish/;
     return undef;
 }
 sub run ($args) {

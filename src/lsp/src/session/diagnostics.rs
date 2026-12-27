@@ -16,22 +16,52 @@ pub(super) fn publish(
     Ok(())
 }
 
-pub(super) fn manifest(
-    c: &Connection,
-    file: &Path,
-    loaded: std::result::Result<Rules, String>,
-) -> Result<Rules> {
-    let mut issues = Vec::new();
-    let rules = loaded.unwrap_or_else(|message| {
-        let pos = json!({"line":0,"character":0});
-        issues.push(json!({
-            "source":"kataron", "code":"InvalidRules", "severity":1,
-            "message":message, "range":{"start":pos,"end":pos}
-        }));
-        Rules::default()
-    });
-    publish(c, &uri(&file.to_string_lossy()), None, issues)?;
-    Ok(rules)
+// A project-level error has no document range. Publishing an empty
+// list clears a previous error at the same URI.
+fn project_issue(c: &Connection, file: &Path, code: &str, error: Option<&str>) -> Result<()> {
+    let pos = json!({"line":0,"character":0});
+    let issues = error
+        .into_iter()
+        .map(|message| {
+            json!({
+                "source":"kataron", "code":code, "severity":1,
+                "message":message, "range":{"start":pos,"end":pos}
+            })
+        })
+        .collect();
+    publish(c, &uri(&file.to_string_lossy()), None, issues)
+}
+
+pub(super) fn manifest(c: &Connection, file: &Path, error: Option<&str>) -> Result<()> {
+    project_issue(c, file, "InvalidRules", error)
+}
+
+#[derive(Default)]
+pub(crate) struct InterfaceStatus {
+    error: Option<String>,
+    changed: bool,
+}
+
+impl InterfaceStatus {
+    pub(super) fn update(&mut self, error: Option<String>) {
+        self.changed |= self.error != error;
+        self.error = error;
+    }
+
+    pub(super) fn publish(&mut self, c: &Connection, root: Option<&Path>) -> Result<()> {
+        if self.changed
+            && let Some(dir) = root
+        {
+            project_issue(
+                c,
+                &dir.join(kataron_project::LOCK),
+                "InvalidInterface",
+                self.error.as_deref(),
+            )?;
+        }
+        self.changed = false;
+        Ok(())
+    }
 }
 
 fn render(snapshot: &Snapshot, file: &str) -> Vec<Json> {

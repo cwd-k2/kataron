@@ -2,14 +2,13 @@ mod baseline;
 mod command;
 mod execute;
 mod filter;
+mod inputs;
 mod options;
 mod policy;
 mod proof;
 mod report;
 
 use command::Command::{self, *};
-use kataron::Workspace;
-use kataron_project::rules::MANIFEST;
 use options::Options;
 
 pub(crate) fn run(mut argv: impl Iterator<Item = String>) -> Result<u8, String> {
@@ -74,113 +73,50 @@ fn transform(command: Command, opts: &Options) -> Result<u8, String> {
     Ok(0)
 }
 
-fn analyze(command: Command, opts: Options) -> Result<u8, String> {
-    let Options {
-        display,
-        strict,
-        selection,
-        baseline,
-        mut paths,
-        include,
-        stdin,
-        root,
-        mut rule_paths,
-        no_project_rules,
-        proof,
-        native,
-        runtime_only,
-        program_args,
-        perl_ops,
-    } = opts;
+fn analyze(command: Command, mut opts: Options) -> Result<u8, String> {
     let action = match command {
         Prove => Some(proof::Action::Prove),
         Verify => Some(proof::Action::Verify(
-            proof.ok_or("verify requires a proof file")?,
+            opts.proof.take().ok_or("verify requires a proof file")?,
         )),
         _ => None,
     };
-    let mut ws = Workspace::default();
-    if let Some(input) = perl_ops {
-        let bytes = std::fs::read(&input).map_err(|e| format!("{input}: {e}"))?;
-        ws.load_perl_ops(&bytes)?;
+    let inputs = inputs::Inputs::prepare(&opts)?;
+    // Theory replay must bypass source loading and rule saturation.
+    if let Some(request) = action.as_ref().filter(|_| !inputs.has_sources()) {
+        return request.project(&inputs.manifests());
     }
-    let entry = paths
-        .iter()
-        .find(|p| p.is_file())
-        .and_then(|p| p.canonicalize().ok())
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|| "<stdin>".into());
-    let base = if let Some(root) = root {
-        paths.insert(0, root.clone());
-        root
-    } else {
-        std::path::PathBuf::from(".")
-    };
-    let manifest = base.join(MANIFEST);
-    if !no_project_rules && manifest.try_exists().map_err(|e| e.to_string())? {
-        rule_paths.push(manifest)
-    }
-    let paths_ref = rule_paths.iter().map(|p| p.as_path()).collect::<Vec<_>>();
-    if let Some(request) = action.as_ref().filter(|_| paths.is_empty()) {
-        return request.project(&paths_ref);
-    }
-    let rules = kataron_project::rules::load(&paths_ref)?;
-    if paths.is_empty() && !stdin {
-        paths.push(std::path::PathBuf::from("."))
-    }
-    ws.set_rules(rules);
-
-    for p in paths {
-        if runtime_only && p.is_file() {
-            p.canonicalize()
-                .and_then(|file| kataron_project::read_file(&mut ws, &file))
-        } else {
-            kataron_project::load(&mut ws, &p)
-        }
-        .map_err(|e| format!("{}: {e}", p.display()))?
-    }
-    if stdin {
-        ws.insert(
-            "<stdin>",
-            std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?,
-        )
-    }
-    if !runtime_only
-        && ws
-            .docs
-            .values()
-            .any(|d| kataron_project::provider_imports(d).next().is_some())
-    {
-        kataron_project::load_installed(
-            &mut ws,
-            &kataron_project::PerlPath::discover(&include),
-            &base,
-        )
-        .map_err(|e| e.to_string())?;
-    }
+    let base = inputs.base;
+    let entry = inputs.entry();
+    let ws = inputs.load()?;
     if let Some(request) = action {
-        return request.sources(&ws, strict);
+        return request.sources(&ws, opts.strict);
     }
     if matches!(command, Run | Emit) {
         let file = &entry;
-        if !ws.docs.contains_key(file) {
-            return Err("entry point missing".into());
-        }
-        if ws.docs[file].recoded() {
+        let doc = ws.docs.get(file).ok_or("entry point missing")?;
+        if doc.recoded() {
             return Err("Perl output requires a UTF-8 source file, including documentation".into());
         }
-        let src = if native {
-            kataron_emit::emit_native_perl(&ws, file, strict, runtime_only)?
+        let src = if opts.native {
+            kataron_emit::emit_native_perl(&ws, file, opts.strict, opts.runtime_only)?
         } else {
-            kataron_emit::emit_checked_perl(&ws, file, strict)?
+            kataron_emit::emit_checked_perl(&ws, file, opts.strict)?
         };
         if command == Emit {
             print!("{src}");
             return Ok(0);
         }
-        return execute::run(file, &src, &include, &program_args);
+        return execute::run(file, &src, &opts.include, &opts.program_args);
     }
     let root = base.canonicalize().map_err(|e| e.to_string())?;
+    let Options {
+        display,
+        baseline,
+        strict,
+        selection,
+        ..
+    } = opts;
     let baseline = baseline
         .map(|file| baseline::Baseline::load(&file, &root, display.baseline_moves))
         .transpose()?;

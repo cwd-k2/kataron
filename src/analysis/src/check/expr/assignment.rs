@@ -67,7 +67,7 @@ impl Check<'_> {
                     x.first()
                 }
             }) {
-                self.write_binding(self.program.binding(base), None, &t, false)
+                self.write_binding(self.program.binding(base), Store::Dereference(&t))
             }
             return t;
         }

@@ -1,40 +1,39 @@
 mod aggregate;
 mod ambient;
 mod arrays;
-mod parameters;
-use aggregate::aggregate_base;
-
-use call::builtins;
+mod body;
 mod call;
 mod captures;
+mod cardinality;
 mod constants;
 mod effects;
 mod expected;
 mod expr;
-use call::external;
 mod field;
 mod file;
-mod initialization;
-mod modifiers;
-pub(crate) use file::{Reads, file};
 mod flow;
-mod routine;
-
-mod cardinality;
+mod initialization;
 mod lists;
-mod slices;
-
-use flow::{Mutation, order};
+mod modifiers;
+mod parameters;
 mod patterns;
 mod record_reads;
 mod refinement;
 mod results;
-use flow::relations;
+mod routine;
+mod rules;
+mod slices;
+pub(crate) mod terms;
+mod unpack;
+
+use aggregate::aggregate_base;
+use body::{Arguments, Body};
+use call::{builtins, external};
+pub(crate) use file::{Reads, file};
+use flow::{Mutation, Store, order, relations};
+pub(crate) use refinement::decide;
 use relations::Relation;
 use results::Results;
-mod rules;
-pub(crate) mod terms;
-pub(crate) use refinement::decide;
 
 use crate::{
     Location, Report, Symbol,
@@ -62,8 +61,6 @@ struct Slot {
     current: Ty,
 }
 type Env = BTreeMap<Binding, Slot>;
-mod body;
-use body::{Arguments, Body};
 
 struct Check<'a> {
     catalog: &'static kataron_models::catalog::Catalog,

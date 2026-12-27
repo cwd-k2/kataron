@@ -76,7 +76,7 @@ Run the [corpus checks](../audit/perl-corpus.md) when changing inference or diag
 
 ## Documentation
 
-Run `perl tools/bin/kataron-dev docs --binary target/debug/kataron`. Keep behavior in the reference, implementation ownership in [architecture](architecture.md), acceptance results in reviews and per-finding evidence in the audit. When moving a page, update the navigation and executable example tests together.
+Run `perl tools/bin/kataron-dev docs --binary target/debug/kataron`. Keep behavior in the reference, implementation ownership in [architecture](architecture.md), acceptance results in reviews and per-finding evidence in the audit. When moving a page, update the navigation and executable example tests together. The strict build rejects omitted pages, missing targets and broken anchors. Use relative links between pages in `docs/`. Link to files outside that directory with a full repository URL. Only the documentation tree is staged for the site.
 
 ## Local acceptance
 

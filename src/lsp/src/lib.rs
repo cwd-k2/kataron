@@ -1,40 +1,45 @@
-use kataron_project::PerlPath;
 mod capabilities;
 mod navigation;
+mod protocol;
 mod queries;
+mod session;
 mod tokens;
+
 use kataron::{Document, Span, Workspace, workspace::Snapshot};
+use kataron_project::PerlPath;
 use lsp_server::{Connection, Message, Response};
+use protocol::{offset, path, position, range, uri};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, error::Error};
-mod protocol;
-mod session;
-use protocol::{offset, path, position, range, uri};
+
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+
 // Keep editable text even if its interface is rejected by the project.
 // Document clones share the same immutable revision.
 struct Buffer {
     version: i64,
     doc: Document,
 }
+
 #[derive(Default)]
 struct Server {
     ws: Workspace,
     inc: PerlPath,
     installed: kataron_project::Installed,
-    interface_error: Option<String>,
+    interface_status: session::InterfaceStatus,
     watches: session::Watches,
     manifest: Option<std::path::PathBuf>,
     analysis: Snapshot,
     open: BTreeMap<String, Buffer>,
 }
+
 pub fn serve() -> Result<()> {
     let (c, threads) = Connection::stdio();
     let (id, init) = c.initialize_start()?;
     let profile = capabilities::Profile::from_options(&init["initializationOptions"]);
     c.initialize_finish(id, json!({"capabilities":profile.advertise()}))?;
     let mut server = Server::initialize(&c, &init)?;
-    server.sync_watches(&c)?;
+    server.sync_client(&c)?;
     for msg in &c.receiver {
         match msg {
             Message::Request(r) => {
@@ -54,7 +59,7 @@ pub fn serve() -> Result<()> {
             }
             Message::Notification(n) => {
                 server.notify(&c, n)?;
-                server.sync_watches(&c)?;
+                server.sync_client(&c)?;
             }
             Message::Response(r) => server.watches.acknowledge(r),
         }

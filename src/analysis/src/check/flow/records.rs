@@ -1,5 +1,6 @@
 //! Presence and present values are independent. Calls refine a local copy
 //! of this evidence. Stores affect the live state of each possible alias.
+use super::store::Strength;
 use super::*;
 use index::results::FieldTest;
 
@@ -51,12 +52,12 @@ impl FieldState {
 
 // A field is the set of its possible present values plus an independent
 // missing bit. A weak write includes the path where the target was different.
-fn updated_field(old: &(Ty, bool), store: Option<&Ty>, weak: bool) -> (Ty, bool) {
+fn updated_field(old: &(Ty, bool), store: Option<&Ty>, strength: Strength) -> (Ty, bool) {
     let mut next = FieldState {
         present: store.cloned().unwrap_or(Never),
         absent: store.is_none(),
     };
-    if weak {
+    if strength == Strength::Possible {
         next.present = next.present.join(old.0.clone());
         next.absent |= old.1;
     }
@@ -68,7 +69,7 @@ pub(super) fn update_record(
     key: Option<&str>,
     store: Option<&Ty>,
     extend: bool,
-    weak: bool,
+    strength: Strength,
 ) {
     let Some(name) = key else {
         *ty = Unknown;
@@ -79,9 +80,12 @@ pub(super) fn update_record(
         unreachable!()
     };
     if let Some(old) = fs.get_mut(key) {
-        *old = updated_field(old, store, weak);
+        *old = updated_field(old, store, strength);
     } else if extend && !key.contains(['$', '@', '{', '}']) {
-        fs.insert(key.to_owned(), updated_field(&(Never, true), store, weak));
+        fs.insert(
+            key.to_owned(),
+            updated_field(&(Never, true), store, strength),
+        );
     } else if extend {
         // A computed key can replace a previously known field.
         let elem = fs
@@ -171,19 +175,19 @@ mod tests {
         };
         for mask in 1..16 {
             for (i, new) in states.iter().enumerate() {
-                for weak in [false, true] {
+                for strength in [Strength::Definite, Strength::Possible] {
                     let mut result = 0;
                     for j in 0..4 {
                         if mask & (1 << j) != 0 {
                             for same in [true, false] {
-                                if same || weak {
+                                if same || strength == Strength::Possible {
                                     result |= 1 << if same { i } else { j };
                                 }
                             }
                         }
                     }
                     assert_eq!(
-                        updated_field(&summarize(mask), new.as_ref(), weak),
+                        updated_field(&summarize(mask), new.as_ref(), strength),
                         summarize(result)
                     );
                 }

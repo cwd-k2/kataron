@@ -60,7 +60,7 @@ impl Check<'_> {
                 Array(t) => t.as_ref().clone().nullable(),
                 _ => Unknown,
             };
-            self.write_binding(id, Some("$"), &value, true);
+            self.write_binding(id, Store::Element(Some("$"), &value));
             self.out
                 .emit(l.span(), "Unchecked", "dynamic slice assignment");
             return result;
@@ -103,7 +103,7 @@ impl Check<'_> {
                 },
                 _ => {}
             }
-            self.write_binding(id.clone(), Some(key), &item, true);
+            self.write_binding(id.clone(), Store::Element(Some(key), &item));
         }
         result
     }

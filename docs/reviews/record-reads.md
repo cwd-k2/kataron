@@ -95,7 +95,7 @@ only. A key hidden by a view cannot be assumed absent.
   illustrates how a condition or its negation is available to its own branch.
   Here the facts are scoped to one call. They cannot authorize runtime check removal.
 
-The [finite model test](../../src/analysis/src/check/flow/records.rs)
+The [finite model test](https://github.com/cwd-k2/kataron/blob/main/src/analysis/src/check/flow/records.rs)
 enumerates the 16 subsets of missing, undef, integer and text, for both
 predicates. It compares the abstract split and branch reachability with
 filtering concrete states first. This covers that finite domain only.
@@ -149,7 +149,7 @@ both the changed and unchanged outcomes can survive a possible write.
 
 ### Scope of verification
 
-[RecordWrite.lean](../../tests/proofs/RecordWrite.lean) checks four
+[RecordWrite.lean](https://github.com/cwd-k2/kataron/blob/main/tests/proofs/RecordWrite.lean) checks four
 statements over arbitrary present values. A field join denotes exactly
 the union of possibilities. Shared witnesses at a join were shared on
 both incoming edges. Overlap on either edge survives union. Finally,
@@ -163,10 +163,10 @@ from the repository root.
 lean tests/proofs/RecordWrite.lean
 ```
 
-The [Rust transfer test](../../src/analysis/src/check/flow/records.rs)
+The [Rust transfer test](https://github.com/cwd-k2/kataron/blob/main/src/analysis/src/check/flow/records.rs)
 checks all 120 combinations of 15 nonempty old states, four writes
 (including deletion), and two strengths against a finite concrete model.
-[End-to-end tests](../../tests/dispatch/guarded_reads.rs) exercise inference
+[End-to-end tests](https://github.com/cwd-k2/kataron/blob/main/tests/dispatch/guarded_reads.rs) exercise inference
 and diagnostics. The proof does not verify the Rust implementation, the
 discovery of aliases in arbitrary Perl, nested paths or loops. Repeated
 weak writes can retain impossible alternatives because the analysis
@@ -176,7 +176,7 @@ are outside this model. No runtime guard can be dropped on this basis.
 
 ## Comparison with PSC
 
-The first [38 programs](../../tools/bench/record_reads.pl) run under
+The first [38 programs](https://github.com/cwd-k2/kataron/blob/main/tools/bench/record_reads.pl) run under
 Perl 5.40.1 with strict and warnings. The harness verifies expected output
 and empty stderr for 21 controls, and a numeric or uninitialized-value
 warning for 17 others. It counts a program once even when both the write
@@ -217,14 +217,14 @@ ones. The unresolved computed key remains the sole miss.
 
 ### Existing CPAN cases
 
-The [project corpus](../../tools/bench/corpus/projects.json) supplies
+The [project corpus](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/projects.json) supplies
 32 individual edits across 11 pinned distributions. On ordinary Perl,
 Kataron identified 13 edits with errors and seven more with conversion
 hints. Twelve edits had neither. The previous version reported 13 errors
 and five additional edits with hints. With a typed boundary the existing
 tests identify all 32. The corpus was built to test those specific contracts.
 
-[PSC replay](../../tools/bench/psc_projects.pl) reported new warnings or
+[PSC replay](https://github.com/cwd-k2/kataron/blob/main/tools/bench/psc_projects.pl) reported new warnings or
 errors for six of the same 32 edits with the extra flags. Changing
 `return $out` to `return [$out]` in rainbarf produced four PSC warnings.
 Kataron now reports the same four conversions at lines 510, 529, 531

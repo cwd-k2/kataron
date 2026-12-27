@@ -169,7 +169,7 @@ Renames cover resolved symbols. The server rejects renames that would modify an 
 
 Set `initializationOptions.mode` to `"companion"` in the LSP initialize request or use the VS Code setting `"kataron.server.mode": "companion"`. Omit it for the default `full` profile. The companion profile publishes diagnostics with source `kataron` and advertises inlay hints, semantic tokens and quick fixes. It does not register hover, completion, signature help, symbol lookup, references, rename, definitions or formatting. Restart the connection to change profiles. The analysis and CLI results are the same.
 
-Use [Perl Navigator alongside Kataron](../../editors/vscode/README.md#using-perl-navigator) on plain Perl sources. Run Perl::Critic and perltidy on those sources, excluding Kataron interface files. The Kataron server never launches those tools.
+Use [Perl Navigator alongside Kataron](https://github.com/cwd-k2/kataron/blob/main/editors/vscode/README.md#using-perl-navigator) on plain Perl sources. Run Perl::Critic and perltidy on those sources, excluding Kataron interface files. The Kataron server never launches those tools.
 
 ### Record fields
 

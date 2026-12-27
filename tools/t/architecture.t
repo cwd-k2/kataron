@@ -35,4 +35,8 @@ ok !Kataron::Dev::Architecture::graph('cli', "kataron v1\n"), 'minimal';
 ok Kataron::Dev::Architecture::boundary('src/analysis/src/ir/op.rs', 'use crate::{index, check};'), 'IR independence';
 ok Kataron::Dev::Architecture::boundary('src/emit/src/lib.rs', 'use kataron::signature::contract;'), 'contract ownership';
 ok Kataron::Dev::Architecture::boundary('src/editor/src/lib.rs', 'use std::fs;'), 'pure editor';
+ok Kataron::Dev::Architecture::boundary('src/project/src/imports.rs', 'use std::process::Command;'), 'pure imports';
+ok Kataron::Dev::Architecture::boundary('src/lsp/src/session/buffers.rs', 'impl Server {}'), 'isolated edits';
+ok Kataron::Dev::Architecture::boundary('src/lsp/src/session/sources.rs', 'self.analysis.refresh(&self.ws)'), 'session schedules analysis';
+ok Kataron::Dev::Architecture::boundary('src/lsp/src/session/watches.rs', 'diagnostics::publish()'), 'separate publication';
 done_testing;

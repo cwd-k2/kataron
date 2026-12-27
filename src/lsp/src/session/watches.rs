@@ -8,7 +8,6 @@ const METHOD: &str = "workspace/didChangeWatchedFiles";
 
 #[derive(Default)]
 pub(crate) struct Watches {
-    published_error: Option<String>,
     enabled: bool,
     paths: BTreeSet<PathBuf>,
     serial: i32,
@@ -61,24 +60,6 @@ fn pattern(path: &Path) -> Option<Json> {
 impl Server {
     pub(crate) fn sync_watches(&mut self, c: &Connection) -> Result<()> {
         let watch = &mut self.watches;
-        if watch.published_error != self.interface_error {
-            if let Some(root) = self.manifest.as_deref().and_then(Path::parent) {
-                let lock = root.join(kataron_project::LOCK);
-                let pos = json!({"line":0,"character":0});
-                let issues = self
-                    .interface_error
-                    .iter()
-                    .map(|message| {
-                        json!({
-                            "source":"kataron","code":"InvalidInterface","severity":1,
-                            "message":message,"range":{"start":pos,"end":pos}
-                        })
-                    })
-                    .collect();
-                diagnostics::publish(c, &uri(&lock.to_string_lossy()), None, issues)?;
-            }
-            watch.published_error.clone_from(&self.interface_error);
-        }
         if !watch.enabled || watch.paths == *self.installed.candidates() {
             return Ok(());
         }

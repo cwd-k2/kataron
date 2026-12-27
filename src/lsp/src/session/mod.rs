@@ -1,14 +1,18 @@
-//! Own project discovery, editor overlays, invalidation and publication.
-use super::*;
-use kataron::rules::Rules;
-use kataron_project::rules::MANIFEST;
+//! Coordinate project discovery, snapshot updates and client publication.
 mod buffers;
 mod diagnostics;
 mod sources;
 mod watches;
+
+use super::*;
+pub(super) use diagnostics::InterfaceStatus;
+use kataron::rules::Rules;
+use kataron_project::rules::MANIFEST;
 use lsp_server::Notification;
+use sources::Refresh;
 use std::path::Path;
 pub(super) use watches::Watches;
+
 impl Server {
     pub(super) fn initialize(c: &Connection, init: &Json) -> Result<Self> {
         let mut server = Server {
@@ -28,19 +32,31 @@ impl Server {
         Ok(server)
     }
 
+    pub(super) fn sync_client(&mut self, c: &Connection) -> Result<()> {
+        let root = self.manifest.as_deref().and_then(Path::parent);
+        self.interface_status.publish(c, root)?;
+        self.sync_watches(c)
+    }
+
     pub(super) fn notify(&mut self, c: &Connection, n: Notification) -> Result<()> {
         if n.method == "workspace/didChangeWatchedFiles" {
             self.watched(c, &n.params)
-        } else if let Some((file, discover)) = self.update(&n.method, &n.params) {
-            self.publish(c, &file, discover)
         } else {
-            Ok(())
+            let Some(file) = n.params["textDocument"]["uri"].as_str().and_then(path) else {
+                return Ok(());
+            };
+            let Some(edit) = buffers::decode(&n.method, &n.params, self.open.get(&file)) else {
+                return Ok(());
+            };
+            let refresh = self.apply(&file, edit);
+            self.publish(c, &file, refresh)
         }
     }
 
     fn watched(&mut self, c: &Connection, params: &Json) -> Result<()> {
         let Some(manifest) = self.manifest.as_deref() else {
             self.refresh_interfaces();
+            self.analysis.refresh(&self.ws);
             return self.publish_open(c, None);
         };
         // Rescan only known roots. Notifications cannot directly load arbitrary
@@ -88,27 +104,16 @@ impl Server {
             Ok(false) => Ok(Rules::default()),
             Err(e) => Err(e.to_string()),
         };
-        let rules = diagnostics::manifest(c, file, loaded)?;
-        self.ws.set_rules(rules);
+        diagnostics::manifest(c, file, loaded.as_ref().err().map(String::as_str))?;
+        self.ws.set_rules(loaded.unwrap_or_default());
         self.analysis.update(&self.ws, &file.to_string_lossy());
         self.publish_open(c, None)
     }
 
-    fn refresh_interfaces(&mut self) {
-        if self.manifest.is_none() {
-            self.ws.docs.retain(|file, _| self.open.contains_key(file));
-            for file in self.open.keys() {
-                if let Err(e) = kataron_project::load_interfaces(&mut self.ws, file) {
-                    eprintln!("kataron lsp: {e}");
-                }
-            }
-        }
-        self.resolve_installed();
-        self.analysis.refresh(&self.ws);
-    }
-    fn publish(&mut self, c: &Connection, changed: &str, discover: bool) -> Result<()> {
-        let local = if discover {
+    fn publish(&mut self, c: &Connection, changed: &str, refresh: Refresh) -> Result<()> {
+        let local = if refresh == Refresh::Providers {
             self.refresh_interfaces();
+            self.analysis.refresh(&self.ws);
             false
         } else {
             self.analysis.update(&self.ws, changed)

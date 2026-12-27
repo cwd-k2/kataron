@@ -1,11 +1,11 @@
 //! Perl's directory search path, separate from project source discovery.
 //! Only literal module names become relative .pt paths. Never require a
 //! module or recursively index an installed library directory.
-use super::{Document, Workspace};
-use kataron::{
-    source::{is_interface, module_name},
-    syntax::Expr,
+use super::{
+    Document, Workspace,
+    imports::{interface_package, modules, provider_imports},
 };
+use kataron::source::is_interface;
 use std::{
     collections::{BTreeMap, BTreeSet},
     env, io,
@@ -75,60 +75,16 @@ impl PerlPath {
     }
 }
 
-fn literal_dirs(n: Expr<'_>, base: &Path) -> Option<Vec<PathBuf>> {
-    let mut dirs = Vec::new();
-    for arg in n.children().into_iter().skip(1).flat_map(Expr::list) {
-        if arg.kind() == "quoted_word_list" {
-            dirs.extend(arg.get("content").split_whitespace().map(|s| base.join(s)));
-        } else {
-            dirs.push(base.join(kataron::source::literal(arg)?));
-        }
+/// Skip starting a Perl interpreter for a batch with no provider imports.
+pub fn resolve_imports(ws: &mut Workspace, include: &[String], base: &Path) -> io::Result<()> {
+    if ws
+        .docs
+        .values()
+        .any(|doc| provider_imports(doc).next().is_some())
+    {
+        load_installed(ws, &PerlPath::discover(include), base)?;
     }
-    Some(dirs)
-}
-
-fn uses(doc: &Document) -> impl Iterator<Item = Expr<'_>> {
-    doc.root().children().into_iter().filter(|n| {
-        n.kind() == "use_statement" && n.get("module") != "Kataron" && module_name(n.get("module"))
-    })
-}
-
-/// Import arguments only change discovery when they change search roots.
-pub fn provider_imports(doc: &Document) -> impl Iterator<Item = &str> {
-    uses(doc).map(|n| {
-        if n.get("module") == "lib" {
-            n.text()
-        } else {
-            n.get("module")
-        }
-    })
-}
-
-pub(super) fn modules(
-    doc: &Document,
-    base: &Path,
-    inherited: &[PathBuf],
-    mut visit: impl FnMut(&str, &[PathBuf]),
-) {
-    let mut paths = inherited.to_vec();
-    for n in uses(doc) {
-        let module = n.get("module");
-        if module == "lib" {
-            if let Some(dirs) = literal_dirs(n, base) {
-                paths.splice(..0, dirs);
-            }
-        } else {
-            visit(module, &paths);
-        }
-    }
-}
-
-pub fn interface_package(doc: &Document) -> Option<&str> {
-    doc.root()
-        .children()
-        .into_iter()
-        .find(|n| n.kind() == "package_statement")
-        .map(|n| n.get("name"))
+    Ok(())
 }
 
 /// An import depends on its provider and every earlier miss. A newly

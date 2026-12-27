@@ -46,6 +46,18 @@ pub(super) fn array_slot(container: Ty, index: &str, write: bool) -> Ty {
 }
 
 impl Check<'_> {
+    // At the declaration show the combined writes, never feed this summary
+    // back into an earlier read. The flow environment starts genuinely empty.
+    pub(super) fn finish_collections(&mut self) {
+        for s in &mut self.out.symbols {
+            if s.declaration
+                && let Some(t) = self.out.hash_writes.remove(&s.span.start)
+            {
+                s.ty = Hash(Box::new(if t == Never { Unknown } else { t }));
+            }
+        }
+    }
+
     // The grammar distinguishes $x{...} from $x->{...}, including
     // nested subscripts and method calls inside a key.
     pub(super) fn element_binding(&self, n: Expr<'_>, base: Expr<'_>) -> Binding {
@@ -60,96 +72,6 @@ impl Check<'_> {
             return Binding::Named(format!("{sigil}{name}"));
         }
         self.program.binding(base)
-    }
-    // Materialize a nested write once, after checking the path. Rebuild
-    // concrete record fields from the leaf and update all root aliases.
-    pub(super) fn store_element(&mut self, n: Expr<'_>, value: &Ty) {
-        self.body.flow.facts.fields.clear();
-        let mut path = vec![n];
-        let mut node = n;
-        while let Some(base) = node.first() {
-            if !matches!(
-                base.kind(),
-                "hash_element_expression" | "array_element_expression"
-            ) {
-                let binding = self.element_binding(node, base);
-                if self.env.get(&binding).is_some_and(|s| {
-                    s.origins
-                        .iter()
-                        .any(|id| self.body.params.input_position(id).is_some())
-                }) {
-                    self.observe(n, "argument element write", &Effects::label("State"));
-                }
-                let key = node
-                    .field("key")
-                    .or_else(|| node.field("index"))
-                    .map(|v| v.text());
-                if path.len() == 1 {
-                    self.write_binding(binding, key, value, true);
-                    return;
-                }
-                if self.binding_bound(&binding).is_some() {
-                    return;
-                }
-                let Some(slot) = self.env.get(&binding) else {
-                    return;
-                };
-                let Some(index) = node.field("key") else {
-                    return;
-                };
-                let keys = if let Some(key) = crate::extension::literal(index) {
-                    Some(vec![key.to_owned()])
-                } else {
-                    match self
-                        .env
-                        .get(&self.program.binding(index))
-                        .and_then(|v| v.shape.as_deref())
-                    {
-                        Some(relations::Shape::Words(keys)) => Some(keys.clone()),
-                        _ => None,
-                    }
-                };
-                let ids = slot.origins.clone();
-                let identity = slot.identity;
-                self.body.flow.writes.extend(&ids);
-                for (other, slot) in &mut self.env {
-                    if *other != binding && slot.origins.is_disjoint(&ids) {
-                        continue;
-                    }
-                    // Rebuild each root from its own fields. A selected
-                    // reference can have a wider type than either source.
-                    let weak = *other != binding && !slot.shares_target(identity);
-                    let mut updated = slot.current.clone();
-                    match &mut updated {
-                        Hash(_) => {
-                            if !update_path(&mut updated, &path, value, weak) {
-                                continue;
-                            }
-                        }
-                        Record(fields) => {
-                            let Some(keys) = &keys else { continue };
-                            if !keys.iter().all(|key| {
-                                let (child, optional) =
-                                    fields.entry(key.clone()).or_insert((Undef, weak));
-                                *optional &= weak;
-                                update_path(child, &path[..path.len() - 1], value, weak)
-                            }) {
-                                continue;
-                            }
-                        }
-                        _ => continue,
-                    }
-                    slot.current = updated;
-                    self.body.flow.record_store(slot.def.start, &slot.current);
-                    if !matches!(slot.shape.as_deref(), Some(relations::Shape::Instance(_))) {
-                        slot.shape = None;
-                    }
-                }
-                return;
-            }
-            path.push(base);
-            node = base;
-        }
     }
     pub(super) fn aggregate_root(&self, n: Expr<'_>) -> Binding {
         let Some(base) = n.first() else {
@@ -526,57 +448,4 @@ impl Check<'_> {
             }
         }
     }
-}
-
-fn update_path(current: &mut Ty, path: &[Expr<'_>], value: &Ty, weak: bool) -> bool {
-    let Some((node, path)) = path.split_last() else {
-        *current = if weak {
-            current.clone().join(value.clone())
-        } else {
-            value.clone()
-        };
-        return true;
-    };
-    if node.field("key").is_some() {
-        // A computed store may create a new key. Preserve earlier entries
-        // and add the shape this path can introduce, without claiming every
-        // other entry now has that field.
-        if *current == Undef
-            && node
-                .field("key")
-                .and_then(crate::extension::literal)
-                .is_none()
-        {
-            *current = Hash(Box::new(Never));
-        }
-        if let Hash(item) = current {
-            let mut child = Undef;
-            if !update_path(&mut child, path, value, false) {
-                return false;
-            }
-            **item = item.as_ref().clone().join(child);
-            return true;
-        }
-    }
-    if let Some(name) = node.field("key").and_then(crate::extension::literal) {
-        if *current == Undef {
-            *current = Record(Default::default());
-        }
-        if let Record(fs) = current {
-            let field = fs.entry(name.into()).or_insert((Undef, weak));
-            field.1 &= weak;
-            return update_path(&mut field.0, path, value, weak);
-        }
-    }
-    if node.field("index").is_some() && path.is_empty() {
-        if *current == Undef {
-            *current = value.clone().array();
-            return true;
-        }
-        if let Array(elem) = current {
-            **elem = elem.as_ref().clone().join(value.clone());
-            return true;
-        }
-    }
-    false
 }

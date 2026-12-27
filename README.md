@@ -119,7 +119,7 @@ For [gradual adoption](docs/reference/tools.md#strict-checks-in-a-mixed-project)
 
 Kataron is a work in progress. The Rust workspace, Perl distribution and VS Code extension stay at `0.1.0` during this period. Use the Git commit for exact build identification. If a build needs a separate label, append a suffix to `0.1.0` without incrementing the numeric version.
 
-Follow the [architecture review guide](docs/development/architecture-review.md) for changes to component responsibilities and for whole-system reviews at milestones.
+See the [module index](docs/development/modules.md) and [入力から診断まで](docs/development/data-flow-ja.md) to trace changes across packages. Follow the [architecture review guide](docs/development/architecture-review.md) for changes to component responsibilities and for whole-system reviews at milestones.
 
 After cloning, run `perl tools/bin/kataron-dev hooks` once to enable the [local checks](docs/development/verification.md#git-hooks). Commit and push hooks check the proposed tree layout and Rust formatting. Run the test suites separately. Use `perl tools/bin/kataron-dev test-deps` to prepare the isolated interpreter and pinned Moo, Mouse, Type::Tiny, Data::Validator and Function::Return test dependencies. These dependencies are confined to development tests.
 

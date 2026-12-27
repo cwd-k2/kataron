@@ -1,76 +1,75 @@
-//! Apply versioned buffer edits atomically, including UTF-16 ranges.
-use super::*;
-use kataron_project::{interface_package, provider_imports};
-impl Server {
-    pub(super) fn update(&mut self, method: &str, p: &Json) -> Option<(String, bool)> {
-        let td = &p["textDocument"];
-        let file = path(td["uri"].as_str()?)?;
-        let mut discover = self.manifest.is_none() || self.installed.affected(Path::new(&file));
-        match method {
-            "textDocument/didOpen" => {
-                let doc = Document::new(td["text"].as_str()?.into());
-                discover |= kataron::source::is_interface(&file)
-                    || self.ws.docs.get(&file).map_or_else(
-                        || provider_imports(&doc).next().is_some(),
-                        |old| !provider_imports(old).eq(provider_imports(&doc)),
-                    );
-                self.ws.docs.insert(file.clone(), doc);
+//! Decode an edit without mutating session state. All offsets refer to
+//! the draft from the preceding change in this notification.
+use crate::{Buffer, Json, protocol::offset};
+use kataron::Document;
+
+pub(super) enum Edit {
+    Open(Buffer),
+    Change(Buffer),
+    Close,
+    Save,
+}
+
+pub(super) fn decode(method: &str, params: &Json, old: Option<&Buffer>) -> Option<Edit> {
+    let td = &params["textDocument"];
+    match method {
+        "textDocument/didOpen" => Some(Edit::Open(Buffer {
+            version: td["version"].as_i64().unwrap_or(0),
+            doc: Document::new(td["text"].as_str()?.into()),
+        })),
+        "textDocument/didChange" => {
+            let version = td["version"].as_i64()?;
+            let old = old?;
+            if old.version >= version {
+                return None;
             }
-            "textDocument/didChange" => {
-                let v = td["version"].as_i64()?;
-                let old = self.open.get(&file)?;
-                if old.version >= v {
-                    return None;
-                }
-                let mut draft = old.doc.clone();
-                let doc = &mut draft;
-                for change in p["contentChanges"].as_array()? {
-                    let text = change["text"].as_str()?;
-                    if let Some(r) = change.get("range") {
-                        let start = offset(doc, &r["start"])?;
-                        let end = offset(doc, &r["end"])?;
-                        if start > end {
-                            return None;
-                        }
-                        doc.replace(start..end, text);
-                    } else {
-                        *doc = Document::new(text.into())
+            let mut doc = old.doc.clone();
+            for change in params["contentChanges"].as_array()? {
+                let text = change["text"].as_str()?;
+                if let Some(range) = change.get("range") {
+                    let start = offset(&doc, &range["start"])?;
+                    let end = offset(&doc, &range["end"])?;
+                    if start > end {
+                        return None;
                     }
-                }
-                // Ordinary body edits do not change the lookup paths.
-                discover |= !self.ws.docs.contains_key(&file);
-                let old = &old.doc;
-                discover |= !provider_imports(old).eq(provider_imports(&draft))
-                    || kataron::source::is_interface(&file)
-                        && interface_package(old) != interface_package(&draft);
-                self.ws.docs.insert(file.clone(), draft);
-            }
-            "textDocument/didClose" => {
-                self.open.remove(&file);
-                discover |= kataron::source::is_interface(&file)
-                    || self
-                        .ws
-                        .docs
-                        .get(&file)
-                        .is_some_and(|d| provider_imports(d).next().is_some());
-                if let Ok(doc) = kataron_project::read_document(Path::new(&file)) {
-                    discover |= provider_imports(&doc).next().is_some();
-                    self.ws.docs.insert(file.clone(), doc);
+                    doc.replace(start..end, text);
                 } else {
-                    self.ws.docs.remove(&file);
+                    doc = Document::new(text.into());
                 }
-                return Some((file, discover));
             }
-            "textDocument/didSave" => return Some((file, discover)),
-            _ => return None,
+            Some(Edit::Change(Buffer { version, doc }))
         }
-        self.open.insert(
-            file.clone(),
-            Buffer {
-                version: td["version"].as_i64().unwrap_or(0),
-                doc: self.ws.docs[&file].clone(),
-            },
-        );
-        Some((file, discover))
+        "textDocument/didClose" => Some(Edit::Close),
+        "textDocument/didSave" => Some(Edit::Save),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn batch_edits_use_draft_offsets_and_commit_atomically() {
+        let old = Buffer {
+            version: 5,
+            doc: Document::new("old".into()),
+        };
+        let mut params = json!({"textDocument":{"version":6}, "contentChanges":[
+            {"text":"😀x"},
+            {"range":{"start":{"line":0,"character":2},"end":{"line":0,"character":3}},"text":"y"}
+        ]});
+        let change = |p: &Json| decode("textDocument/didChange", p, Some(&old));
+        let Some(Edit::Change(next)) = change(&params) else {
+            panic!()
+        };
+        assert_eq!(next.doc.text, "😀y");
+        params["contentChanges"][1]["range"]["start"]["character"] = json!(1); // Inside the surrogate pair.
+        assert!(change(&params).is_none());
+        assert_eq!(old.doc.text, "old");
+        params["textDocument"]["version"] = json!(5);
+        params["contentChanges"] = json!([{"text":"stale"}]);
+        assert!(change(&params).is_none());
     }
 }

@@ -16,10 +16,17 @@ markdown_extensions:
         - name: mermaid
           class: mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    unrecognized_links: warn
+    anchors: warn
 nav:
   - Getting started: index.md
   - 日本語で試す: try-ja.md
   - 型で何をしたいか: guide-ja.md
+  - 既存の Perl との併用: ecosystem-ja.md
   - Current support: current/status.md
   - Reference:
       - Standalone syntax: reference/syntax.md
@@ -37,10 +44,14 @@ nav:
   - Development:
       - Repository layout: development/layout.md
       - Architecture: development/architecture.md
+      - 入力から診断まで: development/data-flow-ja.md
+      - Module ownership: development/modules.md
       - Architecture review: development/architecture-review.md
       - Compilation phases: development/phases.md
       - Verification: development/verification.md
   - Reviews:
+      - 責務とデータの流れの監査: reviews/architecture-ja.md
+      - Record reads and writes: reviews/record-reads.md
       - Argument counts and hash reads: reviews/argument-dispatch.md
       - Binary input and settlement: reviews/binary-settlement.md
       - Command-line examples and real input: reviews/field-tools.md

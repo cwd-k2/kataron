@@ -1,7 +1,4 @@
 mod alias;
-mod mutation;
-mod topic;
-pub(super) use mutation::Mutation;
 mod backedge;
 mod callback;
 mod caught;
@@ -9,12 +6,19 @@ mod guards;
 mod instances;
 mod iteration;
 mod length;
+mod mutation;
 pub(super) mod nested;
 pub(super) mod order;
+mod path;
 pub(super) mod records;
 mod reference;
 pub(super) mod relations;
+mod store;
+mod topic;
+
 use super::*;
+pub(super) use mutation::Mutation;
+pub(super) use store::Store;
 
 // A true conjunction or false disjunction selects the evaluated right
 // operand. Keep only its differences from the joined continuation.
