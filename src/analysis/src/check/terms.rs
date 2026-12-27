@@ -24,11 +24,13 @@ pub(crate) fn value(
     let statements = root.module_items();
     let program = Program::lower(&index::declarations(root, &statements), "", &compiled);
     let definitions = Index::new();
+    let annotations =
+        index::Annotations::collect("", root, &statements, |_| Some(names), vars, &mut out);
     let mut c = Check {
         field_sites: Default::default(),
         layouts: &Default::default(),
         catalog: kataron_models::catalog::Catalog::bundled(),
-        annotations: &index::Annotations::collect("", root, &statements, |_| Some(names), vars),
+        annotations: &annotations,
         constants: Default::default(),
         path: "",
         program: &program,

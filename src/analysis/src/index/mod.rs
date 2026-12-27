@@ -1,5 +1,6 @@
 mod annotations;
 pub(crate) mod contract;
+mod lexical;
 pub use annotations::Annotations;
 pub(crate) mod classes;
 mod generated;

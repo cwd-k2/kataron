@@ -84,11 +84,23 @@ pub(crate) fn links(
                     .values()
                     .any(|(r, _, _)| r.contains(&s.span.start))
         }) {
-            if !matches!(s.ty, Var(_)) {
+            if !out.scopes.contains_key(&s.span.start) {
                 defs.entry(doc.package_at(s.span.start))
                     .or_default()
                     .insert(s.name.clone(), s.clone());
             }
+        }
+    }
+    let mut scoped = BTreeMap::<String, Vec<Symbol>>::new();
+    let mut declared = std::collections::BTreeSet::new();
+    for symbol in out.symbols.iter().filter(|s| s.declaration) {
+        declared.insert(symbol.span.start);
+        if out.scopes.contains_key(&symbol.span.start) && !symbol.name.starts_with(['$', '@', '%'])
+        {
+            scoped
+                .entry(symbol.name.clone())
+                .or_default()
+                .push(symbol.clone());
         }
     }
     let lookup = |pkg: &str, name: &str| {
@@ -156,26 +168,18 @@ pub(crate) fn links(
         {
             idx.read_type(&name);
         }
-        if !word.starts_with(char::is_uppercase) || doc.contract_label(span.end) {
+        if doc.contract_label(span.end) || declared.contains(&pos) {
             continue;
         }
-        let binder = out
-            .symbols
-            .iter()
-            .filter(|s| {
-                s.declaration && s.name == word && matches!(s.ty, Var(_)) && out.visible(s, pos)
-            })
-            .min_by_key(|s| {
-                out.scopes
-                    .get(&s.span.start)
-                    .map_or(usize::MAX, |r| r.len())
-            });
+        let binder = scoped
+            .get(word)
+            .into_iter()
+            .flatten()
+            .filter(|s| out.scopes[&s.span.start].contains(&pos))
+            .min_by_key(|s| out.scopes[&s.span.start].len());
         let Some(s) = binder.or_else(|| lookup(doc.package_at(pos), word)) else {
             continue;
         };
-        if s.def.file == path && pos == s.span.start {
-            continue;
-        }
         out.symbols.push(Symbol {
             span,
             declaration: false,

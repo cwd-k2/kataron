@@ -6,7 +6,12 @@ impl Check<'_> {
             return None;
         }
         let pred = n.field("arguments")?;
-        let Static(s) = &self.names.get(pred.get("function"))?.body else {
+        let name = pred.get("function");
+        let Static(s) = self
+            .annotations
+            .local_body(name, pred.span().start)
+            .or_else(|| self.names.get(name).map(|d| &d.body))?
+        else {
             return None;
         };
         let crate::types::Static::Predicate(domain, body) = s.as_ref() else {

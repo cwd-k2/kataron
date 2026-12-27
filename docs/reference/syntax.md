@@ -1,6 +1,6 @@
 # Kataron syntax
 
-For [direct execution](tools.md#direct-execution), start each file with `use Kataron;` and run `perl script.pl`. Use `:runtime` for explicit validation and dictionary resolution. The CLI and LSP check this notation directly. The standalone suite exercises the examples below, with earlier type and predicate declarations in scope where needed. The [standalone runner](tools.md#running-inline-contracts) also compiles and runs the examples on Perl 5.40+. Only the final generator needs an explicit materialization step. See [runtime checks](magic.md) for the guarantees at each boundary.
+For [direct execution](tools.md#direct-execution), start each file with `use Kataron;` and run `perl script.pl`. Use `:runtime` for explicit validation and dictionary resolution. The CLI and LSP check this notation directly. The standalone suite exercises the examples below, with earlier type and predicate declarations in scope where needed. The [standalone runner](tools.md#running-inline-contracts) also compiles and runs the examples on Perl 5.40+. Only the computed declaration example needs an explicit materialization step. See [runtime checks](magic.md) for the guarantees at each boundary.
 
 ## Read a signature
 
@@ -565,3 +565,27 @@ BEGIN {
 Use the same declaration grammar at file scope, inside subroutines and in phase blocks. Literal declarations need neither quotes nor `BEGIN`. The example uses `BEGIN` because Perl computes the names and operands.
 
 The checker reads literal declarations. The computed declarations above produce `Unchecked` because the analyzer never executes `BEGIN`. Refinement inference uses selected guards and simple comparisons. Proof lambdas support lexical variables, abstraction and application. Use `kataron materialize input.pl > frozen.pl` on a trusted source file to record scalar splices as literal declarations. The result can be checked with `--strict` and executed with `kataron run`. Computed declarations do not grant evidence to a static editor session. An arbitrary Perl program cannot serve as a proof term. See [type imports](extensions.md), [proof obligations](constraints.md) and [runtime checks](magic.md).
+
+## Local static definitions
+
+A `def` inside a routine, anonymous subroutine or ordinary block becomes
+visible after its declaration and ends at the closing brace. It can shadow
+an outer name. Repeating the name in the same block is an error. Local
+definitions are private even if an export list mentions them.
+
+```kataron
+use v5.40;
+use Kataron;
+def Item: Type = Int;
+sub keep<T: Type>($x: T): T {
+    def Item: Type = T;
+    my $copy: Item = $x;
+    $copy
+}
+my $answer: Item = keep(42);
+```
+
+The inner `Item` captures `T`. Only parameters declared by the alias itself
+take explicit arguments. Package bodies and declarations directly inside
+top-level compilation phases still supply package names. Prefix `where`
+groups add binders and premises to their declarations.

@@ -53,15 +53,21 @@ impl Emitter<'_> {
             if name.is_empty() {
                 return Err("computed definitions require materialization".into());
             }
-            if let Some(Static(term)) = self.names.get(name).map(|d| &d.body)
+            let local = self.annotations.local_body(name, start);
+            let binding = local.or_else(|| self.names.get(name).map(|d| &d.body));
+            let prefix = if local.is_some() { "my " } else { "" };
+            if let Some(Static(term)) = binding
                 && let kataron::types::Static::Predicate(_, p) = term.as_ref()
             {
-                return Ok(format!("sub {name} ($v) {{local $_=$v; scalar({p})}}"));
+                return Ok(format!(
+                    "{prefix}sub {name} ($v) {{local $_=$v; scalar({p})}}"
+                ));
             }
-            if rhs.starts_with("+{")
-                && matches!(self.names.get(name).map(|d| &d.body), Some(Static(_)))
-            {
-                return Ok(format!("sub {name} () {{ {} }}", erase_inline(rhs)?));
+            if rhs.starts_with("+{") && matches!(binding, Some(Static(_))) {
+                return Ok(format!(
+                    "{prefix}sub {name} () {{ {} }}",
+                    erase_inline(rhs)?
+                ));
             }
         }
         if lhs.starts_with("impl")

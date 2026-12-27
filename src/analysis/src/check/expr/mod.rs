@@ -43,7 +43,11 @@ impl Check<'_> {
                 if let Some(t) = self.constant(name) {
                     return t.clone();
                 }
-                match self.names.get(name).map(|d| &d.body) {
+                match self
+                    .annotations
+                    .local_body(name, n.span().start)
+                    .or_else(|| self.names.get(name).map(|d| &d.body))
+                {
                     Some(Static(s)) => match s.as_ref() {
                         crate::types::Static::Value(t) => t.clone(),
                         _ => Str,

@@ -20,7 +20,7 @@ pub(crate) fn link<'a>(
         .filter(|prior| prior.packages == packages)
         .unwrap_or_else(|| {
             let annotations =
-                Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
+                Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[], out);
             std::sync::Arc::new(Explicit {
                 packages,
                 annotations,

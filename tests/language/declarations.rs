@@ -188,10 +188,11 @@ UNITCHECK {
 sub fetch($id: Generated): Local {
     def Count: Type = Int;
     def print_int: Printable<ArrayRef<Int>> = auto_prove();
-    say $id;
-    $id
+    my $copy: Count = $id;
+    say $copy;
+    $copy
 }
-sub run[IO]($id: Generated): Count { fetch($id) }
+sub run[IO]($id: Generated): Local { fetch($id) }
 run(41);
 "#;
     let mut w = Workspace::default();
@@ -214,4 +215,92 @@ run(41);
     assert!(r.evidence().iter().any(|p| p.goal == "IsSubtype<Int, Num>"));
     w.insert("app.pl", frozen.replace("[IO]", "[Pure]"));
     assert_eq!(w.analyze()["app.pl"].issues()[0].code, "EffectMismatch");
+}
+
+#[test]
+fn lexical_defs_capture_parameters_and_restore_the_previous_binding() {
+    let source = r#"
+def Item: Type = Int;
+sub keep<T: Type>($x: T): T {
+    my $first: Item = 1;
+    def Item: Type = Str;
+    def Alias: Type = T;
+    def Pair<U: Type>: Type = +{ x: Alias, y: U };
+    my $pair: Pair<Item> = +{ x => $x, y => 'ok' };
+    {
+        def Item: Type = Num;
+        my $n: Item = 0.5;
+    }
+    my $last: Item = 'ok';
+    my $copy: Alias = $x;
+    $copy
+}
+my $outer: Item = keep(42);
+"#;
+    let mut w = Workspace::default();
+    w.insert("app.pl", source.into());
+    let mut snap = w.snapshot();
+    let report = &snap.reports()["app.pl"];
+    assert!(report.issues().is_empty(), "{:?}", report.issues());
+    let location = |needle: &str| source.find(needle).unwrap() + needle.find("Item").unwrap();
+    for (usage, decl) in [
+        ("$first: Item", "Item: Type = Int"),
+        ("Pair<Item>", "Item: Type = Str"),
+        ("$n: Item", "Item: Type = Num"),
+        ("$last: Item", "Item: Type = Str"),
+        ("$outer: Item", "Item: Type = Int"),
+    ] {
+        let symbol = report
+            .symbols()
+            .iter()
+            .find(|s| s.span.start == location(usage))
+            .unwrap();
+        assert_eq!(symbol.def.span.start, location(decl), "{usage}");
+    }
+    for revision in [source.replace("def Item: Type = Str;", ""), source.into()] {
+        w.insert("app.pl", revision);
+        snap.update(&w, "app.pl");
+        assert_eq!(snap.reports()["app.pl"], w.analyze()["app.pl"]);
+    }
+}
+
+#[test]
+fn lexical_defs_are_private_and_ordered() {
+    for (src, reason) in [
+        (
+            "sub f { def Secret: Type = Int; 1 } my $x: Secret = 1;",
+            "unknown type Secret",
+        ),
+        (
+            "sub f { my $x: Later = 1; def Later: Type = Int; 1 }",
+            "unknown type Later",
+        ),
+        (
+            "sub f { def T: Type = Int; def T: Type = Str; 1 }",
+            "duplicate name T",
+        ),
+        ("{ def T: Type = Int; } { my $x: T = 1; }", "unknown type T"),
+        (
+            "my $f = sub { def T: Type = Int; 1 }; my $x: T = 1;",
+            "unknown type T",
+        ),
+    ] {
+        let mut w = Workspace::default();
+        w.insert("app.pl", src.into());
+        let report = &w.analyze()["app.pl"];
+        assert!(
+            report.issues().iter().any(|d| d.message.contains(reason)),
+            "{src} {:?}",
+            report.issues()
+        );
+    }
+    let mut w = Workspace::default();
+    w.insert("P.pm", "package P; our @EXPORT_OK = qw(Private Public); def Public: Type = Int; sub f { def Private: Type = Int; def Public: Type = Str; 1 }".into());
+    w.insert(
+        "app.pl",
+        "use P qw(Public); my $x: Public = 1; my $y: P::Private = 1;".into(),
+    );
+    let r = &w.analyze()["app.pl"];
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert!(r.issues()[0].message.contains("P::Private"));
 }

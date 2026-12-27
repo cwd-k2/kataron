@@ -5,12 +5,29 @@ use super::Document;
 impl Document {
     pub fn package_at(&self, at: usize) -> &str {
         let entries = self.packages.get_or_init(|| {
-            self.root()
-                .children()
-                .into_iter()
-                .filter(|n| n.kind() == "package_statement")
-                .map(|n| (n.span().start, n.get("name").to_owned()))
-                .collect()
+            let mut entries = vec![];
+            let mut outer = "main";
+            for n in self.root().children() {
+                if n.kind() == "package_statement" {
+                    let name = n.get("name");
+                    entries.push((n.span().start, name.to_owned()));
+                    if n.child("block").is_some() {
+                        entries.push((n.span().end, outer.to_owned()));
+                    } else {
+                        outer = name;
+                    }
+                } else if n.package_block() {
+                    for stmt in n
+                        .children()
+                        .into_iter()
+                        .filter(|s| s.kind() == "package_statement")
+                    {
+                        entries.push((stmt.span().start, stmt.get("name").to_owned()));
+                    }
+                    entries.push((n.span().end, outer.to_owned()));
+                }
+            }
+            entries
         });
         let end = entries.partition_point(|(pos, _)| *pos <= at);
         entries[..end].last().map_or("main", |(_, p)| p)

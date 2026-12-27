@@ -33,6 +33,22 @@ flowchart TD
 
 静的検査は対象の Perl プログラムを実行しません。依存の検索先を調べるために Perl を起動することはあります。`run` と `materialize` は信頼したコードにだけ使います。[コンパイルの各段階](phases.md)と[実行時検査](../reference/magic.md)に詳細があります。
 
+## 局所的な静的定義を追う
+
+```mermaid
+flowchart TD
+    Source["宣言の位置と包含ブロック"] --> Package["パッケージ直下の名前表"]
+    Package --> Export["公開名とインポート"]
+    Package --> Scope["シグネチャの束縛と局所定義"]
+    Source --> Scope
+    Scope --> Types["位置ごとの解決済み契約"]
+    Scope --> Sites["宣言位置と可視範囲"]
+    Types --> Check["推論と実行時契約の生成"]
+    Sites --> Editor["定義参照と補完"]
+```
+
+`index/bindings.rs` は局所名を公開用の表から除きます。`index/annotations.rs` はソース順に宣言を読み、`index/lexical.rs` がブロックを出るたびに隠れた束縛を戻します。たとえば `sub f<T: Type>` の中の `def Pair<U: Type>: Type = TupleRef<T, U>;` では、`Pair<Str>` が置換するのは `U` だけです。外側の `T` は関数の型引数のまま残ります。
+
 ## 参照を通した更新を追う
 
 ```perl

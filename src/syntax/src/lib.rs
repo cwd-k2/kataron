@@ -321,6 +321,25 @@ impl<'a> Expr<'a> {
         self.contracts()
             .is_some_and(|s| s.terms.contains_key(&self.span().start))
     }
+    /// The nearest statement list enclosing a static declaration. Package
+    /// bodies and top-level compilation phases contribute module items.
+    pub fn lexical_block(self) -> Option<Span> {
+        for node in std::iter::successors(self.node.parent(), |n| n.parent()) {
+            if node.kind() == "block_statement" {
+                return Some(node.byte_range());
+            }
+            if node.kind() == "block" {
+                let parent = node.parent()?;
+                if matches!(parent.kind(), "package_statement" | "class_statement")
+                    || (parent.kind() == "phaser_statement" && parent.parent()?.parent().is_none())
+                {
+                    return None;
+                }
+                return Some(node.byte_range());
+            }
+        }
+        None
+    }
     // Perl's implicit shift/pop target depends on lexical enclosure.
     // Nested package blocks and anonymous subs need no indexed function.
     pub fn inside_subroutine(self) -> bool {

@@ -77,7 +77,12 @@ pub(crate) fn bind<'a>(
                 );
                 continue;
             }
-            if let Err(e) = contract::collect((path, pkg), span, text, h, names, out) {
+            // Locals are elaborated in source order alongside annotations,
+            // after the enclosing signature has bound its parameters.
+            if text.starts_with("def") && n.lexical_block().is_some() {
+                continue;
+            }
+            if let Err(e) = contract::collect((path, None), span, text, h, names, out) {
                 out.emit(span.clone(), "InvalidType", e)
             }
         }

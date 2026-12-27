@@ -7,6 +7,7 @@ use crate::types::{Judgment, Ty};
 type Parsed<T> = Result<T, String>;
 #[derive(Clone, Default)]
 pub struct Annotations {
+    locals: lexical::Locals,
     headers: BTreeMap<usize, Parsed<Sig>>,
     values: BTreeMap<usize, Parsed<(Ty, Vec<Judgment>)>>,
     checks: BTreeMap<usize, Parsed<Ty>>,
@@ -20,14 +21,20 @@ impl Annotations {
         statements: &[(&str, Expr<'_>)],
         lookup: impl std::ops::Fn(&str) -> Option<&'a Names>,
         outer: &[String],
+        out: &mut Report,
     ) -> Self {
         let mut sites = Self::default();
         let Some(c) = root.contracts() else {
             return sites;
         };
-        if c.subs.is_empty() && c.variables.is_empty() && c.validations.is_empty() {
+        if c.terms.is_empty()
+            && c.subs.is_empty()
+            && c.variables.is_empty()
+            && c.validations.is_empty()
+        {
             return sites;
         }
+        let mut environments = BTreeMap::new();
         for &(pkg, node) in statements {
             let Some(names) = lookup(pkg) else { continue };
             if node.kind() == "package_statement" {
@@ -37,9 +44,31 @@ impl Annotations {
             if let Some(class) = names.get("__PACKAGE__") {
                 params.extend(class.params.clone())
             }
+            let env = environments
+                .entry(pkg)
+                .or_insert_with(|| lexical::Environment::new(names));
             let mut stack = vec![(node, params)];
             while let Some((n, mut vars)) = stack.pop() {
                 let at = n.span().start;
+                env.leave_before(at);
+                if n.kind() == "expression_statement"
+                    && let Some((span, text, h)) = c.terms.get(&at)
+                {
+                    if text.starts_with("def")
+                        && !text.starts_with("def $")
+                        && let Some(block) = n.lexical_block()
+                    {
+                        env.define(
+                            path,
+                            (span, text, h),
+                            (&vars, block.end),
+                            &mut sites.locals,
+                            out,
+                        );
+                    }
+                    continue;
+                }
+                let names = env.names();
                 if let Some(h) = n.header() {
                     let local;
                     let scope = if h.returns_receiver()
@@ -94,10 +123,18 @@ impl Annotations {
                     }
                     sites.checks.insert(at, ty);
                 }
-                stack.extend(n.children().into_iter().map(|child| (child, vars.clone())));
+                stack.extend(
+                    n.children()
+                        .into_iter()
+                        .rev()
+                        .map(|child| (child, vars.clone())),
+                );
             }
         }
         sites
+    }
+    pub fn local_body(&self, name: &str, at: usize) -> Option<&Ty> {
+        self.locals.body(name, at)
     }
     pub fn signature(&self, at: usize) -> Parsed<Sig> {
         self.headers.get(&at).ok_or("missing signature")?.clone()

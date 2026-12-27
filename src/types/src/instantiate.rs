@@ -97,9 +97,23 @@ impl Ty {
             _ => {}
         }
     }
+    /// Identity substitution for a binder that stays in scope.
+    pub fn rigid(name: &str) -> Self {
+        if let Some(v) = name.strip_prefix('!') {
+            EffectSet(Effects::variable(v.into()))
+        } else if let Some(v) = name.strip_prefix("..") {
+            Open(Fields::new(), v.into())
+        } else {
+            Var(name.into())
+        }
+    }
+
     pub fn subst(&self, map: &Bindings) -> Self {
         match self {
             Apply(name, args) => {
+                if matches!(map.get(name), Some(Var(v)) if v == name) {
+                    return Apply(name.clone(), args.iter().map(|t| t.subst(map)).collect());
+                }
                 let Some(Constructor(f)) = map.get(name) else {
                     return Unknown;
                 };
@@ -157,17 +171,7 @@ impl Ty {
             Fn(s) if !s.vars.is_empty() => {
                 let mut local = map.clone();
                 for name in &s.vars {
-                    let t = if let Some(v) = name.strip_prefix('!') {
-                        EffectSet(Effects {
-                            vars: BTreeSet::from([v.into()]),
-                            ..Default::default()
-                        })
-                    } else if let Some(v) = name.strip_prefix("..") {
-                        Open(Fields::new(), v.into())
-                    } else {
-                        Var(name.clone())
-                    };
-                    local.insert(name.clone(), t);
+                    local.insert(name.clone(), Self::rigid(name));
                 }
                 let mut nested = s.subst(&local);
                 nested.vars = s.vars.clone();

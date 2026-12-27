@@ -352,7 +352,13 @@ impl Parser<'_> {
                     def.body.clone()
                 } else {
                     self.need("<")?;
-                    let mut bindings = Bindings::new();
+                    // A local alias may close over a surrounding signature.
+                    // Only its own formal parameters consume arguments.
+                    let mut bindings: Bindings = self
+                        .vars
+                        .iter()
+                        .map(|v| (v.clone(), Ty::rigid(v)))
+                        .collect();
                     for (i, v) in def.params.iter().enumerate() {
                         if i > 0 {
                             self.need(",")?

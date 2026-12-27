@@ -22,7 +22,7 @@ pub fn head<'a>(raw: &'a str, h: &Header) -> Result<(&'a str, Vec<String>, &'a s
     Ok((name, parameters(&groups)?, rest))
 }
 pub(super) fn collect(
-    (path, _pkg): (&str, &str),
+    (path, local): (&str, Option<super::lexical::Frame>),
     span: &Span,
     text: &str,
     h: &Header,
@@ -93,16 +93,21 @@ pub(super) fn collect(
     let (name, mut params, rest) = head(raw, h)?;
     out.static_heads.insert(span.start, name.into());
     if !crate::source::identifier(name)
-        || names.contains_key(name)
+        || local
+            .as_ref()
+            .map_or_else(|| names.contains_key(name), |frame| frame.contains(name))
         || signature::value(name, &Names::new()).is_ok()
     {
         return Err(format!("invalid or duplicate name {name}"));
     }
     let start = span.start + lhs.find(raw).unwrap_or(0);
     let site = start..start + name.len();
+    let outer = local.as_ref().map_or(&[][..], |frame| frame.vars);
+    let mut scope = outer.to_vec();
+    scope.extend_from_slice(&params);
     let mut requires = vec![];
     for premise in &h.premises {
-        requires.extend(goals(premise, names, &params)?);
+        requires.extend(goals(premise, names, &scope)?);
     }
     let body = if let Some((param, rest)) = rest.strip_prefix('(').and_then(|s| s.split_once(')')) {
         if rest.trim() != ": Prop" {
@@ -121,6 +126,8 @@ pub(super) fn collect(
                     .and_then(|s| s.split_once('>'))
                     .ok_or("expected anonymous def")?;
                 params = parameters(&[params_text.into()])?;
+                scope.truncate(outer.len());
+                scope.extend_from_slice(&params);
                 if params.len() != arity(kind).unwrap_or(1)
                     || params
                         .iter()
@@ -132,7 +139,7 @@ pub(super) fn collect(
                 if kind.starts_with("Effect") {
                     Static(Box::new(Term::EffectFunction(body.into())))
                 } else {
-                    value(body, names, &params)?
+                    value(body, names, &scope)?
                 }
             }
             "Kind" => {
@@ -143,7 +150,7 @@ pub(super) fn collect(
                 }
                 Static(Box::new(Term::Kind(k.trim().into(), p.into())))
             }
-            "Prop" => Static(Box::new(Term::Proposition(goals(rhs, names, &params)?))),
+            "Prop" => Static(Box::new(Term::Proposition(goals(rhs, names, &scope)?))),
             _ if kind.ends_with("-> Prop") && rhs.starts_with("def") => {
                 let (param, tail) = rhs[3..]
                     .trim_start()
@@ -157,27 +164,27 @@ pub(super) fn collect(
                     .rsplit_once(" where ")
                     .map_or((rhs, None), |(a, b)| (a, Some(b)));
                 if let Some(p) = suffix {
-                    requires.extend(goals(p, names, &params)?)
+                    requires.extend(goals(p, names, &scope)?)
                 }
-                let (ty, pending) = constrained(rhs, names, &params)?;
+                let (ty, pending) = constrained(rhs, names, &scope)?;
                 requires.extend(pending);
                 ty
             }
             "Effect" => EffectSet(if rhs == "axiom()" {
                 Effects::label(name)
             } else {
-                effect(rhs, names, &params)?
+                effect(rhs, names, &scope)?
             }),
             _ if kind.ends_with("-> Prop") && rhs == "axiom()" => return Ok(()),
             _ if rhs == "auto_prove()" => {
-                let gs = goals(kind, names, &params)?;
+                let gs = goals(kind, names, &scope)?;
                 for g in &gs {
                     out.require(span.clone(), g, &[])
                 }
                 Static(Box::new(Term::Evidence(gs)))
             }
             _ if rhs.starts_with("subtype_transitive(") => {
-                let expected = goals(kind, names, &params)?;
+                let expected = goals(kind, names, &scope)?;
                 let proof = transitive(rhs, names)?;
                 if expected != proof {
                     return Err("incorrect transitive conclusion".into());
@@ -194,12 +201,24 @@ pub(super) fn collect(
                 Static(Box::new(Term::Value(ty)))
             }
             _ => {
-                let expected = value(kind, names, &params)?;
-                dictionary(rhs, &expected, names, &params)?;
+                let expected = value(kind, names, &scope)?;
+                dictionary(rhs, &expected, names, &scope)?;
                 Static(Box::new(Term::Value(expected)))
             }
         }
     };
+    let previous = names.insert(
+        name.into(),
+        Definition {
+            params,
+            body: body.clone(),
+            requires,
+        },
+    );
+    if let Some(frame) = local {
+        out.scopes.insert(site.start, span.end..frame.end);
+        frame.record(span, name, &body, previous);
+    }
     out.symbols.push(Symbol {
         name: name.into(),
         span: site.clone(),
@@ -207,17 +226,9 @@ pub(super) fn collect(
             file: path.into(),
             span: site,
         },
-        ty: body.clone(),
+        ty: body,
         declaration: true,
     });
-    names.insert(
-        name.into(),
-        Definition {
-            params,
-            body,
-            requires,
-        },
-    );
     Ok(())
 }
 
