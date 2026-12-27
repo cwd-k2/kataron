@@ -33,6 +33,7 @@ pub(super) struct Parameters {
     // Only propagate text uses from the straight-line entry of a routine.
     pub(super) past_decision: bool,
     pub(super) positions: BTreeMap<usize, usize>,
+    pub(super) converted_references: BTreeSet<usize>,
     pub(super) constraints: BTreeMap<usize, Ty>,
     pub(super) text_cases: BTreeSet<usize>,
     pub(super) optional: BTreeSet<usize>,
@@ -67,6 +68,7 @@ pub(super) struct Callbacks {
 pub(super) struct Predicates {
     // Successful list assignment removes end-of-iteration padding only.
     pub(super) each_value_defined: BTreeMap<usize, bool>,
+    pub(super) stat_tests: BTreeSet<usize>,
     pub(super) numeric_tests: BTreeSet<usize>,
     pub(super) numeric_calls: BTreeMap<(usize, usize), NumericUse>,
     pub(super) version_calls: BTreeSet<(usize, usize)>,
@@ -140,6 +142,7 @@ impl Parameters {
         Self {
             past_decision: true,
             positions: self.positions.clone(),
+            converted_references: self.converted_references.clone(),
             constraints: std::mem::take(&mut self.constraints),
             text_cases: std::mem::take(&mut self.text_cases),
             open: self.open,
@@ -152,6 +155,7 @@ impl Parameters {
     pub(super) fn absorb(&mut self, inner: Self) {
         self.demands.calls.extend(inner.demands.calls);
         self.demands.numeric.extend(inner.demands.numeric);
+        self.converted_references = inner.converted_references;
         self.constraints = inner.constraints;
         self.text_cases = inner.text_cases;
         self.arguments = inner.arguments;

@@ -177,7 +177,7 @@ impl Check<'_> {
                 }
                 let short = matches!(op, "&&" | "and" | "||" | "or" | "//");
                 self.body.params.past_decision |= short;
-                let old = short.then(|| self.env.clone());
+                let old = short.then(|| (self.env.clone(), self.body.flow.facts.clone()));
                 if short && op != "//" {
                     self.refine(a, matches!(op, "&&" | "and"))
                 }
@@ -217,12 +217,14 @@ impl Check<'_> {
                     // scalar was appended, so the terminating arm is mandatory.
                     return Never;
                 }
-                if let Some(old) = old {
+                if let Some((old, facts)) = old {
+                    let rhs_facts = std::mem::replace(&mut self.body.flow.facts, facts);
                     let rhs = self.env.clone();
                     self.env = old.clone();
                     if op != "//" {
                         self.refine(a, matches!(op, "||" | "or"));
                     }
+                    self.body.flow.facts.join_arm(rhs_facts, &left, &right);
                     self.merge(old, self.env.clone(), rhs, &left, &right);
                 } else if right == Never {
                     return Never;

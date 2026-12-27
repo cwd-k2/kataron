@@ -105,6 +105,9 @@ impl Check<'_> {
         };
         // Arguments still see the pre-call state. A call can subsequently
         // change ambient storage without a lexical argument alias.
+        if kind != Kind::Function || !(io::file_test(name) || matches!(name, "stat" | "lstat")) {
+            self.body.flow.facts.stat_cache = false;
+        }
         self.body.flow.facts.ambient.clear();
         result
     }

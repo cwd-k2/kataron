@@ -22,7 +22,7 @@
   "main": "./out/extension.js",
   "contributes": {
     "languages": [
-      { "id": "perl", "extensions": [".pt"] }
+      { "id": "perl", "extensions": [".pt", ".psgi"] }
     ],
     "configurationDefaults": {
       "[perl]": {

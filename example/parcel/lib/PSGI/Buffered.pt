@@ -1,0 +1,5 @@
+package PSGI::Buffered;
+our @EXPORT_OK = qw(Environment Response Application);
+def Environment: Type = +{ REQUEST_METHOD: Str, PATH_INFO: Str, QUERY_STRING: Str, SCRIPT_NAME: Str };
+def Response: Type = TupleRef<Int, ArrayRef<Str>, ArrayRef<Str>>;
+def Application: Type = [State | Exn](Environment) -> Response;

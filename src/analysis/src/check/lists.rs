@@ -268,7 +268,7 @@ impl Check<'_> {
                 let a = n.field("left").map_or(Unknown, |x| self.scalar(x));
                 let b = n.field("right").map_or(Unknown, |x| self.scalar(x));
                 if a == Str && b == Str {
-                    Str.array()
+                    string_range(n).array()
                 } else {
                     Int.array()
                 }
@@ -428,7 +428,32 @@ impl Check<'_> {
             t => t,
         }
     }
+    // Expected types tell us how to evaluate a literal, never what
+    // result to claim. The enclosing assignment or exit checks the value.
+    pub(super) fn contextual_literal(&mut self, n: Expr<'_>, expected: &Ty) -> Option<Ty> {
+        match (n.kind(), expected) {
+            ("anonymous_array_expression", TupleRef(_)) => Some(self.capture(n, true)),
+            ("anonymous_subroutine_expression", Fn(sig)) => {
+                Some(self.closure_in_context(n, &sig.args, Some(&sig.ret)))
+            }
+            _ => None,
+        }
+    }
     pub(super) fn result(&mut self, n: Expr<'_>) -> Ty {
+        if matches!(
+            n.kind(),
+            "anonymous_array_expression" | "anonymous_subroutine_expression"
+        ) && let Some(expected) = self
+            .body
+            .result
+            .expected
+            .as_ref()
+            .or(self.body.result.literal_hint.as_ref())
+            .cloned()
+            && let Some(value) = self.contextual_literal(n, &expected)
+        {
+            return value;
+        }
         if n.kind() == "stub_expression" && n.text() == "()" && self.body.result.expected.is_none()
         {
             return builtins::contexts(Undef, Tuple(vec![]));
@@ -683,5 +708,30 @@ pub(super) fn map_outputs(n: Expr<'_>) -> Option<Vec<Expr<'_>>> {
         Some(items)
     } else {
         Some(output.list())
+    }
+}
+
+fn string_range(n: Expr<'_>) -> Ty {
+    // Perl treats decimal strings as numbers unless the
+    // starting string carries significant leading zeroes.
+    let left = n.field("left").and_then(crate::extension::literal);
+    let right = n.field("right").and_then(crate::extension::literal);
+    let decimal = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match (left, right) {
+        (Some(x), Some(y)) if decimal(x) && decimal(y) => {
+            if x.len() > 1 && x.starts_with('0') {
+                Str
+            } else {
+                Int
+            }
+        }
+        (Some(x), Some(y))
+            if [x, y]
+                .iter()
+                .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphabetic())) =>
+        {
+            Str
+        }
+        _ => Int.join(Str),
     }
 }

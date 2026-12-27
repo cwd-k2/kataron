@@ -216,9 +216,8 @@ impl Check<'_> {
                 }
                 Some(contexts(Int, Str.array()))
             }
-            "localtime" | "gmtime" | "stat" | "lstat" | "substr" | "lcfirst" | "ucfirst"
-            | "quotemeta" | "chr" | "hex" | "oct" | "abs" | "rindex" | "sprintf" | "join"
-            | "reverse" => {
+            "localtime" | "gmtime" | "substr" | "lcfirst" | "ucfirst" | "quotemeta" | "chr"
+            | "hex" | "oct" | "abs" | "rindex" | "sprintf" | "join" | "reverse" => {
                 let mut types = vec![];
                 for arg in args {
                     types.push(self.list_value(*arg));
@@ -232,16 +231,6 @@ impl Check<'_> {
                             _ => types.into_iter().fold(Never, Ty::join).array(),
                         },
                     ),
-                    "stat" | "lstat" => {
-                        self.observe(n, name, &Effects::label("IO"));
-                        let cached = args.first().is_some_and(|a| a.text() == "_")
-                            && self.body.flow.facts.stat_cache;
-                        self.body.flow.facts.stat_cache = cached;
-                        contexts(
-                            Bool,
-                            Tuple(vec![if cached { Int } else { Int.nullable() }; 13]),
-                        )
-                    }
                     "localtime" | "gmtime" => {
                         if args.is_empty() {
                             self.observe(n, name, &Effects::label("IO"));

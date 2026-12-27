@@ -56,6 +56,16 @@ impl Facts {
         self.version_sources.retain(|s| !s.starts_with(name));
         self.comparisons.retain(|(a, b, _)| a != name && b != name)
     }
+    // The caller holds one arm. A terminating alternative contributes
+    // no evidence to the continuation.
+    pub fn join_arm(&mut self, other: Self, here: &Ty, there: &Ty) {
+        if *here == Never {
+            *self = other;
+        } else if *there != Never {
+            self.common(&other);
+        }
+    }
+
     pub fn common(&mut self, other: &Self) {
         self.ambient.retain(|owner, keys| {
             keys.retain(|key| {

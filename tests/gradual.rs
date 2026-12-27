@@ -337,3 +337,41 @@ fn moved_baselines_require_unique_unchanged_statements_and_the_same_package() {
     p.write("App.pm", "\n\nmissing(1);\nmissing(1);");
     assert_eq!(p.check(&compare, 1)["errors"], 2);
 }
+
+#[test]
+fn psgi_entries_are_scanned_and_use_the_same_adjacent_contract() {
+    let p = Project::new("entry");
+    p.write(
+        "app.psgi",
+        "sub status { 'bad' } sub { [status(), [], []] };",
+    );
+    p.write("app.pt", "package main; sub status(): Int;");
+    for args in [vec!["--strict"], vec!["--strict", "app.psgi"]] {
+        let report = p.check(&args, 1);
+        assert_eq!(report["files"], 2);
+        assert_eq!(report["diagnostics"][0]["code"], "TypeMismatch");
+    }
+}
+
+#[test]
+fn plain_perl_parcel_service_checks_its_entry_and_implementation() {
+    let output = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .args([
+            "check",
+            "--strict",
+            "--json",
+            "--types",
+            "--no-project-rules",
+            "example/parcel",
+        ])
+        .output()
+        .unwrap();
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(output.status.success(), "{:?}", result["diagnostics"]);
+    assert_eq!(result["files"], 7);
+    assert_eq!(result["unchecked"], 0);
+    assert!(result["types"].as_array().unwrap().iter().all(|item| {
+        let ty = item["type"].as_str().unwrap();
+        !ty.contains("Unchecked") && !ty.contains("Any")
+    }));
+}

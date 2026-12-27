@@ -1,6 +1,10 @@
 //! Perl file and stream operations. The result of a file test is distinct
 //! from evidence that a cached stat tuple is available on a successful edge.
 use super::*;
+pub(super) fn file_test(name: &str) -> bool {
+    name.len() == 2 && name.starts_with('-') && "rwxoRWXOezsfdlpSbctugkTBMAC".contains(&name[1..])
+}
+
 impl Check<'_> {
     pub(super) fn io_call(&mut self, site: Expr<'_>, name: &str, args: &[Expr<'_>]) -> Option<Ty> {
         if matches!(name, "read" | "sysread") {
@@ -17,25 +21,8 @@ impl Check<'_> {
             "unlink" | "chmod" | "chown" | "utime" => Int,
             "readlink" => Str.nullable(),
             "readline" => builtins::contexts(Str.nullable(), Str.array()),
-            _ if name.len() == 2
-                && name.starts_with('-')
-                && "rwxoRWXOezsfdlpSbctugkTBMAC".contains(&name[1..]) =>
-            {
-                if args.first().is_none_or(|x| x.text() != "_") {
-                    self.body.flow.facts.stat_cache = false;
-                }
-                let ty = match name {
-                    "-s" => Int,
-                    "-M" | "-A" | "-C" => Num,
-                    _ => Bool,
-                };
-                // Only _ reuses a proven stat. A second OS lookup can fail.
-                if self.body.flow.facts.stat_cache {
-                    ty
-                } else {
-                    ty.nullable()
-                }
-            }
+            "stat" | "lstat" => return Some(self.stat_call(site, name, args)),
+            _ if file_test(name) => return Some(self.stat_call(site, name, args)),
             _ => return None,
         };
         let opens = matches!(name, "open" | "sysopen" | "opendir");
@@ -79,17 +66,47 @@ impl Check<'_> {
                     self.list_value(arg);
                     self.escaped(arg, false);
                 }
-            } else if name.starts_with('-') {
-                let value = self.scalar(arg);
-                if name != "-t" {
-                    self.text_operand(arg, &value, index::TextUse::FileTest);
-                }
             } else {
                 self.list_value(arg);
             }
         }
         self.observe(site, name, &Effects::label("IO"));
         Some(result)
+    }
+
+    // A bare _ is Perl's stat cache only in this operand position.
+    // A fresh pathname lookup may fail even immediately after a success.
+    fn stat_call(&mut self, site: Expr<'_>, name: &str, args: &[Expr<'_>]) -> Ty {
+        let reuse = matches!(args, [arg] if arg.kind() == "bareword" && arg.text() == "_");
+        let mut pathname = false;
+        if !reuse {
+            for &arg in args {
+                let value = self.scalar(arg);
+                pathname = value == Str;
+                if file_test(name) && name != "-t" {
+                    self.text_operand(arg, &value, index::TextUse::FileTest);
+                }
+            }
+        }
+        let cacheable = !matches!(name, "-t" | "-T" | "-B" | "-l" | "lstat");
+        let cached = cacheable && reuse && self.body.flow.facts.stat_cache;
+        self.body.flow.facts.stat_cache = cached;
+        if cacheable && (reuse || pathname) {
+            self.body.tests.stat_tests.insert(site.id());
+        }
+        self.observe(site, name, &Effects::label("IO"));
+        let ty = match name {
+            "stat" | "lstat" => {
+                return builtins::contexts(
+                    Bool,
+                    Tuple(vec![if cached { Int } else { Int.nullable() }; 13]),
+                );
+            }
+            "-s" => Int,
+            "-M" | "-A" | "-C" => Num,
+            _ => Bool,
+        };
+        if cached { ty } else { ty.nullable() }
     }
 
     // The byte count can be zero at EOF or undefined on failure. Reading

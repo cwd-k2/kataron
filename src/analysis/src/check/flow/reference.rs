@@ -21,6 +21,20 @@ fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
 }
 
 impl Check<'_> {
+    pub(super) fn ref_binding(&self, test: Expr<'_>) -> Option<Binding> {
+        let inst = self.program.instruction(test);
+        if !matches!(inst.op, Op::Builtin("ref"))
+            || self.imports.contains_key("ref")
+            || self.lookup("ref").is_some()
+        {
+            return None;
+        }
+        match inst.inputs.as_slice() {
+            [arg] if arg.kind() == "scalar" => Some(self.program.binding(*arg)),
+            _ => None,
+        }
+    }
+
     pub(super) fn reference_guard(&mut self, cond: Expr<'_>, truth: bool) {
         if truth
             && let Some(class) = self.body.tests.isa_tests.get(&cond.span().start)
@@ -47,20 +61,10 @@ impl Check<'_> {
             let Some(kind) = crate::extension::literal(tag) else {
                 continue;
             };
-            let inst = self.program.instruction(test);
-            if !matches!(inst.op, Op::Builtin("ref"))
-                || self.imports.contains_key("ref")
-                || self.lookup("ref").is_some()
-            {
-                continue;
-            }
-            let [arg] = inst.inputs.as_slice() else {
+            let Some(arg) = self.ref_binding(test) else {
                 continue;
             };
-            if arg.kind() != "scalar" {
-                continue;
-            }
-            if let Some(slot) = self.env.get_mut(&self.program.binding(*arg)) {
+            if let Some(slot) = self.env.get_mut(&arg) {
                 // ref on a blessed value reports its package, not the
                 // representation of its underlying reference.
                 if matches!(

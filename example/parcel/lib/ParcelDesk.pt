@@ -1,0 +1,6 @@
+package ParcelDesk;
+use PSGI::Buffered qw(Environment Response Application);
+def Ledger: Type = HashRef<Str>;
+sub reply[State]($status: Int, $text: Str): Response;
+sub handle[State | Exn]($ledger: Ledger, $env: Environment): Response;
+sub build[Pure]($ledger: Ledger): Application;

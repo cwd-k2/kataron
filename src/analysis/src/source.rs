@@ -36,7 +36,7 @@ pub fn is_source(path: &Path) -> bool {
     is_interface(path)
         || matches!(
             path.extension().and_then(|s| s.to_str()),
-            Some("pl" | "pm" | "t")
+            Some("pl" | "pm" | "t" | "psgi")
         )
 }
 // A .pt export list is authoritative even when its .pm sorts later.

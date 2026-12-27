@@ -1,0 +1,9 @@
+package Plack::Request;
+use PSGI::Buffered qw(Environment);
+def __PACKAGE__: Type { env: Environment }
+sub new[Exn]($class: Str, $env: Environment): __PACKAGE__;
+sub method[Pure]($self: __PACKAGE__): Str;
+sub path_info[Pure]($self: __PACKAGE__): Str;
+sub path[Pure]($self: __PACKAGE__): Str;
+sub query_string[Pure]($self: __PACKAGE__): Str;
+sub script_name[Pure]($self: __PACKAGE__): Str;

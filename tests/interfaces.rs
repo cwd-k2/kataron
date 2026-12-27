@@ -1598,3 +1598,65 @@ fn optional_arguments_may_be_absent_but_slurping_does_not_insert_undef() {
             .all(|d| d.code == "TypeMismatch" && d.message.contains("return"))
     );
 }
+
+#[test]
+fn projected_getters_read_private_layouts_only_inside_the_owner() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Item.pt",
+        r#"package Item;
+        def __PACKAGE__: Type { meta: +{ code: Int } }
+        sub code($self: __PACKAGE__): Int;
+    "#
+        .into(),
+    );
+    let source = "package Item; sub meta { $_[0]->{meta} } sub code { $_[0]->meta->{code} }";
+    w.insert("Item.pm", source.into());
+    w.insert(
+        "Other.pt",
+        "package Other; sub fetch($item: Item): Int;".into(),
+    );
+    w.insert(
+        "Other.pm",
+        "package Other; sub fetch { $_[0]->meta->{code} }".into(),
+    );
+    let mut state = w.snapshot();
+    assert!(state.reports()["Item.pm"].issues().is_empty());
+    assert!(
+        state.reports()["Other.pm"]
+            .issues()
+            .iter()
+            .any(|d| d.code == "Unchecked")
+    );
+    w.insert("Item.pm", source.replace("->{code}", "->{typo}"));
+    state.update(&w, "Item.pm");
+    assert_eq!(state.reports(), &w.analyze());
+    assert!(
+        state.reports()["Item.pm"]
+            .issues()
+            .iter()
+            .any(|d| d.code == "UnknownField")
+    );
+}
+
+#[test]
+fn returned_callbacks_and_tuples_check_literal_values_in_context() {
+    let mut w = Workspace::default();
+    w.insert("F.pt","package F; sub row[Pure]($n: Int): TupleRef<Int, Str>; sub build(): [Pure](Int) -> TupleRef<Int, Str>;".into());
+    let good = "package F; sub row { [shift, 'ok'] } sub build { return sub { row(shift) } }";
+    w.insert("F.pm", good.into());
+    let r = w.analyze();
+    assert!(r["F.pm"].issues().is_empty(), "{:?}", r["F.pm"].issues());
+    let inline = good.replace("row(shift)", "[shift, 'ok']");
+    w.insert("F.pm", inline.clone());
+    assert!(w.analyze()["F.pm"].issues().is_empty());
+    for broken in [
+        inline.replace("sub { [shift, 'ok']", "sub { return ['bad', shift]"),
+        good.replace("[shift, 'ok']", "['wrong', shift]"),
+        good.replace("row(shift)", "row('bad')"),
+        good.replace("row(shift)", "say 'log'; row(shift)"),
+    ] {
+        w.insert("F.pm", broken);
+        assert!(!w.analyze()["F.pm"].issues().is_empty());
+    }
+}

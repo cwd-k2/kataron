@@ -2,6 +2,15 @@ use super::*;
 use crate::types::Sig;
 impl Check<'_> {
     pub(super) fn closure(&mut self, n: Expr<'_>, params: &[Ty]) -> Ty {
+        self.closure_in_context(n, params, None)
+    }
+
+    pub(super) fn closure_in_context(
+        &mut self,
+        n: Expr<'_>,
+        params: &[Ty],
+        ret: Option<&Ty>,
+    ) -> Ty {
         let Some(block) = n.field("body") else {
             return Unknown;
         };
@@ -71,6 +80,7 @@ impl Check<'_> {
             }
             args.push(t)
         }
+        self.body.result.literal_hint = ret.cloned();
         let tail = self.block(block, true);
         let writes = if n.kind() == "anonymous_subroutine_expression" {
             self.capture_writes(n, &env)

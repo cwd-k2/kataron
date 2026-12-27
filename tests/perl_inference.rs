@@ -827,3 +827,128 @@ fn last_index_writes_invalidate_positions_and_argument_copies() {
         .unwrap();
     assert_eq!(old.notation(), "Int | Undef");
 }
+
+#[test]
+fn stat_handle_is_contextual_and_cache_proofs_do_not_escape_branches() {
+    let r = check(
+        r#"
+        my $file='f';
+        if (-f $file) { my $known = -s _; my $retry = -s $file; my $invalidated = -s _; }
+        my $test = -f $file && -s _;
+        my $later = -s _;
+        if (-e   _) { my $also = -s _; }
+        sub other { -f 'another' }
+        if (-d $file) { other(); my $called = -s _; }
+    "#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for name in [
+        "$known",
+        "$also",
+        "$retry",
+        "$invalidated",
+        "$later",
+        "$called",
+    ] {
+        let s = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap();
+        assert_eq!(
+            s.notation(),
+            if matches!(name, "$known" | "$also") {
+                "Int"
+            } else {
+                "Int | Undef"
+            },
+            "{name}"
+        );
+    }
+    assert!(
+        check("my $bad=_;")
+            .issues()
+            .iter()
+            .any(|d| d.code == "Unchecked")
+    );
+}
+
+#[test]
+fn paired_delimiters_preserve_capture_shape_and_reject_dynamic_patterns() {
+    let r = check(
+        r#"sub parse { my $s=shift;
+        return unless $s =~ m{\A/([A-Z]{1,4})(?:/(one|two))?\z};
+        my $code=$1; my $optional=$2;
+        if ($s =~ m!($s)!) {my $dynamic=$1}
+        if ($s =~ m{(a)}g) {my $global=$1}
+    }"#,
+    );
+    for (name, ty) in [
+        ("$code", "Str"),
+        ("$optional", "Str | Undef"),
+        ("$dynamic", "Unchecked"),
+        ("$global", "Unchecked"),
+    ] {
+        let s = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap();
+        assert_eq!(s.notation(), ty, "{name}");
+    }
+}
+
+#[test]
+fn last_index_vivifies_only_writable_arrays() {
+    let r = check(r#"my $x; my $copy=$x; my $end=$#$x; my $new=$x; my $old=$copy;"#);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, ty) in [
+        ("$end", "Int"),
+        ("$new", "ArrayRef<Never>"),
+        ("$old", "Undef"),
+    ] {
+        let s = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap();
+        assert_eq!(s.notation(), ty);
+    }
+    assert!(
+        check("my $x: Undef=undef; my $end=$#$x;")
+            .issues()
+            .iter()
+            .any(|d| d.code == "TypeMismatch")
+    );
+}
+
+#[test]
+fn list_ranges_distinguish_decimal_strings_from_padded_labels() {
+    let r = check(
+        r#"my @ids=('1' .. '3'); my @codes=('01' .. '03'); my @letters=('a' .. 'c');
+    sub range {my ($x,$y)=@_; my @mixed=("$x" .. "$y")}"#,
+    );
+    for (name, ty) in [
+        ("@ids", "Array<Int>"),
+        ("@codes", "Array<Str>"),
+        ("@letters", "Array<Str>"),
+        ("@mixed", "Array<Int | Str>"),
+    ] {
+        let s = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap();
+        assert_eq!(s.notation(), ty, "{name}");
+    }
+}
+
+#[test]
+fn numeric_demands_after_reference_conversion_do_not_reject_the_original_array() {
+    let r =
+        check("sub size {my ($x,$limit)=@_; $x=@$x if ref $x; return $x > $limit} size([1,2],3);");
+    assert!(!r.issues().iter().any(|d| d.code == "TypeMismatch"));
+    assert!(r.issues().iter().any(|d| d.code == "Unchecked"));
+    let direct = check("sub plus {my ($v)=@_; return $v+1} plus([]);");
+    assert!(direct.issues().iter().any(|d| d.code == "TypeMismatch"));
+}

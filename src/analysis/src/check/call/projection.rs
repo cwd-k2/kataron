@@ -24,8 +24,8 @@ impl Value {
         value.class = self.class.or(value.class);
         value
     }
-    fn field(&self, key: &str) -> Option<Self> {
-        let ty = match &self.ty {
+    fn field(container: &Ty, key: &str) -> Option<Self> {
+        let ty = match container {
             Record(fields) | Open(fields, _) => {
                 let (ty, optional) = fields.get(key)?;
                 if *optional {
@@ -137,8 +137,8 @@ impl Check<'_> {
         for (i, step) in path.steps.iter().enumerate() {
             value = value.scalar();
             value = match step {
-                Step::Field(key) => value
-                    .field(key)
+                Step::Field(key) => Value::field(&value.ty, key)
+                    .or_else(|| Value::field(&self.receiver_layout(&value.ty)?, key))
                     .or_else(|| {
                         let id = owner.filter(|_| i == 0)?;
                         let ty = self.body.flow.facts.fields.get(&(id, key.clone()))?;
@@ -206,7 +206,7 @@ impl Check<'_> {
                 f.generated,
                 Some(index::Accessor::Read | index::Accessor::Property | index::Accessor::Fluent)
             )
-            && let Some(field) = value.field(method)
+            && let Some(field) = Value::field(&value.ty, method)
         {
             return Some(field);
         }

@@ -223,7 +223,7 @@ impl Check<'_> {
         }
         if truth {
             self.apply_guard(cond);
-            if matches!(cond.text(), "-e _" | "-f _" | "-r _" | "-d _") {
+            if self.body.tests.stat_tests.contains(&cond.id()) {
                 self.body.flow.facts.stat_cache = true;
             }
             if cond.get("operator") == "=~"

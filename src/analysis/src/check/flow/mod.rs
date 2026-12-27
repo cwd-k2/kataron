@@ -389,6 +389,14 @@ impl Check<'_> {
                 None
             };
         let input = self.body.params.arguments;
+        // A reference accepted on one path may have been converted
+        // to a scalar by the time the paths rejoin.
+        let tested = self
+            .ref_binding(cond)
+            .and_then(|key| self.env.get(&key).map(|slot| slot.def.start))
+            .filter(|id| {
+                self.body.params.positions.contains_key(id) && !self.body.flow.stores.contains(id)
+            });
         let a = self.arm(yes, context);
         let left_class = (branch.op == Op::Select)
             .then(|| self.selected_class(cond, yes))
@@ -406,7 +414,7 @@ impl Check<'_> {
             self.body.result.separate_scalar_exit(prior_returns);
         }
         let left = std::mem::replace(&mut self.env, base.clone());
-        let mut left_facts = std::mem::replace(&mut self.body.flow.facts, initial);
+        let left_facts = std::mem::replace(&mut self.body.flow.facts, initial);
         self.body.flow.facts.add(cond.text(), inverted);
         self.refine(cond, inverted);
         self.ambient_guard(cond, inverted);
@@ -438,6 +446,11 @@ impl Check<'_> {
             }
             Undef
         };
+        if let Some(id) = tested
+            && self.body.flow.stores.contains(&id)
+        {
+            self.body.params.converted_references.insert(id);
+        }
         // Both arms start with the same @_. After the join a consumed
         // argument can only be identified on a sole surviving path.
         if branch.op == Op::Select
@@ -478,12 +491,7 @@ impl Check<'_> {
             self.body.result.push_contextual(result.clone());
             return result;
         }
-        if a != Never {
-            if b != Never {
-                left_facts.common(&self.body.flow.facts)
-            }
-            self.body.flow.facts = left_facts;
-        }
+        self.body.flow.facts.join_arm(left_facts, &b, &a);
         self.merge(base, left, self.env.clone(), &a, &b);
         if rest.is_empty() && !inverted {
             self.guarded_write(cond, yes, &a);

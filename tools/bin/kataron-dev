@@ -23,6 +23,7 @@ my %commands = (
     rules        => ['ExampleRules', 'output=s'],
     docs         => ['Docs', 'binary=s'],
     accessors    => ['Corpus::Accessors'],
+    plack        => ["Corpus::Plack"],
     projects     => ['Corpus::Projects', 'baseline=s'],
     scripts      => ['Corpus::Scripts', 'baseline=s'],
     libraries    => ['Corpus::Libraries', qw(baseline=s lsp survey runs=i requirements-audit=s)],

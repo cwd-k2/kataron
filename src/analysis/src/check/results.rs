@@ -7,6 +7,9 @@ pub(super) struct Results {
     scalar_exit: Option<Ty>,
     pub(super) numeric: NumericUse,
     pub(super) contextual: bool,
+    // Context can guide tuple and callback literals without supplying
+    // a declared result or bypassing inference of the actual exits.
+    pub(super) literal_hint: Option<Ty>,
     pub(super) expected: Option<Ty>,
     pub(super) list: Option<index::results::ListResult>,
     pub(super) path: Option<index::Projection>,

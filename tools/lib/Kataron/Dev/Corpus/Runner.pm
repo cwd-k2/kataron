@@ -15,7 +15,7 @@ sub sample ($pid) {
     while (<$fh>) { return 0 + $1 if /^VmHWM:\s+(\d+)/ }
     return undef;
 }
-sub invoke ($binary, $files, $include, $rules = undef) {
+sub invoke ($binary, $files, $include, $rules = undef, @policy) {
     my $output = File::Temp->new;
     my @flags = map { "-I$_" } @$include;
     push @flags, '--rules', $rules if defined $rules;
@@ -23,7 +23,7 @@ sub invoke ($binary, $files, $include, $rules = undef) {
     my $pid = fork // die "fork: $!";
     unless ($pid) {
         open STDOUT, '>&', $output or die $!;
-        exec $binary, qw(check --no-project-rules --json --types), @flags, @$files or die $!;
+        exec $binary, qw(check --no-project-rules --json --types), @policy, @flags, @$files or die $!;
     }
     my $peak;
     while (1) {
@@ -51,8 +51,8 @@ sub validate ($report, $exit, $files, $interfaces) {
     die "Inference exhausted\n" unless $report->{inferenceComplete} // 1;
     return $report;
 }
-sub check ($binary, $files, $interfaces = [], $include = [], $rules = undef) {
-    my ($bytes, $exit) = invoke($binary, $files, $include, $rules);
+sub check ($binary, $files, $interfaces = [], $include = [], $rules = undef, @policy) {
+    my ($bytes, $exit) = invoke($binary, $files, $include, $rules, @policy);
     return validate(decode_json($bytes), $exit, $files, $interfaces);
 }
 sub measure ($options, $files) {

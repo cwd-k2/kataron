@@ -1,0 +1,6 @@
+package Plack::Util;
+sub TRUE[Pure](): Bool;
+sub FALSE[Pure](): Bool;
+sub class_to_file($class: Str): Str;
+sub header_push[State]($headers: ArrayRef<Str>, $key: Str, $value: Str): Int;
+sub header_exists($headers: ArrayRef<Str>, $key: Str): Bool | Int;

@@ -1,0 +1,3 @@
+package Plack::Middleware::Head;
+use PSGI::Buffered qw(Application);
+sub wrap[State | Exn]($class: Str, $app: Application): Application;

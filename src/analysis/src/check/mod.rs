@@ -184,6 +184,22 @@ impl Check<'_> {
         let Some(&i) = self.body.params.positions.get(&slot.def.start) else {
             return;
         };
+        // A demand on the converted value is not a demand on the reference.
+        if self
+            .body
+            .params
+            .converted_references
+            .contains(&slot.def.start)
+        {
+            if *ty == Num {
+                self.out.emit(
+                    n.span(),
+                    "Unchecked",
+                    "cannot establish numeric value after reassignment",
+                );
+            }
+            return;
+        }
         if slot.numeric && *ty == Num {
             return;
         }

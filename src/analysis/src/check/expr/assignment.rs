@@ -215,12 +215,9 @@ impl Check<'_> {
                 self.array_initializer(r, expected.as_ref())
             }
             ("array" | "hash", None, Some(t)) => t.clone(),
-            (_, Some(r), Some(TupleRef(_))) if r.kind() == "anonymous_array_expression" => {
-                self.capture(r, true)
-            }
-            (_, Some(r), Some(Fn(sig))) if r.kind() == "anonymous_subroutine_expression" => {
-                self.closure(r, &sig.args)
-            }
+            (_, Some(r), Some(bound)) => self
+                .contextual_literal(r, bound)
+                .unwrap_or_else(|| self.scalar(r)),
             (_, Some(r), _) => self.scalar(r),
             ("array", None, _) if l.text().starts_with("my") => Never.array(),
             ("array", None, _) => Unknown.array(),

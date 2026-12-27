@@ -9,8 +9,35 @@ impl Check<'_> {
         let base = aggregate_base(n);
         if base.id() != n.id() {
             let t = self.scalar(base);
+            let key = self.program.binding(base);
+            let vivifies = base.kind() == "scalar"
+                && self.env.contains_key(&key)
+                && self.binding_bound(&key).is_none();
             match t {
                 Never => return Never,
+                Undef if vivifies => self.mutate_slot(
+                    base,
+                    key,
+                    Mutation::Replace(Never.array()),
+                    "array autovivification",
+                ),
+                Union(ref arms)
+                    if vivifies
+                        && arms.contains(&Undef)
+                        && arms
+                            .iter()
+                            .all(|v| matches!(v, Undef | Array(_) | TupleRef(_))) =>
+                {
+                    // Creating an empty array does not initialize any other
+                    // scalar which happened to hold the same undef value.
+                    let possible = t.defined().join(Never.array());
+                    self.mutate_slot(
+                        base,
+                        key,
+                        Mutation::Replace(possible),
+                        "array autovivification",
+                    );
+                }
                 Array(_) | TupleRef(_) => (),
                 Union(ref arms) if arms.iter().all(|v| matches!(v, Array(_) | TupleRef(_))) => (),
                 Object(_) | Generic(..) | Unknown | Any => {

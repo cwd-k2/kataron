@@ -45,10 +45,18 @@ fn capture_slots(tree: &Hir) -> Option<Vec<Slot>> {
     (!slots.is_empty() && slots.len() <= 128).then_some(slots)
 }
 fn literal_pattern(re: Expr<'_>) -> Option<Hir> {
-    if re.kind() != "match_regexp" || !re.text().trim_end_matches('s').ends_with('/') {
+    if re.kind() != "match_regexp" {
         return None;
     }
     let pattern = re.field("content")?;
+    // Use the grammar's content span: a paired delimiter may itself
+    // occur inside a quantifier. Never strip arbitrary trailing flags.
+    let suffix = re.text().get(pattern.span().end - re.span().start..)?;
+    let mut chars = suffix.chars();
+    chars.next()?;
+    if !matches!(chars.as_str(), "" | "s") {
+        return None;
+    }
     if pattern
         .children()
         .iter()
