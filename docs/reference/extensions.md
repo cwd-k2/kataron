@@ -95,13 +95,25 @@ Check a client from the repository root with `kataron check --strict --types -Ie
 | Mojo::URL | Mojolicious 9.55 | Construction, parsing, cloning, absolute URLs and serialization |
 | Mojo::Util | Mojolicious 9.55 | Selected text, escaping, naming, comparison and time functions |
 | Module::Runtime | 0.018 | Module names, specifications, file names and loading helpers |
-| DBI, DBI::db, DBI::st | DBI 1.656 | Connection, statement preparation and single-row reads in scalar, list and void context |
+| DBI, DBI::db, DBI::st | DBI 1.656 | Connection, preparation, binding, execution, transactions, errors, row and column reads |
+| Plack::Request, Plack::Request::Upload, Plack::Response, Plack::Util | Plack 1.0057 | Request metadata, parameters, multipart uploads, text bodies, flat headers and buffered responses |
+| Plack::Middleware::Head, Plack::Middleware::ContentLength | Plack 1.0057 | Wrapping buffered PSGI applications |
+| Hash::MultiValue, HTTP::Headers::Fast | 0.16, 0.22 | Repeated values, scalar and list projections, header mutations |
+| results, Result::Ok, Result::Err | 0.006 | Single-value results and predicate refinements |
 | Locale::TextDomain | libintl-perl 1.35 | Singular, plural and contextual translation with selected interpolation values |
 | Path::Class, Path::Class::File, Path::Class::Dir | 0.37 | Local path construction, parent access, basename and named string conversion |
 
 The path profile takes defined components. It rejects dir(undef), which can produce no directory. Path objects preserve their class through chained calls. The local path classes declare a named string conversion. Foreign paths, file handles and filesystem operations remain outside this model.
 
 The localization profile uses the interpolation convention below. Placeholder names and pairing remain unchecked. Calls retain IO, State and Exn. The model supplies argument grouping for bare `__` and scalar context for the first argument of `__x`. The optional declaration supplies the result types.
+
+### Web and database clients
+
+Run `kataron check --strict --types -Iext/lib tests/fixtures/ext/stock.psgi` for a complete request that reads a bound SQLite statement. The adjacent interface supplies the callback contract. The sample runs under Plack without a type loader. See [release assembly and measurements](../reviews/library-profiles.md).
+
+The Web profile describes buffered text responses and string headers. Use a key with `param` or `upload`. The no-argument key enumeration overload is outside this profile. A missing key gives undef in scalar context and an empty list in list context. Hash::MultiValue preserves its element type through repeated reads. Flat PSGI header lookup selects the first value in scalar context, while HTTP::Headers::Fast joins repeated fields. The type system does not check alternating header pairs, legal HTTP status ranges or whether a request has a readable input stream.
+
+The Database profile covers ordinary credentials and attribute records, numeric or text values and SQL NULL. It preserves missing handles even when a literal option enables exceptions. Use a guard before accessing a handle or a row. The string `0E0` is a successful zero count. For array-shaped bulk reads this profile accepts the default shape only. Driver objects, hash slices, selected column schemas and SQL placeholder counts need separate evidence. The [single-row audit](../audit/database.md) explains how calling context affects the result.
 
 ### Interpolation at a library boundary
 
@@ -113,7 +125,7 @@ A declaration such as `use overload '""' => 'stringify'` selects a method by nam
 
 The [database profile](../audit/database.md) assumes numeric, text and NULL columns. Use `kataron check --strict --types -Iext/lib tests/fixtures/ext/database.pl`. Check the connection before dereferencing it. A scalar result may be undefined even when the call succeeded. The profile keeps IO, state and possible exceptions visible, including when the result is ignored.
 
-These are partial contracts. Export lists may mention functions without a signature. They describe which imports are allowed. HTTP::Tiny constructor options remain open. The response status can be text or an integer. The client converts it with `int` before calling the integer predicate. The low-level `request` method can return an exception hash for which only `status` was checked, so the collection makes no record guarantee for that entry point. See the [corpus comparison](../audit/perl-corpus.md#client-and-source-measurements).
+These are partial contracts. Export lists may mention functions without a signature. They describe which imports are allowed. HTTP::Tiny constructor options remain open. The response status can be text or an integer. Content may be absent for HEAD, 204 or 304. Redirect entries describe previous responses with their own status and headers. The client converts it with `int` before calling the integer predicate. The low-level `request` method can return an exception hash for which only `status` was checked, so the collection makes no record guarantee for that entry point. See the [corpus comparison](../audit/perl-corpus.md#client-and-source-measurements).
 
 ### File placement
 

@@ -2,15 +2,28 @@
 
 ## Optional declarations
 
-`lib/` mirrors Perl package paths. These optional `.pt` files describe selected public calls in HTTP::Tiny, HTTP::Status, Mojo::URL, Mojo::Util, Module::Runtime and DBI. Perl still loads the original installed modules.
-
-From the repository root, check the [consumer](../tests/fixtures/ext/catalog.pl) using the collection.
+`lib/` mirrors Perl package paths. The [profile manifest](profiles.json) groups the 24 optional interfaces by release. Perl still loads the original installed modules. Check ordinary clients from the repository root.
 
 ```sh
-kataron check --strict --types -Iext/lib tests/fixtures/ext/catalog.pl
+kataron check --strict --types -Iext/lib tests/fixtures/ext/web.pl
+kataron check --strict --types -Iext/lib tests/fixtures/ext/transactions.pl
+kataron check --strict --types -Iext/lib tests/fixtures/ext/stock.psgi
 ```
 
-The [DBI client](../tests/fixtures/ext/database.pl) uses the same include path. Its three interfaces assume ordinary scalar columns. See [context-dependent return types](../docs/reference/extensions.md#context-dependent-results) and [runtime verification](../docs/audit/database.md).
+| Profile | Scope |
+| --- | --- |
+| Web | Plack request, upload, response, utilities, Head and ContentLength middleware, Hash::MultiValue, HTTP::Headers::Fast and buffered PSGI |
+| Database | DBI connection, transactions, database and statement handles, scalar cells and row fetches |
+| Core | HTTP::Tiny, HTTP::Status, Mojo::URL, Mojo::Util and Module::Runtime |
+| Utilities | Locale::TextDomain, Path::Class and results |
+
+To ship selected profiles independently, create a new output directory with the following command. Its parent must exist.
+
+```sh
+perl tools/bin/kataron-dev bundle --profile Web,Database --output ../interfaces
+```
+
+The result contains a catalog and `kataron.interfaces.lock` with a digest for every file. From a consuming project, put this lock at the project root, merging entries if a lock already exists. Run `kataron vendor-interfaces /absolute/path/to/interfaces/catalog` there. Keep the lock and `.kataron/interfaces` together for offline use. The interface revision and installed library version are independent. These bundles use exact pins and do not restrict the CPAN version. See the [verification and limits](../docs/reviews/library-profiles.md).
 
 For the editor, add the absolute path of `ext/lib` to `PERL5LIB` before starting `kataron lsp`. The collection is opt-in. A declaration alongside the corresponding `.pl` or `.pm` takes precedence. See [declaration discovery](../docs/reference/extensions.md) and the [pinned versions and audit](../docs/audit/perl-corpus.md).
 

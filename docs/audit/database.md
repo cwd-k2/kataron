@@ -1,5 +1,7 @@
 # Contextual results and DBI
 
+For the expanded connection, transaction and statement profiles see the [web and database review](../reviews/library-profiles.md). The historical comparison below covers single-row queries.
+
 Baseline [ace5e52](https://github.com/cwd-k2/kataron/commit/ace5e52877dd7039683419e39bd0ac602b77bbcb). The comparison uses the revision introducing this page. The source pin is DBI 1.656 in `tools/bench/corpus/releases.json`. The runtime probe uses its bundled DBD::Sponge driver. See the [DBI documentation](https://metacpan.org/pod/DBI#selectrow_array).
 
 ## Contract and counterexamples
