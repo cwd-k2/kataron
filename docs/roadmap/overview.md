@@ -51,7 +51,7 @@ Keep the three tracks and their ordering. Separate evaluation of contract enforc
 | B | The [17 plain misses](../audit/projects.md#first-missing-premise) have paired controls. The [writer review](../audit/objects.md#generated-writers-and-mapped-elements) checks two applications with explicit provider evidence. | Preserve diagnostics across mapped outputs and test call-site evidence for numeric helpers in a fresh project. Measure unassisted inference separately. |
 | C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Retain literal role and inherited generated-method tests. Verify independently distributed updates beyond [local version ranges](../reference/extensions.md#installed-declarations). |
 
-The [medium application trial](../audit/sqitch.md) exposed unresolved contracts in a new project. Keep the strict gate open until one application meets every condition.
+The [medium application trial](../audit/sqitch.md) exposed unresolved contracts in a new project. The [conversion and list context comparison](../audit/sqitch.md#conversion-and-list-context) separates fewer mismatches from a loss of inferred precision. Next, relate the width of a returned prefix to its inputs and preserve the known suffix. Keep the strict gate open until one application meets every condition.
 
 ## How to judge progress
 

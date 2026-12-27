@@ -497,7 +497,7 @@ flowchart TD
 
 ## 16 · Incremental invalidation
 
-Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. A shared edit compares dispatch origins, ancestors, effective default imports and predicate dependencies. Other global rule programs can still require a fresh solve. Tests compare full reports with a fresh solve.
+Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. A shared edit compares dispatch origins, overload mappings, ancestors, effective default imports and predicate dependencies. Other global rule programs can still require a fresh solve. Tests compare full reports with a fresh solve.
 
 ```mermaid
 flowchart TD
@@ -858,7 +858,7 @@ flowchart TD
 
 ## 28 · Roles and dispatch
 
-A role supplies behavior without introducing a parent into the nominal type hierarchy. Class and role declarations are collected before requirements are checked. A missing method remains a recorded lookup.
+A role supplies behavior without introducing a parent into the nominal type hierarchy. Class and role declarations are collected before requirements are checked. A missing method remains a recorded lookup. The [composition review](interpolation.md#reopened-applications-before-and-target) covers package contributions across files.
 
 ```mermaid
 flowchart TD
@@ -866,6 +866,9 @@ flowchart TD
     A --> C["Role composition graph"]
     C --> D["Cycles or unresolved roles"]
     C --> J["Apply edge aliases and exclusions"]
+    L["All package contributions"] --> C
+    L --> M["Effective modifier strength"]
+    M --> H
     J --> E["Method conflicts"]
     C --> F["Required methods and modifier targets"]
     B --> G["Class and role providers in order"]
@@ -873,6 +876,7 @@ flowchart TD
     G --> H["Method lookup"]
     C --> K["Constructor inputs"]
     F --> H
+    N["Named string conversion"] --> H
     B --> I["isa refinement"]
 ```
 

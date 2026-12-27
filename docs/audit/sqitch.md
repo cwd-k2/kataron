@@ -93,3 +93,24 @@ The baseline at b127ae5 was rerun on the same checkout. Five formerly unverified
 Use `ext/lib/Locale/TextDomain.pt` for Locale. For Paths append `ext/lib/Path/Class.pt ext/lib/Path/Class/Dir.pt ext/lib/Path/Class/File.pt`. Counts include internal symbols and declarations. Path arguments inferred as possibly undefined in Config.pm and oracle.pm need investigation. Five additional __x calls pass path objects when both libraries have declarations. The localization profile only describes scalar interpolation. These findings include limits of the declarations and cannot all be classified as application defects. Implicit string conversion and the effects it may invoke remain open.
 
 The shared edit added five MissingMethod diagnostics. Repair restored the original report, with cold comparisons on both revisions. The release run measured 957.8 ms cold, 917.9 ms p95 for 20 edits, 40 files rechecked and 65,784 KiB process peak including the oracle. All files converged. The strict and multiple-entry criteria remain open.
+
+## Conversion and list context
+
+The next run used the same pinned checkout and four profiles as 3c6d71e. No application file or diagnostic policy changed. The [structural review](../reviews/interpolation.md) includes independent examples and the implemented data flow.
+
+| Additional declarations | TypeMismatch | Unchecked | Types containing Any or Unchecked / all |
+| --- | ---: | ---: | ---: |
+| None | 15 | 2,224 | 2,710 / 3,326 |
+| Locale | 16 | 2,101 | 2,702 / 3,336 |
+| Paths | 16 | 2,186 | 2,689 / 3,341 |
+| Both | 17 | 2,055 | 2,680 / 3,351 |
+
+The plain run lost one incorrect arithmetic mismatch at mysql.pm line 117. A list-valued conditional now preserves the version slot. Eight diagnostics about dereferencing a definitely undefined result disappeared. Nineteen array removals and two method calls now lack evidence. In particular, a variable prefix before two trailing values in Command.pm line 312 can change the position of an array reference. A caller cannot assume a missing element and then rely on autovivification. A complete solution needs to relate named inputs to list cardinality and preserve the fixed suffix.
+
+With both profiles the mismatches fell from 30 to 17. The unknown-containing type count grew by 73. An interpolation requirement forwarded through an open input no longer gives that parameter a scalar storage type. The measured type count includes internal declarations. The remaining mismatches include version components from split without numeric or length evidence, a nullable hash read, a file age, a count and an environment read after a stateful call. No rule assumes version-shaped text or process state stability.
+
+The first full application run failed in t/sqlite.t. Running the single test directly with LIVE_SQLITE_REQUIRED=true and prove on the clean upstream checkout also failed at the events.change_id and events.committed_at unique constraint. Both failures are retained here. No sleeps or changes to Sqitch or its tests were introduced.
+
+After the role composition refactor the full suite hit the same constraint at DBIEngineTest.pm line 1780. The runner counted 7,896 tests in 52 files in 21 seconds and exited 25. The SQLite process exited 255 without a final plan. This is a failed application run. The separate strict checks also failed in all four profiles.
+
+The final release measurement took 766.0 ms cold. All 54 inputs converged. Changing the shared attribute introduced five MissingMethod diagnostics and repair restored the baseline. Both reports agreed with cold analysis. Across 20 edits, p95 was 1,196.8 ms with 40 files rechecked per edit. Peak RSS including the fresh comparisons was 65,884 KiB. The edit latency exceeds the cold measurement and remains a performance issue.

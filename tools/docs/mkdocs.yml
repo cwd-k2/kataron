@@ -42,6 +42,7 @@ nav:
       - Package contracts and system diagrams: reviews/packages.md
       - Local verification and analysis boundaries: reviews/local.md
       - Loop exits and consumer evidence: reviews/exits.md
+      - Text conversion and call evidence: reviews/interpolation.md
       - Construction and revisions: reviews/construction.md
       - Editor: reviews/editor.md
   - Audit:

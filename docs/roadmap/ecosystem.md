@@ -4,6 +4,8 @@ This page expands track C of the [Kataron roadmap](overview.md). The [optional c
 
 The [local catalog installer](../reference/extensions.md#installing-an-independent-interface-release) supports immutable offline releases and selection by installed versions. Publishing a shared catalog, gathering upstream release evidence and operating a remote update channel remain open.
 
+The [interpolation review](../reviews/interpolation.md) checks named overloads across two external interfaces. Test alternate releases and aliases before extending that evidence to other conversion paths.
+
 ## Make library coverage independently maintainable
 
 Use [local and installed .pt interfaces](../reference/extensions.md#installed-declarations) and the existing rule manifest as the starting point for a versioned
