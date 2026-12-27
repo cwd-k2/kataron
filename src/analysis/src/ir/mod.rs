@@ -12,7 +12,7 @@ pub(crate) use perl::Compiled;
 pub(crate) use source::lower as source_instruction;
 use std::collections::HashMap;
 
-#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum Op<'a> {
     Block,
     Read(&'a str),
@@ -98,33 +98,5 @@ impl<'a> Program<'a> {
     }
 }
 
-// The same vocabulary is used in the OP reader and the proof writer.
-const BINARY: &[(&str, &str)] = &[
-    ("==", "eq"),
-    ("!=", "ne"),
-    ("<", "lt"),
-    ("<=", "le"),
-    (">", "gt"),
-    (">=", "ge"),
-    ("eq", "seq"),
-    ("ne", "sne"),
-    ("lt", "slt"),
-    ("le", "sle"),
-    ("gt", "sgt"),
-    ("ge", "sge"),
-    ("+", "add"),
-    ("-", "subtract"),
-    ("*", "multiply"),
-    ("/", "divide"),
-    ("%", "modulo"),
-    ("**", "pow"),
-    ("&&", "and"),
-    ("||", "or"),
-    ("//", "dor"),
-];
-fn binary_symbol(name: &str) -> Option<&'static str> {
-    BINARY.iter().find(|(_, op)| *op == name).map(|(s, _)| *s)
-}
-pub fn binary_name(symbol: &str) -> Option<&'static str> {
-    BINARY.iter().find(|(s, _)| *s == symbol).map(|(_, op)| *op)
-}
+mod adapter;
+pub use adapter::evidence_opcode;

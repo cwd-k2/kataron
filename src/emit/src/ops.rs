@@ -37,19 +37,15 @@ pub(super) fn encode(
     let ir = program.instruction(expr);
     Some(match (ir.op, ir.inputs.as_slice()) {
         (Op::Read(_) | Op::Number(_), []) => operand(expr)?,
-        (Op::Unary("!" | "not"), [x]) => format!("{} not", operand(*x)?),
-        (Op::Builtin(name @ ("defined" | "length")), [x]) => format!("{} {name}", operand(*x)?),
-        (Op::Binary(symbol), [left, right]) => {
-            // Arithmetic may promote on overflow, even for two Int operands.
-            match symbol {
-                "+" | "-" | "*" if *result == Ty::Num => {}
-                "==" | "!=" | "<" | "<=" | ">" | ">=" | "eq" | "ne" | "lt" | "le" | "gt" | "ge" => {
+        (op, inputs) => {
+            let code = kataron::ir::evidence_opcode(op, inputs.len(), result)?;
+            match inputs {
+                [x] => format!("{} {code}", operand(*x)?),
+                [x, y] => {
+                    format!("{} {} {code}", operand(*x)?, operand(*y)?)
                 }
                 _ => return None,
             }
-            let op = kataron::ir::binary_name(symbol)?;
-            format!("{} {} {op}", operand(*left)?, operand(*right)?)
         }
-        _ => return None,
     })
 }

@@ -8,6 +8,7 @@ mod lexemes;
 pub mod literal_rules;
 mod recover;
 mod surface;
+pub use surface::retired_declaration;
 mod version;
 pub use version::Version as PerlVersion;
 pub type Span = std::ops::Range<usize>;

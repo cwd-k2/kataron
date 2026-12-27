@@ -1,0 +1,34 @@
+package Kataron::Adapter::Ops;
+# Only the bundled adapter can offer an OP encoding to the evidence writer.
+# Numeric operators may promote on overflow. A narrower result cannot use this encoding.
+def op_eq: Rule = rule(['binary', 'eq', '==', 'emit']);
+def op_ne: Rule = rule(['binary', 'ne', '!=', 'emit']);
+def op_lt: Rule = rule(['binary', 'lt', '<', 'emit']);
+def op_le: Rule = rule(['binary', 'le', '<=', 'emit']);
+def op_gt: Rule = rule(['binary', 'gt', '>', 'emit']);
+def op_ge: Rule = rule(['binary', 'ge', '>=', 'emit']);
+def op_seq: Rule = rule(['binary', 'seq', 'eq', 'emit']);
+def op_sne: Rule = rule(['binary', 'sne', 'ne', 'emit']);
+def op_slt: Rule = rule(['binary', 'slt', 'lt', 'emit']);
+def op_sle: Rule = rule(['binary', 'sle', 'le', 'emit']);
+def op_sgt: Rule = rule(['binary', 'sgt', 'gt', 'emit']);
+def op_sge: Rule = rule(['binary', 'sge', 'ge', 'emit']);
+def op_add: Rule = rule(['binary', 'add', '+', 'Num']);
+def op_subtract: Rule = rule(['binary', 'subtract', '-', 'Num']);
+def op_multiply: Rule = rule(['binary', 'multiply', '*', 'Num']);
+def op_divide: Rule = rule(['binary', 'divide', '/', 'read']);
+def op_modulo: Rule = rule(['binary', 'modulo', '%', 'read']);
+def op_pow: Rule = rule(['binary', 'pow', '**', 'read']);
+def op_and: Rule = rule(['binary', 'and', '&&', 'read']);
+def op_or: Rule = rule(['binary', 'or', '||', 'read']);
+def op_dor: Rule = rule(['binary', 'dor', '//', 'read']);
+def op_not: Rule = rule(['unary', 'not', '!', 'emit', 'not']);
+def op_negate: Rule = rule(['unary', 'negate', '-', 'read']);
+def op_defined: Rule = rule(['builtin', 'defined', 'defined', 'emit']);
+def op_length: Rule = rule(['builtin', 'length', 'length', 'emit']);
+def op_uc: Rule = rule(['builtin', 'uc', 'uc', 'read']);
+def op_lc: Rule = rule(['builtin', 'lc', 'lc', 'read']);
+def op_int: Rule = rule(['builtin', 'int', 'int', 'read']);
+def op_sqrt: Rule = rule(['builtin', 'sqrt', 'sqrt', 'read']);
+def op_ord: Rule = rule(['builtin', 'ord', 'ord', 'read']);
+def op_ref: Rule = rule(['builtin', 'ref', 'ref', 'read']);

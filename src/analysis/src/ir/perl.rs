@@ -121,11 +121,6 @@ fn lower(rows: &[Record]) -> Option<Body<'_>> {
             ("anonhash", _) => Op::HashRef,
             ("entersub", _) => Op::Call(row.value.as_deref()?),
             ("assign", 2) => Op::Assign("="),
-            ("defined" | "length" | "uc" | "lc" | "int" | "sqrt" | "ord" | "ref", 1) => {
-                Op::Builtin(&row.name)
-            }
-            ("not", 1) => Op::Unary("!"),
-            ("negate", 1) => Op::Unary("-"),
             ("cond_expr", 3) if ops[inputs[1]].op == Op::Block => Op::Branch {
                 inverted: false,
                 statement: true,
@@ -137,8 +132,7 @@ fn lower(rows: &[Record]) -> Option<Body<'_>> {
                     statement: ops[inputs[1]].op == Op::Block,
                 }
             }
-            (name, 2) => Op::Binary(super::binary_symbol(name)?),
-            _ => return None,
+            (name, arity) => super::adapter::decode(name, arity)?,
         };
         stack.push(ops.len());
         ops.push(Instruction { op, inputs });

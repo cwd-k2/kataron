@@ -30,33 +30,18 @@ impl Check<'_> {
         {
             return Unknown;
         }
-        match name {
-            // A bare declaration in statement position cannot become an
-            // unchecked external call. Local subs and providers resolved above
-            // retain their normal Perl call semantics.
-            "type" | "refine" | "newtype" | "prove" | "instance" | "effect" | "fact" | "rule"
-            | "goal"
-                if n.text().strip_prefix(name).is_some_and(|tail| {
-                    tail.starts_with(char::is_whitespace) && !tail.trim_start().starts_with('(')
-                }) =>
-            {
-                self.out.emit(
-                    n.span(),
-                    "Syntax",
-                    "expected def, impl or where for a declaration",
-                );
-                self.unknown_effect();
-                Unknown
-            }
-            _ => self.unresolved(
-                n,
-                &args,
-                format!(
-                    "unresolved call to {}",
-                    if name.is_empty() { "coderef" } else { name }
-                ),
-            ),
+        // Local subs and explicit providers were resolved first.
+        if crate::syntax::retired_declaration(name, n.text()) {
+            self.out.emit(
+                n.span(),
+                "Syntax",
+                "expected def, impl or where for a declaration",
+            );
+            self.unknown_effect();
+            return Unknown;
         }
+        let target = if name.is_empty() { "coderef" } else { name };
+        self.unresolved(n, &args, format!("unresolved call to {target}"))
     }
     pub(super) fn unresolved(
         &mut self,

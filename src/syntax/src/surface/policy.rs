@@ -8,6 +8,7 @@ use std::{
 #[derive(Default)]
 struct Policy {
     handlers: BTreeMap<&'static str, (&'static str, &'static str)>,
+    retired: BTreeSet<&'static str>,
     hash_operands: BTreeSet<&'static str>,
 }
 static POLICY: LazyLock<Policy> = LazyLock::new(|| {
@@ -18,6 +19,11 @@ static POLICY: LazyLock<Policy> = LazyLock::new(|| {
         match rule.head.as_slice() {
             ["handler_import", module, entry, handler] => {
                 assert!(policy.handlers.insert(module, (entry, handler)).is_none());
+            }
+            ["retired_declaration", names @ ..] if !names.is_empty() => {
+                for &name in names {
+                    assert!(policy.retired.insert(name));
+                }
             }
             ["hash_operand", names @ ..] if !names.is_empty() => {
                 for &name in names {
@@ -97,4 +103,11 @@ impl TryScope {
             }
         }
     }
+}
+
+pub fn retired_declaration(name: &str, text: &str) -> bool {
+    POLICY.retired.contains(name)
+        && text.strip_prefix(name).is_some_and(|tail| {
+            tail.starts_with(char::is_whitespace) && !tail.trim_start().starts_with('(')
+        })
 }

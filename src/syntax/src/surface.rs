@@ -1,6 +1,7 @@
 mod policy;
 use super::{Contracts, contract, parser};
 use policy::TryScope;
+pub use policy::retired_declaration;
 #[derive(Clone)]
 pub(super) struct Surface {
     pub text: String,
