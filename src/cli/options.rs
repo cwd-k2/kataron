@@ -6,6 +6,7 @@ use std::path::PathBuf;
 #[derive(Default)]
 pub(super) struct Display {
     pub json: bool,
+    pub baseline_moves: bool,
     pub verbose: bool,
     pub types: bool,
     pub explain: bool,
@@ -87,6 +88,7 @@ pub(super) fn parse(
             "--strict-sub" => {
                 opts.selection.subs.insert(value()?);
             }
+            "--baseline-moves" => opts.display.baseline_moves = true,
             "--baseline" => {
                 if opts.baseline.replace(value()?.into()).is_some() {
                     return Err("--baseline needs a single JSON report".into());
@@ -120,6 +122,11 @@ pub(super) fn parse(
         return Err(
             "--strict cannot be combined with --strict-path, --strict-sub or --baseline".into(),
         );
+    }
+    if opts.display.baseline_moves
+        && (opts.stdin || (!opts.display.json && opts.baseline.is_none()))
+    {
+        return Err("--baseline-moves requires filesystem inputs and --json or --baseline".into());
     }
     if opts.stdin && opts.baseline.is_some() {
         return Err("--baseline requires filesystem inputs".into());

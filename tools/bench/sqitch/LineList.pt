@@ -1,0 +1,10 @@
+package App::Sqitch::Plan::LineList;
+
+def __PACKAGE__: Type { list: ArrayRef<App::Sqitch::Plan::Line>, lookup: HashRef<Int> }
+sub new($class: Str, @lines: App::Sqitch::Plan::Line): __PACKAGE__;
+sub count($self: __PACKAGE__): Int;
+sub items($self: __PACKAGE__): Context<Int, Array<App::Sqitch::Plan::Line>>;
+sub item_at($self: __PACKAGE__, $idx: Int): App::Sqitch::Plan::Line | Undef;
+sub index_of($self: __PACKAGE__, $line: App::Sqitch::Plan::Line | Str): Int | Undef;
+sub append[State]($self: __PACKAGE__, $line: App::Sqitch::Plan::Line): Int;
+sub insert_at[State]($self: __PACKAGE__, $line: App::Sqitch::Plan::Line, $idx: Int): __PACKAGE__;

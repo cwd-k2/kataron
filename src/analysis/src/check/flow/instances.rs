@@ -58,6 +58,16 @@ impl Check<'_> {
             };
             let mut kept = Never;
             for arm in arms {
+                // A successful native isa test on an open input proves
+                // only nominal membership. Failure leaves that input open.
+                if matches!(arm, Unknown | Any) {
+                    kept = kept.join(if truth {
+                        Object(name.into())
+                    } else {
+                        arm.clone()
+                    });
+                    continue;
+                }
                 let Some(class) = arm.class_name() else {
                     return;
                 };

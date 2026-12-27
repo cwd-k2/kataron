@@ -756,3 +756,74 @@ fn writes_invalidate_the_selected_branch_values() {
         assert_ne!(result.notation(), "Str", "{change}");
     }
 }
+
+#[test]
+fn grouped_declarations_and_last_indices_feed_the_same_collection_writes() {
+    let r = check(
+        r#"
+    my (@list,%index);
+    for my $item (@ARGV) {
+        push @list, $item;
+        $index{$item}=$#list;
+    }
+    my $positions=\%index;
+    my $xs=\@list;
+    my $direct=$#list;
+    my $prefix=$#$xs;
+    my $braces=$#{$xs};
+    my $postfix=$xs->$#*;
+    sub observed[IO](): ArrayRef<Int> { say 'read'; [1] }
+    sub effect[Pure](): Int { $#{observed()} }
+    "#,
+    );
+    for (name, ty) in [
+        ("%index", "Hash<Int>"),
+        ("$positions", "HashRef<Int>"),
+        ("$direct", "Int"),
+        ("$prefix", "Int"),
+        ("$braces", "Int"),
+        ("$postfix", "Int"),
+    ] {
+        let symbol = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap();
+        assert_eq!(symbol.notation(), ty, "{name}");
+    }
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert!(r.issues()[0].code.contains("Effect"), "{:?}", r.issues());
+    let bad = check("my $txt='bad'; my $last=$#$txt;");
+    assert!(
+        bad.issues().iter().any(|d| d.code == "TypeMismatch"),
+        "{:?}",
+        bad.issues()
+    );
+}
+
+#[test]
+fn last_index_writes_invalidate_positions_and_argument_copies() {
+    for resize in [
+        r"$#x=-1",
+        r"$#{\@x}=-1",
+        r"my $ptr=\@x; $#$ptr=-1",
+        r"my $ptr=\@x; $ptr->$#*--",
+    ] {
+        let r = check(&format!(
+            "sub f {{ my @x=@_; {resize}; return (@x,'end') }} my ($got)=f(42);"
+        ));
+        let got = r
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == "$got")
+            .unwrap();
+        assert_ne!(got.notation(), "Int", "{resize}");
+    }
+    let r = check(r"my @a=(1,2); my $p=\@a; $#$p=-1; my $old=$a[1];");
+    let old = r
+        .symbols()
+        .iter()
+        .find(|s| s.declaration && s.name == "$old")
+        .unwrap();
+    assert_eq!(old.notation(), "Int | Undef");
+}

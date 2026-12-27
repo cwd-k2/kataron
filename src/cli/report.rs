@@ -1,6 +1,6 @@
 //! Render analysis results without changing the underlying diagnostics.
 use super::{
-    baseline::Finding,
+    baseline::{Finding, Statements},
     options::Display,
     policy::{Outcome, Policy},
 };
@@ -18,6 +18,7 @@ pub(super) fn write(
 ) -> u8 {
     let runtime = proofs.is_some();
     let Display {
+        baseline_moves,
         json,
         verbose,
         types,
@@ -119,8 +120,10 @@ pub(super) fn write(
                 }
             }
         }
+        let statements =
+            (baseline_moves && !report.issues().is_empty()).then(|| Statements::index(doc));
         for d in report.issues() {
-            let finding = Finding::new(&path, doc, d);
+            let finding = Finding::new(&path, doc, d, statements.as_ref());
             let outcome = policy.classify(&finding, d.span.start, report.inference_complete());
             if finding.unchecked() {
                 unchecked += 1;
@@ -183,6 +186,9 @@ pub(super) fn write(
     }
     if json {
         let mut output = json!({"root":root,"files":ws.docs.len(),"errors":errors,"unchecked":unchecked,"diagnostics":records});
+        if baseline_moves {
+            output["baselineMoves"] = json!(true);
+        }
         if existing > 0 {
             output["existing"] = json!(existing);
         }

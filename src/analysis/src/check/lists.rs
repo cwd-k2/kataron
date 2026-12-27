@@ -474,32 +474,28 @@ impl Check<'_> {
             Some(Tuple(ts)) => ts.into_iter(),
             _ => Vec::new().into_iter(),
         };
-        let mut slots = match &result {
-            Tuple(xs) => xs.clone().into_iter(),
-            _ => vec![].into_iter(),
-        };
-        let mut extra = match &result {
-            // A single unresolved producer can return more than one slot.
-            Tuple(xs)
-                if xs == &[Unknown]
+        let row = r.and_then(|src| self.argument_row(src));
+        let minimum = row.as_ref().map_or(usize::MAX, |a| a.minimum);
+        let (fixed, mut extra) = match (row, &result) {
+            (Some(a), _) => (a.prefix.to_vec(), Some(a.rest.clone())),
+            (None, Tuple(xs)) => {
+                let open = self.body.params.open && r.is_some_and(crate::ir::is_arguments);
+                let uncertain = xs == &[Unknown]
                     && r.is_some_and(|src| {
                         src.list().iter().any(|n| {
                             n.kind().ends_with("_call_expression")
                                 || n.kind() == "conditional_expression"
                         })
-                    }) =>
-            {
-                Some(Unknown)
+                    });
+                (xs.clone(), (open || uncertain).then_some(Unknown))
             }
-            Tuple(_) if self.body.params.open && r.is_some_and(crate::ir::is_arguments) => {
-                Some(Unknown)
-            }
-            // Only a missing scalar slot is padded. A slurpy tail collects
-            // the elements that exist, including any genuine undef values.
-            Array(t) => Some(t.as_ref().clone()),
-            Unknown => Some(Unknown),
-            _ => None,
+            (None, Array(t)) => (vec![], Some(t.as_ref().clone())),
+            (None, Unknown) => (vec![], Some(Unknown)),
+            _ => (vec![], None),
         };
+        // A scalar read pads an exhausted tail with undef. A slurpy
+        // variable collects only values actually supplied.
+        let mut slots = fixed.into_iter();
         let declaration = l.kind() == "variable_declaration";
         let vars = if declaration {
             l.children()
@@ -524,14 +520,15 @@ impl Check<'_> {
                 Hash(Box::new(Unknown))
             } else if var.kind() == "array" {
                 match extra.take() {
-                    Some(t) => t.array(),
+                    Some(t) => slots.by_ref().fold(t, Ty::join).array(),
                     None => Tuple(slots.by_ref().collect()),
                 }
             } else {
-                slots
-                    .next()
-                    .or_else(|| extra.clone().map(Ty::nullable))
-                    .unwrap_or(Undef)
+                match slots.next() {
+                    Some(value) if i < minimum => value,
+                    Some(value) => value.nullable(),
+                    None => extra.clone().map(Ty::nullable).unwrap_or(Undef),
+                }
             };
             let bound = if var.kind() == "array" && bounds.len() != 0 {
                 Some(Tuple(bounds.by_ref().collect()))
@@ -625,26 +622,6 @@ impl Check<'_> {
         }
         result
     }
-    // Unlike positional destructuring, collecting the elements actually
-    // produced by either arm adds no undef padding for an empty arm.
-    pub(super) fn produced_element(&mut self, n: Expr<'_>) -> Ty {
-        if n.kind() == "conditional_expression"
-            && let (Some(cond), Some(a), Some(b)) = (
-                n.field("condition"),
-                n.field("consequent"),
-                n.field("alternative"),
-            )
-        {
-            self.expr(cond);
-            let initial = self.env.clone();
-            let x = self.elements(Some(a));
-            let left = std::mem::replace(&mut self.env, initial.clone());
-            let y = self.elements(Some(b));
-            self.merge(initial, left, self.env.clone(), &Void, &Void);
-            return x.join(y);
-        }
-        self.elements(Some(n))
-    }
     pub(super) fn map_list(&mut self, n: Expr<'_>) -> Ty {
         let (Some(input), Some(cb)) = (n.field("list"), n.field("callback")) else {
             return Unknown;
@@ -655,7 +632,7 @@ impl Check<'_> {
                 return checker.expr(cb);
             }
             if cb.kind() != "block" {
-                return checker.produced_element(cb);
+                return checker.elements(Some(cb));
             }
             let Some((prefix, output)) = map_block(cb) else {
                 return Never;
@@ -664,7 +641,7 @@ impl Check<'_> {
             for stmt in prefix {
                 checker.expr(stmt);
             }
-            let result = checker.produced_element(output);
+            let result = checker.elements(Some(output));
             checker.restore_locals(saved);
             result
         });
@@ -696,7 +673,7 @@ pub(super) fn map_result(n: Expr<'_>) -> Option<Expr<'_>> {
     })
 }
 
-// Match the lists evaluated by produced_element. The per-expression cache
+// Match the lists evaluated in the callback. The per-expression cache
 // keeps alternatives that would be lost when joined with an unknown item.
 pub(super) fn map_outputs(n: Expr<'_>) -> Option<Vec<Expr<'_>>> {
     let output = map_result(n)?;

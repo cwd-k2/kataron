@@ -8,7 +8,7 @@ impl Check<'_> {
         let mut added = vec![];
         for x in &nodes[1..] {
             if x.kind() == "conditional_expression" && matches!(target, Array(_)) {
-                let elem = self.produced_element(*x);
+                let elem = self.elements(Some(*x));
                 if let Array(expected) = &target
                     && !flexible
                 {

@@ -93,6 +93,28 @@ impl Check<'_> {
         };
         let available = self.env.get(&key).map_or(0, Slot::minimum_length);
         let numeric = self.env.get(&key).is_some_and(|s| s.numeric);
+        if let Some(row) = self.env.get(&key).and_then(Slot::argument_row) {
+            let item = if front {
+                row.at(0)
+            } else {
+                // Any optional position or the last required one can be last.
+                let last = row.elements_from(available.saturating_sub(1));
+                if available == 0 {
+                    last.nullable()
+                } else {
+                    last
+                }
+            };
+            let remaining = front.then(|| (row.prefix[1..].to_vec(), row.rest.clone()));
+            self.resize_array(&key);
+            let slot = self.env.get_mut(&key).unwrap();
+            if let Some((prefix, rest)) = remaining {
+                slot.set_arguments(&prefix, &rest, available.saturating_sub(1));
+            } else {
+                slot.require_length(available.saturating_sub(1));
+            }
+            return item;
+        }
         self.resize_array(&key);
         if let Some(s) = self.env.get_mut(&key) {
             s.numeric = numeric;

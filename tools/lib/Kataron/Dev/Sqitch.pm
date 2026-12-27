@@ -18,13 +18,18 @@ sub complete ($report) {
 
 # Explicit acceptance command only. Export a pinned tree so the application
 # tests cannot pick up local changes or write to the developer's checkout.
-sub run ($options) {
+sub checkout ($options) {
     my $source = $options->{source} // die "Specify --source PATH to the local Sqitch repository\n";
     my $dir = File::Temp->newdir;
-    my $root = getcwd();
-    my $target = $ENV{CARGO_TARGET_DIR} // 'target';
     checked('git', '-C', $source, 'archive', '--format=tar', "--output=$dir/src.tar", $revision);
     checked('tar', '-xf', "$dir/src.tar", '-C', "$dir");
+    return $dir;
+}
+
+sub run ($options) {
+    my $dir = checkout($options);
+    my $root = getcwd();
+    my $target = $ENV{CARGO_TARGET_DIR} // 'target';
     checked(qw(cargo build --locked --release --bin kataron --example bench_project));
     my @inputs = ("$dir/lib", "$dir/bin/sqitch");
     checked("$target/release/examples/bench_project", "$dir/lib/App/Sqitch/Command.pm",

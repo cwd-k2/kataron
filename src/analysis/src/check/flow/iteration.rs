@@ -228,6 +228,12 @@ impl Check<'_> {
         } else {
             self.expr(arg)
         };
+        if matches!(arg.kind(), "arraylen" | "arraylen_deref_expression") {
+            if old != Never {
+                self.write_last_index(arg);
+            }
+            return old;
+        }
         if arg.kind() == "hash_element_expression" {
             self.body.tests.counters.insert(arg.text().into());
         }

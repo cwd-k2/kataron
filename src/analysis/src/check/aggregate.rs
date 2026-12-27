@@ -4,7 +4,10 @@ pub(super) use crate::syntax::decimal_offset;
 
 // Prefix, braced and postfix aggregate dereferences share the same operand shape.
 pub(super) fn aggregate_base(n: Expr<'_>) -> Expr<'_> {
-    if matches!(n.kind(), "array_deref_expression" | "hash_deref_expression") {
+    if matches!(
+        n.kind(),
+        "array_deref_expression" | "hash_deref_expression" | "arraylen_deref_expression"
+    ) {
         return n.first().unwrap_or(n);
     }
     let Some(base) = n.child("varname").and_then(Expr::first) else {
@@ -306,6 +309,12 @@ impl Check<'_> {
             if !self.numeric_text(i) {
                 self.expect(i, &Num, &t, "index")
             }
+        }
+        if !write
+            && let Some(row) = self.env.get(&binding).and_then(Slot::argument_row)
+            && let Ok(i) = n.get("index").parse::<usize>()
+        {
+            return row.at(i);
         }
         if binding == Binding::Named("@_".into())
             && self.body.params.open

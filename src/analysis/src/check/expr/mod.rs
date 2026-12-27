@@ -302,6 +302,7 @@ impl Check<'_> {
             "scalar_deref_expression" => self.dereference(n.first()),
             "quoted_word_list" => Tuple(n.get("content").split_whitespace().map(|_| Str).collect()),
             "hash" => self.read(n),
+            "arraylen" | "arraylen_deref_expression" => self.last_index(n),
             "readline_expression" => self.readline(n),
             "heredoc_token" => Str,
             "command_string" | "command_heredoc_token" => {

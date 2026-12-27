@@ -182,7 +182,7 @@ fn analyze(command: Command, opts: Options) -> Result<u8, String> {
     }
     let root = base.canonicalize().map_err(|e| e.to_string())?;
     let baseline = baseline
-        .map(|file| baseline::Baseline::load(&file, &root))
+        .map(|file| baseline::Baseline::load(&file, &root, display.baseline_moves))
         .transpose()?;
     let mut policy = policy::Policy::new(strict, baseline);
     let (reports, proofs) = if command == RuntimeProofs {

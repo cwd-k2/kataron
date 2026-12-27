@@ -209,11 +209,23 @@ impl Check<'_> {
             && crate::source::is_interface(&f.def.file)
         {
             // A plain Perl body consumes the declared arguments through @_.
-            self.body.params.open = f.variadic;
+            // An interface rest parameter describes zero or more slots.
+            // An inferred open prefix has no declared element bound.
             self.body.params.invocant = index::implicit_parameters(n)
                 .first()
                 .map(|v| v.span().start);
             self.bind_arguments(name, &f.sig.args);
+            if f.minimum < f.sig.args.len() {
+                let (rest, prefix) = if f.variadic {
+                    f.sig.args.split_last().unwrap()
+                } else {
+                    (&Never, f.sig.args.as_slice())
+                };
+                self.env
+                    .get_mut(&Binding::Named("@_".into()))
+                    .unwrap()
+                    .set_arguments(prefix, rest, f.minimum);
+            }
         }
         if n.child("signature").is_none() && !f.annotated {
             self.body.params.classes = self.input_classes(name.text());

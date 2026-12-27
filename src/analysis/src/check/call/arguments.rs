@@ -34,6 +34,20 @@ impl Check<'_> {
                 || matches!(x.kind(), "hash" | "conditional_expression"))
                 && name != "scalar"
             {
+                if let Some(row) = self.argument_row(x) {
+                    args.extend(
+                        row.prefix
+                            .iter()
+                            .take(row.minimum)
+                            .cloned()
+                            .map(|ty| (x, ty)),
+                    );
+                    let remaining = row.elements_from(row.minimum);
+                    if remaining != Never {
+                        positions.expand(args, x, remaining.array(), resolved);
+                    }
+                    continue;
+                }
                 let list = self.list_value(x);
                 positions.expand(args, x, list, resolved);
                 continue;

@@ -53,6 +53,7 @@ kataron-lsp = { workspace = true, optional = true }
 kataron.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10.9"
 
 [dev-dependencies]
 lsp-server.workspace = true

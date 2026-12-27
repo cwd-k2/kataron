@@ -78,6 +78,14 @@ impl Check<'_> {
             self.out
                 .emit(r.span(), "VoidUse", "cannot store a Void result")
         }
+        if matches!(l.kind(), "arraylen" | "arraylen_deref_expression") {
+            if self.last_index(l) == Never {
+                return Never;
+            }
+            self.expect(r, &Num, &t, "last index assignment");
+            self.write_last_index(l);
+            return Int;
+        }
         let element = matches!(
             l.kind(),
             "hash_element_expression" | "array_element_expression"
@@ -171,9 +179,23 @@ impl Check<'_> {
         t
     }
     pub(super) fn declare(&mut self, l: Expr<'_>, rhs: Option<Expr<'_>>) -> Ty {
-        let Some(var) = l.field("variable") else {
-            return self.unpack(l, rhs);
-        };
+        if let Some(var) = l.field("variable") {
+            return self.declare_slot(l, var, rhs);
+        }
+        // A bare lexical group allocates independent slots. It consumes
+        // no input list, so no array or hash can absorb a later slot.
+        if rhs.is_none() && l.text().starts_with("my") && self.annotation(l).is_none() {
+            for var in l.children() {
+                if matches!(var.kind(), "scalar" | "array" | "hash") {
+                    self.declare_slot(l, var, None);
+                }
+            }
+            return Tuple(vec![]);
+        }
+        self.unpack(l, rhs)
+    }
+
+    fn declare_slot(&mut self, l: Expr<'_>, var: Expr<'_>, rhs: Option<Expr<'_>>) -> Ty {
         let annotation = self.annotation(var);
         let mut t = match (var.kind(), rhs, &annotation) {
             ("hash", Some(r), Some(t @ Hash(_))) if r.text() == "()" => t.clone(),

@@ -1,6 +1,7 @@
 mod aggregate;
 mod ambient;
 mod arrays;
+mod parameters;
 use aggregate::aggregate_base;
 
 use call::builtins;

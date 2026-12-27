@@ -1468,3 +1468,133 @@ fn interpolation_requires_a_named_usable_hook_on_every_arm() {
         );
     }
 }
+
+#[test]
+fn variadic_interface_bodies_see_an_optional_tail_after_the_required_prefix() {
+    let mut w = Workspace::default();
+    w.insert(
+        "T.pt",
+        r#"package T;
+        sub first(@n: Int): Int;
+        sub tail($class: Str, @n: Int): Int;
+        sub unpacked($class: Str, @n: Int): Int;
+        sub positional($class: Str, @n: Int): Int;
+        sub relay($class: Str, @n: Int): Int;
+        sub only($n: Int): Int;
+    "#
+        .into(),
+    );
+    w.insert(
+        "T.pm",
+        r#"package T;
+        sub first { shift }
+        sub tail { my $self=shift; shift }
+        sub unpacked { my ($class,@lines)=@_; return $lines[0] }
+        sub positional { return $_[1] }
+        sub relay { my $self=shift; only(@_) }
+        sub only { 1 }
+    "#
+        .into(),
+    );
+    let mut state = w.snapshot();
+    let report = &state.reports()["T.pm"];
+    inferred(report, "@lines", "Array<Int>");
+    inferred(report, "$class", "Str");
+    assert_eq!(
+        report
+            .issues()
+            .iter()
+            .filter(|d| d.code == "TypeMismatch")
+            .count(),
+        4,
+        "{:?}",
+        report.issues()
+    );
+    assert!(
+        report
+            .issues()
+            .iter()
+            .any(|d| d.code == "Unchecked" && d.message.contains("argument count"))
+    );
+    w.insert(
+        "T.pm",
+        r#"package T;
+        sub first { shift // 0 }
+        sub tail { my $self=shift; shift // 0 }
+        sub unpacked { my ($class,@lines)=@_; return $lines[0] // 0 }
+        sub positional { return $_[1] // 0 }
+        sub relay { tail(@_) }
+        sub only { 1 }
+    "#
+        .into(),
+    );
+    state.update(&w, "T.pm");
+    assert_eq!(state.reports(), &w.analyze());
+    let r = &state.reports()["T.pm"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+}
+
+#[test]
+fn a_dynamic_line_must_pass_a_nominal_guard_before_entering_a_typed_list() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Item.pt",
+        "package Item; def __PACKAGE__: Type; sub store(@entries: __PACKAGE__): Int;".into(),
+    );
+    for (expr, valid) in [
+        ("$_ isa Item ? $_ : die 'bad'", true),
+        ("$_ isa Item ? $_ : ()", true),
+        ("$_ isa Item ? $_ : 'wrong'", false),
+        ("$_ isa $dynamic ? $_ : die 'bad'", false),
+        ("$_ isa Item ? 'wrong' : $_", false),
+        ("$_", false),
+    ] {
+        w.insert(
+            "client.pl",
+            format!(
+                "sub save {{ my ($entries,$dynamic)=@_; Item::store(map {{ {expr} }} @$entries) }}"
+            ),
+        );
+        let all = w.analyze();
+        let r = &all["client.pl"];
+        assert_eq!(r.issues().is_empty(), valid, "{expr}: {:?}", r.issues());
+    }
+}
+
+#[test]
+fn optional_arguments_may_be_absent_but_slurping_does_not_insert_undef() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Q.pt",
+        r#"package Q;
+        sub maybe($x: Str = undef): Str;
+        sub mixed($x: Str = undef, @ns: Int): Str;
+        sub unpack($x: Str = undef, @ns: Int): Str;
+        sub last_value($x: Str, $n: Int = undef, @nums: Int): Int;
+        sub at($x: Str = undef, @ns: Int): Str;
+    "#
+        .into(),
+    );
+    w.insert(
+        "Q.pm",
+        r#"package Q;
+        sub maybe { shift }
+        sub mixed { shift }
+        sub unpack { my ($x,@values)=@_; return $x }
+        sub last_value { pop }
+        sub at { return $_[0] }
+        maybe(); mixed(); unpack(); last_value('x'); at();
+    "#
+        .into(),
+    );
+    let reports = w.analyze();
+    let r = &reports["Q.pm"];
+    inferred(r, "$x", "Str | Undef");
+    inferred(r, "@values", "Array<Int>");
+    assert_eq!(r.issues().len(), 5, "{:?}", r.issues());
+    assert!(
+        r.issues()
+            .iter()
+            .all(|d| d.code == "TypeMismatch" && d.message.contains("return"))
+    );
+}

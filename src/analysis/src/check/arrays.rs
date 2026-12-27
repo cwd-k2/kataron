@@ -3,6 +3,83 @@
 use super::*;
 
 impl Check<'_> {
+    // $#xs is the last index, not the count. Indirect forms evaluate
+    // their operand once, even when only the integer result is needed.
+    pub(super) fn last_index(&mut self, n: Expr<'_>) -> Ty {
+        let base = aggregate_base(n);
+        if base.id() != n.id() {
+            let t = self.scalar(base);
+            match t {
+                Never => return Never,
+                Array(_) | TupleRef(_) => (),
+                Union(ref arms) if arms.iter().all(|v| matches!(v, Array(_) | TupleRef(_))) => (),
+                Object(_) | Generic(..) | Unknown | Any => {
+                    self.out.emit(
+                        n.span(),
+                        "Unchecked",
+                        "cannot establish array reference for last index",
+                    );
+                }
+                _ => self.expect(base, &Unknown.array(), &t, "last index"),
+            }
+        }
+        Int
+    }
+
+    pub(super) fn last_index_binding(&self, n: Expr<'_>) -> Option<Binding> {
+        if !matches!(n.kind(), "arraylen" | "arraylen_deref_expression") {
+            return None;
+        }
+        let base = aggregate_base(n);
+        if base.id() == n.id() {
+            let name = n.child("varname")?.text();
+            let name = name.strip_prefix("\\@").unwrap_or(name);
+            return Some(Binding::Named(format!("@{name}")));
+        }
+        (base.kind() == "scalar").then(|| self.program.binding(base))
+    }
+
+    pub(super) fn write_last_index(&mut self, n: Expr<'_>) {
+        self.observe(n, "array resize", &Effects::label("State"));
+        self.body.flow.facts = Default::default();
+        let Some(key) = self
+            .last_index_binding(n)
+            .filter(|key| self.env.contains_key(key))
+        else {
+            self.out
+                .emit(n.span(), "Unchecked", "cannot establish resized array");
+            return;
+        };
+        if let Some(bound) = self.binding_bound(&key) {
+            match bound {
+                Tuple(_) | TupleRef(_) => {
+                    self.out
+                        .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple")
+                }
+                Array(t) if t.as_ref().clone().nullable() != **t => self.out.emit(
+                    n.span(),
+                    "Unchecked",
+                    "resizing may introduce undefined elements",
+                ),
+                _ => (),
+            }
+        }
+        let ids = self.env[&key].origins.clone();
+        self.resize_array(&key);
+        // Growth leaves holes. Even a truncation loses the old positions.
+        for (_, slot) in self
+            .env
+            .iter_mut()
+            .filter(|(k, s)| **k == key || !s.origins.is_disjoint(&ids))
+        {
+            slot.current = match &slot.current {
+                Tuple(xs) | TupleRef(xs) => xs.iter().cloned().fold(Undef, Ty::join).array(),
+                Array(t) => t.as_ref().clone().nullable().array(),
+                _ => Unknown,
+            };
+        }
+    }
+
     pub(super) fn array_type(&mut self, n: Expr<'_>) -> Ty {
         let base = aggregate_base(n);
         if base.id() == n.id() {
@@ -71,7 +148,10 @@ impl Check<'_> {
                 .filter(|s| !s.origins.is_disjoint(&ids))
             {
                 other.relation = Relation::None;
-                if matches!(other.shape.as_deref(), Some(relations::Shape::List(_))) {
+                if matches!(
+                    other.shape.as_deref(),
+                    Some(relations::Shape::List(_) | relations::Shape::Arguments(..))
+                ) {
                     other.shape = None;
                 }
             }

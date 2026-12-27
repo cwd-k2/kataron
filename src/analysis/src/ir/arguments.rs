@@ -181,6 +181,8 @@ pub(crate) fn single_value<'a>(mut n: Expr<'a>, known: impl Fn(Expr<'a>) -> bool
         n = ungroup(n);
         let single = match n.kind() {
             "scalar"
+            | "arraylen"
+            | "arraylen_deref_expression"
             | "number"
             | "undef_expression"
             | "boolean"

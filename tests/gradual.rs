@@ -295,3 +295,45 @@ fn first_example_keeps_plain_perl_running_when_a_contract_is_added_or_removed() 
     fs::remove_file(project.0.join("lib/Ticket.pt")).unwrap();
     assert_eq!(project.check(&args, 0), plain);
 }
+
+#[test]
+fn moved_baselines_require_unique_unchanged_statements_and_the_same_package() {
+    let p = Project::new("moves");
+    let old = "package App;\nsub legacy { missing(1) }\nsub other { 1 }";
+    p.write("App.pm", old);
+    p.write("plain.json", &p.check(&[], 0).to_string());
+    let base = p.check(&["--baseline-moves"], 0);
+    assert_eq!(base["diagnostics"][0]["anchor"]["unique"], true);
+    p.write("old.json", &base.to_string());
+    let compare = ["--baseline-moves", "--baseline", "old.json"];
+    p.check(&["--baseline-moves", "--baseline", "plain.json"], 2);
+    let moved = format!("# inserted above\n{old}");
+    p.write("App.pm", &moved);
+    assert_eq!(p.check(&compare, 0)["existing"], 1);
+    p.check(&["--baseline", "old.json"], 1);
+    p.check(
+        &[
+            "--baseline-moves",
+            "--baseline",
+            "old.json",
+            "--strict-sub",
+            "App::legacy",
+        ],
+        1,
+    );
+    for changed in [
+        old.replace("missing(1)", "missing(2)"),
+        moved.replace("App", "New"),
+        moved.replace("sub legacy", "sub changed"),
+    ] {
+        p.write("App.pm", &changed);
+        let broken = p.check(&compare, 1);
+        assert_eq!(broken["errors"], 1);
+    }
+    p.write("App.pm", "missing(1);\nmissing(1);");
+    let repeated = p.check(&["--baseline-moves"], 0);
+    assert_eq!(repeated["diagnostics"][0]["anchor"]["unique"], false);
+    p.write("old.json", &repeated.to_string());
+    p.write("App.pm", "\n\nmissing(1);\nmissing(1);");
+    assert_eq!(p.check(&compare, 1)["errors"], 2);
+}

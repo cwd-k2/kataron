@@ -6,6 +6,7 @@ pub(in crate::check) enum Shape {
     Text(String),
     Callback(BTreeMap<usize, Ty>),
     KeyList,
+    Arguments(Vec<Ty>, Ty),
     List(index::results::ListShape),
     Words(Vec<String>),
     // A homogeneous hash can also have definitely written literal keys.
@@ -219,11 +220,8 @@ impl Check<'_> {
                 .map_or(Relation::HashKey, Relation::KeyOf);
         }
         if list.get("operator") == ".." && list.get("left") == "0" {
-            if let Some(name) = list
-                .field("right")
-                .filter(|x| x.kind() == "arraylen")
-                .and_then(|x| x.text().strip_prefix("$#"))
-                && let Some(slot) = self.env.get(&Binding::Named(format!("@{name}")))
+            if let Some(key) = list.field("right").and_then(|v| self.last_index_binding(v))
+                && let Some(slot) = self.env.get(&key)
             {
                 return Relation::Index(slot.def.start);
             }

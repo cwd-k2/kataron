@@ -17,6 +17,7 @@ my %commands = (
     perl         => ['Interpreter'],
     "test-native" => ["RuntimeTests", "archives=s"],
     "test-portable" => ["RuntimeTests"],
+    "sqitch-adoption" => ["Sqitch::Adoption", "source=s"],
     sqitch       => ["Sqitch", "source=s"],
     "test-deps"  => ["TestDeps", "archives=s"],
     rules        => ['ExampleRules', 'output=s'],

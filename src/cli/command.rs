@@ -150,6 +150,10 @@ const OPTIONS: &[(&str, &str)] = &[
         "--baseline FILE",
         "Fail on new findings compared with a previous JSON report",
     ),
+    (
+        "--baseline-moves",
+        "Track unchanged statements in JSON baselines across line shifts",
+    ),
     ("--types", "List declaration types"),
     ("--explain", "Include evidence and diagnostic origins"),
     ("--json", "Write a JSON report"),
@@ -173,7 +177,7 @@ impl Command {
     pub fn accepts(self, option: &str) -> bool {
         match option {
             "--strict" => matches!(self, Check | Prove | Verify | Run | Emit | RuntimeProofs),
-            "--strict-path" | "--strict-sub" | "--baseline" => self == Check,
+            "--strict-path" | "--strict-sub" | "--baseline" | "--baseline-moves" => self == Check,
             "--types" | "--json" | "--explain" => self == Check,
             "--verbose" | "--perl-ops" => matches!(self, Check | RuntimeProofs),
             "--native" | "--runtime-only" => matches!(self, Run | Emit),
