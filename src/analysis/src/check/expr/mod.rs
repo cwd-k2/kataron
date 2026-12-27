@@ -77,7 +77,8 @@ impl Check<'_> {
                             | "array"
                             | "hash_element_expression"
                             | "array_element_expression" => {
-                                self.expr(part);
+                                let part_type = self.expr(part);
+                                self.interpolated_part(part, &part_type);
                             }
                             _ => {}
                         }

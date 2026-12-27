@@ -51,6 +51,8 @@ pub enum Ty {
     ScalarRef(Box<Ty>),
     Storage(Box<Ty>),
     Context(Box<Ty>, Box<Ty>),
+    /// External argument convention. Never a storage type or implicit subtype.
+    Interpolated,
     Intersection(Vec<Ty>),
     Constraint(Box<Ty>, String),
     Array(Box<Ty>),

@@ -790,3 +790,155 @@ fn adding_a_wrapper_revokes_boolean_narrowing_and_repair_restores_it() {
         assert_eq!(v.notation(), if modified { "Unchecked" } else { "Int" });
     }
 }
+
+#[test]
+fn interpolation_tracks_inherited_overloads_overrides_and_modifiers() {
+    let mut ws = Workspace::default();
+    ws.insert(
+        "Sink.pt",
+        "package Sink; sub write_text[Pure]($item: Interpolated): Str;".into(),
+    );
+    ws.insert("Base.pt","package Base; def __PACKAGE__: Type; sub text[Pure]($s: __PACKAGE__, $o: Undef, $f: Str): Str;".into());
+    ws.insert(
+        "Child.pt",
+        "package Child; def __PACKAGE__: Type; sub child[Pure](): __PACKAGE__;".into(),
+    );
+    ws.insert("family", "package Child; use parent 'Base';".into());
+    ws.insert(
+        "user",
+        "sub show[Pure](): Str { Sink::write_text(Child::child()) }".into(),
+    );
+    ws.insert("unrelated", "sub text {42}".into());
+    let mut s = ws.snapshot();
+    assert!(!s.reports()["user"].issues().is_empty());
+    let mapping = r#"package Base; use overload '""' => 'text';"#;
+    for (source, valid) in [
+        (mapping, true),
+        (r#"package Base; use overload '""' => 'missing';"#, false),
+        (mapping, true),
+        (
+            r#"package Base; use overload '""' => 'text'; package Child; use Moo; around 'text' => sub { 'x' };"#,
+            false,
+        ),
+        (mapping, true),
+        (
+            r#"package Base; use overload '""' => 'text'; package Child; sub text { [] }"#,
+            false,
+        ),
+        (mapping, true),
+        ("", false),
+        (mapping, true),
+    ] {
+        if source.is_empty() {
+            ws.docs.remove("mapping");
+        } else {
+            ws.insert("mapping", source.into());
+        }
+        s.update(&ws, "mapping");
+        assert_eq!(s.reports(), &ws.analyze(), "{source}");
+        assert_eq!(
+            s.reports()["user"].issues().is_empty(),
+            valid,
+            "{source} {:?}",
+            s.reports()["user"].issues()
+        );
+        assert!(!s.rechecked().contains("unrelated"));
+    }
+}
+
+#[test]
+fn reopened_packages_combine_wrappers_and_do_not_retain_dynamic_results() {
+    let mut w = Workspace::default();
+    w.insert(
+        "base",
+        "package Item; use Moo; def __PACKAGE__: Type; sub price($self): Int {1}".into(),
+    );
+    w.insert(
+        "z",
+        "package Item; use Moo; before 'price' => sub {};".into(),
+    );
+    w.insert(
+        "user",
+        "sub bill($item: Item) {my $price=$item->price;}".into(),
+    );
+    w.insert("other", "sub price {1}".into());
+    let mut s = w.snapshot();
+    for (patch, known) in [
+        ("around 'price' => sub {2};", false),
+        ("after 'price' => sub {};", true),
+        ("around $name => sub {2};", false),
+        ("with $role;", false),
+        ("", true),
+    ] {
+        w.insert("a", format!("package Item; use Moo; {patch}"));
+        s.update(&w, "a");
+        assert_eq!(s.reports(), &w.analyze());
+        assert!(!s.rechecked().contains("other"));
+        let r = &s.reports()["user"];
+        let result = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == "$price" && s.declaration)
+            .unwrap();
+        assert_eq!(
+            result.notation(),
+            if known { "Int" } else { "Unchecked" },
+            "{patch} {:?}",
+            r.issues()
+        );
+        if !known {
+            assert!(r.issues().iter().any(|i| i.code == "Unchecked"));
+        }
+    }
+}
+
+#[test]
+fn role_applications_keep_their_own_transformations_across_sources() {
+    let mut w = Workspace::default();
+    w.insert("roles","package Left {use Mouse::Role; sub price($self): Int {2}} package Right {use Mouse::Role; sub qty($self): Int {3}}".into());
+    w.insert("a", "package Item; use Mouse; def __PACKAGE__: Type; with 'Left' => {-alias=>{price=>'unit'},-excludes=>'price'};".into());
+    w.insert(
+        "z",
+        "package Item; use Mouse; before 'unit' => sub {};".into(),
+    );
+    w.insert(
+        "user",
+        "sub total($item: Item) {my $p=$item->unit; my $q=$item->qty;}".into(),
+    );
+    w.insert("other", "sub qty { 'x' }".into());
+    let mut s = w.snapshot();
+    for (patch, known) in [
+        ("with 'Right';", true),
+        ("with 'Missing';", false),
+        ("with 'Right';", true),
+        ("", false),
+        ("with 'Right';", true),
+    ] {
+        w.insert("b", format!("package Item; use Mouse; {patch}"));
+        s.update(&w, "b");
+        assert_eq!(s.reports(), &w.analyze());
+        assert!(!s.rechecked().contains("other"));
+        assert!(
+            !s.reports()
+                .values()
+                .flat_map(|r| r.issues())
+                .any(|i| i.code == "RoleConflict")
+        );
+        let user = &s.reports()["user"];
+        assert_eq!(
+            user.issues().is_empty(),
+            known,
+            "{patch} {:?}",
+            user.issues()
+        );
+        if known {
+            for var in ["$p", "$q"] {
+                assert!(
+                    user.symbols()
+                        .iter()
+                        .any(|s| s.name == var && s.declaration && s.notation() == "Int")
+                );
+            }
+        }
+    }
+}

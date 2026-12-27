@@ -301,10 +301,10 @@ impl Check<'_> {
         if matches!(f.generated, Some(Property | Read | Write)) && mutates.contains(&0) {
             self.observe(call.site, call.name, &Effects::label("State"));
         }
-        if let Some(replaces) = dispatch.modifier {
+        if dispatch.modifier.active() {
             sig.effects = None;
             mutates.extend(0..sig.args.len());
-            if replaces {
+            if dispatch.modifier.replaces() {
                 sig.ret = Unknown;
                 instance = None;
                 self.out.emit(

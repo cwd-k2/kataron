@@ -255,6 +255,13 @@ impl Check<'_> {
             }
         }
         f.demands = std::mem::take(&mut self.body.params.demands);
+        for input in &f.demands.interpolation {
+            self.out
+                .requirements
+                .entry(name.span().start)
+                .or_default()
+                .insert(format!("arg {}: Interpolated", input + 1));
+        }
         for d in &f.demands.calls {
             self.out
                 .requirements

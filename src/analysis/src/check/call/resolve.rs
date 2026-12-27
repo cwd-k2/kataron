@@ -60,7 +60,7 @@ impl<'a> Resolution<'a> {
     }
     pub(super) fn select_member(&mut self, dispatch: Dispatch<'a>, member: dispatch::Member) {
         self.select_source(dispatch.function, member.sig, member.mutates);
-        if dispatch.modifier == Some(true) {
+        if dispatch.modifier.replaces() {
             // An around callback can discard the underlying result.
             self.result_source = None;
             self.numeric_result = NumericUse::Unknown;

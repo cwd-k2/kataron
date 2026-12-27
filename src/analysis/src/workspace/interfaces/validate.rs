@@ -49,6 +49,9 @@ fn declaration(n: Expr<'_>) -> bool {
 }
 
 fn literal_use(n: Expr<'_>) -> bool {
+    if n.get("module") == "overload" {
+        return index::hierarchy::overload::declaration(n);
+    }
     extension::import_values(n).iter().all(|v| {
         v.text() == "()" || v.kind() == "quoted_word_list" || extension::literal(*v).is_some()
     })

@@ -9,15 +9,17 @@ pub(super) struct Role {
     pub uses: Vec<application::Application>,
     pub dynamic: bool,
     pub sites: BTreeMap<usize, (Vec<String>, bool)>,
-    pub modifiers: BTreeMap<String, bool>,
+    pub modifiers: BTreeMap<String, Modifier>,
     pub requires: Vec<String>,
 }
 
 pub(super) type Exports = BTreeMap<String, BTreeSet<(String, String)>>;
 
+type Applications<'a> = BTreeMap<&'a str, Vec<&'a application::Application>>;
+
 impl Hierarchy {
-    pub(super) fn compose(&mut self) {
-        let mut edges = Edges::new();
+    pub(super) fn compose(&mut self, idx: &Index) {
+        let mut applications = Applications::new();
         for source in self.sources.values() {
             for (owner, spec) in &source.roles {
                 if spec.is_role {
@@ -27,14 +29,14 @@ impl Hierarchy {
                     self.dynamic.insert(owner.clone());
                 }
                 if !spec.modifiers.is_empty() {
-                    self.modified.insert(owner.clone(), spec.modifiers.clone());
+                    let map = self.modified.entry(owner.clone()).or_default();
+                    for (method, kind) in &spec.modifiers {
+                        let prior = map.entry(method.clone()).or_default();
+                        *prior = (*prior).max(*kind);
+                    }
                 }
                 if !spec.uses.is_empty() {
-                    add(
-                        &mut edges,
-                        owner,
-                        Some(spec.uses.iter().map(|a| a.role.clone()).collect()),
-                    );
+                    applications.entry(owner).or_default().extend(&spec.uses);
                 }
                 self.requirements
                     .entry(owner.clone())
@@ -42,6 +44,17 @@ impl Hierarchy {
                     .extend(spec.requires.iter().cloned());
             }
         }
+        // Distinct documents can extend one package. Derive both views
+        // from the same application edges, keeping transformations local.
+        let edges: Edges = applications
+            .iter()
+            .map(|(&owner, uses)| {
+                (
+                    owner.to_owned(),
+                    Some(uses.iter().map(|a| a.role.clone()).collect()),
+                )
+            })
+            .collect();
         for owner in edges.keys() {
             if let Some(mut order) = order::dfs(owner, &edges) {
                 order.remove(0);
@@ -50,32 +63,43 @@ impl Hierarchy {
                 self.cyclic.insert(owner.clone());
             }
         }
+        self.exports = self.role_exports(idx, &applications);
     }
     pub(crate) fn is_role(&self, name: &str) -> bool {
         self.roles.contains(name)
     }
 
-    pub(super) fn providers<'a>(&'a self, class: &'a str) -> impl Iterator<Item = &'a str> {
+    fn contributors<'a>(&'a self, class: &'a str) -> impl Iterator<Item = &'a str> {
         std::iter::once(class).chain(
             self.composed
                 .get(class)
                 .into_iter()
                 .flatten()
-                .filter(|role| self.is_role(role))
                 .map(String::as_str),
         )
+    }
+    pub(super) fn providers<'a>(&'a self, class: &'a str) -> impl Iterator<Item = &'a str> {
+        self.contributors(class)
+            .filter(move |&p| p == class || self.is_role(p))
     }
     pub(crate) fn members<'a>(&'a self, class: &'a str) -> impl Iterator<Item = &'a str> {
         self.lineage(class).flat_map(|c| self.providers(c))
     }
 
-    pub(super) fn local_modifier(&self, owner: &str, name: &str) -> Option<bool> {
-        if self.modified.is_empty() {
-            return None;
+    pub(super) fn local_modifier(&self, owner: &str, name: &str) -> Modifier {
+        if self.cyclic.contains(owner) {
+            return Modifier::Unresolved;
         }
-        self.providers(owner)
-            .filter_map(|c| self.modified.get(c)?.get(name).copied())
-            .reduce(|a, b| a || b)
+        let mut kind = Modifier::Plain;
+        for provider in self.contributors(owner) {
+            if self.dynamic.contains(provider) || provider != owner && !self.is_role(provider) {
+                return Modifier::Unresolved;
+            }
+            if let Some(value) = self.modified.get(provider).and_then(|m| m.get(name)) {
+                kind = kind.max(*value);
+            }
+        }
+        kind
     }
     pub(crate) fn modifier_site(
         &self,
@@ -98,7 +122,6 @@ impl Hierarchy {
         idx: &lookup::Lookup<'_>,
         out: &mut Report,
     ) {
-        let roles = self.composed.get(owner);
         if self.cyclic.contains(owner) {
             out.emit(
                 at.clone(),
@@ -107,7 +130,7 @@ impl Hierarchy {
             );
             return;
         }
-        for role in std::iter::once(owner).chain(roles.into_iter().flatten().map(String::as_str)) {
+        for role in self.contributors(owner) {
             idx.read_class(role);
             if self.dynamic.contains(role) {
                 out.emit(
@@ -161,7 +184,11 @@ impl Hierarchy {
         }
     }
 
-    pub(super) fn index_roles(&mut self, idx: &Index) {
+    fn role_exports(
+        &self,
+        idx: &Index,
+        applications: &Applications<'_>,
+    ) -> BTreeMap<String, Exports> {
         let mut own = BTreeMap::<String, Exports>::new();
         for (class, names) in &self.symbols {
             if self.is_role(class) {
@@ -188,14 +215,14 @@ impl Hierarchy {
         // A strict descendant has fewer reachable roles than its consumer.
         let mut order: Vec<_> = self.composed.iter().collect();
         order.sort_by_key(|(_, roles)| roles.len());
-        let specs: BTreeMap<_, _> = self.sources.values().flat_map(|s| s.roles.iter()).collect();
+        let mut exports = BTreeMap::<String, Exports>::new();
         for (owner, _) in order {
             let mut methods = Exports::new();
-            for edge in &specs[owner].uses {
+            for edge in &applications[owner.as_str()] {
                 if !self.is_role(&edge.role) {
                     continue;
                 }
-                let mut provided = self.exports.get(&edge.role).cloned().unwrap_or_default();
+                let mut provided = exports.get(&edge.role).cloned().unwrap_or_default();
                 if let Some(local) = own.get(&edge.role) {
                     provided.extend(local.clone());
                 }
@@ -211,8 +238,9 @@ impl Hierarchy {
                     }
                 }
             }
-            self.exports.insert(owner.clone(), methods);
+            exports.insert(owner.clone(), methods);
         }
+        exports
     }
 
     pub(crate) fn composition_source(&self, path: &str) -> bool {

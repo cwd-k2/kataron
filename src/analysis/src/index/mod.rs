@@ -56,6 +56,7 @@ pub(crate) enum TextUse {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Demands {
     pub forwards_contract: bool,
+    pub interpolation: std::collections::BTreeSet<usize>,
     pub text: std::collections::BTreeSet<(usize, TextUse)>,
     pub calls: std::collections::BTreeSet<Demand>,
     pub numeric: std::collections::BTreeSet<(Tag, usize)>,

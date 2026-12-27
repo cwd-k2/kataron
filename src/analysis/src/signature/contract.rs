@@ -264,6 +264,13 @@ pub fn signature(h: &Header, names: &Names, outer: &[String], interface: bool) -
         .args
         .iter()
         .map(|arg| match arg {
+            Some(s)
+                if interface
+                    && s.trim() == "Interpolated"
+                    && !names.contains_key("Interpolated") =>
+            {
+                Ok(Interpolated)
+            }
             Some(s) => input(parse_type(s, false)?),
             None => Ok(Unknown),
         })

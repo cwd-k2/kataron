@@ -184,6 +184,10 @@ impl Check<'_> {
         parameters: &[String],
     ) {
         for (i, ((node, actual), expected)) in args.iter().zip(expected).enumerate() {
+            if *expected == Interpolated {
+                self.interpolate(*node, actual);
+                continue;
+            }
             // An inferred numeric demand can use the same digit evidence as
             // arithmetic at the call site. Explicit contracts still check storage.
             if numeric_context

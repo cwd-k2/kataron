@@ -75,7 +75,9 @@ impl Ty {
             },
             Named(n) | Var(n) => n.clone(),
             Object(name) => format!("Object<{name}>"),
-            Any | Never | Void | Undef | Int | Num | Str | Bool => format!("{self:?}"),
+            Interpolated | Any | Never | Void | Undef | Int | Num | Str | Bool => {
+                format!("{self:?}")
+            }
         }
     }
 }

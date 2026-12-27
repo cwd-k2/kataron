@@ -176,6 +176,13 @@ impl Check<'_> {
         recursive: bool,
     ) {
         let mut missing: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
+        for &input in &demands.interpolation {
+            if positions.is_determined(input)
+                && let Some((site, ty)) = args.get(input)
+            {
+                self.interpolate(*site, ty);
+            }
+        }
         for (tag, target) in &demands.numeric {
             let Some((site, ty)) = args.get(*target) else {
                 continue;

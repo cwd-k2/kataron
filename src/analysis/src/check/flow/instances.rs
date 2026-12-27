@@ -7,7 +7,7 @@ impl Check<'_> {
             .into_iter()
             .map(|(ty, dispatch)| {
                 let method = dispatch.function;
-                if dispatch.modifier.is_some()
+                if dispatch.modifier.active()
                     || !method.annotated
                     || method.minimum > 1
                     || !method.sig.requires.is_empty()

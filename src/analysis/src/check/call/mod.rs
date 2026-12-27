@@ -9,6 +9,7 @@ mod demands;
 mod dispatch;
 pub(super) mod external;
 mod fallback;
+mod interpolation;
 mod io;
 mod library;
 mod named;

@@ -4,12 +4,14 @@ use super::*;
 use crate::Document;
 mod application;
 mod order;
+pub(crate) mod overload;
 mod roles;
 use order::Algorithm;
 use std::collections::BTreeSet;
 
 #[derive(Default, PartialEq)]
 struct Source {
+    overloads: overload::Overloads,
     roles: BTreeMap<String, roles::Role>,
     symbols: BTreeMap<String, BTreeSet<String>>,
     edges: Edges,
@@ -17,23 +19,43 @@ struct Source {
 }
 impl Source {
     fn is_empty(&self) -> bool {
-        self.roles.is_empty()
+        self.overloads.is_empty()
+            && self.roles.is_empty()
             && self.symbols.is_empty()
             && self.edges.is_empty()
             && self.policies.is_empty()
     }
 }
 
+/// Join along the effective dispatch path. Later additive modifiers
+/// cannot erase an earlier replacement or unresolved composition.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Modifier {
+    #[default]
+    Plain,
+    Additive,
+    Replacing,
+    Unresolved,
+}
+impl Modifier {
+    pub(crate) fn active(self) -> bool {
+        self != Self::Plain
+    }
+    pub(crate) fn replaces(self) -> bool {
+        self >= Self::Replacing
+    }
+}
+
 /// A method and the wrappers encountered before dispatch stopped.
-/// None means no wrapper. Some(true) permits replacing the return value.
 #[derive(Clone, Copy)]
 pub(crate) struct Dispatch<'a> {
     pub function: &'a Function,
-    pub modifier: Option<bool>,
+    pub modifier: Modifier,
 }
 
 #[derive(Default)]
 pub(crate) struct Hierarchy {
+    overloads: overload::Overloads,
     sources: BTreeMap<String, Source>,
     roles: BTreeSet<String>,
     symbols: BTreeMap<String, BTreeSet<String>>,
@@ -42,7 +64,7 @@ pub(crate) struct Hierarchy {
     exports: BTreeMap<String, roles::Exports>,
     dynamic: BTreeSet<String>,
     cyclic: BTreeSet<String>,
-    modified: BTreeMap<String, BTreeMap<String, bool>>,
+    modified: BTreeMap<String, BTreeMap<String, Modifier>>,
     c3: BTreeMap<String, Vec<String>>,
     order: BTreeMap<String, Vec<String>>,
 }
@@ -72,6 +94,7 @@ fn add(edges: &mut Edges, package: &str, parent: Option<Vec<String>>) {
         .or_insert(parent);
 }
 fn read(doc: &Document) -> Source {
+    let mut overloads = overload::Overloads::default();
     let mut roles = BTreeMap::<String, roles::Role>::new();
     let mut package = "main";
     let mut edges = Edges::new();
@@ -79,6 +102,9 @@ fn read(doc: &Document) -> Source {
     let mut frameworks = BTreeMap::new();
     let mut symbols = BTreeMap::<String, BTreeSet<String>>::new();
     for (pkg, node) in doc.root().module_items() {
+        if node.kind() == "use_statement" && node.get("module") == "overload" {
+            overloads.read(pkg, node);
+        }
         if node.kind() == "use_statement"
             && node.get("module") == "constant"
             && let Some(arg) = node.children().get(1)
@@ -143,8 +169,14 @@ fn read(doc: &Document) -> Source {
                 } else if let Some(names) = args.and_then(application::modifier) {
                     spec.sites
                         .insert(call.span().start, (names.clone(), model.modifiers[name]));
+                    let kind = if model.modifiers[name] {
+                        Modifier::Replacing
+                    } else {
+                        Modifier::Additive
+                    };
                     for method in names {
-                        *spec.modifiers.entry(method).or_default() |= model.modifiers[name];
+                        let prior = spec.modifiers.entry(method).or_default();
+                        *prior = (*prior).max(kind);
                     }
                 } else {
                     spec.dynamic = true
@@ -214,6 +246,7 @@ fn read(doc: &Document) -> Source {
         }
     }
     Source {
+        overloads,
         symbols,
         edges,
         policies,
@@ -228,6 +261,7 @@ impl Hierarchy {
         let mut policies = BTreeMap::new();
         for (path, doc) in docs {
             let source = read(doc);
+            h.overloads.merge(&source.overloads);
             for (pkg, methods) in &source.symbols {
                 h.symbols
                     .entry(pkg.clone())
@@ -251,8 +285,7 @@ impl Hierarchy {
                 h.sources.insert(path.clone(), source);
             }
         }
-        h.compose();
-        h.index_roles(idx);
+        h.compose(idx);
         for name in all.keys() {
             let c3 = order::c3(name, &all, &mut Default::default(), &mut h.c3);
             let order = match policies.get(name).copied().unwrap_or(Algorithm::Dfs) {
@@ -323,7 +356,7 @@ impl Hierarchy {
         if method.contains("::") {
             return idx.get(method).map(|function| Dispatch {
                 function,
-                modifier: None,
+                modifier: Modifier::Plain,
             });
         }
         self.search(
@@ -354,7 +387,7 @@ impl Hierarchy {
         method: &str,
     ) -> Option<Dispatch<'a>> {
         let mut fallback = None;
-        let mut modifier = None;
+        let mut modifier = Modifier::Plain;
         for owner in order {
             idx.read_class(owner);
             modifier = modifier.max(self.local_modifier(owner, method));
@@ -415,12 +448,14 @@ impl Hierarchy {
                         .chain(s.symbols.keys())
                         .chain(s.edges.keys())
                         .chain(s.policies.keys())
+                        .chain(s.overloads.keys())
                 })
             })
             .collect::<BTreeSet<_>>();
         let mut changed = BTreeSet::new();
         for name in candidates {
-            if self.symbols.get(name) != next.symbols.get(name)
+            if self.overloads.changed(&next.overloads, name)
+                || self.symbols.get(name) != next.symbols.get(name)
                 || self.order.get(name) != next.order.get(name)
                 || self.c3.get(name) != next.c3.get(name)
                 || self.composed.get(name) != next.composed.get(name)
