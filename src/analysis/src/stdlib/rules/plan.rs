@@ -1,7 +1,7 @@
 //! Validate operand positions and intermediate shapes before publishing a plan.
 //! The sequence state enforces ordered reads and one publication.
 use super::*;
-use crate::{prelude::OPERATORS, typeops::Kind};
+use crate::{prelude::OPERATORS, types::reduction::Kind};
 use Evaluation as E;
 use Step::*;
 use std::collections::BTreeSet;

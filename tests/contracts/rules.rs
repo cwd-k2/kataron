@@ -554,3 +554,55 @@ fn reject_executable_or_unbound_provider_terms() {
         assert!(Rules::parse([text.as_bytes()]).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn static_functions_build_validated_clauses_and_ground_goals() {
+    let source = r#"package Local::Test;
+use Kataron::Meta::Rule qw(fact result_for);
+use Kataron::Meta::Theory qw(unary_goal);
+def Printed = fact('Printable', 'Int');
+def Answer: Rule = result_for('Local::answer', 'Int');
+def requested = unary_goal('Printable', 'Int');
+def nested($name: Str): Rule = rule(['wrapped', ['tag', $name, $name]]);
+def Wrapped: Rule = nested('a], [call, x');
+def Check: Goal = goal(['wrapped', ['tag', 'a], [call, x', 'a], [call, x']]);
+"#;
+    let theory = rules(source);
+    let proofs = theory.proofs().unwrap();
+    assert_eq!(proofs.len(), 2);
+    Rules::replay([source.as_bytes()], &proofs).unwrap();
+    let mut w = Workspace::default();
+    w.set_rules(theory);
+    w.insert(
+        "client.pl",
+        "def p: Printable<Int> = auto_prove(); my $x: Int = Local::answer();".into(),
+    );
+    assert!(codes(&w).is_empty(), "{:?}", w.analyze());
+    w.insert("client.pl", "my $x: Str = Local::answer();".into());
+    assert_eq!(codes(&w), ["TypeMismatch"]);
+}
+
+#[test]
+fn constructed_rules_cannot_forge_observations_or_capture_free_slots() {
+    for bad in [
+        "def Forged: Rule = fact('call', 'Local::x');",
+        "def Forged = binary_fact('IsSubtype', 'Int', 'Str');",
+        "def Free = fact('Printable', '?x');",
+        "def Free = unary_goal('Printable', '?x');",
+        "def Wrong = fact('Printable', 1);",
+        "def Wrong($n: Int): Rule = rule(['r', $n]);",
+        "def Free($name: Str): Rule = rule(['r', $free]);",
+        "def Wrong: Goal = fact('Printable', 'Int');",
+    ] {
+        let text = format!(
+            "package Bad; use Kataron::Meta::Rule qw(fact binary_fact); use Kataron::Meta::Theory qw(unary_goal); {bad}"
+        );
+        assert!(Rules::parse([text.as_bytes()]).is_err(), "{bad}");
+    }
+    let mut w = Workspace::default();
+    w.insert(
+        "bad.pl",
+        "use Kataron::Meta::Rule qw(fact); sub f { def Local = fact('Printable', 'Int'); }".into(),
+    );
+    assert!(codes(&w).contains(&"InvalidType"));
+}

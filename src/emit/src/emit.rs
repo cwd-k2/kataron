@@ -109,7 +109,7 @@ impl Output<'_> {
                     edits.at(node.span().end, " use Kataron::Runtime; ".into());
                 }
             }
-            if node.kind() == "use_statement" && node.get("module") == "Kataron" {
+            if source::static_import(node) {
                 edits.erase.push(node.span());
                 continue;
             }

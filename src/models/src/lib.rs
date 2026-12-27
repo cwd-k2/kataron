@@ -21,6 +21,9 @@ pub const STATIC_LIBRARY: &[&str] = &[
     include_str!("../../../ext/stdlib/Kataron/Meta/Type.pt"),
     include_str!("../../../ext/stdlib/Kataron/Meta/Row.pt"),
     include_str!("../../../ext/stdlib/Kataron/Meta/Seq.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Meta/Theory.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Meta/Rule.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Meta/Effect.pt"),
     include_str!("../../../ext/stdlib/Kataron/Operations.pt"),
 ];
 

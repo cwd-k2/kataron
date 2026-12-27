@@ -67,8 +67,8 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
                 let advance = crate::prelude::OPERATORS
                     .get(*next)
                     .ok_or("unknown layout operator")?;
-                if advance.inputs != [crate::typeops::Kind::Int; 3]
-                    || advance.output != crate::typeops::Kind::Int
+                if advance.inputs != [crate::types::reduction::Kind::Int; 3]
+                    || advance.output != crate::types::reduction::Kind::Int
                 {
                     return Err("layout requires three indices and an index result".into());
                 }

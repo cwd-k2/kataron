@@ -511,3 +511,31 @@ def Maybe = at(sequence(ArrayRef<Int>), 0);
         );
     }
 }
+
+#[test]
+fn inline_static_modules_share_effect_and_proof_bindings() {
+    let src = r#"use v5.40;
+use Kataron;
+use Kataron::Meta::Rule qw(fact);
+use Kataron::Meta::Theory qw(unary_goal);
+use Kataron::Meta::Type qw(Optional);
+use Kataron::Meta::Effect qw(without_effects union_effects common_effects);
+def prop: Rule = fact('Printable', 'Int');
+def check: Goal = unary_goal('Printable', 'Int');
+def p: Printable<Int> = auto_prove();
+def Allowed: Effect = without_effects<union_effects<IO, State>, common_effects<IO, State>>;
+sub answer[Allowed](): Optional<Int> { 42 }
+say answer();
+"#;
+    assert_eq!(command::ok("run --strict", src), "42\n");
+    let mut w = Workspace::default();
+    w.insert("bad.pl", "use Kataron::Meta::Effect qw(without_effects); sub bad[without_effects<IO, IO>]() { say 42 }".into());
+    assert!(
+        w.analyze()["bad.pl"]
+            .issues()
+            .iter()
+            .any(|d| d.code == "EffectMismatch"),
+        "{:?}",
+        w.analyze()
+    );
+}

@@ -6,7 +6,6 @@ use kataron_logic as logic;
 mod modules;
 mod observations;
 mod operators;
-pub(crate) use modules::declaration;
 mod project;
 mod source;
 use crate::{
@@ -41,7 +40,7 @@ pub struct Proof {
 #[derive(Default, Clone)]
 pub struct Rules {
     program: Program,
-    operators: crate::typeops::Operators,
+    operators: crate::types::reduction::Operators,
     base: Database,
     types: BTreeMap<String, Names>,
     goals: BTreeSet<Row>,

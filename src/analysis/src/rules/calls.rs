@@ -230,7 +230,7 @@ impl Rules {
 }
 
 fn unique_result(
-    operators: &crate::typeops::Operators,
+    operators: &crate::types::reduction::Operators,
     db: &super::Database,
     names: &Names,
 ) -> Result<Option<Ty>> {

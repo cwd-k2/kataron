@@ -187,7 +187,7 @@ fn layout_uses_declared_delimiters_and_advance_function() {
 
 #[test]
 fn pure_sequence_operators_keep_return_and_write_separate() {
-    use crate::typeops::Value::{Int as Index, Seq};
+    use crate::types::reduction::Value::{Int as Index, Seq};
     use Ty::*;
     let ops = &crate::prelude::OPERATORS;
     let original = Tuple(vec![Int, Str, Bool]);

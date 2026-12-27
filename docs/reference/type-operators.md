@@ -22,11 +22,18 @@ say $x;
 
 | モジュール | 公開演算 |
 |---|---|
-| `Kataron::Meta::Type` | `defined_type`、`nullable`、`join_types` |
+| `Kataron::Meta::Type` | `Optional`、`defined_type`、`nullable`、`join_types` |
 | `Kataron::Meta::Row` | `field` |
 | `Kataron::Meta::Seq` | `sequence`、`take`、`drop`、`concat`、`reverse_seq`、`at`、`elements`、`size`、`map_defined`、`map_nullable` |
+| `Kataron::Meta::Effect` | `union_effects`、`common_effects`、`without_effects` |
+| `Kataron::Meta::Rule` | `fact`、`binary_fact`、`result_for` |
+| `Kataron::Meta::Theory` | `unary_goal`、`binary_goal` |
 
 `Seq<Type>` は型の列を表します。負の位置は末尾から数えます。列の分割位置は両端に収め、有限列の範囲外の読み出しは `Undef` とします。長さを確定できない列の `size` を既知の整数定数として公開することはできません。添字には `Int`、既知のキーには `Str` を使います。
+
+`without_effects<IO | State, State>` は `IO` です。エフェクトの演算は、型の和や積と独立に作用行の上で行います。`Rule` と `Goal` を返す関数の利用例は[規則の記述](../rules/providers.md)にあります。
+
+組み込みの静的モジュールに対する `use` は、コード生成時に消去します。通常の Perl モジュールは、要求された名前がすべて静的な場合も読み込みます。
 
 ## 標準の演算
 

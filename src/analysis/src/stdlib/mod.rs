@@ -6,7 +6,7 @@ mod rules;
 mod tests;
 use crate::{
     Document, signature, source,
-    typeops::Function,
+    types::reduction::Function,
     types::{Effects, Names, Sig, Ty},
 };
 use std::{

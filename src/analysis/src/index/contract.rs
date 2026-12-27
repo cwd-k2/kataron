@@ -118,16 +118,7 @@ pub(super) fn collect(
             .collect::<Vec<_>>()
     };
     let implication = !params.is_empty() && params.iter().all(|p| p.starts_with('?'));
-    let body = if matches!(kind, "Rule" | "Goal") {
-        if local.is_some() || !params.is_empty() || !requires.is_empty() || h.body.is_some() {
-            return Err("expected an unconditional module-level rule binding".into());
-        }
-        Static(Box::new(crate::rules::declaration(
-            name,
-            rhs,
-            kind == "Goal",
-        )?))
-    } else if implication && h.body.is_some() && rest.starts_with('(') {
+    let body = if implication && h.body.is_some() && rest.starts_with('(') {
         Static(Box::new(Term::ProofFunction(named_proof(
             rest,
             rhs,
@@ -139,8 +130,14 @@ pub(super) fn collect(
     {
         predicate(param, rhs, names)?
     } else if params.is_empty()
-        && let Some(term) = reduction(rest, rhs, names, h.body.is_some())?
+        && let Some(term) = reduction(name, rest, rhs, names, h.body.is_some())?
     {
+        if let Static(t) = &term
+            && matches!(**t, Term::Rule(_) | Term::Goal(_))
+            && (local.is_some() || !requires.is_empty())
+        {
+            return Err("expected an unconditional module-level rule binding".into());
+        }
         term
     } else if kind == "Type" || arity(kind).is_some() {
         let (rhs, suffix) = if h.body.is_some() {

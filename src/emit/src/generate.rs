@@ -13,7 +13,7 @@ pub fn materialize(
     let mut plan = Edits::default();
     plan.erase.extend(c.erasures.clone());
     for n in root.children() {
-        if n.kind() == "use_statement" && n.get("module") == "Kataron" {
+        if kataron::source::static_import(n) {
             plan.erase.push(n.span())
         }
     }

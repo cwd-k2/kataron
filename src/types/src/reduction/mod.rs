@@ -1,6 +1,9 @@
 //! Closed, typed programs over values in the static language.
 //! No parser, source sites, runtime storage, effects or proof authority.
 mod primitive;
+mod template;
+pub use template::{Pattern, Template};
+pub type Operators = std::collections::BTreeMap<String, Arc<Function>>;
 use crate::Ty;
 pub use primitive::{Primitive, elements};
 use std::sync::Arc;
@@ -14,6 +17,8 @@ pub enum Kind {
     Int,
     Str,
     Bool,
+    Rule,
+    Goal,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
@@ -22,6 +27,8 @@ pub enum Value {
     Int(Option<isize>),
     Str(String),
     Bool(bool),
+    Rule(kataron_logic::Clause),
+    Goal(kataron_logic::Row),
 }
 impl Value {
     pub fn kind(&self) -> Kind {
@@ -31,6 +38,8 @@ impl Value {
             Self::Int(_) => Kind::Int,
             Self::Str(_) => Kind::Str,
             Self::Bool(_) => Kind::Bool,
+            Self::Rule(_) => Kind::Rule,
+            Self::Goal(_) => Kind::Goal,
         }
     }
     pub fn ty(self) -> Result<Ty> {
@@ -44,6 +53,7 @@ impl Value {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     Literal(Value),
+    Template(Template),
     Primitive(Primitive),
     Call(Arc<Function>),
     Map(Arc<Function>),
@@ -81,6 +91,7 @@ impl Function {
                 .collect();
             let value = match &instruction.action {
                 Action::Literal(v) => v.clone(),
+                Action::Template(t) => t.build(&args)?,
                 Action::Primitive(op) => op.eval(args)?,
                 Action::Call(f) => f.run(args)?,
                 Action::Map(f) => {
@@ -139,6 +150,8 @@ impl Kind {
             Self::Int => "Int",
             Self::Str => "Str",
             Self::Bool => "Bool",
+            Self::Rule => "Rule",
+            Self::Goal => "Goal",
         }
     }
 }

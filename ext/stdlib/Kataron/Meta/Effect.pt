@@ -1,0 +1,6 @@
+package Kataron::Meta::Effect;
+our @EXPORT_OK = qw(union_effects common_effects without_effects);
+
+def union_effects<E: Effect, F: Effect>: Effect = E | F;
+def common_effects<E: Effect, F: Effect>: Effect = E & F;
+def without_effects<E: Effect, F: Effect>: Effect = E - F;

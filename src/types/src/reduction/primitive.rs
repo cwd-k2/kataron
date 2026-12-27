@@ -42,9 +42,6 @@ primitives! {
     Gt "gt" (Int,Int) -> Bool,
     Ge "ge" (Int,Int) -> Bool,
     Add "add" (Int,Int) -> Int,
-    Min "min" (Int,Int) -> Int,
-    Max "max" (Int,Int) -> Int,
-    DivideUp "ceil_div" (Int,Int) -> Int,
 }
 pub fn elements(t: Ty) -> Ty {
     match t {
@@ -141,11 +138,6 @@ impl Primitive {
                         Mul => a.checked_mul(b),
                         Div => a.checked_div(b),
                         Rem => a.checked_rem(b),
-                        Min => Some(a.min(b)),
-                        Max => Some(a.max(b)),
-                        DivideUp if a >= 0 && b > 0 => {
-                            Some((a as usize).div_ceil(b as usize) as isize)
-                        }
                         _ => None,
                     }
                     .ok_or("integer overflow or undefined operation")

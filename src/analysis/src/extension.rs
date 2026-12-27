@@ -414,8 +414,8 @@ pub(crate) static STANDARD: LazyLock<Libraries> = LazyLock::new(|| {
 });
 
 impl Libraries {
-    pub(crate) fn operators(&self) -> crate::typeops::Operators {
-        let mut ops = crate::typeops::Operators::new();
+    pub(crate) fn operators(&self) -> crate::types::reduction::Operators {
+        let mut ops = crate::types::reduction::Operators::new();
         for (pkg, lib) in &self.modules {
             for name in &lib.public {
                 if let crate::types::Ty::Static(term) = &lib.names[name].body

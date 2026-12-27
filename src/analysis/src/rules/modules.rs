@@ -1,38 +1,7 @@
 //! Static rule terms enter the same validator and proof database as cached
 //! clauses. Embedded providers require an explicit import. No filesystem IO.
 use super::*;
-use crate::{
-    Document, index,
-    syntax::literal_rules::{self, Literal},
-    types::Static,
-};
-
-fn term(lit: Literal<'_>) -> Term {
-    match lit {
-        Literal::Atom(s) => s.into(),
-        Literal::List(items) => Term::List(items.into_iter().map(term).collect()),
-    }
-}
-pub(crate) fn declaration(name: &str, rhs: &str, goal: bool) -> Result<Static> {
-    let literal = literal_rules::parse(name, rhs, goal)?;
-    let mut rows = literal
-        .rows
-        .into_iter()
-        .map(|r| r.into_iter().map(term).collect::<Row>());
-    let head = rows.next().ok_or("missing rule head")?;
-    if goal {
-        logic::ground(&head)?;
-        Ok(Static::Goal(head))
-    } else {
-        let c = Clause {
-            name: literal.label.to_owned(),
-            head,
-            body: rows.collect(),
-        };
-        c.validate()?;
-        Ok(Static::Rule(c))
-    }
-}
+use crate::{Document, index, types::Static};
 
 fn imports(doc: &Document) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
     doc.root()
@@ -117,8 +86,11 @@ impl Rules {
                 Static::Goal(g) => manifest.goals.push(g.clone()),
                 Static::Function(f) => {
                     let id = format!("{pkg}::{name}");
-                    if crate::prelude::OPERATORS.contains_key(&id) {
-                        return Err(format!("reserved standard operator {id}"));
+                    if let Some(standard) = crate::prelude::OPERATORS.get(&id) {
+                        if standard != f {
+                            return Err(format!("reserved standard operator {id}"));
+                        }
+                        continue;
                     }
                     if let Some(old) = self.operators.insert(id.clone(), f.clone())
                         && old != *f

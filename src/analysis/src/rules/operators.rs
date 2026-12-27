@@ -2,12 +2,12 @@
 //! library. Their definitions never enter the logical database.
 use super::{Program, Result, Term, calls::decode};
 use crate::{
-    typeops::{self, Kind, Operators, Value},
+    types::reduction::{self, Kind, Operators, Value},
     types::{Names, Ty},
 };
 
 struct Application<'a> {
-    function: &'a typeops::Function,
+    function: &'a reduction::Function,
     args: &'a [Term],
 }
 
@@ -26,6 +26,13 @@ fn application<'a>(scope: &'a Operators, t: &'a Term) -> Result<Option<Applicati
         .get(name)
         .or_else(|| crate::prelude::OPERATORS.get(name))
         .ok_or_else(|| format!("unknown type operator {name}"))?;
+    if function
+        .inputs
+        .iter()
+        .any(|k| matches!(k, Kind::Bool | Kind::Rule | Kind::Goal))
+    {
+        return Err("unsupported observation".into());
+    }
     if function.inputs.len() != args.len() {
         return Err(format!("wrong arity for {name}"));
     }
@@ -77,7 +84,7 @@ pub(super) fn result(scope: &Operators, t: &Term, names: &Names) -> Result<Ty> {
     let mut values = vec![];
     for (arg, kind) in args.iter().zip(&f.inputs) {
         values.push(match kind {
-            Kind::Bool => return Err("expected a static boolean".into()),
+            Kind::Rule | Kind::Goal | Kind::Bool => return Err("unsupported observation".into()),
             Kind::Type => Value::Type(decode(arg, names)?),
             Kind::Int => Value::Int(Some(
                 arg.text()?.parse().map_err(|_| "expected integer index")?,

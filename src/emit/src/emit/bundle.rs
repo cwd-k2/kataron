@@ -43,7 +43,7 @@ impl Output<'_> {
                 continue;
             }
             for node in self.checked.docs[file].root().children() {
-                if node.kind() != "use_statement" {
+                if node.kind() != "use_statement" || kataron::source::static_import(node) {
                     continue;
                 }
                 let key = node.get("module");

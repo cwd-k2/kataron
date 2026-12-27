@@ -11,6 +11,7 @@ pub struct Clause {
 #[derive(Debug)]
 pub enum Literal<'a> {
     Atom(&'a str),
+    Parameter(&'a str),
     List(Vec<Self>),
 }
 pub struct Rule<'a> {
@@ -62,6 +63,18 @@ impl<'a> Reader<'a> {
         while !self.eat("]") {
             items.push(if self.0.starts_with('[') {
                 Literal::List(self.list(depth + 1)?)
+            } else if self.eat("$") {
+                let n = self
+                    .0
+                    .bytes()
+                    .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                    .count();
+                let (name, rest) = self.0.split_at(n);
+                if !identifier(name) {
+                    return Err("invalid static slot".into());
+                }
+                self.0 = rest;
+                Literal::Parameter(name)
             } else {
                 Literal::Atom(self.atom()?)
             });
@@ -95,14 +108,10 @@ impl<'a> Reader<'a> {
     }
 }
 
-pub fn parse<'a>(name: &'a str, rhs: &'a str, goal: bool) -> Result<Rule<'a>> {
+pub fn prefix(rhs: &str, goal: bool) -> Result<(Rule<'_>, &str)> {
     let mut reader = Reader(rhs);
-    let rule = reader.rule(name, goal)?;
-    reader.skip();
-    if !reader.0.is_empty() {
-        return Err("unexpected text after rule".into());
-    }
-    Ok(rule)
+    let rule = reader.rule("", goal)?;
+    Ok((rule, reader.0))
 }
 
 pub fn collect(source: &'static str) -> Result<Vec<Clause>> {

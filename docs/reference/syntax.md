@@ -651,3 +651,7 @@ A static module may also contain proof functions, checked evidence, effect
 declarations and static implementations. A Perl routine in a `.pt` file
 still needs a complete signature and must omit its body. Use an inline
 declaration when the implementation and its contract belong together.
+
+Functions can construct [rules and proof goals](../rules/providers.md)
+from `Str` arguments. A `Rule` or `Goal` value is registered only when
+bound unconditionally at module level. Neither form executes target Perl.

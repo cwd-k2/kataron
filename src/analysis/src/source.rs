@@ -4,6 +4,20 @@ pub use crate::extension::{ImportArguments, import_arguments, literal};
 use crate::syntax::Expr;
 use std::path::Path;
 
+/// Embedded static imports have no runtime initialization. Ordinary Perl
+/// packages retain their load order even when all requested names are types.
+pub fn static_import(node: Expr<'_>) -> bool {
+    if node.kind() != "use_statement" {
+        return false;
+    }
+    let module = node.get("module");
+    module == "Kataron"
+        || crate::extension::STANDARD.modules.contains_key(module)
+        || kataron_models::RULE_PROVIDERS
+            .iter()
+            .any(|(pkg, _)| *pkg == module)
+}
+
 pub fn qualify(pkg: &str, name: &str) -> String {
     if name.contains("::") {
         name.into()

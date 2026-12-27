@@ -1,7 +1,10 @@
 //! Elaborate first-order static terms. Both branches are checked here.
 //! Reduction itself is independent of the source language and the workspace.
 use super::*;
-use crate::typeops::{Action, Function, Instruction, Kind, Primitive, Value};
+use crate::syntax::literal_rules::{self, Literal};
+use crate::types::reduction::{
+    Action, Function, Instruction, Kind, Pattern, Primitive, Template, Value,
+};
 use std::{collections::BTreeMap, sync::Arc};
 
 fn lookup<'a>(names: &'a Names, name: &str) -> Option<&'a Term> {
@@ -11,7 +14,13 @@ fn lookup<'a>(names: &'a Names, name: &str) -> Option<&'a Term> {
     }
 }
 
-pub(crate) fn reduction(header: &str, rhs: &str, names: &Names, block: bool) -> Parse<Option<Ty>> {
+pub(crate) fn reduction(
+    name: &str,
+    header: &str,
+    rhs: &str,
+    names: &Names,
+    block: bool,
+) -> Parse<Option<Ty>> {
     let rhs = rhs.trim();
     let alias = header.is_empty() && !block;
     if alias && let Some(term) = lookup(names, rhs) {
@@ -26,12 +35,17 @@ pub(crate) fn reduction(header: &str, rhs: &str, names: &Names, block: bool) -> 
         .split('{')
         .next()
         .unwrap_or_default();
-    let value_inputs = head
-        .split([':', ',', ')'])
-        .any(|k| matches!(k.trim(), "Int" | "Bool" | "Seq<Type>" | "Str"));
+    let value_inputs = head.split([':', ',', ')']).any(|k| {
+        matches!(
+            k.trim(),
+            "Int" | "Bool" | "Seq<Type>" | "Str" | "Rule" | "Goal"
+        )
+    });
     let starts_value = rhs.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '\''))
         || rhs.starts_with("if ")
         || rhs.starts_with("if(")
+        || rhs.starts_with("rule(")
+        || rhs.starts_with("goal(")
         || qualified_prefix(rhs)
             .is_some_and(|n| lookup(names, &n).is_some() || n.starts_with("intrinsic::"));
     if !value_inputs && !starts_value {
@@ -40,7 +54,7 @@ pub(crate) fn reduction(header: &str, rhs: &str, names: &Names, block: bool) -> 
     if header.starts_with(':')
         && !matches!(
             header[1..].trim(),
-            "Int" | "Bool" | "Str" | "Type" | "Seq<Type>"
+            "Int" | "Bool" | "Str" | "Type" | "Seq<Type>" | "Rule" | "Goal"
         )
     {
         return Ok(None);
@@ -86,6 +100,14 @@ pub(crate) fn reduction(header: &str, rhs: &str, names: &Names, block: bool) -> 
     } else {
         match f.run(vec![])? {
             Value::Type(t) => return Ok(Some(t)),
+            Value::Rule(mut c) => {
+                if c.name.is_empty() {
+                    c.name = name.into();
+                }
+                c.validate()?;
+                Term::Rule(c)
+            }
+            Value::Goal(row) => Term::Goal(row),
             Value::Int(None) => return Err("integer overflow or undefined operation".into()),
             value => Term::Constant(value),
         }
@@ -101,6 +123,30 @@ struct Builder {
     cost: usize,
 }
 impl Builder {
+    fn pattern(&self, lit: Literal<'_>, args: &mut Vec<usize>) -> Parse<Pattern> {
+        Ok(match lit {
+            Literal::Atom(s) => Pattern::Atom(s.into()),
+            Literal::List(items) => Pattern::List(
+                items
+                    .into_iter()
+                    .map(|t| self.pattern(t, args))
+                    .collect::<Parse<_>>()?,
+            ),
+            Literal::Parameter(name) => {
+                let i = *self
+                    .slots
+                    .get(name)
+                    .ok_or_else(|| format!("unbound static atom {name}"))?;
+                let index = if let Some(pos) = args.iter().position(|&x| x == i) {
+                    pos
+                } else {
+                    args.push(i);
+                    args.len() - 1
+                };
+                Pattern::Argument(index)
+            }
+        })
+    }
     fn branch(&self) -> Self {
         Self {
             slots: self.slots.clone(),
@@ -109,7 +155,13 @@ impl Builder {
         }
     }
     fn emit(&mut self, action: Action, operands: Vec<usize>) -> Parse<usize> {
+        let template_inputs;
         let (inputs, output, cost): (&[Kind], _, _) = match &action {
+            Action::Template(t) => {
+                template_inputs = vec![Kind::Str; operands.len()];
+                let output = if t.goal { Kind::Goal } else { Kind::Rule };
+                (&template_inputs, output, 1)
+            }
             Action::Literal(v) => (&[], v.kind(), 1),
             Action::Primitive(op) => {
                 let (args, out) = op.signature();
@@ -145,6 +197,8 @@ impl Builder {
 impl Parser<'_> {
     fn value_kind(&mut self) -> Parse<Kind> {
         Ok(match self.name()?.as_str() {
+            "Rule" => Kind::Rule,
+            "Goal" => Kind::Goal,
             "Int" => Kind::Int,
             "Bool" => Kind::Bool,
             "Str" => Kind::Str,
@@ -253,6 +307,28 @@ impl Parser<'_> {
         }
         let start = self.s;
         let name = self.qualified()?;
+        if matches!(name.as_str(), "rule" | "goal") && self.s.trim_start().starts_with('(') {
+            let (rule, tail) = literal_rules::prefix(start, name == "goal")?;
+            self.s = tail;
+            let mut args = Vec::new();
+            let rows = rule
+                .rows
+                .into_iter()
+                .map(|row| {
+                    row.into_iter()
+                        .map(|item| b.pattern(item, &mut args))
+                        .collect::<Parse<_>>()
+                })
+                .collect::<Parse<_>>()?;
+            return b.emit(
+                Action::Template(Template {
+                    goal: rule.goal,
+                    label: rule.label.into(),
+                    rows,
+                }),
+                args,
+            );
+        }
         if name == "if" {
             self.need("(")?;
             let cond = self.expression(b, 0, false)?;

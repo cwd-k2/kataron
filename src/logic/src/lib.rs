@@ -17,6 +17,8 @@ impl From<&str> for Term {
     }
 }
 pub type Row = Vec<Term>;
+/// Total atom bytes plus one unit for every term, including lists.
+pub const MAX_ROW_SIZE: usize = 8192;
 type Env = BTreeMap<String, Term>;
 const FUEL: usize = 100_000;
 const MAX_ROWS: usize = 4096;
@@ -98,7 +100,7 @@ fn inspect(row: &Row) -> Result<BTreeSet<String>> {
         return Err("invalid judgment".into());
     }
     let mut vars = BTreeSet::new();
-    let mut remaining = 8192;
+    let mut remaining = MAX_ROW_SIZE;
     for x in row {
         x.visit(0, &mut vars, &mut remaining)?
     }
@@ -166,7 +168,7 @@ pub fn replay(program: &Program, inputs: &BTreeSet<Row>, steps: &[Step], goal: &
                 return Err("invalid proof premise".into());
             }
         }
-        if instantiate(&clause.head, &env, &mut 8192)? != step.judgment {
+        if instantiate(&clause.head, &env, &mut { MAX_ROW_SIZE })? != step.judgment {
             return Err("incorrect conclusion".into());
         }
     }
@@ -292,7 +294,7 @@ impl Database {
     ) -> Result<()> {
         let Some(p) = c.body.get(ids.len()) else {
             if ids.iter().any(|id| delta.contains(id)) {
-                let judgment = instantiate(&c.head, env, &mut 8192)?;
+                let judgment = instantiate(&c.head, env, &mut { MAX_ROW_SIZE })?;
                 self.insert(Step {
                     judgment,
                     rule: Some(c.name.clone()),

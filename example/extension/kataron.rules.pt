@@ -1,4 +1,6 @@
 package Local::Model;
+use Kataron::Meta::Rule qw(binary_fact);
+use Kataron::Meta::Theory qw(binary_goal);
 use Kataron::Provider::Moo ();
 use Kataron::Provider::Mouse ();
 use Kataron::Provider::TypeTiny ();
@@ -8,8 +10,8 @@ def Direct: Rule = rule(['path', '?x', '?y'],
 def Extend: Rule = rule(['path', '?x', '?z'],
     ['path', '?x', '?y'],
     ['edge', '?y', '?z']);
-def Parse: Rule = rule(['edge', 'source', 'tree']);
-def Resolve: Rule = rule(['edge', 'tree', 'index']);
+def Parse: Rule = binary_fact('edge', 'source', 'tree');
+def Resolve: Rule = binary_fact('edge', 'tree', 'index');
 def audit_remote: Rule = rule('audit/remote', ['emits', 'Audit'],
     ['emits', 'Network']);
 def base: Rule = rule(['leaf', '?x', '?x'],
@@ -85,4 +87,4 @@ def step: Rule = rule(['leaf', ['array', '?x'], '?y'],
     ['need', ['array', '?x']],
     ['leaf', '?x', '?y']);
 def goal_1: Goal = goal(['leaf', ['array', ['array', 'Int']], 'Int']);
-def goal_2: Goal = goal(['path', 'source', 'index']);
+def goal_2: Goal = binary_goal('path', 'source', 'index');

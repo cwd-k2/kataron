@@ -1,0 +1,6 @@
+package Kataron::Meta::Rule;
+our @EXPORT_OK = qw(fact binary_fact result_for);
+
+def fact($predicate: Str, $item: Str): Rule = rule([$predicate, $item]);
+def binary_fact($predicate: Str, $from: Str, $to: Str): Rule = rule([$predicate, $from, $to]);
+def result_for($target: Str, $ty: Str): Rule = rule(['result', $ty], ['call', $target]);

@@ -23,5 +23,5 @@ pub(crate) static NOMINALS: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| 
     names
 });
 
-pub(crate) static OPERATORS: LazyLock<crate::typeops::Operators> =
+pub(crate) static OPERATORS: LazyLock<crate::types::reduction::Operators> =
     LazyLock::new(|| crate::extension::STANDARD.operators());

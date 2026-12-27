@@ -1,0 +1,5 @@
+package Kataron::Meta::Theory;
+our @EXPORT_OK = qw(unary_goal binary_goal);
+
+def unary_goal($predicate: Str, $item: Str): Goal = goal([$predicate, $item]);
+def binary_goal($predicate: Str, $from: Str, $to: Str): Goal = goal([$predicate, $from, $to]);

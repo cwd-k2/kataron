@@ -2,7 +2,7 @@
 //! reading new arguments are the ordered numeric prefix and list tail of a
 //! mutable array operation. All projections consume previously read values.
 use super::*;
-use crate::typeops::Value;
+use crate::types::reduction::Value;
 use crate::{
     extension::literal,
     stdlib::{Condition, Projection, Step},
@@ -34,7 +34,7 @@ impl Default for Frame {
 }
 
 impl Check<'_> {
-    fn transform(&mut self, site: Expr<'_>, op: &crate::typeops::Function, seq: Ty) -> Ty {
+    fn transform(&mut self, site: Expr<'_>, op: &crate::types::reduction::Function, seq: Ty) -> Ty {
         op.run(vec![Value::Seq(seq)])
             .and_then(Value::ty)
             .unwrap_or_else(|reason| {
@@ -89,7 +89,7 @@ impl Check<'_> {
                         Some(Array(t)) => self.check_arg(
                             site,
                             &t,
-                            &crate::typeops::elements(added.clone()),
+                            &crate::types::reduction::elements(added.clone()),
                             &format!("{name} replacement"),
                         ),
                         _ => {}

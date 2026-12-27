@@ -2,19 +2,22 @@
 
 A static module can define facts, rules, proof goals and pure operations.
 Include the module in the workspace or pass it explicitly with `--rules`.
-Literal declarations can also live alongside Perl in a `.pm` or `.pl`.
+Static declarations can also live alongside Perl in a `.pm` or `.pl`.
 Kataron never loads the target Perl package during analysis.
 
 ## A complete theory
 
 ```kataron
 package Travel;
-def Parse: Rule = rule(['edge', 'source', 'tree']);
-def Resolve: Rule = rule(['edge', 'tree', 'index']);
+use Kataron::Meta::Rule qw(binary_fact);
+use Kataron::Meta::Theory qw(binary_goal);
+
+def Parse: Rule = binary_fact('edge', 'source', 'tree');
+def Resolve: Rule = binary_fact('edge', 'tree', 'index');
 def Direct: Rule = rule(['path', '?x', '?y'], ['edge', '?x', '?y']);
 def Extend: Rule = rule(['path', '?x', '?z'],
     ['path', '?x', '?y'], ['edge', '?y', '?z']);
-def Reach: Goal = goal(['path', 'source', 'index']);
+def Reach: Goal = binary_goal('path', 'source', 'index');
 ```
 
 Each bracketed list represents a relation and its arguments. The first
@@ -24,6 +27,23 @@ escapes. A leading `?` introduces a logic variable. Each variable in the
 conclusion must be bound by a premise. A goal must be ground. Rule names
 identify proof steps. Give a stable explicit label as the first argument
 of `rule` when multiple packages might otherwise reuse a name.
+
+## Parameterized rules
+
+A static function may return a `Rule` or a `Goal`. For example, the
+standard `result_for` function describes a call with a fixed result type.
+
+```kataron
+def result_for($target: Str, $ty: Str): Rule =
+    rule(['result', $ty], ['call', $target]);
+def Answer: Rule = result_for('Local::answer', 'Int');
+```
+
+Each unquoted parameter supplies one string atom, even inside a nested
+list. Its contents are never parsed as source. The same checks for logic
+variables, reserved observations and ground goals apply after reduction.
+Only an unconditional module-level binding registers the resulting clause
+or goal. The binding supplies the default proof label.
 
 ## Recursive type inference
 

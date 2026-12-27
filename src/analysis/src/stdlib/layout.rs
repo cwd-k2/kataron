@@ -27,7 +27,7 @@ pub(crate) fn parse<'a>(alphabet: &Alphabet, text: &'a str) -> Option<Layout<'a>
 
 impl Field {
     pub(crate) fn end(&self, position: usize, count: usize) -> Option<usize> {
-        use crate::typeops::Value::Int;
+        use crate::types::reduction::Value::Int;
         let input = [position, self.width, count]
             .into_iter()
             .map(|n| Int(isize::try_from(n).ok()))
