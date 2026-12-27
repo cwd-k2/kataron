@@ -76,7 +76,7 @@ flowchart TD
 
 The binding pass visits providers in dependency order. Each provider supplies type names and export locations to its consumers. Source axioms reuse those bindings. If a derived manifest alias changes the import environment, binding runs again under the new rules. Linking proceeds in file order for deterministic duplicate diagnostics. IR lowering, cycle detection and runtime witness selection all visit the same declaration sites.
 
-A `Document` holds an immutable, reference-counted revision. An edit detaches only the modified revision. The filtered view for a malformed interface replaces its input with an empty document while retaining the original for editor ranges. Unaffected syntax trees and text remain shared. `Snapshot::update` checks the identity of all other inputs before trusting a single-file edit hint. A second pending change forces a fresh solve. The edited declaration set is reused for the local and affected-file passes when its import environment remains valid.
+A `Document` holds an immutable, reference-counted revision. An edit detaches only the modified revision. The filtered view for a malformed interface replaces its input with an empty document while retaining the original for editor ranges. Unaffected syntax trees and text remain shared. `Snapshot::update` checks the identity of all other inputs before trusting a single-file edit hint. A second pending change routes through the batch comparison. The edited declaration set is reused for the local and affected-file passes when its import environment remains valid.
 
 A snapshot owns both inputs and results. Navigation and field grouping accept only this pair. The editor reads the solved revision even while the session is preparing a draft. `Report` exposes slices and position queries. Invalidation uses the structured convergence state, independent of diagnostic wording. The CLI includes `inferenceComplete: false` in JSON on budget exhaustion.
 
@@ -157,7 +157,7 @@ Paths in each table are relative to the indicated directory.
 | `signature/` | Parse types, binders, propositions and effect expressions |
 | `source.rs` | Classify source paths and expose shared literal and symbol operations |
 | `workspace/checked.rs` | Provide scoped queries on solved programs without exposing the mutable index |
-| `workspace/dependencies.rs` | Maintain reverse edges for symbol and module readers |
+| `workspace/dependencies.rs` | Track shared and routine-local reads and traverse reverse dependencies |
 | `workspace/inference.rs` | Schedule the fixed point and finalize reports |
 | `workspace/interfaces/validate.rs` and `workspace/interfaces.rs` | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
 | `workspace/bindings.rs` | Resolve type exports and the rule environment before linking |
@@ -168,6 +168,7 @@ Paths in each table are relative to the indicated directory.
 
 | Module | Responsibility |
 | --- | --- |
+| `check/cardinality.rs` | Relate list segments to argument positions and named options, then specialize the list result at calls |
 | `check/call/api.rs` | Apply external interface facts, track receiver classes and check conditions for narrowing results |
 | `check/call/api/callbacks.rs` | Bind a known prefix of callback inputs at a registration site. The closure checker owns evaluation and effects |
 | `check/call/api/fields.rs` | Identify field owners and apply branch evidence to reads and call projections |
@@ -340,7 +341,7 @@ The architecture check compares generated sources and checks explicit package re
 
 ## Reanalysis
 
-The workspace collects declarations once. The solver checks all selected bodies, then schedules a changed definition and the files that read it. It retains lookups from intermediate rounds, including misses. After stabilization a final pass produces symbols, diagnostics, obligations and navigation links. CLI analysis, proof replay and editor updates use this same solver.
+The workspace collects declarations once. The solver checks all selected bodies, then schedules a changed definition and the files that read it. It retains lookups from intermediate rounds, including misses. A stable pass already contains the body symbols, diagnostics and obligations. Later changes revoke that report. Finalization resolves navigation links, finishes obligations and checks cycles. See the [list and incremental review](../reviews/cardinality.md) for dependencies by routine and the widening fallback. CLI analysis, proof replay and editor updates use this same solver.
 
 A field owner can be a return type declared in a bodyless interface. Navigation follows that declaration. A rename touching any installed declaration fails before edits are returned.
 

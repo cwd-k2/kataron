@@ -476,7 +476,7 @@ flowchart TD
     E["Updated signature"]
     F["Affected readers"]
     G["Stable result"]
-    H["Final checking"]
+    H["Finalize links and evidence"]
     I["Reports"]
     J["Budget exhausted"]
     A --> B
@@ -490,14 +490,15 @@ flowchart TD
     G --> H
     H --> I
     C --> J
-    J --> H
+    J --> K["Recheck widened result"]
+    K --> H
 ```
 
 `src/analysis/src/workspace/inference.rs` · `src/analysis/src/workspace/dependencies.rs` · `src/analysis/src/index/lookup.rs` · `src/analysis/src/check/file.rs` · `src/analysis/src/report.rs`
 
 ## 16 · Incremental invalidation
 
-Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. A shared edit compares dispatch origins, overload mappings, ancestors, effective default imports and predicate dependencies. Other global rule programs can still require a fresh solve. Tests compare full reports with a fresh solve.
+The [incremental review](cardinality.md#implemented-invalidation) shows how an individual routine propagates its reads while shared statements affect the whole file. Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. A shared edit compares dispatch origins, overload mappings, ancestors, effective default imports and predicate dependencies. Other global rule programs can still require a fresh solve. Tests compare full reports with a fresh solve.
 
 ```mermaid
 flowchart TD

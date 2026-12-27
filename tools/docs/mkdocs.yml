@@ -43,6 +43,7 @@ nav:
       - Local verification and analysis boundaries: reviews/local.md
       - Loop exits and consumer evidence: reviews/exits.md
       - Text conversion and call evidence: reviews/interpolation.md
+      - List cardinality and incremental work: reviews/cardinality.md
       - Construction and revisions: reviews/construction.md
       - Editor: reviews/editor.md
   - Audit:

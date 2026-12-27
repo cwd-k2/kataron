@@ -114,3 +114,20 @@ The first full application run failed in t/sqlite.t. Running the single test dir
 After the role composition refactor the full suite hit the same constraint at DBIEngineTest.pm line 1780. The runner counted 7,896 tests in 52 files in 21 seconds and exited 25. The SQLite process exited 255 without a final plan. This is a failed application run. The separate strict checks also failed in all four profiles.
 
 The final release measurement took 766.0 ms cold. All 54 inputs converged. Changing the shared attribute introduced five MissingMethod diagnostics and repair restored the baseline. Both reports agreed with cold analysis. Across 20 edits, p95 was 1,196.8 ms with 40 files rechecked per edit. Peak RSS including the fresh comparisons was 65,884 KiB. The edit latency exceeds the cold measurement and remains a performance issue.
+
+## Input-dependent list positions
+
+The pinned checkout and flags above were reused after the [cardinality review](../reviews/cardinality.md). All four strict runs failed. No diagnostics were filtered.
+
+| Additional declarations | TypeMismatch | Unchecked | Types containing Any or Unchecked / all |
+| --- | ---: | ---: | ---: |
+| None | 15 | 2,216 | 2,711 / 3,326 |
+| Locale | 16 | 2,093 | 2,703 / 3,336 |
+| Paths | 16 | 2,178 | 2,690 / 3,341 |
+| Both | 17 | 2,047 | 2,681 / 3,351 |
+
+The plain run recovered an array reference for the targets variable in 14 callers, including check.pm and checkout.pm. Their calls omit the optional names array or supply a literal length. The return suffix begins after that many names. The element type of the targets remains unchecked. The number of unchecked diagnostics dropped by eight in each profile while one additional reported type contains an unknown component. The count includes internal symbols. Neither figure establishes that all public types are known.
+
+The upstream application passed 7,896 tests in 52 files in 26 seconds and again in 23 seconds including the required SQLite cases. The acceptance command still failed at the strict gate. Renaming the shared attribute added five MissingMethod diagnostics and repair restored the original diagnostics. To exercise the full oracle at every step, set `KATARON_BENCH_PAIRED=1` when invoking bench_project above.
+
+The [paired results](../reviews/cardinality.md#local-verification) compare 60 updates against independent snapshots on this project. All 54 inputs converged in the baseline state. Every edit and repair reached 23 files and matched the fresh report. The broad shared type case in Depot remains a separate performance limitation.

@@ -168,6 +168,10 @@ To update, review a new release and digest, edit the lock, rerun the installer a
 
 For a literal Try::Tiny import, a protected block followed by a catch block can have a postfix if or unless. The parser retries the imported form only when the native parser reported an error. Each callback owns its return statements and both bodies are checked. Exception effects remain uncertain. The retry respects the v5.40 native feature bundle and literal feature toggles. Computed import lists and finally chains are outside this recovery path. See the [callback comparison](../reviews/construction.md#implemented-parser-and-flow-boundaries).
 
+### Reader and list evidence
+
+A declared attribute reader invoked without explicit arguments can establish one value in list context even when its validator has no static type. An opaque method or replacing modifier cannot supply this guarantee. This evidence alone leaves type and effect checks open. [List result summaries](../reviews/cardinality.md#implemented-list-inference) use it to locate named arguments without evaluating their expressions again. A change to the kind of a generated method invalidates recorded lookups of that name.
+
 ### Installed declarations
 
 A library can install `Shop/Catalog.pt` next to `Shop/Catalog.pm` on Perl's search path. A consumer only needs the usual `use Shop::Catalog`. An independent directory containing only declarations also works.
