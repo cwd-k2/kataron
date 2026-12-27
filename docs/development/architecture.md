@@ -6,6 +6,12 @@ Use the [architecture review guide](architecture-review.md) to check how these r
 
 The Rust library is the only static checker. The Perl distribution links the shared C scanner into a small XS extension. The Rust library builds that scanner independently through Cargo. The extension has no Rust dependency. Static analysis never imports the program it reads.
 
+## Integration boundaries
+
+Use `Kataron::Provider::<Name>` for trusted rule generators and `Kataron::Adapter::<Name>` for conversions the application actually calls. Keep both in Kataron's namespace. Use the same stable integration name in both families when they refer to the same library. `TypeTiny` is the existing short name for Type::Tiny. Spell upstream package names exactly in import observations. Avoid automatic removal of namespace separators and avoid adapters that perform no conversion.
+
+Editor integration belongs in the LSP capability negotiation and the client. An external checker owns its own process, configuration, diagnostics and suppressions. The optional [companion check](../../tools/lib/Kataron/Dev/Companion.pm) exercises Perl Navigator, Perl::Critic and perltidy outside production code.
+
 ## Build boundaries
 
 The design goal is a single analysis of an in-memory program. Input discovery, editor queries, code generation and protocol handling can change independently. The application owns I/O. The solver owns the index and the fixed point. Consumers borrow the results.
@@ -319,7 +325,7 @@ Rust parses all source contracts, including those used by native execution. A te
 
 ### Optional object integration
 
-`src/analysis/src/rules/observations.rs` collects package-local imports and literal expression shapes. `rules/project.rs` binds validated conclusions in the declaring package. The Perl modules under `perl/lib/Kataron/Provider/` produce portable rules from a trusted build. Project mappings stay in the generator. `Kataron::Adapter::TypeTiny` is a separately loaded runtime module using the existing contract matcher. The default loader has no dependency on providers, adapters or frameworks. See the [integration review](../audit/objects.md).
+`src/analysis/src/rules/observations.rs` collects package-local imports and literal expression shapes. `rules/project.rs` binds validated conclusions in the declaring package. The Perl modules under `perl/lib/Kataron/Provider/` produce portable rules from a trusted build. Project mappings stay in the generator. The shared attribute model is independent of the Moo and Mouse registrations. `Kataron::Provider::TypeTiny` links imported constraints to the selected attribute rules. At runtime, `Kataron::Adapter::TypeTiny` supplies predicates and `Kataron::Adapter::Mouse` wraps them for Mouse. Moo accepts Type::Tiny directly. The default loader has no dependency on providers, adapters or frameworks. See the [integration review](../audit/objects.md).
 
 ### Runtime descriptor ownership
 

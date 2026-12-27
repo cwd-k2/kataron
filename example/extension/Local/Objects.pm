@@ -1,6 +1,7 @@
 package Local::Objects;
 use v5.40;
-use Kataron::Provider::Objects ();
+use Kataron::Provider::Moo ();
+use Kataron::Provider::Mouse ();
 use Kataron::Provider::TypeTiny ();
 use Kataron::Rules qw(add_rule add_fact);
 

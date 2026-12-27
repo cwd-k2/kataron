@@ -17,7 +17,8 @@
     "Programming Languages"
   ],
   "activationEvents": [
-    "onLanguage:perl"
+    "onLanguage:perl",
+    "onLanguage:kataron"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -26,10 +27,19 @@
       { "command": "kataron.restart", "title": "Kataron: Restart Language Server" }
     ],
     "languages": [
-      { "id": "perl", "extensions": [".pt", ".psgi"] }
+      { "id": "perl", "extensions": [".psgi"] },
+      {
+        "id": "kataron",
+        "aliases": ["Kataron"],
+        "extensions": [".pt"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "kataron", "scopeName": "source.kataron", "path": "./syntaxes/kataron.tmLanguage.json" }
     ],
     "configurationDefaults": {
-      "[perl]": {
+      "[kataron]": {
         "editor.semanticHighlighting.enabled": true
       }
     },
@@ -47,6 +57,17 @@
     "configuration": {
       "title": "Kataron",
       "properties": {
+        "kataron.server.mode": {
+          "type": "string",
+          "enum": ["full", "companion"],
+          "default": "full",
+          "enumDescriptions": [
+            "Use all Kataron language features.",
+            "Keep type diagnostics, quick fixes, inlay hints and semantic tokens. Leave navigation, completion, hover and formatting to another language server."
+          ],
+          "description": "Select companion when using Perl Navigator or another Perl language server.",
+          "scope": "window"
+        },
         "kataron.server.path": {
           "type": "string",
           "default": "",

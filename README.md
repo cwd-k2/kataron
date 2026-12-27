@@ -4,6 +4,12 @@ Kataron checks Perl programs, infers types across local modules and provides a l
 
 **Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [目的別ガイドと ADT](docs/guide-ja.md) · [手元のデータで試す](example/tools/) · [Plain Perl example](example/first/)
 
+## Working with other Perl tools
+
+Keep Perl::Critic policies and perltidy on regular Perl sources. Put contracts in adjacent `.pt` files when the source must stay compatible with existing tools. With Perl Navigator, set [`kataron.server.mode` to `companion`](editors/vscode/README.md#using-perl-navigator) to keep type diagnostics and hints without a second completion or formatting provider.
+
+[既存ツールとの併用とライブラリの選び方](docs/ecosystem-ja.md) · [Static providers](docs/rules/providers.md#framework-adapters) · [Runtime adapters](docs/reference/extensions.md#keep-an-existing-typetiny-constraint)
+
 ## What works today
 
 - [x] Inspect inferred types in unannotated Perl scripts and local modules with the CLI or VS Code.

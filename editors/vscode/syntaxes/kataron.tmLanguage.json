@@ -1,0 +1,4 @@
+{
+  "scopeName": "source.kataron",
+  "patterns": [{ "include": "source.perl" }]
+}

@@ -74,17 +74,19 @@ Each local analysis starts from the closed theory and observations for just one 
 | `[effect, label]`, `[emits, label]` | Declare an effect by fact and add a [call effect](../reference/effects.md#model-a-call-in-perl) by derivation. |
 | `[recognize]`, `[reject, message]` | Mark an unmatched case Unchecked or explicitly reject the site |
 
-Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New effect labels and their inference rules use the existing interface. New kinds of source observation require changes in Rust. Project relations can be defined freely.
+Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[instance,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New effect labels and their inference rules use the existing interface. New kinds of source observation require changes in Rust. Project relations can be defined freely.
 
 Express static aliases with `add_fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `add_rule 'port', [signature => 'Settings', '[Pure](Str) -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
 
+Use `[instance,package]` to describe an object returned by a factory. A `[named,package]` term denotes a named type. A declaration in that same package can resolve its own name to the local receiver type. A class call from a different package needs the explicit instance term.
+
 ## Framework adapters
 
-Load `Kataron::Provider::Objects` and `Kataron::Provider::TypeTiny` in the trusted generator. The first module matches literal Moo and Mouse attribute options and produces named constructor parameters and reader or writer signatures. The second resolves validator expressions. Neither requires a framework or Type::Tiny to generate rules. The example project in `example/extension/Local/Objects.pm` supplies mappings and conversion assumptions.
+Load `Kataron::Provider::Moo` or `Kataron::Provider::Mouse` in the trusted generator. Each enables its own framework and reuses `Kataron::Provider::Attributes` for constructor parameters and accessors. The existing `Kataron::Provider::Objects` bundle enables both. Add `Kataron::Provider::TypeTiny` for Type::Tiny validator expressions. Generating rules does not require any of the frameworks or runtime adapters. The example project in `example/extension/Local/Objects.pm` supplies mappings and conversion assumptions.
 
 ```perl
 use Kataron::Rules qw(add_fact add_rule);
-use Kataron::Provider::Objects ();
+use Kataron::Provider::Moo ();
 use Kataron::Provider::TypeTiny ();
 UNITCHECK {
     add_fact 'warehouse/units', [tiny_export => 'Warehouse::Checks', 'Units', 'Int'];
@@ -141,13 +143,13 @@ A project can describe a helper installed by a factory without loading the facto
 ```perl
 use v5.40;
 use Kataron::Rules qw(add_rule write_rules);
-use Kataron::Provider::Objects ();
+use Kataron::Provider::Attributes ();
 
 UNITCHECK {
-    Kataron::Provider::Objects::attribute_helper('Cart', 'My::DSL', 'option', 'rw', 'label');
+    Kataron::Provider::Attributes::attribute_helper('Cart', 'My::DSL', 'option', 'rw', 'label');
     add_rule 'cart/ints', [object_constraint => 'My::DSL', [str => 'Ints'], [array => 'Int']],
         [object_candidate => 'My::DSL', [str => 'Ints']];
-    add_rule 'cart/current', [result => [named => 'Cart']],
+    add_rule 'cart/current', [result => [instance => 'Cart']],
         [class_call => 'Cart', 'current', 0];
 }
 write_rules();

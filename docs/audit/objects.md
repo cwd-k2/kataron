@@ -72,7 +72,7 @@ The original numeric result is too broad to guarantee the setter contract. There
 
 We selected [two modules](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/accessors.json) and the valid, invalid and changed-declaration cases before reading their diagnostics. The first run exposed a missing premise. The caller in `Role/Base.pm` gets the receiver through `ParsedArgv->instance()`. The object profile alone types a direct `new` control but cannot infer the singleton's class. This case informed the class-call extension and is now regression coverage.
 
-The additional assumption assigns `MooseX::App::ParsedArgv` to the result of that literal, zero-argument class call. The actual argument read from the external hints hash remains unverified. In the temporary edits below the original receiver expression stays in place.
+The additional assumption assigns `Object<MooseX::App::ParsedArgv>` via `[instance,MooseX::App::ParsedArgv]` to the result of that literal, zero-argument class call. The actual argument read from the external hints hash remains unverified. In the temporary edits below the original receiver expression stays in place.
 
 | Edit | Result at the caller |
 | --- | --- |

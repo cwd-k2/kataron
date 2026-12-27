@@ -112,14 +112,16 @@
     {"body":[],"head":["unary_import","Types::Standard","Maybe"],"name":"tiny/Maybe/prototype"},
     {"body":[["tiny_want",["apply","?name"]],["imported","?module","?name"],["tiny_export","?module","?name","?type"]],"head":["tiny_type",["apply","?name"],"?type"],"name":"tiny/apply"},
     {"body":[["tiny_want",["bareword","?name"]],["imported","?module","?name"],["tiny_export","?module","?name","?type"]],"head":["tiny_type",["bareword","?name"],"?type"],"name":"tiny/bareword"},
+    {"body":[["imported","Kataron::Adapter::Mouse","mouse_type"]],"head":["tiny_mouse_bridge"],"name":"tiny/bridge/Kataron::Adapter::Mouse"},
+    {"body":[["imported","Kataron::Adapter::TypeTiny","mouse_type"]],"head":["tiny_mouse_bridge"],"name":"tiny/bridge/Kataron::Adapter::TypeTiny"},
     {"body":[["tiny_want",["apply","kataron_type",["str","Bool"]]],["imported","Kataron::Adapter::TypeTiny","kataron_type"]],"head":["tiny_type",["apply","kataron_type",["str","Bool"]],"Bool"],"name":"tiny/kataron/Bool"},
     {"body":[["tiny_want",["apply","kataron_type",["str","Int"]]],["imported","Kataron::Adapter::TypeTiny","kataron_type"]],"head":["tiny_type",["apply","kataron_type",["str","Int"]],"Int"],"name":"tiny/kataron/Int"},
     {"body":[["tiny_want",["apply","kataron_type",["str","Num"]]],["imported","Kataron::Adapter::TypeTiny","kataron_type"]],"head":["tiny_type",["apply","kataron_type",["str","Num"]],"Num"],"name":"tiny/kataron/Num"},
     {"body":[["tiny_want",["apply","kataron_type",["str","Str"]]],["imported","Kataron::Adapter::TypeTiny","kataron_type"]],"head":["tiny_type",["apply","kataron_type",["str","Str"]],"Str"],"name":"tiny/kataron/Str"},
     {"body":[["tiny_want",["apply","kataron_type",["str","Undef"]]],["imported","Kataron::Adapter::TypeTiny","kataron_type"]],"head":["tiny_type",["apply","kataron_type",["str","Undef"]],"Undef"],"name":"tiny/kataron/Undef"},
     {"body":[["object_candidate","Moo","?expr"]],"head":["tiny_want","?expr"],"name":"tiny/moo"},
-    {"body":[["object_candidate","Mouse",["apply","mouse_type","?expr"]],["imported","Kataron::Adapter::TypeTiny","mouse_type"]],"head":["tiny_want","?expr"],"name":"tiny/mouse"},
+    {"body":[["object_candidate","Mouse",["apply","mouse_type","?expr"]],["tiny_mouse_bridge"]],"head":["tiny_want","?expr"],"name":"tiny/mouse"},
     {"body":[["object_candidate","Moo","?expr"],["tiny_type","?expr","?type"]],"head":["object_constraint","Moo","?expr","?type"],"name":"tiny/result/moo"},
-    {"body":[["object_candidate","Mouse",["apply","mouse_type","?expr"]],["imported","Kataron::Adapter::TypeTiny","mouse_type"],["tiny_type","?expr","?type"]],"head":["object_constraint","Mouse",["apply","mouse_type","?expr"],"?type"],"name":"tiny/result/mouse"}
+    {"body":[["object_candidate","Mouse",["apply","mouse_type","?expr"]],["tiny_mouse_bridge"],["tiny_type","?expr","?type"]],"head":["object_constraint","Mouse",["apply","mouse_type","?expr"],"?type"],"name":"tiny/result/mouse"}
   ]
 }

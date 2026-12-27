@@ -448,3 +448,54 @@ sub save {
         );
     }
 }
+
+#[test]
+fn framework_providers_select_rules_without_loading_runtime_packages() {
+    let generate = |modules: &[&str]| {
+        let mut source = String::from(
+            r#"
+            BEGIN {
+                unshift @INC, sub {
+                    die "loaded runtime module $_[1]" if $_[1] =~ m{^(?:Moo|Mouse|Type/Tiny|Kataron/Adapter)(?:/|\.pm)};
+                    return;
+                };
+            }
+            use Kataron::Rules qw(rules_json);
+        "#,
+        );
+        for name in modules {
+            source.push_str(&format!("use Kataron::Provider::{name} ();\n"));
+        }
+        source.push_str("print rules_json();");
+        let out = Command::new("perl")
+            .args(["-Iperl/lib", "-e", &source])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        Rules::parse([out.stdout.as_slice()]).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let names = |modules: &[&str]| {
+        generate(modules)["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["name"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let moo = names(&["Moo"]);
+    let mouse = names(&["Mouse"]);
+    assert!(moo.contains(&"object/framework/Moo".into()));
+    assert!(!moo.contains(&"object/framework/Mouse".into()));
+    assert!(!moo.contains(&"object/mouse/Int".into()));
+    assert!(mouse.contains(&"object/mouse/Int".into()));
+    assert!(!mouse.contains(&"object/framework/Moo".into()));
+    assert_eq!(
+        generate(&["Objects", "TypeTiny"]),
+        generate(&["Moo", "Mouse", "TypeTiny"])
+    );
+}

@@ -75,7 +75,8 @@ def Order: Type = +{ cents: Positive, units?: Positive, credit?: Credit };
 ```perl
 use Data::Validator;
 use Function::Return;
-use Kataron::Adapter::TypeTiny qw(kataron_type mouse_type);
+use Kataron::Adapter::TypeTiny qw(kataron_type);
+use Kataron::Adapter::Mouse qw(mouse_type);
 
 my $v = Data::Validator->new(units => mouse_type(kataron_type('Int')));
 sub echo_units :Return(kataron_type('Int')) { return $_[0] }

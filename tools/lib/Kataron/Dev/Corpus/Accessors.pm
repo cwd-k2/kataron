@@ -79,7 +79,7 @@ sub parsed_argv ($apply, $plain, $root, $case) {
     same(errors($plain), {}, 'ParsedArgv without provider');
     $verify->($plain, 'Unchecked');
     $apply->($module, $src, []);
-    $verify->($apply->($caller, $client, []), 'MooseX::App::ParsedArgv');
+    $verify->($apply->($caller, $client, []), 'Object<MooseX::App::ParsedArgv>');
     $apply->($caller, $good, []);
     $apply->($caller, $bad, $wrong);
     my $removed = $apply->($module, replace_once($src, "has 'hints_novalue'", "gone 'hints_novalue'"), []);

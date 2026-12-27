@@ -22,6 +22,7 @@ my %commands = (
     "test-deps"  => ["TestDeps", "archives=s"],
     rules        => ['ExampleRules', 'output=s'],
     docs         => ['Docs', 'binary=s'],
+    companion    => ['Companion', qw(binary=s navigator=s)],
     accessors    => ['Corpus::Accessors'],
     plack        => ["Corpus::Plack"],
     projects     => ['Corpus::Projects', 'baseline=s'],
@@ -53,7 +54,7 @@ my ($module, @spec) = $commands{$command}->@*;
 unshift @spec, qw(binary=s archives=s) if $module =~ /^Corpus::/;
 my %options;
 GetOptionsFromArray(\@ARGV, \%options, @spec) && !@ARGV or die "Invalid $command arguments\n";
-for my $key (qw(binary archives baseline requirements-audit output source)) {
+for my $key (qw(binary navigator archives baseline requirements-audit output source)) {
     next unless defined $options{$key};
     $options{$key} = File::Spec->rel2abs($options{$key});
 }

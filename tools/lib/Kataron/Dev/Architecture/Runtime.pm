@@ -9,9 +9,14 @@ my %allowed = (
     Checked => [qw(Kataron Compiler Magic)],
     Compiler => [],
     Rules => [],
-    'Provider::Objects' => ['Rules'],
-    'Provider::TypeTiny' => [qw(Rules Adapter::TypeTiny)],
-    'Adapter::TypeTiny' => [qw(Boundary Contract)],
+    'Provider::Attributes' => ['Rules'],
+    'Provider::Moo' => [qw(Rules Provider::Attributes)],
+    'Provider::Mouse' => [qw(Rules Provider::Attributes)],
+    'Provider::Objects' => [qw(Provider::Attributes Provider::Moo Provider::Mouse)],
+    # Adapter package names appear as import evidence in generated rules.
+    'Provider::TypeTiny' => [qw(Rules Adapter::TypeTiny Adapter::Mouse)],
+    'Adapter::TypeTiny' => [qw(Boundary Contract Adapter::Mouse)],
+    'Adapter::Mouse' => [],
     Contract => [],
     Boundary => [qw(Contract Boundary::Matcher Boundary::Value)],
     'Boundary::Matcher' => ['Contract'],
@@ -64,6 +69,8 @@ sub perl_edges ($path, $text) {
         $edges{$dep} = 1;
     }
     my @errors = map { "$owner cannot depend on $_" } grep { !$permitted{$_} } sort keys %edges;
+    push @errors, "$owner cannot load a runtime adapter" if $owner =~ /^Provider::/
+        && $text =~ /\b(?:use|require)\s+['"]?Kataron::Adapter::/;
     push @errors, "$owner cannot perform I/O" if $owner =~ /^(?:Contract|Boundary\b|Runtime::(?:Descriptor|Registry))/
         && $text =~ /\b(?:open|system|exec|readpipe|sysread|syswrite)\b/;
     return @errors;

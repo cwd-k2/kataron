@@ -68,7 +68,10 @@ sub published ($self, $file, $version, $expected, $columns = 0) {
     }
 }
 sub session ($binary, $root, $action) {
-    my $pid = open2(my $reader, my $writer, $binary, 'lsp');
+    with_server([$binary, 'lsp'], $root, {}, $action);
+}
+sub with_server ($command, $root, $init_options, $action) {
+    my $pid = open2(my $reader, my $writer, @$command);
     binmode $writer;
     binmode $reader;
     $writer->autoflush(1);
@@ -77,7 +80,7 @@ sub session ($binary, $root, $action) {
     local $SIG{PIPE} = 'IGNORE';
     alarm 120;
     my $ok = eval {
-        my $init = $self->request('initialize', {rootUri => uri($root), capabilities => {}});
+        my $init = $self->request('initialize', {rootUri => uri($root), capabilities => {}, %$init_options});
         $self->send('initialized', {});
         $action->($self, $init->{capabilities});
         $self->request('shutdown');

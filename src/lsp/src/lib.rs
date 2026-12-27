@@ -1,4 +1,5 @@
 use kataron_project::PerlPath;
+mod capabilities;
 mod navigation;
 mod queries;
 mod tokens;
@@ -29,14 +30,9 @@ struct Server {
 }
 pub fn serve() -> Result<()> {
     let (c, threads) = Connection::stdio();
-    let init=c.initialize(json!({
-        "documentFormattingProvider":true,
-        "codeActionProvider":{"codeActionKinds":["quickfix"]},
-        "semanticTokensProvider":tokens::capabilities(),
-        "positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":2,"save":true},
-        "hoverProvider":true,"definitionProvider":true,"referencesProvider":true,
-        "documentSymbolProvider":true,"completionProvider":{"triggerCharacters":[":","{","<","|"]},"renameProvider":true,"inlayHintProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]}
-    }))?;
+    let (id, init) = c.initialize_start()?;
+    let profile = capabilities::Profile::from_options(&init["initializationOptions"]);
+    c.initialize_finish(id, json!({"capabilities":profile.advertise()}))?;
     let mut server = Server::initialize(&c, &init)?;
     server.sync_watches(&c)?;
     for msg in &c.receiver {
@@ -45,7 +41,12 @@ pub fn serve() -> Result<()> {
                 if c.handle_shutdown(&r)? {
                     break;
                 }
-                let response = match server.query(&r.method, &r.params) {
+                let result = if profile.supports(&r.method) {
+                    server.query(&r.method, &r.params)
+                } else {
+                    Err((-32601, "request disabled in companion mode"))
+                };
+                let response = match result {
                     Ok(result) => Response::new_ok(r.id, result),
                     Err((code, message)) => Response::new_err(r.id, code, message.to_owned()),
                 };

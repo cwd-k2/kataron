@@ -1675,3 +1675,62 @@ fn edited_pinned_interface_cannot_publish_unverified_exports() {
         );
     }
 }
+
+#[test]
+fn companion_keeps_type_features_and_yields_perl_editor_requests() {
+    let dir = std::env::temp_dir().join(format!("kataron-companion-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let url = |name: &str| Url::from_file_path(dir.join(name)).unwrap().to_string();
+    let uri = url("demo.pl");
+    let pt = url("Price.pt");
+    let doc = json!({"uri":uri});
+    let mut msgs = vec![
+        json!({"id":1,"method":"initialize","params":{"capabilities":{},"initializationOptions":{"mode":"companion"}}}),
+        json!({"method":"initialized","params":{}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":pt,"text":"package Price; sub total($x: Int): Int;","version":1,"languageId":"kataron"}}}),
+        json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":"my $n = Price::total('bad');","version":1,"languageId":"perl"}}}),
+        json!({"id":2,"method":"textDocument/formatting","params":{"textDocument":doc}}),
+        json!({"id":3,"method":"textDocument/hover","params":{"textDocument":doc}}),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":"my $n = Price::total(2);"}]}}),
+        json!({"id":4,"method":"textDocument/inlayHint","params":{"textDocument":doc}}),
+        json!({"id":5,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for m in &mut msgs {
+        m["jsonrpc"] = json!("2.0");
+    }
+    let replies = serve(&msgs);
+    fs::remove_dir_all(dir).unwrap();
+    let response = |id: i32| replies.iter().find(|m| m["id"] == id).unwrap();
+    let caps = &response(1)["result"]["capabilities"];
+    for key in [
+        "documentFormattingProvider",
+        "completionProvider",
+        "definitionProvider",
+        "hoverProvider",
+        "documentSymbolProvider",
+        "referencesProvider",
+        "renameProvider",
+        "signatureHelpProvider",
+    ] {
+        assert!(caps.get(key).is_none(), "{key}");
+    }
+    assert_eq!(caps["inlayHintProvider"], true);
+    assert_eq!(
+        caps["codeActionProvider"]["codeActionKinds"],
+        json!(["quickfix"])
+    );
+    assert!(caps["semanticTokensProvider"].is_object());
+    for id in [2, 3] {
+        assert_eq!(response(id)["error"]["code"], -32601)
+    }
+    let reports: Vec<_> = replies
+        .iter()
+        .filter(|m| m["method"] == "textDocument/publishDiagnostics" && m["params"]["uri"] == uri)
+        .map(|m| &m["params"]["diagnostics"])
+        .collect();
+    assert_eq!(reports[0][0]["source"], "kataron");
+    assert_eq!(reports[0][0]["code"], "TypeMismatch", "{reports:?}");
+    assert_eq!(reports.last().unwrap(), &&json!([]));
+    assert_eq!(response(4)["result"][0]["label"], ": Int");
+}

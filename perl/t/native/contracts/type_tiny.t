@@ -10,7 +10,8 @@ BEGIN {
         };
     }
 }
-use Kataron::Adapter::TypeTiny qw(kataron_type mouse_type tiny_check);
+use Kataron::Adapter::TypeTiny qw(kataron_type tiny_check);
+use Kataron::Adapter::Mouse qw(mouse_type);
 use Types::Standard qw(Int Bool ArrayRef Maybe);
 use Type::Params qw(compile);
 use LineItem;
@@ -32,6 +33,17 @@ for my $invalid ('Void', 'Int | Str', 'UserType', []) {
     ok !eval { kataron_type($invalid); 1 }, 'no second signature parser';
 }
 ok !eval { mouse_type('Int'); 1 }, 'require a real constraint object';
+{
+    package Legacy::Adapter;
+    use Kataron::Adapter::TypeTiny qw(mouse_type);
+    sub wrap ($type) { mouse_type($type) }
+}
+my $old = Legacy::Adapter::wrap(Int);
+ok $old->check(2) && !$old->check('1e2'), 'old mouse_type import still delegates the predicate';
+my $coercing = Int->plus_coercions(Types::Standard::Str(), sub { 42 });
+ok $coercing->has_coercion, 'source constraint has a coercion';
+my $check_only = mouse_type($coercing);
+ok !$check_only->has_coercion && !$check_only->check('bad'), 'Mouse adapter only transfers validation';
 ok !eval { tiny_check('Int', 1); 1 }, 'no lookup by type name';
 my $nested = ArrayRef[Maybe[Int]];
 for my $value ([], [undef, '001'], [1, '1e2'], undef, {}) {
@@ -51,7 +63,8 @@ ok Bool->check(undef) && !kataron_type('Bool')->check(undef), 'no boolean alias'
     package Test::Basket;
     use Mouse;
     use Types::Standard qw(Int);
-    use Kataron::Adapter::TypeTiny qw(mouse_type kataron_type);
+    use Kataron::Adapter::TypeTiny qw(kataron_type);
+    use Kataron::Adapter::Mouse qw(mouse_type);
     has units => (is => 'rw', isa => mouse_type(Int), required => 1);
     has stock => (is => 'ro', isa => mouse_type(kataron_type('Int')), required => 1);
 }

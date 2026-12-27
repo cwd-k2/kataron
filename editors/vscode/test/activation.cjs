@@ -7,8 +7,10 @@ const { runInNewContext } = require("node:vm");
 test("a missing executable can be replaced and restarts never overlap", async () => {
   const actions = new Map(), watches = [], starts = [], output = [];
   let configured = "", changed, selection, running = 0;
+  const options = [];
+  let mode = "full";
   const config = {
-    get() { return configured; },
+    get(key) { return key === "server.mode" ? mode : configured; },
     async update(key, value, scope) {
       assert.equal(key, "server.path");
       assert.equal(scope, "global");
@@ -31,7 +33,7 @@ test("a missing executable can be replaced and restarts never overlap", async ()
     },
   };
   class LanguageClient {
-    constructor(id, name, server) { this.server = server; }
+    constructor(id, name, server, client) { this.server = server; options.push(client); }
     async start() {
       starts.push(this.server.command);
       if (!configured) throw new Error("ENOENT");
@@ -61,6 +63,32 @@ test("a missing executable can be replaced and restarts never overlap", async ()
   await Promise.all([actions.get("kataron.restart")(), actions.get("kataron.restart")()]);
   assert.deepEqual(starts, ["kataron", configured, configured, configured]);
   assert.equal(running, 1);
+  assert.equal(options.at(-1).initializationOptions.mode, "full");
+  mode = "companion";
+  changed({ affectsConfiguration: name => name === "kataron.server.mode" });
   await module.exports.deactivate();
+  assert.equal(starts.length, 5);
+  assert.equal(options.at(-1).initializationOptions.mode, "companion");
+  const langs = options.at(-1).documentSelector.map(s => s.language);
+  assert.ok(langs.includes("kataron") && langs.includes("perl"));
   assert.equal(running, 0);
+});
+
+test("interfaces use a separate language and ordinary Perl keeps its editor defaults", () => {
+  const { contributes, activationEvents } = require("../package.json");
+  const owners = contributes.languages.filter(lang => lang.extensions.includes(".pt"));
+  assert.deepEqual(owners.map(lang => lang.id), ["kataron"]);
+  assert.ok(activationEvents.includes("onLanguage:kataron"));
+  assert.equal(contributes.configurationDefaults["[perl]"], undefined);
+  assert.equal(contributes.configuration.properties["kataron.server.mode"].default, "full");
+});
+
+test("Kataron reuses the Perl grammar without changing the Perl language ID", () => {
+  const { contributes } = require("../package.json");
+  const grammar = contributes.grammars.find(g => g.language === "kataron");
+  const definition = JSON.parse(readFileSync(grammar.path, "utf8"));
+  assert.equal(grammar.scopeName, definition.scopeName);
+  assert.deepEqual(definition.patterns, [{ include: "source.perl" }]);
+  const language = contributes.languages.find(l => l.id === "kataron");
+  assert.equal(JSON.parse(readFileSync(language.configuration)).comments.lineComment, "#");
 });

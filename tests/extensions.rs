@@ -220,7 +220,8 @@ has stock => (is=>'ro', isa=>ArrayRef[Maybe[HashRef[Int]]], required=>1);
 package Basket;
 use Mouse;
 use Types::Standard qw(Int);
-use Kataron::Adapter::TypeTiny qw(mouse_type kataron_type);
+use Kataron::Adapter::TypeTiny qw(kataron_type);
+use Kataron::Adapter::Mouse qw(mouse_type);
 has units => (is=>'rw', isa=>mouse_type(Int), required=>1);
 has stock => (is=>'ro', isa=>mouse_type(kataron_type('Int')), required=>1);"#;
     let mut w = setup(
@@ -286,5 +287,31 @@ fn unsupported_validators_and_options_do_not_grant_reader_types() {
             "package Example; use Moo;use Types::Standard qw(Int Bool Str Maybe ArrayRef);has name=>(is=>'ro',{clause});"
         ));
         assert_eq!(codes(&w), ["Unchecked"], "{clause}");
+    }
+}
+
+#[test]
+fn mouse_bridge_needs_an_unambiguous_import_in_the_declaring_package() {
+    for (module, valid) in [
+        ("Kataron::Adapter::Mouse", true),
+        ("Kataron::Adapter::TypeTiny", true),
+        ("Local::Other", false),
+    ] {
+        let w = setup(&format!(
+            r#"
+            package Other;
+            use Kataron::Adapter::Mouse qw(mouse_type);
+            package Basket;
+            use Mouse;
+            use Types::Standard qw(Int);
+            use {module} qw(mouse_type);
+            has count => (is=>'ro', isa=>mouse_type(Int), required=>1);
+        "#
+        ));
+        assert_eq!(
+            codes(&w),
+            if valid { vec![] } else { vec!["Unchecked"] },
+            "{module}"
+        );
     }
 }

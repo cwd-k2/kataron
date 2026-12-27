@@ -17,7 +17,8 @@ BEGIN {
 use Data::Validator;
 use Function::Return no_check => 0;
 use Types::Common::Numeric qw(PositiveInt PositiveOrZeroInt);
-use Kataron::Adapter::TypeTiny qw(kataron_type mouse_type);
+use Kataron::Adapter::TypeTiny qw(kataron_type);
+use Kataron::Adapter::Mouse qw(mouse_type);
 use Billing::Charge ();
 use Billing::Tiny ();
 use Billing::Total ();
@@ -52,7 +53,7 @@ sub mixed ($input) {
     package Basket;
     use Mouse;
     use Types::Common::Numeric qw(PositiveInt);
-    use Kataron::Adapter::TypeTiny qw(mouse_type);
+    use Kataron::Adapter::Mouse qw(mouse_type);
     has units => (is => 'ro', isa => mouse_type(PositiveInt), required => 1);
 }
 

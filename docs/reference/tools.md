@@ -165,13 +165,19 @@ For an unknown record field the server can suggest a `quickfix` code action. A l
 
 Renames cover resolved symbols. The server rejects renames that would modify an installed interface. Review the edit before applying it. Literal `qw` import and export lists participate in rename. Dynamic names and interpolation can require separate edits. Completion and signature help are lexical suggestions. The bundled client watches Perl sources, `.pt` declarations and the rule manifest. Clients can send `workspace/didChangeWatchedFiles` for closed dependencies. Open buffers take precedence over disk changes.
 
+### Sharing an editor
+
+Set `initializationOptions.mode` to `"companion"` in the LSP initialize request or use the VS Code setting `"kataron.server.mode": "companion"`. Omit it for the default `full` profile. The companion profile publishes diagnostics with source `kataron` and advertises inlay hints, semantic tokens and quick fixes. It does not register hover, completion, signature help, symbol lookup, references, rename, definitions or formatting. Restart the connection to change profiles. The analysis and CLI results are the same.
+
+Use [Perl Navigator alongside Kataron](../../editors/vscode/README.md#using-perl-navigator) on plain Perl sources. Run Perl::Critic and perltidy on those sources, excluding Kataron interface files. The Kataron server never launches those tools.
+
 ### Record fields
 
 Completion after an arrow or a nested projection uses the inferred receiver, including optional fields. Hover over an inferred local’s inlay hint to inspect the initializer expressions and their types. Field definition, references and rename follow literal keys, named record declarations, assignments, projections and resolved call boundaries in the workspace. The same spelling on an unrelated record stays separate. A known dynamic key, a missing declaration or a conflicting sibling prevents rename. Generated code, string interpolation and consumers outside the workspace can still require manual edits.
 
 ### Semantic highlighting
 
-The VS Code client enables semantic highlighting for Perl. Your theme chooses the colors. To use the checkout demo colors, merge the [dark palette](https://github.com/cwd-k2/kataron/blob/main/editors/vscode/examples/dark.json) into your VS Code `settings.json`. The selectors apply only to Perl. To disable the feature, set `editor.semanticHighlighting.enabled` to `false` under `[perl]`.
+The VS Code client enables semantic highlighting for the Kataron language mode and respects existing settings for Perl. Your theme chooses the colors. To use the checkout demo colors, merge the [dark palette](https://github.com/cwd-k2/kataron/blob/main/editors/vscode/examples/dark.json) into your VS Code `settings.json`. The selectors apply only to Perl. To disable the feature, set `editor.semanticHighlighting.enabled` to `false` under `[perl]` or `[kataron]` as appropriate.
 
 In `my $price = $order->{item}{price};`, both keys are properties. The destination is a variable declaration. In `shipping($subtotal)`, `shipping` is a function, while in `$order->{quote}{shipping}` it is a property. Hover shows the inferred type independently of the color. For example, a dynamic key such as `$key` in `$item->{$key}` is a variable even when the checker cannot identify the selected field.
 

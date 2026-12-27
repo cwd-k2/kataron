@@ -7,14 +7,20 @@ use Kataron::Rules qw(add_rule add_fact);
 UNITCHECK {
     my $adapter = 'Kataron::Adapter::TypeTiny';
     add_rule 'tiny/moo', [tiny_want => '?expr'], [object_candidate => 'Moo', '?expr'];
+    # The compatibility export and the dedicated adapter must both be
+    # genuine imports. A local function named mouse_type proves nothing.
+    for my $source ('Kataron::Adapter::Mouse', $adapter) {
+        add_rule "tiny/bridge/$source", ['tiny_mouse_bridge'],
+            [imported => $source, 'mouse_type'];
+    }
     add_rule 'tiny/mouse', [tiny_want => '?expr'],
         [object_candidate => 'Mouse', [apply => 'mouse_type', '?expr']],
-        [imported => $adapter, 'mouse_type'];
+        ['tiny_mouse_bridge'];
     add_rule 'tiny/result/moo', [object_constraint => 'Moo', '?expr', '?type'],
         [object_candidate => 'Moo', '?expr'], [tiny_type => '?expr', '?type'];
     add_rule 'tiny/result/mouse', [object_constraint => 'Mouse', [apply => 'mouse_type', '?expr'], '?type'],
         [object_candidate => 'Mouse', [apply => 'mouse_type', '?expr']],
-        [imported => $adapter, 'mouse_type'], [tiny_type => '?expr', '?type'];
+        ['tiny_mouse_bridge'], [tiny_type => '?expr', '?type'];
 
     for my $form (qw(bareword apply)) {
         my $expr = [$form => '?name'];

@@ -24,13 +24,30 @@ sub tiny_check ($type, $value) {
     return $type->check($value) ? true : false;
 }
 
-# Keep Mouse optional even when Moo and Type::Params use this adapter.
+# Preserve existing imports without loading the optional Mouse bridge
+# when only kataron_type or tiny_check is used.
 sub mouse_type ($type) {
-    die "Expected a Type::Tiny constraint\n" unless $type isa Type::Tiny;
-    require Mouse::Meta::TypeConstraint;
-    return Mouse::Meta::TypeConstraint->new(
-        name => $type->display_name,
-        constraint => sub { $type->check($_[0]) },
-    );
+    require Kataron::Adapter::Mouse;
+    return Kataron::Adapter::Mouse::mouse_type($type);
 }
 1;
+
+=head1 NAME
+
+Kataron::Adapter::TypeTiny - exchange predicates with Type::Tiny
+
+=head1 SYNOPSIS
+
+    use Kataron::Adapter::TypeTiny qw(kataron_type tiny_check);
+    my $integer = kataron_type('Int');
+    my $valid = tiny_check($integer, $value);
+
+=head1 DESCRIPTION
+
+C<kataron_type> makes a Type::Tiny constraint for a Kataron value primitive.
+Moo accepts this object directly. C<tiny_check> runs an existing Type::Tiny
+predicate without coercing the value. Neither establishes a static mapping.
+
+For C<mouse_type>, use L<Kataron::Adapter::Mouse>. The old import still works.
+
+=cut

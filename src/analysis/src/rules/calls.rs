@@ -66,6 +66,9 @@ pub(super) fn decode(t: &Term, names: &Names) -> Result<Ty> {
             [Atom(k), v] if k == "maybe" => Ok(decode(v, names)?.nullable()),
             [Atom(k), v] if k == "array" => Ok(decode(v, names)?.array()),
             [Atom(k), v] if k == "hash" => Ok(Hash(Box::new(decode(v, names)?))),
+            [Atom(k), Atom(n)] if k == "instance" && n.split("::").all(super::identifier) => {
+                Ok(Object(n.clone()))
+            }
             [Atom(k), Atom(n)] if k == "named" && n.split("::").all(super::identifier) => {
                 Ok(Named(n.clone()))
             }
@@ -268,5 +271,22 @@ impl Rules {
             result.push((label.to_owned(), proof));
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rules_distinguish_named_types_from_object_instances() {
+        let names = Names::default();
+        for ty in [Named("Cart::Line".into()), Object("Cart::Line".into())] {
+            assert_eq!(decode(&encode(&ty), &names).unwrap(), ty);
+        }
+        for name in ["", "Cart::::Line", "bad-name"] {
+            let term = List(vec!["instance".into(), name.into()]);
+            assert!(decode(&term, &names).is_err());
+        }
     }
 }

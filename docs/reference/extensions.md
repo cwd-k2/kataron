@@ -270,7 +270,9 @@ use Kataron::Adapter::TypeTiny qw(kataron_type);
 has units => (is => 'rw', isa => kataron_type('Int'), required => 1);
 ```
 
-`kataron_type` creates a Type::Tiny constraint backed by the portable Kataron matcher. Pass it directly to Moo or Type::Params. For Mouse, import `mouse_type` from the same adapter and write `isa => mouse_type(kataron_type('Int'))`. Wrapping an existing constraint such as `mouse_type(Int)` retains the original Type::Tiny check. The adapter is optional. It accepts primitive value names and never invokes the compiler. The example provider recognizes `Int`, `Num`, `Str`, `Bool` and `Undef` in this form. See the [object integration audit](../audit/objects.md) for supported options and exclusions.
+`kataron_type` creates a Type::Tiny constraint backed by the portable Kataron matcher. Pass it directly to Moo or Type::Params. For Mouse, import `mouse_type` from `Kataron::Adapter::Mouse` and write `isa => mouse_type(kataron_type('Int'))`. Wrapping an existing constraint such as `mouse_type(Int)` retains the original Type::Tiny check. The adapter is optional. It accepts primitive value names and never invokes the compiler. The example provider recognizes `Int`, `Num`, `Str`, `Bool` and `Undef` in this form. See the [object integration audit](../audit/objects.md) for supported options and exclusions.
+
+The old `mouse_type` export from `Kataron::Adapter::TypeTiny` still delegates to the same implementation. Regenerate project rules after changing the import. This wrapper passes the predicate only. The built-in Type::Tiny method `->mouse_type` can also transfer coercions.
 
 ### Keep an existing Type::Tiny constraint
 

@@ -52,6 +52,8 @@ for my $bad ('', 'unverified', "$entry\n$entry", $entry =~ s@Dist@../Dist@r) {
     ok $@, 'fail closed on malformed or duplicate lock entries';
 }
 for my ($owner, $dep) (qw(Provider/Objects Runtime Provider/TypeTiny Checked
+                         Provider/TypeTiny Adapter::Mouse Provider/Moo Provider::Mouse
+                         Provider/Attributes Runtime Adapter/Mouse Compiler
                          Adapter/TypeTiny Compiler Boundary Adapter::TypeTiny)) {
     my $name = $owner =~ s{/}{::}gr;
     ok Kataron::Dev::Architecture::Runtime::perl_edges("perl/lib/Kataron/$owner.pm",

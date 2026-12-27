@@ -11,11 +11,17 @@ export function activate(context: ExtensionContext) {
   context.subscriptions.push(settings, sources, output);
 
   async function start() {
-    const command = workspace.getConfiguration("kataron").get<string>("server.path") || "kataron";
+    const config = workspace.getConfiguration("kataron");
+    const command = config.get<string>("server.path") || "kataron";
+    const mode = config.get<string>("server.mode", "full");
     await client?.dispose();
     const next = new LanguageClient("kataron", "Kataron", { command, args: ["lsp"] }, {
       synchronize: { fileEvents: [settings, sources] },
-      documentSelector: [{ scheme: "file", language: "perl" }],
+      documentSelector: [
+        { scheme: "file", language: "perl" },
+        { scheme: "file", language: "kataron" },
+      ],
+      initializationOptions: { mode },
       outputChannel: output,
       initializationFailedHandler: () => false,
     });
@@ -56,7 +62,8 @@ export function activate(context: ExtensionContext) {
       await config.update("server.path", files[0].fsPath, ConfigurationTarget.Global);
     }),
     workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration("kataron.server.path")) void restart();
+      if (event.affectsConfiguration("kataron.server.path") ||
+          event.affectsConfiguration("kataron.server.mode")) void restart();
     }),
   );
   return restart();
