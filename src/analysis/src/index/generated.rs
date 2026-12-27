@@ -46,54 +46,8 @@ fn literal_constant<'a>(path: &str, n: Expr<'a>) -> Option<(&'a str, Function)> 
     Some((name, f))
 }
 
-// Only literal names and a fixed parameter list establish a generated
-// binding. A computed name or a list expansion can change its identity.
-fn installed_function(
-    path: &str,
-    pkg: &str,
-    call: Expr<'_>,
-    builder: &providers::FunctionBuilder,
-) -> Option<(String, Function)> {
-    let args = call.field("arguments")?.list();
-    let key = *args.get(builder.name)?;
-    let inputs = *args.get(builder.parameters)?;
-    let name = extension::literal(key).filter(|name| crate::source::identifier(name))?;
-    if inputs.kind() != "anonymous_array_expression"
-        || args[..=builder.name.max(builder.parameters)]
-            .iter()
-            .any(|&arg| !crate::ir::single_value(arg, |_| false))
-    {
-        return None;
-    }
-    let params = inputs.first()?.list();
-    if !params
-        .iter()
-        .all(|v| extension::literal(*v).is_some() || crate::source::identifier(v.text()))
-    {
-        return None;
-    }
-    let mut f = objects::binding(path, key.span());
-    f.sig.ret = Object(builder.returns.clone());
-    f.minimum = params.len();
-    f.variadic = false;
-    f.sig.implicit_args = false;
-    f.sig.args = vec![Any; params.len()];
-    Some((qualify(pkg, name), f))
-}
-
 pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
-    let mut builders: BTreeMap<(&str, &str), &providers::FunctionBuilder> = BTreeMap::new();
     for (pkg, n) in root.module_items() {
-        if !builders.is_empty()
-            && n.kind() == "expression_statement"
-            && let Some(call) = n.first()
-            && let Some(builder) = builders.get(&(pkg, call.get("function")))
-            && !idx.contains_key(&qualify(pkg, call.get("function")))
-            && let Some((key, function)) = installed_function(path, pkg, call, builder)
-        {
-            idx.entry(key).or_insert(function);
-            continue;
-        }
         let mut insert = |key: String,
                           span: crate::Span,
                           ret: crate::types::Ty,
@@ -107,11 +61,6 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
         };
         if n.kind() == "use_statement" {
             let module = n.get("module");
-            if let Some(builder) = PROVIDERS.function_builders.get(module)
-                && extension::import_list(n).is_none()
-            {
-                builders.insert((pkg, builder.declaration.as_str()), builder);
-            }
             if module == "constant" {
                 if n.text().starts_with("use")
                     && let Some((name, f)) = literal_constant(path, n)

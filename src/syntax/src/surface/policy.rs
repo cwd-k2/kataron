@@ -11,7 +11,7 @@ struct Policy {
     hash_operands: BTreeSet<&'static str>,
 }
 static POLICY: LazyLock<Policy> = LazyLock::new(|| {
-    let source = include_str!("../../../../ext/syntax/Kataron/Perl/Syntax.pm");
+    let source = include_str!("../../../../ext/syntax/Kataron/Perl/Syntax.pt");
     let mut policy = Policy::default();
     for rule in crate::literal_rules::collect(source).expect("syntax policy") {
         assert!(rule.body.is_empty());

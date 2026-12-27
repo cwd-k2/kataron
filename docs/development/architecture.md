@@ -10,7 +10,7 @@ The Rust library is the only static checker. The Perl distribution links the sha
 
 ## Integration boundaries
 
-Use `Kataron::Provider::<Name>` for trusted rule generators and `Kataron::Adapter::<Name>` for conversions the application actually calls. Keep both in Kataron's namespace. Use the same stable integration name in both families when they refer to the same library. `TypeTiny` is the existing short name for Type::Tiny. Spell upstream package names exactly in import observations. Avoid automatic removal of namespace separators and avoid adapters that perform no conversion.
+Use `Kataron::Provider::<Name>` for static rule modules and `Kataron::Adapter::<Name>` for conversions the application actually calls. Keep both in Kataron's namespace. Use the same stable integration name in both families when they refer to the same library. `TypeTiny` is the existing short name for Type::Tiny. Spell upstream package names exactly in import observations. Avoid automatic removal of namespace separators and avoid adapters that perform no conversion.
 
 Editor integration belongs in the LSP capability negotiation and the client. An external checker owns its own process, configuration, diagnostics and suppressions. The optional [companion check](https://github.com/cwd-k2/kataron/blob/main/tools/lib/Kataron/Dev/Companion.pm) exercises Perl Navigator, Perl::Critic and perltidy outside production code.
 
@@ -117,11 +117,26 @@ Use [external declarations](../reference/extensions.md) for public signatures an
 
 The syntax crate reads literal import and operand facts from `ext/syntax/` before building the semantic tree. The analyzer reads public names from the bundled prelude before resolving signature types. Neither step depends on the final call table. See [the audit and revised data flow](../reviews/builtin-resolution-ja.md).
 
-The [Perl standard library](../reference/perl-builtins.md) owns builtin signatures, effect rows, field tables and ordered programs composed with `add_rule`. The loader checks each program against its declaration before use. The analyzer records the resolved plan at the call site so branch analysis can reuse its evidence. The models crate embeds the sources. Analysis lowers them once and applies the selected operations to live argument and storage facts. The CLI and language server share this table.
+The [Perl standard library](../reference/perl-builtins.md) owns builtin signatures, effect rows, field tables and ordered programs declared as static `Rule` values. The loader checks each program against its declaration before use. The analyzer records the resolved plan at the call site so branch analysis can reuse its evidence. The models crate embeds the sources. Analysis lowers them once and applies the selected operations to live argument and storage facts. The CLI and language server share this table.
 
-[Type operators](../reference/type-operators.md) use package-scoped Perl imports. `Kataron::Rules::For` maps a target and positional evidence to a result, and `Kataron::TypeLibrary` publishes reusable operations. Explicit generation evaluates Perl bodies on symbolic operands and records references to previously published operations. The checker uses literal function builders and uniform callback input models to analyze providers without executing them. The standard library and project manifests share a bounded checker and evaluator. Only the trusted call plan has access to storage and control flow. Project operators are local to their manifest and cannot contribute evidence for runtime check elision.
+[Static functions](../reference/type-operators.md) share a bounded reduction engine. The standard library loads its embedded modules in an empty environment. Project modules import these definitions by name and have no authority to modify the embedded call plans or waive runtime checks.
 
-The optional `ext/lib/` collection follows the same discovery rules as other `.pt` files. Only `kataron-models` embeds the manifests under `ext/models/`. They describe call defaults, special behavior, callbacks, projections and literal class builders. Analysis applies these facts to concrete expressions and gives explicit source signatures precedence. Model data cannot supply runtime proofs. The CLI is the only Rust adapter that executes a trusted generator.
+```mermaid
+flowchart TD
+    A["Inline definitions and .pt modules"] --> B["Lexical and package bindings"]
+    C["Embedded Meta definitions"] --> B
+    B --> D["Typed static functions"]
+    B --> E["Rules and goals"]
+    F["Perl source observations"] --> G["Local rule database"]
+    E --> G
+    G --> H["Result application"]
+    D --> H
+    G --> I["Proof replay"]
+    H --> J["Shared analysis report"]
+    I --> J
+```
+
+The optional `ext/lib/` collection follows the same discovery rules as other `.pt` files. Only `kataron-models` embeds the manifests under `ext/models/`. They describe call defaults, special behavior, callbacks, projections and literal class builders. Analysis applies these facts to concrete expressions and gives explicit source signatures precedence. Model data cannot supply runtime proofs.
 
 ## Module ownership
 
@@ -163,7 +178,7 @@ Rust parses all source contracts, including those used by native execution. A te
 
 ### Optional object integration
 
-`src/analysis/src/rules/observations.rs` collects package-local imports and literal expression shapes. `rules/project.rs` binds validated conclusions in the declaring package. The Perl modules under `perl/lib/Kataron/Provider/` produce portable rules from a trusted build. Project mappings stay in the generator. The shared attribute model is independent of the Moo and Mouse registrations. `Kataron::Provider::TypeTiny` links imported constraints to the selected attribute rules. At runtime, `Kataron::Adapter::TypeTiny` supplies predicates and `Kataron::Adapter::Mouse` wraps them for Mouse. Moo accepts Type::Tiny directly. The default loader has no dependency on providers, adapters or frameworks. See the [integration review](../audit/objects.md).
+`src/analysis/src/rules/observations.rs` collects package-local imports and literal expression shapes. `rules/project.rs` binds validated conclusions in the declaring package. The static modules under `ext/stdlib/Kataron/Provider/` supply explicit rule sets. Project mappings stay in project sources. The shared attribute model is independent of the Moo and Mouse registrations. `Kataron::Provider::TypeTiny` links imported constraints to the selected attribute rules. At runtime, `Kataron::Adapter::TypeTiny` supplies predicates and `Kataron::Adapter::Mouse` wraps them for Mouse. Moo accepts Type::Tiny directly. The default loader has no dependency on providers, adapters or frameworks. See the [integration review](../audit/objects.md).
 
 ### Runtime descriptor ownership
 

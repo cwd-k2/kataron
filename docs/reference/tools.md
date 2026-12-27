@@ -30,7 +30,7 @@ Use `-` for standard input with `check`, `run`, `emit`, `fmt` and `materialize`.
 - `--verbose` includes unverified expressions. `--strict` makes each such diagnostic an error. Exit status 0 means no reported errors, 1 means diagnostics failed the check, 2 means a usage or I/O failure.
 - `--json` emits a single object with root, files, errors, unchecked and diagnostics. Lines and columns start at one. Columns count UTF-16 code units. End positions are exclusive.
 
-The [rule provider guide](../rules/providers.md) covers compile-time registration, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](../development/phases.md) for staging and [proofs](../rules/providers.md#proofs-and-trust) for `kataron prove` and `kataron verify`.
+The [rule provider guide](../rules/providers.md) covers static modules, `--rules FILE`, `--no-project-rules` and editor synchronization. See [compilation and inference](../development/phases.md) for staging and [proofs](../rules/providers.md#proofs-and-trust) for `kataron prove` and `kataron verify`.
 
 ## Gradual adoption
 
@@ -203,4 +203,4 @@ The server supports `textDocument/semanticTokens/full` and `textDocument/semanti
 
 The analyzer reads literal declarations, qualified names and simple qw imports. Supply the files that define the types you consume. Dynamic dispatch, prototypes, operator overloading, list flattening, alias mutation, regex captures and complex loops have partial coverage. A clean report covers only the checks the analyzer can express. Run Perl syntax checks and application tests separately.
 
-When switching a checkout to Kataron, rebuild the executable and editor bundle, update module imports and regenerate the example manifest `example/extension/kataron.rules.json` with `perl tools/bin/kataron-dev rules`. The installed commands, environment variable and watched file all use the Kataron name.
+Rebuild the executable and editor bundle after updating a checkout. The sample rule module can be loaded directly with `--rules example/extension/kataron.rules.pt`.

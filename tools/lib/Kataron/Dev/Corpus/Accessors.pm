@@ -18,7 +18,7 @@ sub exercise ($options, $case, $scenario) {
     my $rules = "$root/kataron.rules.json";
     my $binary = $options->{binary};
     my $plain = check($binary, $files);
-    checked($^X, '-Iperl/lib', 'tools/bench/corpus/accessors.pl', $rules);
+    write_file($rules, read_file('tools/bench/corpus/accessors.pt'));
     my @edits;
     my $declarations = coverage($plain);
     my $apply = sub ($file, $source, $expected) {

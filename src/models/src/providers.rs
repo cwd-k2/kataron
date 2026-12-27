@@ -34,16 +34,7 @@ pub struct Attributes {
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct FunctionBuilder {
-    pub declaration: String,
-    pub name: usize,
-    pub parameters: usize,
-    pub returns: String,
-}
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Providers {
-    pub function_builders: BTreeMap<String, FunctionBuilder>,
     /// Literal arguments configure these providers without naming exports.
     pub configured_defaults: std::collections::BTreeSet<String>,
     pub attributes: BTreeMap<String, Attributes>,

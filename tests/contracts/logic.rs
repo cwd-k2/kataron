@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::{fs, process::Command};
 
 fn project() -> Rules {
-    Rules::parse([include_bytes!("../../example/extension/kataron.rules.json").as_slice()]).unwrap()
+    Rules::parse([include_bytes!("../../tests/fixtures/rules/example.json").as_slice()]).unwrap()
 }
 fn theory(rules: Value, goals: Value) -> Result<Rules, String> {
     let s = json!({"version":2,"rules":rules,"goals":goals}).to_string();

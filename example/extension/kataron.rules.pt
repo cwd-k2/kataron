@@ -1,0 +1,88 @@
+package Local::Model;
+use Kataron::Provider::Moo ();
+use Kataron::Provider::Mouse ();
+use Kataron::Provider::TypeTiny ();
+
+def Direct: Rule = rule(['path', '?x', '?y'],
+    ['edge', '?x', '?y']);
+def Extend: Rule = rule(['path', '?x', '?z'],
+    ['path', '?x', '?y'],
+    ['edge', '?y', '?z']);
+def Parse: Rule = rule(['edge', 'source', 'tree']);
+def Resolve: Rule = rule(['edge', 'tree', 'index']);
+def audit_remote: Rule = rule('audit/remote', ['emits', 'Audit'],
+    ['emits', 'Network']);
+def base: Rule = rule(['leaf', '?x', '?x'],
+    ['scalar_type', '?x']);
+def cache_offline: Rule = rule('cache/offline', ['Cacheable', ['effects', '?labels']],
+    ['want', ['Cacheable', ['effects', '?labels']]],
+    ['Offline', ['effects', '?labels']]);
+def descend: Rule = rule(['need', '?x'],
+    ['need', ['array', '?x']]);
+def effect_Audit: Rule = rule('effect Audit', ['effect', 'Audit']);
+def effect_Network: Rule = rule('effect Network', ['effect', 'Network']);
+def nested_example: Rule = rule('nested example', ['need', ['array', ['array', 'Int']]]);
+def network_Moo: Rule = rule('network/Moo', ['object_constraint', 'Moo', ['apply', 'moo_isa', ['str', 'Port']], 'Port'],
+    ['object_candidate', 'Moo', ['apply', 'moo_isa', ['str', 'Port']]],
+    ['use', 'NetworkTypes']);
+def network_Mouse: Rule = rule('network/Mouse', ['object_constraint', 'Mouse', ['apply', 'mouse_isa', ['str', 'Port']], 'Port'],
+    ['object_candidate', 'Mouse', ['apply', 'mouse_isa', ['str', 'Port']]],
+    ['use', 'NetworkTypes']);
+def nullable_leaf: Rule = rule('nullable leaf', ['result', ['maybe', '?t']],
+    ['call', 'Local::Nested::first_leaf'],
+    ['arity', '1'],
+    ['type', '0', '?shape'],
+    ['leaf', '?shape', '?t']);
+def offline_audit: Rule = rule('offline/audit', ['Offline', ['effects', ['Audit']]]);
+def offline_pure: Rule = rule('offline/pure', ['Offline', ['effects', []]]);
+def offline_request: Rule = rule('offline/request', ['want', ['Offline', ['effects', '?labels']]],
+    ['want', ['Cacheable', ['effects', '?labels']]]);
+def order_quantity: Rule = rule('order/quantity', ['object_input', 'Moo', ['apply', 'quantity_input'], 'Int', 'Int | Str'],
+    ['imported', 'Local::Quantity', 'quantity_input']);
+def print_Int: Rule = rule('print/Int', ['Printable', 'Int']);
+def print_Str: Rule = rule('print/Str', ['Printable', 'Str']);
+def print_array: Rule = rule('print/array', ['Printable', ['array', '?item']],
+    ['want', ['Printable', ['array', '?item']]],
+    ['Printable', '?item']);
+def print_request: Rule = rule('print/request', ['want', ['Printable', '?item']],
+    ['want', ['Printable', ['array', '?item']]]);
+def recognize_first_leaf: Rule = rule('recognize first_leaf', ['recognize'],
+    ['call', 'Local::Nested::first_leaf']);
+def request_shape: Rule = rule('request shape', ['need', '?shape'],
+    ['call', 'Local::Nested::first_leaf'],
+    ['type', '0', '?shape']);
+def scalar_Bool: Rule = rule('scalar/Bool', ['scalar_type', 'Bool']);
+def scalar_Int: Rule = rule('scalar/Int', ['scalar_type', 'Int']);
+def scalar_Num: Rule = rule('scalar/Num', ['scalar_type', 'Num']);
+def scalar_Str: Rule = rule('scalar/Str', ['scalar_type', 'Str']);
+def service_default: Rule = rule('service/default', ['fallback', 'Service', '[Network | Audit](Str) -> Int'],
+    ['call', 'Service::lookup']);
+def service_mode_cached: Rule = rule('service/mode/cached', ['signature', 'Service', '[Pure](Str) -> Int'],
+    ['call', 'Service::lookup'],
+    ['literal', '0', 'cached']);
+def service_mode_remote: Rule = rule('service/mode/remote', ['signature', 'Service', '[Pure](Str) -> Int'],
+    ['call', 'Service::lookup'],
+    ['literal', '0', 'remote']);
+def service_remote: Rule = rule('service/remote', ['emits', 'Network'],
+    ['call', 'Service::lookup'],
+    ['literal', '0', 'remote']);
+def settings_count: Rule = rule('settings/count', ['alias', 'Local::Settings', 'Count', 'Int']);
+def settings_first: Rule = rule('settings/first', ['signature', 'Local::Settings', '<T: Type>[Pure](ArrayRef<T>) -> T | Undef'],
+    ['call', 'Local::Settings::first']);
+def settings_host: Rule = rule('settings/host', ['signature', 'Local::Settings', '[Pure](Str) -> Str'],
+    ['call', 'Local::Settings::setting'],
+    ['literal', '0', 'host']);
+def settings_port: Rule = rule('settings/port', ['signature', 'Local::Settings', '[Pure](Str) -> Count'],
+    ['call', 'Local::Settings::setting'],
+    ['literal', '0', 'port']);
+def settings_recognize: Rule = rule('settings/recognize', ['recognize'],
+    ['call', 'Local::Settings::setting']);
+def standard_Int: Rule = rule('standard/Int', ['tiny_export', 'Types::Standard', 'Int', 'Int']);
+def standard_Num: Rule = rule('standard/Num', ['tiny_export', 'Types::Standard', 'Num', 'Num']);
+def standard_Str: Rule = rule('standard/Str', ['tiny_export', 'Types::Standard', 'Str', 'Str']);
+def standard_Undef: Rule = rule('standard/Undef', ['tiny_export', 'Types::Standard', 'Undef', 'Undef']);
+def step: Rule = rule(['leaf', ['array', '?x'], '?y'],
+    ['need', ['array', '?x']],
+    ['leaf', '?x', '?y']);
+def goal_1: Goal = goal(['leaf', ['array', ['array', 'Int']], 'Int']);
+def goal_2: Goal = goal(['path', 'source', 'index']);

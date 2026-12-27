@@ -1,54 +1,54 @@
-# Writing analysis rules in Perl
+# Writing analysis rules in Kataron
 
-This page describes the current API. The [static language design](../decisions/static-language-ja.md) and [notation proposal](../decisions/notation-ja.md) describe the planned migration.
-
-A trusted provider builds a finite collection of facts, rules and goals. Static tools consume the saved manifest as data. Use [inline declarations](../reference/constraints.md#from-instances-to-clauses) for a proposition that fits directly into the type system.
+A static module can define facts, rules, proof goals and pure operations.
+Include the module in the workspace or pass it explicitly with `--rules`.
+Literal declarations can also live alongside Perl in a `.pm` or `.pl`.
+Kataron never loads the target Perl package during analysis.
 
 ## A complete theory
 
-```perl
-use v5.40;
-use Kataron::Rules qw(add_fact add_rule add_goal write_rules);
-
-BEGIN {
-    add_fact 'Parse', [edge => 'source', 'tree'];
-    add_fact 'Resolve', [edge => 'tree', 'index'];
-    add_rule 'Direct', [path => '?x', '?y'], [edge => '?x', '?y'];
-    add_rule 'Extend', [path => '?x', '?z'], [path => '?x', '?y'], [edge => '?y', '?z'];
-    add_goal [path => 'source', 'index'];
-}
-write_rules();
+```kataron
+package Travel;
+def Parse: Rule = rule(['edge', 'source', 'tree']);
+def Resolve: Rule = rule(['edge', 'tree', 'index']);
+def Direct: Rule = rule(['path', '?x', '?y'], ['edge', '?x', '?y']);
+def Extend: Rule = rule(['path', '?x', '?z'],
+    ['path', '?x', '?y'], ['edge', '?y', '?z']);
+def Reach: Goal = goal(['path', 'source', 'index']);
 ```
 
-Run the provider with `perl -Iperl/lib` from a checkout or with the Perl modules installed. The first edge yields a direct path. The second extends it. Removing the second edge leaves the requested goal unproved.
-
-In the underlying Perl API a judgment is a nonempty list beginning with a fixed relation name. Terms are strings or nested lists. Perl converts numbers to strings. In patterns a string starting with a question mark followed by more characters is a variable, scoped to one clause. Repetition requires structural equality. Every conclusion variable must occur in a premise. Facts and goals must be ground. Names are global across providers, so prefix reusable rules and private relations. Identical clauses with the same name coalesce. Conflicting definitions fail.
-
-The engine derives consequences of positive Horn clauses until no new judgment is found. Conjunction is a list of premises. Multiple clauses can produce the same conclusion. A recursive cycle without a seed proves nothing. Absence of evidence does not imply falsity. Arbitrary Perl computation is available while building clauses. During analysis the portable operations are matching, joining premises, constructing terms, recursion and deduplication. There is no negation, cut or arbitrary executable callback in the manifest.
+Each bracketed list represents a relation and its arguments. The first
+list of a rule is its conclusion. Subsequent lists are premises in order.
+A rule with no premises is a fact. Atoms are single-quoted strings without
+escapes. A leading `?` introduces a logic variable. Each variable in the
+conclusion must be bound by a premise. A goal must be ground. Rule names
+identify proof steps. Give a stable explicit label as the first argument
+of `rule` when multiple packages might otherwise reuse a name.
 
 ## Recursive type inference
 
-The provider in `example/extension/Local/Leaves.pm` restricts recursive construction to shapes demanded by the input. Its central rules are as follows.
+The [example theory](https://github.com/cwd-k2/kataron/blob/main/example/extension/kataron.rules.pt)
+restricts recursive construction to shapes demanded by a client. For example,
+`def descend: Rule = rule(['need', '?x'], ['need', ['array', '?x']]);`
+projects the next shape. Demands and conclusions are ordinary relations.
 
-```perl
-use Kataron::Rules qw(add_fact add_rule);
-BEGIN {
-    add_fact "scalar/$_", [scalar_type => $_] for qw(Int Str Num Bool);
-    add_rule 'descend', [need => '?x'], [need => [array => '?x']];
-    add_rule 'base', [leaf => '?x', '?x'], [scalar_type => '?x'];
-    add_rule 'step', [leaf => [array => '?x'], '?y'],
-        [need => [array => '?x']], [leaf => '?x', '?y'];
-}
-UNITCHECK {
-    my $call = [call => 'Local::Nested::first_leaf'];
-    add_rule 'recognize first_leaf', ['recognize'], $call;
-    add_rule 'request shape', [need => '?shape'], $call, [type => 0, '?shape'];
-    add_rule 'nullable leaf', [result => [maybe => '?t']],
-        $call, [arity => 1], [type => 0, '?shape'], [leaf => '?shape', '?t'];
-}
+For computations on types, define a pure function and reference its
+qualified name from the result. The following provider requires a fixed
+argument count and a literal integer index.
+
+```kataron
+package Local::Types;
+use Kataron::Meta::Seq qw(at);
+use Kataron::Meta::Type qw(nullable);
+def item($xs: Seq<Type>, $i: Int): Type = nullable(at($xs, $i));
+def item_result: Rule = rule(
+    ['result', ['apply', 'Local::Types::item', '?xs', '?i']],
+    ['call', 'Local::at'], ['arity', '2'],
+    ['type', '0', '?xs'], ['integer', '1', '?i']);
 ```
 
-The provider defines the meaning of `leaf`. Its final clause connects that relation to a function result. It infers `Int | Undef` for `[[42]]` and `Str | Undef` for `[[['ok']]]`. The union accounts for empty arrays. Omitting the demand premise from step would generate deeper arrays forever.
+See [type operators](../reference/type-operators.md) for finite sequences,
+unknown lengths and records.
 
 ## Source interface
 
@@ -78,50 +78,37 @@ Each local analysis starts from the closed theory and observations for just one 
 
 Type outputs allow type-expression strings and structured terms `[array,T]`, `[hash,T]`, `[named,package]`, `[instance,package]`, `[union,T,...]` and `[maybe,T]`. Observations can also include `[data,package,arg,...]` (a vacant variant slot is `_`), `[refined,name,base]`, `[record,[key,T,mode],...]` and opaque function or variable types. Distinct competing results or selected signatures are errors. Use a source premise to scope each site-specific output. New effect labels and their inference rules use the existing interface. New kinds of source observation require changes in Rust. Project relations can be defined freely.
 
-Express static aliases with `add_fact 'count', [alias => 'Settings', 'Count', 'Int']`. Use `add_rule 'port', [signature => 'Settings', '[Pure](Str) -> Count'], [call => 'Settings::get'], [literal => 0, 'port']` for literal dispatch. Explicit source annotations take priority. See `example/extension/Local/Rules.pm`.
-
-Use `[instance,package]` to describe an object returned by a factory. A `[named,package]` term denotes a named type. A declaration in that same package can resolve its own name to the local receiver type. A class call from a different package needs the explicit instance term.
+Explicit source annotations take priority. Use `['instance', 'Cart']` to
+describe an object returned by a factory. A named type and an instance
+remain distinct.
 
 ## Framework adapters
 
-Load `Kataron::Provider::Moo` or `Kataron::Provider::Mouse` in the trusted generator. Each enables its own framework and reuses `Kataron::Provider::Attributes` for constructor parameters and accessors. The existing `Kataron::Provider::Objects` bundle enables both. Add `Kataron::Provider::TypeTiny` for Type::Tiny validator expressions. Generating rules does not require any of the frameworks or runtime adapters. The example project in `example/extension/Local/Objects.pm` supplies mappings and conversion assumptions.
+Select the required modules in the static provider.
 
-```perl
-use Kataron::Rules qw(add_fact add_rule);
+```kataron
+package Application::Model;
 use Kataron::Provider::Moo ();
 use Kataron::Provider::TypeTiny ();
-UNITCHECK {
-    add_fact 'warehouse/units', [tiny_export => 'Warehouse::Checks', 'Units', 'Int'];
-    add_rule 'warehouse/parse',
-        [object_input => 'Moo', [apply => 'parse_units'], 'Int', 'Int | Str'],
-        [imported => 'Warehouse::Checks', 'parse_units'];
-}
+def standard_int: Rule = rule(['tiny_export', 'Types::Standard', 'Int', 'Int']);
 ```
 
-This describes `use Warehouse::Checks qw(Units parse_units)` followed by `has units => (is => 'rw', isa => Units, coerce => parse_units(), required => 1)`. The converter accepts strings or integers and the validator checks the resulting integer. The generator author is responsible for testing these assumptions. Unregistered converters leave the declaration unchecked. A different DSL can produce a named argument without any accessor.
-
-```perl
-use Kataron::Rules qw(add_rule);
-UNITCHECK {
-    add_rule 'schema/count', [parameter => 'build', '?key', 'Int', 'required', [named => '?p'], 0],
-        [use => 'Schema'], [declaration => '?p', 'column'],
-        [arg => 0, [str => '?key']], [pairs => 1, [[kind => [str => 'whole']]]];
-}
-```
-
-Here `column count => (kind => 'whole')` in a consumer of Schema describes a required Int argument to build. Load this provider in the manifest build script. Include the consumer module in the workspace or pass its directory with `--root`. See [runtime adapters](../reference/extensions.md#object-systems) for value validation.
+Moo and Mouse share the Attributes module. Each enables its own framework.
+Import both providers when both are needed. TypeTiny links literal imports
+to validator mappings supplied by the project. These mappings are trusted
+assumptions. Review accepted values before enabling them. Runtime adapters
+remain Perl modules and are independent of these static imports.
 
 ## Proofs and trust
 
 ```sh
-cargo build --locked
-perl tools/bin/kataron-dev rules
-target/debug/kataron prove --rules example/extension/kataron.rules.json > target/proof.json
-target/debug/kataron verify --rules example/extension/kataron.rules.json target/proof.json
-target/debug/kataron check --strict --rules example/extension/kataron.rules.json example
+target/debug/kataron prove --rules example/extension/kataron.rules.pt > target/proof.json
+target/debug/kataron verify --rules example/extension/kataron.rules.pt target/proof.json
+target/debug/kataron check --strict --rules example/extension/kataron.rules.pt example
 ```
 
-The generator writes only `example/extension/kataron.rules.json`. Open that directory as the editor workspace for automatic loading. Its goals cover reachability and a nested array. Normal checking also requires all declared goals. Each JSON certificate has a goal and an ordered list of steps. Each step contains its judgment, a rule name and zero-based premise indices into earlier steps. Facts have an empty list of premises. The last judgment must equal the goal.
+The theory contains two goals. Each certificate records an ordered list
+of judgments, rule names and indices of earlier premises.
 
 Replay loads the supplied theory and reconstructs each substitution from cited premises without searching for a proof. It rejects forward references, fabricated inputs, incorrect conclusions and missing or duplicated goals. A finite witness can verify even if unrelated recursive clauses exhaust the search budget. Source-dependent conclusions are replayed internally with the current observations. Passing source paths selects [source proofs](../reference/constraints.md#checking-certificates). Uppercase project queries also receive a local `[want, goal]` input during generation and replay.
 
@@ -129,34 +116,31 @@ A certificate establishes derivability under the supplied axioms and clauses. A 
 
 ## Distribution and limits
 
-Version 2 JSON contains `version`, `rules` and optional `goals`. Each rule has `name`, `head` and `body`. Build scripts load providers with `use` and call `write_rules()` to atomically replace kataron.rules.json. Regenerate after editing providers. Only run trusted scripts.
-
-| Consumer | Input |
-| --- | --- |
-| kataron check | Current directory's kataron.rules.json plus repeatable `--rules FILE`. Pass `--no-project-rules` to suppress automatic loading. |
-| kataron lsp | Workspace root's kataron.rules.json. Send workspace/didChangeWatchedFiles or restart after rebuilding. VS Code watches this file. |
+The CLI and editor include static modules in the source roots they scan.
+Pass all project dependencies to `--rules` when loading a separate theory.
+The reader resolves bundled Meta and Provider imports without running Perl.
+A version 2 JSON theory is accepted as a distribution cache. The CLI and Perl filter first look for `kataron.rules.pt` at the project
+root. The editor checks it as a source module, including unsaved changes.
+A root `kataron.rules.json` is a fallback when that module is absent.
+Pass `--no-project-rules` to disable automatic discovery in the CLI.
+Explicitly selected source directories still include their static modules.
 
 Replacement invalidates the workspace including open buffers. Removal clears the model. Invalid manifests produce InvalidRules in the editor and exit status 2 in the CLI. The combined manifest limit is 1 MiB. Each solve allows 4,096 rows and 100,000 rule and join checks. Each clause has at most 16 premises. Judgments allow 32 entries including the relation, nesting depth 24 and 8,192 total nodes plus string bytes. Exceeding a limit is an error. Proof files for replay are limited to 16 MiB.
 
 ## Project-specific attribute helpers
 
-A project can describe a helper installed by a factory without loading the factory. Register it during rule generation and supply a separate interpretation of each supported validator.
+Specify a declaration, the framework import and the exact option shape.
+A helper can then reuse a reviewed attribute profile. This example requires
+an explicit literal label and an `isa` argument.
 
-```perl
-use v5.40;
-use Kataron::Rules qw(add_rule write_rules);
+```kataron
+package Project;
 use Kataron::Provider::Attributes ();
-
-UNITCHECK {
-    Kataron::Provider::Attributes::attribute_helper('Cart', 'My::DSL', 'option', 'rw', 'label');
-    add_rule 'cart/ints', [object_constraint => 'My::DSL', [str => 'Ints'], [array => 'Int']],
-        [object_candidate => 'My::DSL', [str => 'Ints']];
-    add_rule 'cart/current', [result => [instance => 'Cart']],
-        [class_call => 'Cart', 'current', 0];
-}
-write_rules();
+def rw: Rule = rule(
+    ['object_options', 'Cart', '?name', 'My::DSL', '?constraint', 'object/rw/optional', 'identity'],
+    ['declaration', 'Cart', 'option'], ['use', 'My::DSL'], ['arg', '0', ['str', '?name']],
+    ['pairs', '1', [['isa', '?constraint'], ['label', ['str', '?label']]]]);
 ```
 
-This profile accepts `option ids => (label => 'ids', isa => 'Ints')` in `Cart` after `use My::DSL`. The first four arguments are the owning package, framework, helper name and mode (`ro` or `rw`). Each remaining argument names a mandatory literal string option assumed to have no bearing on storage or validation. Keys may appear in any order. Additional, duplicate or computed options cannot establish a binding. The generated optional constructor parameter and nullable reader share the existing object profile. Only `rw` accepts a write. Register a helper only when these assumptions describe its real behavior.
-
-The last rule supplies the successful result of `Cart->current()`. The checker retains the source's argument checks and effects. It consults this observation only for a literal class receiver with an unresolved return after local specialization, outside recursion and catalog overrides. An explicit signature, a scalar receiver, a call to `Cart::current()` or an unresolved list length cannot select that result. Conflicting results produce `InvalidDerivation`. A project that makes no such assumption can omit this rule. The [writer review](../audit/objects.md#generated-writers-and-mapped-elements) records where the two kinds of evidence were necessary.
+Duplicate keys, added keys and computed labels cannot establish this
+binding. Supply a separate rule for each supported validator.

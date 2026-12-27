@@ -2,15 +2,6 @@
 use super::{Document, Reports, Snapshot, is_interface, same_source};
 use std::{borrow::Cow, collections::BTreeMap};
 
-mod validate;
-
-/// Syntax and declaration surface only. Imports are linked by the workspace.
-pub fn validate_interface(doc: &Document) -> crate::Report {
-    let mut report = crate::Report::default();
-    validate::validate(doc, &mut report);
-    report
-}
-
 type Documents = BTreeMap<String, Document>;
 
 // Preserve the original buffer and offsets for the editor. Only an invalid
@@ -39,7 +30,7 @@ pub(super) fn validated<'a>(
             continue;
         }
         let out = reports.entry(path.clone()).or_default();
-        validate::validate(doc, out);
+        crate::extension::validate(doc, out);
         if !out.issues.is_empty() {
             view.to_mut()
                 .insert(path.clone(), Document::new(String::new()));

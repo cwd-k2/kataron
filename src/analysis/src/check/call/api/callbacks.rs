@@ -35,18 +35,6 @@ impl Check<'_> {
             }
         }
     }
-    pub(in crate::check::call) fn uniform_inputs(
-        &mut self,
-        position: usize,
-        class: &str,
-        nodes: &[Expr<'_>],
-    ) {
-        if let Some(node) = callback_at(position, nodes) {
-            let inputs = vec![Object(class.into()); index::params(node).len()];
-            self.body.callback.inputs.insert(node.span().start, inputs);
-        }
-    }
-
     fn stage_inputs(&mut self, spec: &Callback, owner: Option<&str>, nodes: &[Expr<'_>]) {
         let Some(node) = callback_at(spec.position, nodes) else {
             return;

@@ -1,8 +1,11 @@
 //! Read-only interfaces to local type providers. Resolve dependencies from
 //! literal declarations. Loading a project never invokes Perl's import().
+mod validate;
 use crate::{Document, Report, Symbol, index, signature, syntax::Expr, types::Names};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock};
+pub(crate) use validate::validate;
+pub use validate::validate_interface;
 
 #[derive(Default)]
 pub(crate) struct Library {

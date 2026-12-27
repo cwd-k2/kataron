@@ -161,19 +161,10 @@ impl Check<'_> {
         // imported aliases. A workspace declaration or provider wins.
         if kind == Kind::Function
             && let Some(spec) = plan.key.as_deref().and_then(crate::stdlib::module)
+            && plan.is_open()
+            && plan.interface.is_none()
         {
-            let standard = plan.is_open() && plan.interface.is_none();
-            // A matching .pt declaration can also be open in the workspace.
-            // Preserve callback context without replacing a source signature.
-            if let Some((position, class)) = spec.plan.callback_inputs
-                && (standard
-                    || plan.annotated && plan.target.signature().is_some_and(|s| s.sig == spec.sig))
-            {
-                self.uniform_inputs(position, class, nodes);
-            }
-            if standard {
-                return self.standard_call(n, spec, nodes);
-            }
+            return self.standard_call(n, spec, nodes);
         }
         if direct && plan.is_open() {
             if kind == Kind::Function

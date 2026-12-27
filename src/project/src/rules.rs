@@ -1,6 +1,18 @@
-//! Bounded manifest reads. Replay does not run proof search.
+//! Bounded static module and cache reads. Replay does not run proof search.
 use kataron::rules::{LIMIT, Proof, Rules};
 use std::{fs, io::Read, path::Path};
+pub const MODULE: &str = "kataron.rules.pt";
+
+pub fn discover(base: &Path) -> Result<Option<std::path::PathBuf>, String> {
+    for name in [MODULE, MANIFEST] {
+        let file = base.join(name);
+        if file.try_exists().map_err(|e| e.to_string())? {
+            return Ok(Some(file));
+        }
+    }
+    Ok(None)
+}
+
 pub const MANIFEST: &str = "kataron.rules.json";
 
 pub fn load(paths: &[&Path]) -> Result<Rules, String> {

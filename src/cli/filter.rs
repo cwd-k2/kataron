@@ -2,13 +2,12 @@
 //! module loading and phase order. The checker reads providers as data only.
 use kataron::{Workspace, source::module_name};
 use kataron_emit::{Backend, Filter, Mode};
-use kataron_project::{PerlPath, rules::MANIFEST};
+use kataron_project::{PerlPath, rules};
 pub(super) fn run(args: Vec<String>) -> Result<u8, String> {
     let src = std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?;
     let mut ws = Workspace::default();
-    let manifest = std::path::Path::new(MANIFEST);
-    if manifest.is_file() {
-        ws.set_rules(kataron_project::rules::load(&[manifest])?);
+    if let Some(manifest) = rules::discover(std::path::Path::new("."))? {
+        ws.set_rules(rules::load(&[&manifest])?);
     }
     let [file, pkg, line, unit, mode, backend, marker, inc @ ..] = args.as_slice() else {
         return Err("invalid filter request".into());

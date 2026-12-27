@@ -1,0 +1,10 @@
+package Kataron::Provider::Mouse;
+use Kataron::Provider::Attributes ();
+
+def object_framework_Mouse: Rule = rule('object/framework/Mouse', ['object_framework', 'Mouse']);
+def object_mouse_Int: Rule = rule('object/mouse/Int', ['object_constraint', 'Mouse', ['str', 'Int'], 'Int'],
+    ['object_candidate', 'Mouse', ['str', 'Int']]);
+def object_mouse_Num: Rule = rule('object/mouse/Num', ['object_constraint', 'Mouse', ['str', 'Num'], 'Num'],
+    ['object_candidate', 'Mouse', ['str', 'Num']]);
+def object_mouse_Str: Rule = rule('object/mouse/Str', ['object_constraint', 'Mouse', ['str', 'Str'], 'Str'],
+    ['object_candidate', 'Mouse', ['str', 'Str']]);

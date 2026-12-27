@@ -51,12 +51,12 @@ Kataron が提供する連携は `Kataron::` の下に置きます。名前の�
 | `Kataron::Provider::Attributes` | 属性宣言からコンストラクタ引数とアクセサの規則を作る共通処理 |
 | `Kataron::Provider::Moo` | Moo の `has` を規則生成の対象にする |
 | `Kataron::Provider::Mouse` | Mouse の `has` と組み込み制約の対応を登録する |
-| `Kataron::Provider::Objects` | Moo と Mouse を両方使う既存の生成スクリプト向けの一括指定 |
+| Moo と Mouse の併用 | 両方の静的プロバイダを明示的に読み込む |
 | `Kataron::Provider::TypeTiny` | 明示的に import した型や、プロジェクトが宣言した型の対応を解釈する |
 | `Kataron::Adapter::TypeTiny` | `kataron_type` で基本型を Type::Tiny の制約にし、`tiny_check` で既存の制約を呼ぶ |
 | `Kataron::Adapter::Mouse` | `mouse_type` で Type::Tiny の検査だけを Mouse の制約に渡す |
 
-**Provider** は信頼済みの規則生成スクリプトで使います。Moo だけなら `use Kataron::Provider::Moo ();` を選べます。対象のフレームワークをロードせずに JSON を生成し、CLI と LSP は生成されたデータを読みます。実行時に検査が通ったという事実だけで任意の型同士を静的に同一視することはできません。
+**Provider** は静的モジュールから読み込みます。Moo だけなら `use Kataron::Provider::Moo ();` を指定します。フレームワークを実行せずに CLI と LSP が同じ規則を検査します。実行時検査の省略には実装に対応する証拠が必要です。
 
 **Adapter** は実行時に必要な変換を提供します。Moo は Type::Tiny オブジェクトをそのまま受け取れるため、同じ値を返すだけの `Kataron::Adapter::Moo` は設けていません。`Moo::Kataron` という名前は Moo 側が提供する機能に見え、Kataron の他の連携も探しにくくなります。
 

@@ -14,7 +14,7 @@ fn unsaved_library_and_accessor_are_shared_by_the_server() {
     fs::create_dir_all(&temp).unwrap();
     fs::write(
         temp.join("kataron.rules.json"),
-        include_bytes!("../../../example/extension/kataron.rules.json"),
+        include_bytes!("../../../tests/fixtures/rules/example.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&temp).unwrap().to_string();
@@ -91,9 +91,7 @@ fn watched_rules_recheck_an_unsaved_buffer_without_running_perl() {
     for (event, data, code) in [
         (
             1,
-            Some(include_str!(
-                "../../../example/extension/kataron.rules.json"
-            )),
+            Some(include_str!("../../../tests/fixtures/rules/example.json")),
             "",
         ),
         (
@@ -162,7 +160,7 @@ fn recursive_rules_update_hover_and_diagnostics_on_unsaved_edits() {
     fs::create_dir_all(&temp).unwrap();
     fs::write(
         temp.join("kataron.rules.json"),
-        include_bytes!("../../../example/extension/kataron.rules.json"),
+        include_bytes!("../../../tests/fixtures/rules/example.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&temp).unwrap().to_string();
@@ -286,7 +284,7 @@ fn editor_replaces_effect_evidence_on_unsaved_literal_change() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("kataron.rules.json"),
-        include_bytes!("../../../example/extension/kataron.rules.json"),
+        include_bytes!("../../../tests/fixtures/rules/example.json"),
     )
     .unwrap();
     let root = Url::from_directory_path(&dir).unwrap().to_string();
@@ -435,5 +433,45 @@ fn guarded_parameter_evidence_is_shared_by_cli_and_hover() {
             .to_string()
             .contains("guarded uses: ref eq ARRAY, signed decimal"),
         "{hover}"
+    );
+}
+
+#[test]
+fn static_rule_source_overrides_cache_and_follows_unsaved_edits() {
+    let dir = std::env::temp_dir().join(format!("kataron-pt-rules-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let model = dir.join("kataron.rules.pt");
+    let src = "package Project; def item: Rule = rule(['result','Int'], ['call','Shop::get']);";
+    fs::write(&model, src).unwrap();
+    fs::write(dir.join("kataron.rules.json"), "invalid stale cache").unwrap();
+    let root = Url::from_directory_path(&dir).unwrap().to_string();
+    let app = Url::from_file_path(dir.join("app.pl")).unwrap().to_string();
+    let rule = Url::from_file_path(&model).unwrap().to_string();
+    let open = |uri: &str, text: &str| json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"version":1,"languageId":"perl","text":text}}});
+    let mut messages = vec![
+        json!({"id":1,"method":"initialize","params":{"rootUri":root,"capabilities":{}}}),
+        json!({"method":"initialized","params":{}}),
+        open(&rule, src),
+        open(&app, "my $value: Int = Shop::get();"),
+        json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":rule,"version":2},"contentChanges":[{"text":src.replace("'Int'","'Str'")} ]}}),
+        json!({"id":2,"method":"shutdown","params":null}),
+        json!({"method":"exit","params":null}),
+    ];
+    for message in &mut messages {
+        message["jsonrpc"] = json!("2.0")
+    }
+    let replies = serve(&messages);
+    fs::remove_dir_all(dir).unwrap();
+    let ds: Vec<_> = replies
+        .iter()
+        .filter(|r| r["params"]["uri"] == app)
+        .map(|r| &r["params"]["diagnostics"])
+        .collect();
+    assert_eq!(ds[0], &json!([]), "{replies:?}");
+    assert_eq!(ds.last().unwrap()[0]["code"], "TypeMismatch", "{replies:?}");
+    assert!(
+        !replies
+            .iter()
+            .any(|r| r["params"]["diagnostics"][0]["code"] == "InvalidRules")
     );
 }

@@ -1,6 +1,6 @@
 # Extending Kataron
 
-For value-dependent results, see [package-scoped type operators](type-operators.md). A provider can target one package with `Kataron::Rules::For` and reuse definitions from `Kataron::TypeLibrary`.
+For value-dependent results, see [static type operators](type-operators.md) and [rule modules](../rules/providers.md).
 
 ## Share types in the standalone checker
 
@@ -61,7 +61,7 @@ my $available = Shop::Catalog->stock(42);
 
 Run `kataron check --strict --types app.pl`. Both `$price` and `$available` have type `Int`. Replacing the first argument to `product` with `'tea'` produces a type error at the call. Method declarations include the receiver as the first parameter.
 
-- Use one package per interface. The checker accepts literal imports, literal `@EXPORT` and `@EXPORT_OK` lists, aliases, [static type functions](syntax.md#type-functions) and bodyless subs with every parameter and result typed. Generics and effect annotations use the usual syntax. Omit the trailing Perl module value `1;`. Executable statements, computed or literal defaults other than the optional marker, and sub bodies cause `InvalidInterface` and the file supplies no bindings.
+- Use one package per interface. The checker accepts literal imports, literal `@EXPORT` and `@EXPORT_OK` lists, aliases, [static functions](syntax.md#type-functions), proofs, static implementations, [rules and goals](../rules/providers.md) and bodyless subs with every parameter and result typed. Generics and effect annotations use the usual syntax. Omit the trailing Perl module value `1;`. Executable statements, computed or literal defaults other than the optional marker, and sub bodies cause `InvalidInterface` and the file supplies no bindings.
 - A declaration works without the implementation. Keep it accurate for the installed module version. Ordinary Perl still needs the real module and its actual exports. Keep type-only names out of plain Perl imports.
 - Include the implementation in the same analysis to check it, for example with `kataron check --types lib app.pl`. Matching uses the qualified sub name. A plain body receives the declared argument types, including through `shift` and `@_`. Its returns and explicit effect bounds are checked. Explicit source annotations take precedence. Incompatible signatures produce `InterfaceConflict`. Duplicate interface declarations remain errors.
 - Literal export lists in the interface take precedence over implementation lists. The checker never invokes `import`. Dynamic export behavior still needs an appropriate provider.
@@ -249,7 +249,7 @@ Literal `before`, `after` and `around` declarations require a target in the cons
 The [inventory script](https://github.com/cwd-k2/kataron/blob/main/example/extension/inventory.pl) uses a plain [Moo class](https://github.com/cwd-k2/kataron/blob/main/example/extension/LineItem.pm). Check from the repository root with the supplied manifest. No Perl module is loaded during analysis.
 
 ```sh
-kataron check --strict --types --rules example/extension/kataron.rules.json example/extension
+kataron check --strict --types --rules example/extension/kataron.rules.pt example/extension
 ```
 
 | Attribute | Accepted constructor input | Successful read |
@@ -274,7 +274,7 @@ has units => (is => 'rw', isa => kataron_type('Int'), required => 1);
 
 `kataron_type` creates a Type::Tiny constraint backed by the portable Kataron matcher. Pass it directly to Moo or Type::Params. For Mouse, import `mouse_type` from `Kataron::Adapter::Mouse` and write `isa => mouse_type(kataron_type('Int'))`. Wrapping an existing constraint such as `mouse_type(Int)` retains the original Type::Tiny check. The adapter is optional. It accepts primitive value names and never invokes the compiler. The example provider recognizes `Int`, `Num`, `Str`, `Bool` and `Undef` in this form. See the [object integration audit](../audit/objects.md) for supported options and exclusions.
 
-The old `mouse_type` export from `Kataron::Adapter::TypeTiny` still delegates to the same implementation. Regenerate project rules after changing the import. This wrapper passes the predicate only. The built-in Type::Tiny method `->mouse_type` can also transfer coercions.
+The old `mouse_type` export from `Kataron::Adapter::TypeTiny` still delegates to the same implementation. Update the static model after changing the import. This wrapper passes the predicate only. The built-in Type::Tiny method `->mouse_type` can also transfer coercions.
 
 ### Keep an existing Type::Tiny constraint
 

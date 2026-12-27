@@ -142,7 +142,6 @@ pub(crate) struct Plan {
     pub eval: Evaluation,
     pub inputs: Inputs,
     pub pairs: Option<Pairs>,
-    pub callback_inputs: Option<(usize, &'static str)>,
     pub steps: Vec<Step>,
     pub text: Option<usize>,
     pub test_context: bool,

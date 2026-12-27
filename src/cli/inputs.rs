@@ -3,7 +3,7 @@
 //! needs manifest paths without running the rule solver.
 use super::Options;
 use kataron::Workspace;
-use kataron_project::rules::{self, MANIFEST};
+use kataron_project::rules;
 use std::path::{Path, PathBuf};
 
 pub(super) struct Inputs<'a> {
@@ -21,13 +21,16 @@ impl<'a> Inputs<'a> {
             workspace.load_perl_ops(&bytes)?;
         }
         let base = opts.root.as_deref().unwrap_or(Path::new("."));
-        let path = base.join(MANIFEST);
-        let exists = !opts.no_project_rules && path.try_exists().map_err(|e| e.to_string())?;
+        let manifest = if opts.no_project_rules {
+            None
+        } else {
+            rules::discover(base)?
+        };
         Ok(Self {
             opts,
             workspace,
             base,
-            manifest: exists.then_some(path),
+            manifest,
         })
     }
 

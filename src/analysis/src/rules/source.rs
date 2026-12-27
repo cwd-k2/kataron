@@ -141,6 +141,45 @@ impl Rules {
         let mut rules = None;
         let mut last = None;
 
+        let providers = Self::provider_imports(docs);
+        if let Some((path, span)) = bindings
+            .iter()
+            .find_map(|(path, b)| {
+                b.static_terms()
+                    .find(|(_, _, _, t)| {
+                        matches!(
+                            t,
+                            crate::types::Static::Rule(_) | crate::types::Static::Goal(_)
+                        )
+                    })
+                    .map(|(_, _, span, _)| (path, span.clone()))
+            })
+            .or_else(|| (!providers.is_empty()).then(|| (docs.first_key_value().unwrap().0, 0..0)))
+        {
+            let mut local = self.clone();
+            if let Err(error) = local.modules(providers) {
+                reports
+                    .entry(path.clone())
+                    .or_default()
+                    .emit(span, "InvalidRule", error);
+                return None;
+            }
+            for (file, bound) in bindings {
+                if let Err(error) = local.attach(bound) {
+                    let at = bound
+                        .static_terms()
+                        .next()
+                        .map_or(0..0, |(_, _, s, _)| s.clone());
+                    reports
+                        .entry(file.clone())
+                        .or_default()
+                        .emit(at, "InvalidRule", error);
+                    return None;
+                }
+            }
+            rules = Some(local);
+            last = Some((path, span));
+        }
         for (path, doc) in docs {
             if let Some(contracts) = doc.root().contracts() {
                 let mut types = None;
@@ -176,6 +215,13 @@ impl Rules {
         }
         let (path, span) = last?;
         let mut rules = rules?;
+        if let Err(error) = super::operators::validate_results(&rules.operators, &rules.program) {
+            reports
+                .entry(path.clone())
+                .or_default()
+                .emit(span, "InvalidRule", error);
+            return None;
+        }
         rules.base = Default::default();
         rules.types.clear();
         rules

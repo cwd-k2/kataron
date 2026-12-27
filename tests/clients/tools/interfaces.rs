@@ -362,7 +362,7 @@ fn generated_reader_loses_its_type_when_the_validator_import_changes() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("kataron.rules.json"),
-        include_bytes!("../../../example/extension/kataron.rules.json"),
+        include_bytes!("../../../tests/fixtures/rules/example.json"),
     )
     .unwrap();
     let uri = |file: &str| Url::from_file_path(dir.join(file)).unwrap().to_string();

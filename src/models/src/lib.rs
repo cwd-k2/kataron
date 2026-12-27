@@ -13,16 +13,33 @@ pub const STANDARD_LIBRARY: &[&str] = &[
     include_str!("../../../ext/stdlib/Kataron/Perl/System.pt"),
 ];
 pub const MODULE_INTERFACES: &[&str] = &[
-    include_str!("../../../ext/stdlib/Kataron/Rules/Types.pt"),
-    include_str!("../../../ext/stdlib/Kataron/Rules/For.pt"),
-    include_str!("../../../ext/stdlib/Kataron/TypeLibrary.pt"),
     include_str!("../../../ext/stdlib/Time/HiRes.pt"),
     include_str!("../../../ext/stdlib/Getopt/Long.pt"),
 ];
-pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pm");
+pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pt");
 pub const STATIC_LIBRARY: &[&str] = &[
     include_str!("../../../ext/stdlib/Kataron/Meta/Type.pt"),
     include_str!("../../../ext/stdlib/Kataron/Meta/Row.pt"),
     include_str!("../../../ext/stdlib/Kataron/Meta/Seq.pt"),
     include_str!("../../../ext/stdlib/Kataron/Operations.pt"),
+];
+
+/// Selected only by an explicit import in a static rule module.
+pub const RULE_PROVIDERS: &[(&str, &str)] = &[
+    (
+        "Kataron::Provider::Attributes",
+        include_str!("../../../ext/stdlib/Kataron/Provider/Attributes.pt"),
+    ),
+    (
+        "Kataron::Provider::Moo",
+        include_str!("../../../ext/stdlib/Kataron/Provider/Moo.pt"),
+    ),
+    (
+        "Kataron::Provider::Mouse",
+        include_str!("../../../ext/stdlib/Kataron/Provider/Mouse.pt"),
+    ),
+    (
+        "Kataron::Provider::TypeTiny",
+        include_str!("../../../ext/stdlib/Kataron/Provider/TypeTiny.pt"),
+    ),
 ];

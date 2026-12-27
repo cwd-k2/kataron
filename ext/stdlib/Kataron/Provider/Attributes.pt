@@ -1,0 +1,145 @@
+package Kataron::Provider::Attributes;
+
+def object_constraint: Rule = rule('object/constraint', ['object_candidate', '?framework', '?constraint'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', '?id', '?converter']);
+def object_declaration: Rule = rule('object/declaration', ['object_attribute', '?class', '?name', '?framework'],
+    ['declaration', '?class', 'has'],
+    ['use', '?framework'],
+    ['object_framework', '?framework'],
+    ['arg', '0', ['str', '?name']]);
+def object_identity: Rule = rule('object/identity', ['object_input', '?framework', 'identity', '?type', '?type'],
+    ['object_constraint', '?framework', '?constraint', '?type']);
+def object_recognized: Rule = rule('object/recognized', ['recognize'],
+    ['object_attribute', '?class', '?name', '?framework']);
+def object_ro_coerce_method: Rule = rule('object/ro/coerce/method', ['define', '?name', [['named', '?class']], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/coerce']);
+def object_ro_coerce_new: Rule = rule('object/ro/coerce/new', ['parameter', 'new', '?name', '?input', 'required', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/coerce']);
+def object_ro_coerce_options: Rule = rule('object/ro/coerce/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/coerce', '?converter'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['coerce', '?converter'], ['is', ['str', 'ro']], ['isa', '?constraint'], ['required', ['number', '1']]]]);
+def object_ro_coerce_slot: Rule = rule('object/ro/coerce/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/coerce'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/coerce', '?converter'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', '?converter', '?stored', '?input']);
+def object_ro_default_method: Rule = rule('object/ro/default/method', ['define', '?name', [['named', '?class']], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/default']);
+def object_ro_default_new: Rule = rule('object/ro/default/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/default']);
+def object_ro_default_options: Rule = rule('object/ro/default/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/default', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['default', ['opaque', 'anonymous_subroutine_expression']], ['is', ['str', 'ro']], ['isa', '?constraint']]]);
+def object_ro_default_slot: Rule = rule('object/ro/default/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/default'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/default', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_ro_lazy_method: Rule = rule('object/ro/lazy/method', ['define', '?name', [['named', '?class']], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/lazy']);
+def object_ro_lazy_new: Rule = rule('object/ro/lazy/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/lazy']);
+def object_ro_lazy_options: Rule = rule('object/ro/lazy/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/lazy', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['builder', ['str', '?builder']], ['is', ['str', 'ro']], ['isa', '?constraint'], ['lazy', ['number', '1']]]]);
+def object_ro_lazy_slot: Rule = rule('object/ro/lazy/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/lazy'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/lazy', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_ro_optional_flag_method: Rule = rule('object/ro/optional-flag/method', ['define', '?name', [['named', '?class']], ['maybe', '?stored'], '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/optional-flag']);
+def object_ro_optional_flag_new: Rule = rule('object/ro/optional-flag/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/optional-flag']);
+def object_ro_optional_flag_options: Rule = rule('object/ro/optional-flag/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/optional-flag', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['is', ['str', 'ro']], ['isa', '?constraint'], ['required', ['number', '0']]]]);
+def object_ro_optional_flag_slot: Rule = rule('object/ro/optional-flag/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/optional-flag'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/optional-flag', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_ro_optional_method: Rule = rule('object/ro/optional/method', ['define', '?name', [['named', '?class']], ['maybe', '?stored'], '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/optional']);
+def object_ro_optional_new: Rule = rule('object/ro/optional/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/optional']);
+def object_ro_optional_options: Rule = rule('object/ro/optional/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/optional', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['is', ['str', 'ro']], ['isa', '?constraint']]]);
+def object_ro_optional_slot: Rule = rule('object/ro/optional/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/optional'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/optional', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_ro_required_method: Rule = rule('object/ro/required/method', ['define', '?name', [['named', '?class']], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/required']);
+def object_ro_required_new: Rule = rule('object/ro/required/new', ['parameter', 'new', '?name', '?input', 'required', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/required']);
+def object_ro_required_options: Rule = rule('object/ro/required/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/required', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['is', ['str', 'ro']], ['isa', '?constraint'], ['required', ['number', '1']]]]);
+def object_ro_required_slot: Rule = rule('object/ro/required/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/ro/required'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/ro/required', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_rw_coerce_method: Rule = rule('object/rw/coerce/method', ['define', '?name', [['named', '?class'], '?input'], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/coerce']);
+def object_rw_coerce_new: Rule = rule('object/rw/coerce/new', ['parameter', 'new', '?name', '?input', 'required', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/coerce']);
+def object_rw_coerce_options: Rule = rule('object/rw/coerce/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/coerce', '?converter'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['coerce', '?converter'], ['is', ['str', 'rw']], ['isa', '?constraint'], ['required', ['number', '1']]]]);
+def object_rw_coerce_slot: Rule = rule('object/rw/coerce/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/coerce'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/coerce', '?converter'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', '?converter', '?stored', '?input']);
+def object_rw_default_method: Rule = rule('object/rw/default/method', ['define', '?name', [['named', '?class'], '?input'], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/default']);
+def object_rw_default_new: Rule = rule('object/rw/default/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/default']);
+def object_rw_default_options: Rule = rule('object/rw/default/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/default', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['default', ['opaque', 'anonymous_subroutine_expression']], ['is', ['str', 'rw']], ['isa', '?constraint']]]);
+def object_rw_default_slot: Rule = rule('object/rw/default/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/default'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/default', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_rw_lazy_method: Rule = rule('object/rw/lazy/method', ['define', '?name', [['named', '?class'], '?input'], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/lazy']);
+def object_rw_lazy_new: Rule = rule('object/rw/lazy/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/lazy']);
+def object_rw_lazy_options: Rule = rule('object/rw/lazy/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/lazy', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['builder', ['str', '?builder']], ['is', ['str', 'rw']], ['isa', '?constraint'], ['lazy', ['number', '1']]]]);
+def object_rw_lazy_slot: Rule = rule('object/rw/lazy/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/lazy'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/lazy', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_rw_optional_flag_method: Rule = rule('object/rw/optional-flag/method', ['define', '?name', [['named', '?class'], '?input'], ['maybe', '?stored'], '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/optional-flag']);
+def object_rw_optional_flag_new: Rule = rule('object/rw/optional-flag/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/optional-flag']);
+def object_rw_optional_flag_options: Rule = rule('object/rw/optional-flag/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/optional-flag', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['is', ['str', 'rw']], ['isa', '?constraint'], ['required', ['number', '0']]]]);
+def object_rw_optional_flag_slot: Rule = rule('object/rw/optional-flag/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/optional-flag'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/optional-flag', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_rw_optional_method: Rule = rule('object/rw/optional/method', ['define', '?name', [['named', '?class'], '?input'], ['maybe', '?stored'], '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/optional']);
+def object_rw_optional_new: Rule = rule('object/rw/optional/new', ['parameter', 'new', '?name', '?input', 'optional', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/optional']);
+def object_rw_optional_options: Rule = rule('object/rw/optional/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/optional', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['is', ['str', 'rw']], ['isa', '?constraint']]]);
+def object_rw_optional_slot: Rule = rule('object/rw/optional/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/optional'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/optional', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);
+def object_rw_required_method: Rule = rule('object/rw/required/method', ['define', '?name', [['named', '?class'], '?input'], '?stored', '1', '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/required']);
+def object_rw_required_new: Rule = rule('object/rw/required/new', ['parameter', 'new', '?name', '?input', 'required', ['named', '?class'], '0'],
+    ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/required']);
+def object_rw_required_options: Rule = rule('object/rw/required/options', ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/required', 'identity'],
+    ['object_attribute', '?class', '?name', '?framework'],
+    ['pairs', '1', [['is', ['str', 'rw']], ['isa', '?constraint'], ['required', ['number', '1']]]]);
+def object_rw_required_slot: Rule = rule('object/rw/required/slot', ['object_slot', '?class', '?name', '?input', '?stored', 'object/rw/required'],
+    ['object_options', '?class', '?name', '?framework', '?constraint', 'object/rw/required', 'identity'],
+    ['object_constraint', '?framework', '?constraint', '?stored'],
+    ['object_input', '?framework', 'identity', '?stored', '?input']);

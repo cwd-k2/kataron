@@ -46,9 +46,9 @@ Use the extension example's provider manifest for the following example.
 
 ```sh
 mkdir -p target
-kataron check --strict --explain --rules example/extension/kataron.rules.json example/extension/constraints.pl
-kataron prove --rules example/extension/kataron.rules.json example/extension/constraints.pl > target/proof.json
-kataron verify --rules example/extension/kataron.rules.json target/proof.json example/extension/constraints.pl
+kataron check --strict --explain --rules example/extension/kataron.rules.pt example/extension/constraints.pl
+kataron prove --rules example/extension/kataron.rules.pt example/extension/constraints.pl > target/proof.json
+kataron verify --rules example/extension/kataron.rules.pt target/proof.json example/extension/constraints.pl
 ```
 
 Each source obligation has a position, a goal and a derivation. Verification reconstructs the current declarations, substitutions, local assumptions and observations. It rejects missing obligations, changed sites, fabricated steps and invalid premise references. A source certificate can justify static judgments. Skipping a runtime check additionally requires evidence for the actual operation or function being executed.

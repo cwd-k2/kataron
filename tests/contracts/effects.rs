@@ -2,7 +2,7 @@ use kataron::{
     Certificates, Workspace,
     rules::{Rules, Term},
 };
-const MANIFEST: &[u8] = include_bytes!("../../example/extension/kataron.rules.json");
+const MANIFEST: &[u8] = include_bytes!("../../tests/fixtures/rules/example.json");
 const EXAMPLE: &str = include_str!("../../example/extension/effects.pl");
 
 fn workspace(src: &str) -> Workspace {

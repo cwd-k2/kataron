@@ -32,9 +32,25 @@ pub(crate) fn declarations<'a>(
 /// bindings serve exports, local axioms, and the routine index.
 pub(crate) struct Bindings<'a> {
     pub packages: BTreeMap<String, Names>,
+    // Only declarations owned by this document. Imported and lexical
+    // bindings never install project-wide inference rules.
+    terms: Vec<(&'a str, String, crate::Span)>,
     pub(super) items: Vec<(&'a str, Expr<'a>)>,
     pub(super) statements: Vec<(&'a str, Expr<'a>)>,
 }
+impl Bindings<'_> {
+    pub(crate) fn static_terms(
+        &self,
+    ) -> impl Iterator<Item = (&str, &str, &crate::Span, &crate::types::Static)> {
+        self.terms.iter().filter_map(|(pkg, name, span)| {
+            let Static(term) = &self.packages[*pkg][name].body else {
+                return None;
+            };
+            Some((*pkg, name.as_str(), span, term.as_ref()))
+        })
+    }
+}
+
 pub(crate) fn bind<'a>(
     path: &str,
     root: Expr<'a>,
@@ -88,12 +104,21 @@ pub(crate) fn bind<'a>(
                 .push((span, text.as_str(), h));
         }
     }
+    let mut owned = vec![];
     for (pkg, terms) in pending {
         let names = packages.entry(pkg.into()).or_default();
+        let start = out.symbols.len();
         bind_package(path, terms, names, out);
+        owned.extend(
+            out.symbols[start..]
+                .iter()
+                .filter(|s| s.declaration && matches!(s.ty, Static(_)))
+                .map(|s| (pkg, s.name.clone(), s.span.clone())),
+        );
     }
 
     Bindings {
+        terms: owned,
         packages,
         items,
         statements,

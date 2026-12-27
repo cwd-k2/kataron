@@ -4,10 +4,9 @@ const LIB: &str = include_str!("../../example/extension/NetworkTypes.pm");
 fn setup(src: &str) -> Workspace {
     let mut ws = Workspace::default();
     ws.set_rules(
-        kataron::rules::Rules::parse([include_bytes!(
-            "../../example/extension/kataron.rules.json"
-        )
-        .as_slice()])
+        kataron::rules::Rules::parse([
+            include_bytes!("../../tests/fixtures/rules/example.json").as_slice()
+        ])
         .unwrap(),
     );
     ws.insert("a.pl", src.into());

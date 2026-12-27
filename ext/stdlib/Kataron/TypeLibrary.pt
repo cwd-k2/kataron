@@ -1,6 +1,0 @@
-package Kataron::TypeLibrary;
-sub Type[Pure](): Str;
-sub Key[Pure](): Str;
-sub Index[Pure](): Str;
-sub Seq[Pure](): Str;
-sub operator[State | Exn]($name: Str, $inputs: ArrayRef<Str>, $body: Any): Any;

@@ -4,11 +4,11 @@
 
 Edit [Operations.pt](stdlib/Kataron/Operations.pt) and the [Meta modules](stdlib/Kataron/Meta/) for pure type transformations. The analyzer links the embedded source directly. See [type operators](../docs/reference/type-operators.md).
 
-[stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures in `.pt` files. `Rules.pm` binds ordered operations to these declarations with `add_rule` and supplies field tables with `add_fact`. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
+[stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures in `.pt` files. `Rules.pt` binds ordered operations to these declarations and supplies field tables through static `Rule` values. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
 
 [Time/HiRes.pt](stdlib/Time/HiRes.pt) and [Getopt/Long.pt](stdlib/Getopt/Long.pt) describe qualified module APIs. They participate only after name resolution. A `library` head can attach an operation to that qualified name. A `nominal` fact publishes resource names for annotations and completion.
 
-[Syntax.pm](syntax/Kataron/Perl/Syntax.pm) supplies literal parser policy before semantic analysis. Only the syntax crate embeds these facts. The parser can recover operand boundaries but cannot decide which contract a call selects.
+[Syntax.pt](syntax/Kataron/Perl/Syntax.pt) supplies literal parser policy before semantic analysis. Only the syntax crate embeds these facts. The parser can recover operand boundaries but cannot decide which contract a call selects.
 
 ## Optional declarations
 

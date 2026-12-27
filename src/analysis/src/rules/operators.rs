@@ -2,24 +2,9 @@
 //! library. Their definitions never enter the logical database.
 use super::{Program, Result, Term, calls::decode};
 use crate::{
-    typeops::{self, Definition, Kind, Operators, Value},
+    typeops::{self, Kind, Operators, Value},
     types::{Names, Ty},
 };
-
-pub(super) fn link(program: &Program, scope: Operators) -> Result<Operators> {
-    let mut definitions = Vec::new();
-    for c in program.values() {
-        definitions.push(Definition {
-            head: c.head.iter().map(Term::text).collect::<Result<_>>()?,
-            body: c
-                .body
-                .iter()
-                .map(|r| r.iter().map(Term::text).collect::<Result<Vec<_>>>())
-                .collect::<Result<_>>()?,
-        });
-    }
-    typeops::link(definitions, scope)
-}
 
 struct Application<'a> {
     function: &'a typeops::Function,
@@ -39,6 +24,7 @@ fn application<'a>(scope: &'a Operators, t: &'a Term) -> Result<Option<Applicati
     let name = name.text()?;
     let function = scope
         .get(name)
+        .or_else(|| crate::prelude::OPERATORS.get(name))
         .ok_or_else(|| format!("unknown type operator {name}"))?;
     if function.inputs.len() != args.len() {
         return Err(format!("wrong arity for {name}"));

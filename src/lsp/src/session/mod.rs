@@ -7,7 +7,7 @@ mod watches;
 use super::*;
 pub(super) use diagnostics::InterfaceStatus;
 use kataron::rules::Rules;
-use kataron_project::rules::MANIFEST;
+use kataron_project::rules::{MANIFEST, MODULE};
 use lsp_server::Notification;
 use sources::Refresh;
 use std::path::Path;
@@ -49,6 +49,13 @@ impl Server {
                 return Ok(());
             };
             let refresh = self.apply(&file, edit);
+            if self
+                .manifest
+                .as_ref()
+                .is_some_and(|p| p.is_file() && p.with_file_name(MODULE) == Path::new(&file))
+            {
+                return self.reload(c);
+            }
             self.publish(c, &file, refresh)
         }
     }
@@ -69,7 +76,7 @@ impl Server {
             let Some(path) = change["uri"].as_str().and_then(protocol::file_path) else {
                 continue;
             };
-            rules |= path == manifest;
+            rules |= path == manifest || path == manifest.with_file_name(MODULE);
             if !sources {
                 let file = protocol::canonical(&path);
                 let p = Path::new(&file);
@@ -99,10 +106,17 @@ impl Server {
         let Some(file) = &self.manifest else {
             return Ok(());
         };
-        let loaded = match file.try_exists() {
-            Ok(true) => kataron_project::rules::load(&[file]),
-            Ok(false) => Ok(Rules::default()),
-            Err(e) => Err(e.to_string()),
+        // A .pt module is already in the source snapshot, including unsaved
+        // edits. Never merge a stale cache into that same theory.
+        let source = file.with_file_name(MODULE);
+        let loaded = if self.ws.docs.contains_key(&protocol::canonical(&source)) {
+            Ok(Rules::default())
+        } else {
+            match file.try_exists() {
+                Ok(true) => kataron_project::rules::load(&[file]),
+                Ok(false) => Ok(Rules::default()),
+                Err(e) => Err(e.to_string()),
+            }
         };
         diagnostics::manifest(c, file, loaded.as_ref().err().map(String::as_str))?;
         self.ws.set_rules(loaded.unwrap_or_default());

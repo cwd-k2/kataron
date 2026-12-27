@@ -20,7 +20,6 @@ my %commands = (
     "sqitch-adoption" => ["Sqitch::Adoption", "source=s"],
     sqitch       => ["Sqitch", "source=s"],
     "test-deps"  => ["TestDeps", "archives=s"],
-    rules        => ['ExampleRules', 'output=s'],
     docs         => ['Docs', 'binary=s'],
     companion    => ['Companion', qw(binary=s navigator=s)],
     accessors    => ['Corpus::Accessors'],

@@ -3,8 +3,10 @@ mod dependencies;
 pub(crate) use dependencies::key as predicate_key;
 mod calls;
 use kataron_logic as logic;
+mod modules;
 mod observations;
 mod operators;
+pub(crate) use modules::declaration;
 mod project;
 mod source;
 use crate::{
@@ -39,7 +41,6 @@ pub struct Proof {
 #[derive(Default, Clone)]
 pub struct Rules {
     program: Program,
-    definitions: Program,
     operators: crate::typeops::Operators,
     base: Database,
     types: BTreeMap<String, Names>,
@@ -65,20 +66,45 @@ impl Rules {
     }
     fn compile<'a>(sources: impl IntoIterator<Item = &'a [u8]>) -> Result<Self> {
         let mut result = Self::default();
+        let mut docs = BTreeMap::<String, crate::Document>::new();
         let mut size = 0;
         for bytes in sources {
             size += bytes.len();
             if size > LIMIT as usize {
                 return Err("rule manifests exceed 1 MiB".into());
             }
+            if !bytes.trim_ascii_start().starts_with(b"{") {
+                let doc = crate::Document::new(
+                    std::str::from_utf8(bytes)
+                        .map_err(|_| "invalid rule source encoding")?
+                        .to_owned(),
+                );
+                let pkg = extension::library(doc.root())
+                    .or_else(|| {
+                        doc.root()
+                            .children()
+                            .into_iter()
+                            .find(|n| n.kind() == "package_statement")
+                            .map(|n| n.get("name"))
+                    })
+                    .ok_or("invalid rule manifest or missing static package")?;
+                if let Some(prior) = docs.get(pkg) {
+                    if prior.text != doc.text {
+                        return Err(format!("conflicting static module {pkg}"));
+                    }
+                } else {
+                    docs.insert(pkg.to_owned(), doc);
+                }
+                continue;
+            }
             let manifest: Manifest =
                 serde_json::from_slice(bytes).map_err(|e| format!("invalid rule manifest: {e}"))?;
             if manifest.version != 2 {
-                return Err("expected v2 rules, regenerate the manifest with Perl".into());
+                return Err("expected a static module or v2 rule cache".into());
             }
             result.extend(manifest)?;
         }
-        result.operators = operators::link(&result.definitions, crate::prelude::OPERATORS.clone())?;
+        result.modules(docs)?;
         operators::validate_results(&result.operators, &result.program)?;
         Ok(result)
     }
@@ -86,16 +112,7 @@ impl Rules {
         for c in manifest.rules {
             c.validate()?;
             if c.head[0].text()? == "operator" {
-                if self.program.contains_key(&c.name)
-                    || self.definitions.get(&c.name).is_some_and(|x| x != &c)
-                {
-                    return Err(format!("conflicting rule {}", c.name));
-                }
-                self.definitions.insert(c.name.clone(), c);
-                continue;
-            }
-            if self.definitions.contains_key(&c.name) {
-                return Err(format!("conflicting rule {}", c.name));
+                return Err("define static functions with def".into());
             }
             if matches!(c.head[0].text()?, "IsSubtype" | "IsSubset") {
                 return Err("structural subtyping is reserved".into());

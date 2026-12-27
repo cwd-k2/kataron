@@ -5,7 +5,7 @@ use std::{fs, process::Command};
 fn workspace(s: &str) -> Workspace {
     let mut w = Workspace::default();
     w.set_rules(
-        Rules::parse([include_bytes!("../../example/extension/kataron.rules.json").as_slice()])
+        Rules::parse([include_bytes!("../../tests/fixtures/rules/example.json").as_slice()])
             .unwrap(),
     );
     w.insert("app.pl", s.into());
@@ -128,7 +128,7 @@ fn source_replay_recovers_inputs_and_checks_the_complete_obligation_set() {
 #[test]
 fn project_and_source_queries_use_the_same_horn_proof() {
     let mut manifest: serde_json::Value =
-        serde_json::from_str(include_str!("../../example/extension/kataron.rules.json")).unwrap();
+        serde_json::from_str(include_str!("../../tests/fixtures/rules/example.json")).unwrap();
     manifest["goals"] = json!([["Printable", ["array", ["array", "Int"]]]]);
     let rules = Rules::parse([manifest.to_string().as_bytes()]).unwrap();
     let proof = rules.proofs().unwrap();

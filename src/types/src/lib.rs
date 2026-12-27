@@ -93,6 +93,8 @@ pub enum Ty {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Static {
+    Rule(kataron_logic::Clause),
+    Goal(kataron_logic::Row),
     Function(std::sync::Arc<reduction::Function>),
     Constant(reduction::Value),
     Predicate(Ty, String),

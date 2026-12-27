@@ -35,7 +35,7 @@ Run from the checkout. Static checks consume the checked-in manifest. Only the l
 ```sh
 cargo build --locked
 cargo test --locked --test rules --test extensions --test tools
-target/debug/kataron check --strict --types --rules example/extension/kataron.rules.json example/extension
+target/debug/kataron check --strict --types --rules example/extension/kataron.rules.pt example/extension
 perl tools/bin/kataron-dev test-native
 PERL5LIB="$(perl tools/bin/kataron-dev test-deps | tail -1)" local/perl/bin/perl -Iexample/extension example/extension/inventory.pl
 ```
@@ -50,7 +50,7 @@ perl tools/bin/kataron-dev projects --baseline /path/to/0c82aa6/kataron
 perl tools/bin/kataron-dev accessors
 ```
 
-The first command after the build retains the [plain and sparse boundary comparison](projects.md#review-of-the-17-plain-misses). The second uses [a trusted Perl generator](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/accessors.pl). The generator explicitly selects two declaration forms and interprets the exact strings `ArrayRef[Int]` and `ArrayRef[Str]` under the canonical scalar policy. It also supplies one singleton result. These are project assumptions. The checker never loads the downloaded code, runs a factory or removes a runtime validator. The original suite's 30 edits and its 13 plain detections remain a separate measure.
+The first command after the build retains the [plain and sparse boundary comparison](projects.md#review-of-the-17-plain-misses). The second uses [a trusted Perl generator](https://github.com/cwd-k2/kataron/blob/main/tools/bench/corpus/accessors.pt). The generator explicitly selects two declaration forms and interprets the exact strings `ArrayRef[Int]` and `ArrayRef[Str]` under the canonical scalar policy. It also supplies one singleton result. These are project assumptions. The checker never loads the downloaded code, runs a factory or removes a runtime validator. The original suite's 30 edits and its 13 plain detections remain a separate measure.
 
 ### App-CSV 0.08
 

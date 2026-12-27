@@ -6,7 +6,7 @@ fn rules(data: &str) -> Rules {
     Rules::parse([data.as_bytes()]).unwrap()
 }
 fn project() -> Rules {
-    rules(include_str!("../../example/extension/kataron.rules.json"))
+    rules(include_str!("../../tests/fixtures/rules/example.json"))
 }
 fn codes(w: &Workspace) -> Vec<&'static str> {
     w.analyze()
@@ -86,7 +86,7 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
             .into(),
     );
     assert_eq!(codes(&w), ["TypeMismatch"]);
-    let src = include_bytes!("../../example/extension/kataron.rules.json").as_slice();
+    let src = include_bytes!("../../tests/fixtures/rules/example.json").as_slice();
     assert!(Rules::parse([src, src]).is_ok());
     let other=br#"{"version":2,"rules":[{"name":"conflict","head":["alias","Local::Settings","Count","Str"],"body":[]}]}"#;
     assert!(Rules::parse([src, other]).is_err());
@@ -102,48 +102,18 @@ fn explicit_contracts_win_and_conflicting_models_fail() {
 }
 
 #[test]
-fn generated_and_checked_in_manifests_agree() {
+fn static_provider_and_distribution_cache_agree() {
     let dir = std::env::temp_dir().join(format!("kataron-model-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    let manifest = dir.join("manual.json");
-    let p = Command::new("perl")
-        .arg(concat!("-I", env!("CARGO_MANIFEST_DIR"), "/perl/blib/arch"))
-        .args(["tools/bin/kataron-dev", "rules", "--output"])
-        .arg(&manifest)
-        .output()
-        .unwrap();
-    assert!(p.status.success(), "{p:?}");
-    assert_eq!(
-        fs::read(&manifest).unwrap(),
-        include_bytes!("../../example/extension/kataron.rules.json")
-    );
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("perl/lib");
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rules/example.json");
     let cli = env!("CARGO_BIN_EXE_kataron");
     let script = dir.join("app.pl");
-    let provider = dir.join("rules.pl");
-    fs::write(
-        &provider,
-        r#"use v5.40;
-use Kataron::Rules qw(add_rule write_rules);
-BEGIN {
-    my %schema = (port => 'Int');
-    for my $key (keys %schema) {
-        add_rule "setting/$key", [signature => 'Local::Settings', "[Pure](Str) -> $schema{$key}"],
-            [call => 'Local::Settings::setting'], [literal => 0, $key];
-    }
-}
-write_rules("generated.json");
-"#,
-    )
-    .unwrap();
-    let build = Command::new("perl")
-        .current_dir(&dir)
-        .arg("-I")
-        .arg(&lib)
-        .arg(&provider)
-        .output()
-        .unwrap();
-    assert!(build.status.success(), "{build:?}");
+    let provider = include_bytes!("../../example/extension/kataron.rules.pt");
+    fs::write(dir.join("model.pt"), provider).unwrap();
+    let theory = Rules::parse([provider.as_slice()]).unwrap();
+    let proofs = theory.proofs().unwrap();
+    project().verify(&proofs).unwrap();
+    theory.verify(&project().proofs().unwrap()).unwrap();
     for (actual, ok) in [("Int", true), ("Str", false)] {
         fs::write(
             &script,
@@ -153,7 +123,7 @@ write_rules("generated.json");
         let live = Command::new(cli)
             .arg("check")
             .current_dir(&dir)
-            .args(["--rules", "generated.json"])
+            .args(["--rules", "model.pt"])
             .arg(&script)
             .output()
             .unwrap();
@@ -185,23 +155,17 @@ write_rules("generated.json");
 }
 
 #[test]
-fn user_adapter_checks_consumers_from_a_generated_manifest() {
+fn user_adapter_checks_consumers_from_a_static_module() {
     let dir = std::env::temp_dir().join(format!("kataron-provider-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     fs::write(
-        dir.join("Schema.pm"),
-        r#"
-package Schema;
-use v5.40;
-use Kataron::Rules qw(add_rule);
-UNITCHECK {
-    add_rule 'column type', [column_type => 'whole', 'Int'], [use => 'Schema'];
-    add_rule 'add argument', [parameter => 'build','?key','?t','required',[named => '?p'],0],
-        [declaration => '?p','column'], [arg => 0, [str => '?key']],
-        [pairs => 1, [[kind => [str => '?raw']], [mode => [str => 'open']], [needed => [number => 1]]]],
-        [column_type => '?raw','?t'];
-}
-1;
+        dir.join("Schema.pt"),
+        r#"package Schema;
+def column_type: Rule = rule(['column_type', 'whole', 'Int'], ['use', 'Schema']);
+def parameter: Rule = rule(['parameter','build','?key','?t','required',['named','?p'],'0'],
+    ['declaration','?p','column'],['arg','0',['str','?key']],
+    ['pairs','1',[['kind',['str','?raw']],['mode',['str','open']],['needed',['number','1']]]],
+    ['column_type','?raw','?t']);
 "#,
     )
     .unwrap();
@@ -216,25 +180,16 @@ column count => (mode=>'open', kind=>'whole', needed=>1);
 "#,
     )
     .unwrap();
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("perl/lib");
     for (arg, ok) in [("count=>2", true), ("count=>'bad'", false)] {
         fs::write(
             dir.join("main.pl"),
             format!("use v5.40; use Kataron; use Model; my $m = Model->build({arg});"),
         )
         .unwrap();
-        let build = Command::new("perl")
-            .current_dir(&dir)
-            .arg("-I")
-            .arg(&lib)
-            .args(["-I.", "-MSchema", "-e", "Kataron::Rules::write_rules()"])
-            .output()
-            .unwrap();
-        assert!(build.status.success(), "{build:?}");
         let status = Command::new(env!("CARGO_BIN_EXE_kataron"))
             .arg("check")
             .current_dir(&dir)
-            .args(["Model.pm", "main.pl"])
+            .args(["Schema.pt", "Model.pm", "main.pl"])
             .output()
             .unwrap();
         assert_eq!(status.status.success(), ok, "{status:?}");
@@ -391,27 +346,20 @@ my $extra = Cache->fetch(1);
 
 #[test]
 fn project_helpers_require_exact_package_import_and_option_evidence() {
-    let generator = Command::new("perl")
-        .args([
-            "-Iperl/lib",
-            "-e",
-            r#"
-use Kataron::Provider::Objects ();
-use Kataron::Rules qw(add_rule rules_json);
-UNITCHECK {
-    Kataron::Provider::Objects::attribute_helper('Cart', 'My::DSL', 'option', 'rw', 'label');
-    Kataron::Provider::Objects::attribute_helper('Cart', 'My::DSL', 'readonly', 'ro');
-    add_rule 'ints', [object_constraint => 'My::DSL', [str => 'Ints'], [array => 'Int']],
-        [object_candidate => 'My::DSL', [str => 'Ints']];
-}
-print rules_json();
-"#,
-        ])
-        .output()
-        .unwrap();
-    assert!(generator.status.success(), "{generator:?}");
     let mut w = Workspace::default();
-    w.set_rules(Rules::parse([generator.stdout.as_slice()]).unwrap());
+    w.set_rules(rules(r#"package Project;
+use Kataron::Provider::Attributes ();
+def option: Rule = rule(['recognize'], ['declaration','Cart','option'], ['use','My::DSL'], ['arg','0',['str','?name']]);
+def readonly: Rule = rule(['recognize'], ['declaration','Cart','readonly'], ['use','My::DSL'], ['arg','0',['str','?name']]);
+def rw: Rule = rule(['object_options','Cart','?name','My::DSL','?constraint','object/rw/optional','identity'],
+    ['declaration','Cart','option'], ['use','My::DSL'], ['arg','0',['str','?name']],
+    ['pairs','1',[['isa','?constraint'],['label',['str','?label']]]]);
+def ro: Rule = rule(['object_options','Cart','?name','My::DSL','?constraint','object/ro/optional','identity'],
+    ['declaration','Cart','readonly'], ['use','My::DSL'], ['arg','0',['str','?name']],
+    ['pairs','1',[['isa','?constraint']]]);
+def ints: Rule = rule(['object_constraint','My::DSL',['str','Ints'],['array','Int']],
+    ['object_candidate','My::DSL',['str','Ints']]);
+"#));
     let source = r#"package Cart;
 use My::DSL;
 option ids => (label => 'id', isa => 'Ints');
@@ -451,66 +399,22 @@ sub save {
 
 #[test]
 fn framework_providers_select_rules_without_loading_runtime_packages() {
-    let generate = |modules: &[&str]| {
-        let mut source = String::from(
-            r#"
-            BEGIN {
-                unshift @INC, sub {
-                    die "loaded runtime module $_[1]" if $_[1] =~ m{^(?:Moo|Mouse|Type/Tiny|Kataron/Adapter)(?:/|\.pm)};
-                    return;
-                };
-            }
-            use Kataron::Rules qw(rules_json);
-        "#,
+    for (framework, other) in [("Moo", "Mouse"), ("Mouse", "Moo")] {
+        let source = format!(
+            "package Test; use Kataron::Provider::{framework} (); def test: Goal = goal(['object_framework','{framework}']);"
         );
-        for name in modules {
-            source.push_str(&format!("use Kataron::Provider::{name} ();\n"));
-        }
-        source.push_str("print rules_json();");
-        let out = Command::new("perl")
-            .args(["-Iperl/lib", "-e", &source])
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        Rules::parse([out.stdout.as_slice()]).unwrap();
-        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
-    };
-    let names = |modules: &[&str]| {
-        generate(modules)["rules"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|r| r["name"].as_str().unwrap().to_string())
-            .collect::<Vec<_>>()
-    };
-    let moo = names(&["Moo"]);
-    let mouse = names(&["Mouse"]);
-    assert!(moo.contains(&"object/framework/Moo".into()));
-    assert!(!moo.contains(&"object/framework/Mouse".into()));
-    assert!(!moo.contains(&"object/mouse/Int".into()));
-    assert!(mouse.contains(&"object/mouse/Int".into()));
-    assert!(!mouse.contains(&"object/framework/Moo".into()));
-    assert_eq!(
-        generate(&["Objects", "TypeTiny"]),
-        generate(&["Moo", "Mouse", "TypeTiny"])
-    );
+        assert!(Rules::parse([source.as_bytes()]).is_ok());
+        let wrong = source.replace(&format!("'{framework}'"), &format!("'{other}'"));
+        assert!(Rules::parse([wrong.as_bytes()]).is_err());
+    }
 }
 
+const TYPES: &str = include_str!("../fixtures/typeops/Local/Types.pt");
+const RULES: &str = include_str!("../fixtures/typeops/Local/Rules.pt");
+
 #[test]
-fn native_perl_operators_are_local_to_their_manifest() {
-    let run = Command::new("perl")
-        .args([
-            "-Iperl/lib",
-            "-Itests/fixtures/typeops",
-            "tests/fixtures/typeops/provider.pl",
-        ])
-        .output()
-        .unwrap();
-    assert!(run.status.success(), "{run:?}");
+fn static_operators_are_local_to_their_module_set() {
+    let compile = |source: &str| Rules::parse([source.as_bytes(), TYPES.as_bytes()]).unwrap();
     let mut ws = Workspace::default();
     ws.insert(
         "client.pl",
@@ -518,7 +422,7 @@ fn native_perl_operators_are_local_to_their_manifest() {
     );
     let baseline = ws.analyze();
     assert!(!baseline["client.pl"].issues().is_empty());
-    ws.set_rules(Rules::parse([run.stdout.as_slice()]).unwrap());
+    ws.set_rules(compile(RULES));
     let report = ws.analyze().remove("client.pl").unwrap();
     assert!(report.issues().is_empty(), "{:?}", report.issues());
     for (name, expected) in [
@@ -537,7 +441,7 @@ fn native_perl_operators_are_local_to_their_manifest() {
     }
     let mut snapshot = ws.snapshot();
     let mut misses = Workspace::default();
-    misses.set_rules(Rules::parse([run.stdout.as_slice()]).unwrap());
+    misses.set_rules(compile(RULES));
     for expr in [
         "Local::at([1], '1')",
         "Local::at([1], 01)",
@@ -548,15 +452,8 @@ fn native_perl_operators_are_local_to_their_manifest() {
         misses.insert("miss.pl", format!("my $x = {expr};"));
         assert!(codes(&misses).contains(&"Unchecked"), "{expr}");
     }
-    let mut changed: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
-    let op = changed["rules"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|r| r["head"][1] == "Local::Rules::lookup")
-        .unwrap();
-    op["body"][1][2] = json!("defined");
-    ws.set_rules(rules(&changed.to_string()));
+    let changed = RULES.replace("nullable(field", "defined_type(field");
+    ws.set_rules(compile(&changed));
     snapshot.update(&ws, "client.pl");
     assert_eq!(snapshot.reports(), &ws.analyze());
     assert_eq!(
@@ -606,8 +503,6 @@ fn result_operators_are_linked_even_without_a_call_site() {
         ("Local::size", "type", false),
     ] {
         let manifest = json!({"version":2,"rules":[
-            {"name":"size","head":["operator","Local::size","x:Seq"],
-             "body":[["let","n","length","x"],["return","n"]]},
             {"name":"result","head":["result",["apply",name,"?x"]],
              "body":[["call","Local::f"],[source,"0","?x"]]}
         ]});
@@ -620,55 +515,42 @@ fn result_operators_are_linked_even_without_a_call_site() {
 }
 
 #[test]
-fn package_dsl_context_follows_imports_and_preserves_explicit_signatures() {
-    let mut ws = Workspace::default();
-    ws.insert(
-        "Types.pm",
-        include_str!("../fixtures/typeops/Local/Types.pm").into(),
+fn static_provider_edits_are_shared_with_workspace_analysis() {
+    let mut w = Workspace::default();
+    w.insert("Types.pt", TYPES.into());
+    w.insert("Rules.pt", RULES.into());
+    w.insert(
+        "client.pl",
+        include_str!("../fixtures/typeops/client.pl").into(),
     );
-    ws.insert(
-        "Rules.pm",
-        include_str!("../fixtures/typeops/Local/Rules.pm").into(),
+    let mut state = w.snapshot();
+    assert!(codes(&w).is_empty(), "{:?}", w.analyze());
+    w.insert(
+        "Rules.pt",
+        RULES.replace("nullable(field", "defined_type(field"),
     );
-    for with_sources in [false, true] {
-        if with_sources {
-            ws.insert(
-                "TypeLibrary.pt",
-                include_str!("../../ext/stdlib/Kataron/TypeLibrary.pt").into(),
-            );
-            ws.insert(
-                "For.pt",
-                include_str!("../../ext/stdlib/Kataron/Rules/For.pt").into(),
-            );
-        }
-        let reports = ws.analyze();
-        for report in reports.values() {
-            assert!(report.issues().is_empty(), "{:?}", report.issues());
-        }
-        assert!(reports["Rules.pm"].symbols().iter().any(|s|
-            s.name == "$row" && s.notation() == "Object<Kataron::Rules::Types::Value>"));
-    }
-    for setup in [
-        "",
-        "use Kataron::TypeLibrary ();",
-        "use Kataron::TypeLibrary; package Other;",
-    ] {
-        let mut ws = Workspace::default();
-        ws.insert(
-            "Other.pm",
-            format!(
-                "package Local; {setup} operator 'item', [Seq], sub ($x) {{ $x }}; my $v=item(1);"
-            ),
-        );
-        assert!(codes(&ws).contains(&"Unchecked"), "{setup}");
-    }
-    let mut ws = Workspace::default();
-    ws.insert("Other.pm", "package Local; use Kataron::Rules::For 'App::Model'; result 'f', [Type], sub ($v: Int): Int { $v };".into());
-    let reports = ws.analyze();
+    state.update(&w, "Rules.pt");
+    assert_eq!(state.reports(), &w.analyze());
     assert!(
-        reports["Other.pm"]
+        state.reports()["client.pl"]
             .symbols()
             .iter()
-            .any(|s| s.name == "$v" && s.notation() == "Int")
+            .any(|s| s.name == "$tag" && s.notation() == "Str")
     );
+}
+
+#[test]
+fn reject_executable_or_unbound_provider_terms() {
+    for bad in [
+        "BEGIN { die }",
+        "sub f { die }",
+        "def bad: Rule = rule(['call','forged']);",
+        "def bad: Rule = rule(['result','?free']);",
+        "def bad: Rule = rule(['result', system('bad')]);",
+        "def bad: Rule = rule(['result','Int']) || die;",
+        "def bad: Rule = rule(['IsSubtype','Int','Str']);",
+    ] {
+        let text = format!("package Bad; {bad}");
+        assert!(Rules::parse([text.as_bytes()]).is_err(), "{bad}");
+    }
 }

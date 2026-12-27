@@ -100,7 +100,7 @@ fn package_and_method_parameters_specialize_independently() {
 #[test]
 fn provider_and_builtin_attributes_share_one_constructor() {
     let mut w = Workspace::default();
-    let rules = include_bytes!("../../../example/extension/kataron.rules.json");
+    let rules = include_bytes!("../../../tests/fixtures/rules/example.json");
     w.set_rules(kataron::rules::Rules::parse([rules.as_slice()]).unwrap());
     w.insert(
         "main.pl",

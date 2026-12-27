@@ -118,7 +118,16 @@ pub(super) fn collect(
             .collect::<Vec<_>>()
     };
     let implication = !params.is_empty() && params.iter().all(|p| p.starts_with('?'));
-    let body = if implication && h.body.is_some() && rest.starts_with('(') {
+    let body = if matches!(kind, "Rule" | "Goal") {
+        if local.is_some() || !params.is_empty() || !requires.is_empty() || h.body.is_some() {
+            return Err("expected an unconditional module-level rule binding".into());
+        }
+        Static(Box::new(crate::rules::declaration(
+            name,
+            rhs,
+            kind == "Goal",
+        )?))
+    } else if implication && h.body.is_some() && rest.starts_with('(') {
         Static(Box::new(Term::ProofFunction(named_proof(
             rest,
             rhs,

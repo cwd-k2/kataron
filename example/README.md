@@ -25,7 +25,7 @@ Start with [first](first/) and the [walkthrough](../docs/try-ja.md) to try an ex
 Run these commands from the repository root after [installing Kataron](../README.md#install-and-run).
 
 ```sh
-kataron check --strict --rules example/extension/kataron.rules.json example
+kataron check --strict --rules example/extension/kataron.rules.pt example
 perl example/generics.pl
 ```
 

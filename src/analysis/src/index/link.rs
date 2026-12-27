@@ -13,6 +13,7 @@ pub(crate) fn link<'a>(
         packages,
         items,
         statements,
+        ..
     } = bound;
     // The scheduler checks source identity. Bind again even for unchanged
     // text, since aliases and imports can change in another file.

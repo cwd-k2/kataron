@@ -1,0 +1,22 @@
+package Bench::Accessors;
+use Kataron::Provider::Attributes ();
+
+def moose_array_Int: Rule = rule('moose/array/Int', ['object_constraint', 'Moose', ['str', 'ArrayRef[Int]'], ['array', 'Int']],
+    ['object_candidate', 'Moose', ['str', 'ArrayRef[Int]']]);
+def moose_array_Str: Rule = rule('moose/array/Str', ['object_constraint', 'Moose', ['str', 'ArrayRef[Str]'], ['array', 'Str']],
+    ['object_candidate', 'Moose', ['str', 'ArrayRef[Str]']]);
+def object_helper_App_CSV_Moose_hasrw_options: Rule = rule('object/helper/App::CSV/Moose/hasrw/options', ['object_options', 'App::CSV', '?name', 'Moose', '?constraint', 'object/rw/optional', 'identity'],
+    ['declaration', 'App::CSV', 'hasrw'],
+    ['use', 'Moose'],
+    ['arg', '0', ['str', '?name']],
+    ['pairs', '1', [['cmd_aliases', ['str', '?meta_cmd_aliases']], ['isa', '?constraint']]]);
+def object_helper_App_CSV_Moose_hasrw_recognize: Rule = rule('object/helper/App::CSV/Moose/hasrw/recognize', ['recognize'],
+    ['declaration', 'App::CSV', 'hasrw'],
+    ['use', 'Moose'],
+    ['arg', '0', ['str', '?name']]);
+def parsed_argv_has: Rule = rule('parsed-argv/has', ['object_attribute', 'MooseX::App::ParsedArgv', '?name', 'Moose'],
+    ['declaration', 'MooseX::App::ParsedArgv', 'has'],
+    ['use', 'Moose'],
+    ['arg', '0', ['str', '?name']]);
+def parsed_argv_instance: Rule = rule('parsed-argv/instance', ['result', ['instance', 'MooseX::App::ParsedArgv']],
+    ['class_call', 'MooseX::App::ParsedArgv', 'instance', '0']);

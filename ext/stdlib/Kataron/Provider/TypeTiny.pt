@@ -1,0 +1,65 @@
+package Kataron::Provider::TypeTiny;
+
+def tiny_ArrayRef_inner: Rule = rule('tiny/ArrayRef/inner', ['tiny_want', '?arg'],
+    ['tiny_want', ['apply', 'ArrayRef', ['array_literal', '?arg']]],
+    ['imported', 'Types::Standard', 'ArrayRef']);
+def tiny_ArrayRef_outer: Rule = rule('tiny/ArrayRef/outer', ['tiny_type', ['apply', 'ArrayRef', ['array_literal', '?arg']], ['array', '?t']],
+    ['tiny_want', ['apply', 'ArrayRef', ['array_literal', '?arg']]],
+    ['imported', 'Types::Standard', 'ArrayRef'],
+    ['tiny_type', '?arg', '?t']);
+def tiny_ArrayRef_prototype: Rule = rule('tiny/ArrayRef/prototype', ['unary_import', 'Types::Standard', 'ArrayRef']);
+def tiny_HashRef_inner: Rule = rule('tiny/HashRef/inner', ['tiny_want', '?arg'],
+    ['tiny_want', ['apply', 'HashRef', ['array_literal', '?arg']]],
+    ['imported', 'Types::Standard', 'HashRef']);
+def tiny_HashRef_outer: Rule = rule('tiny/HashRef/outer', ['tiny_type', ['apply', 'HashRef', ['array_literal', '?arg']], ['hash', '?t']],
+    ['tiny_want', ['apply', 'HashRef', ['array_literal', '?arg']]],
+    ['imported', 'Types::Standard', 'HashRef'],
+    ['tiny_type', '?arg', '?t']);
+def tiny_HashRef_prototype: Rule = rule('tiny/HashRef/prototype', ['unary_import', 'Types::Standard', 'HashRef']);
+def tiny_Maybe_inner: Rule = rule('tiny/Maybe/inner', ['tiny_want', '?arg'],
+    ['tiny_want', ['apply', 'Maybe', ['array_literal', '?arg']]],
+    ['imported', 'Types::Standard', 'Maybe']);
+def tiny_Maybe_outer: Rule = rule('tiny/Maybe/outer', ['tiny_type', ['apply', 'Maybe', ['array_literal', '?arg']], ['maybe', '?t']],
+    ['tiny_want', ['apply', 'Maybe', ['array_literal', '?arg']]],
+    ['imported', 'Types::Standard', 'Maybe'],
+    ['tiny_type', '?arg', '?t']);
+def tiny_Maybe_prototype: Rule = rule('tiny/Maybe/prototype', ['unary_import', 'Types::Standard', 'Maybe']);
+def tiny_apply: Rule = rule('tiny/apply', ['tiny_type', ['apply', '?name'], '?type'],
+    ['tiny_want', ['apply', '?name']],
+    ['imported', '?module', '?name'],
+    ['tiny_export', '?module', '?name', '?type']);
+def tiny_bareword: Rule = rule('tiny/bareword', ['tiny_type', ['bareword', '?name'], '?type'],
+    ['tiny_want', ['bareword', '?name']],
+    ['imported', '?module', '?name'],
+    ['tiny_export', '?module', '?name', '?type']);
+def tiny_bridge_Kataron_Adapter_Mouse: Rule = rule('tiny/bridge/Kataron::Adapter::Mouse', ['tiny_mouse_bridge'],
+    ['imported', 'Kataron::Adapter::Mouse', 'mouse_type']);
+def tiny_bridge_Kataron_Adapter_TypeTiny: Rule = rule('tiny/bridge/Kataron::Adapter::TypeTiny', ['tiny_mouse_bridge'],
+    ['imported', 'Kataron::Adapter::TypeTiny', 'mouse_type']);
+def tiny_kataron_Bool: Rule = rule('tiny/kataron/Bool', ['tiny_type', ['apply', 'kataron_type', ['str', 'Bool']], 'Bool'],
+    ['tiny_want', ['apply', 'kataron_type', ['str', 'Bool']]],
+    ['imported', 'Kataron::Adapter::TypeTiny', 'kataron_type']);
+def tiny_kataron_Int: Rule = rule('tiny/kataron/Int', ['tiny_type', ['apply', 'kataron_type', ['str', 'Int']], 'Int'],
+    ['tiny_want', ['apply', 'kataron_type', ['str', 'Int']]],
+    ['imported', 'Kataron::Adapter::TypeTiny', 'kataron_type']);
+def tiny_kataron_Num: Rule = rule('tiny/kataron/Num', ['tiny_type', ['apply', 'kataron_type', ['str', 'Num']], 'Num'],
+    ['tiny_want', ['apply', 'kataron_type', ['str', 'Num']]],
+    ['imported', 'Kataron::Adapter::TypeTiny', 'kataron_type']);
+def tiny_kataron_Str: Rule = rule('tiny/kataron/Str', ['tiny_type', ['apply', 'kataron_type', ['str', 'Str']], 'Str'],
+    ['tiny_want', ['apply', 'kataron_type', ['str', 'Str']]],
+    ['imported', 'Kataron::Adapter::TypeTiny', 'kataron_type']);
+def tiny_kataron_Undef: Rule = rule('tiny/kataron/Undef', ['tiny_type', ['apply', 'kataron_type', ['str', 'Undef']], 'Undef'],
+    ['tiny_want', ['apply', 'kataron_type', ['str', 'Undef']]],
+    ['imported', 'Kataron::Adapter::TypeTiny', 'kataron_type']);
+def tiny_moo: Rule = rule('tiny/moo', ['tiny_want', '?expr'],
+    ['object_candidate', 'Moo', '?expr']);
+def tiny_mouse: Rule = rule('tiny/mouse', ['tiny_want', '?expr'],
+    ['object_candidate', 'Mouse', ['apply', 'mouse_type', '?expr']],
+    ['tiny_mouse_bridge']);
+def tiny_result_moo: Rule = rule('tiny/result/moo', ['object_constraint', 'Moo', '?expr', '?type'],
+    ['object_candidate', 'Moo', '?expr'],
+    ['tiny_type', '?expr', '?type']);
+def tiny_result_mouse: Rule = rule('tiny/result/mouse', ['object_constraint', 'Mouse', ['apply', 'mouse_type', '?expr'], '?type'],
+    ['object_candidate', 'Mouse', ['apply', 'mouse_type', '?expr']],
+    ['tiny_mouse_bridge'],
+    ['tiny_type', '?expr', '?type']);

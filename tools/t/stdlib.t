@@ -1,7 +1,6 @@
 use v5.36;
 use Test::More;
 use Pod::Functions ();
-use JSON::PP qw(decode_json);
 use Kataron::Dev::IO qw(read_file capture);
 
 my $root = 'ext/stdlib/Kataron/Perl';
@@ -28,19 +27,9 @@ SKIP: {
         'classify every perlfunc entry outside the named contracts';
     is_deeply [sort grep { !exists $index{$_} } keys %declared], [],
         'all declared names are documented by Perl';
-    my $json = capture($^X, '-Iperl/lib', '-Iext/stdlib', '-Iext/syntax',
-        '-MKataron::Perl::Rules', '-MKataron::Perl::Syntax',
-        '-e', 'print Kataron::Rules::rules_json()');
-    my $rules = decode_json($json)->{rules};
-    my $source = read_file("$root/Rules.pm") . read_file("ext/syntax/Kataron/Perl/Syntax.pm");
-    my @expected;
-    while ($source =~ /add_(?:fact|rule)\('([^']+)',([^;]+)\);/g) {
-        my ($name, $terms) = ($1, $2);
-        my ($head, @body) = map { [split] } $terms =~ /\[qw\((.*?)\)\]/g;
-        push @expected, +{ name => $name, head => $head, body => \@body };
-    }
-    is_deeply $rules, [sort { $a->{name} cmp $b->{name} } @expected],
-        'native collection preserves each head and its ordered premises';
+    my $source = read_file("$root/Rules.pt");
+    like $source, qr/^def output: Rule = rule\(\['builtin', 'print', 'say'\]/m,
+        'ordinary and line output share the static rule';
     # Never execute dump. Only compile its three valid operand forms.
     is system($^X, '-c', '-e', 'use v5.40; sub f ($s) { CORE::dump; CORE::dump LABEL; CORE::dump $s }'), 0,
         'qualified dump accepts an omitted, static or dynamic label';

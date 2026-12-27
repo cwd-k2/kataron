@@ -1,0 +1,7 @@
+package Local::Types;
+use Kataron::Meta::Seq qw(at);
+use Kataron::Meta::Type qw(nullable);
+our @EXPORT_OK = qw(maybe_item);
+
+def item($xs: Seq<Type>, $i: Int): Type = at($xs, $i);
+def maybe_item($xs: Seq<Type>, $i: Int): Type = nullable(item($xs, $i));

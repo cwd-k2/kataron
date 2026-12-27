@@ -145,10 +145,9 @@ fn native_uses_the_same_reference_and_shipped_programs() {
     let mut w = Workspace::default();
     kataron_project::load(&mut w, std::path::Path::new("example")).unwrap();
     w.set_rules(
-        kataron::rules::Rules::parse([include_bytes!(
-            "../../example/extension/kataron.rules.json"
-        )
-        .as_slice()])
+        kataron::rules::Rules::parse([
+            include_bytes!("../../tests/fixtures/rules/example.json").as_slice()
+        ])
         .unwrap(),
     );
     for &(name, expected) in programs::PROGRAMS {

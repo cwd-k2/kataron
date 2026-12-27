@@ -15,17 +15,17 @@ fn reject_malformed_or_conflicting_standard_definitions() {
         assert!(load(bad, &mut lib).is_err(), "{bad}");
     }
     for bad in [
-        "BEGIN { add_rule('missing', [qw(builtin absent)], [qw(list)]); }",
-        "BEGIN { add_rule('bad slot', [qw(builtin output)], [qw(text_at 2)]); }",
-        "BEGIN { add_rule('unknown', [qw(builtin output)], [qw(typo)]); }",
-        "BEGIN { add_fact('computed', [qw(text_list output), dynamic()]); }",
-        "BEGIN { add_rule('a', [qw(builtin output)], [qw(text_list)]); add_rule('b', [qw(builtin output)], [qw(edit_text)]); }",
-        "BEGIN { add_rule('wrong order', [qw(builtin output)], [qw(context measured)], [qw(list)]); }",
-        "BEGIN { add_rule('no input', [qw(builtin output)], [qw(store)]); }",
-        "BEGIN { add_rule('unfinished', [qw(builtin output)], [qw(list)]); }",
-        "BEGIN { add_rule('no evidence', [qw(builtin output)], [qw(on_hit defined)]); }",
-        "BEGIN { add_fact('overlap', [qw(field layout xx Str one 2 Kataron::Operations::counted)]); }",
-        "BEGIN { add_fact('zero', [qw(field layout x Str each 0 Kataron::Operations::fixed)]); }",
+        "package Sample; def missing: Rule = rule(['builtin', 'absent'], ['list']); ",
+        "package Sample; def bad_slot: Rule = rule(['builtin', 'output'], ['text_at', '2']); ",
+        "package Sample; def unknown: Rule = rule(['builtin', 'output'], ['typo']); ",
+        "package Sample; def computed: Rule = rule(['text_list', 'output),', 'dynamic(']); ",
+        "package Sample; def a: Rule = rule(['builtin', 'output'], ['text_list']); def b: Rule = rule(['builtin', 'output'], ['edit_text']); ",
+        "package Sample; def wrong_order: Rule = rule(['builtin', 'output'], ['context', 'measured'], ['list']); ",
+        "package Sample; def no_input: Rule = rule(['builtin', 'output'], ['store']); ",
+        "package Sample; def unfinished: Rule = rule(['builtin', 'output'], ['list']); ",
+        "package Sample; def no_evidence: Rule = rule(['builtin', 'output'], ['on_hit', 'defined']); ",
+        "package Sample; def overlap: Rule = rule(['field', 'layout', 'xx', 'Str', 'one', '2', 'Kataron::Operations::counted']); ",
+        "package Sample; def zero: Rule = rule(['field', 'layout', 'x', 'Str', 'each', '0', 'Kataron::Operations::fixed']); ",
     ] {
         assert!(rules::lower(bad, &mut lib.clone()).is_err(), "{bad}");
     }
@@ -39,13 +39,13 @@ fn composition_is_independent_of_the_declared_name() {
         &mut lib,
     )
     .unwrap();
-    let program = "BEGIN {
-        add_rule('decode', [qw(builtin decode)], [qw(bytes 2)], [qw(scan custom 1)], [qw(transform Kataron::Operations::reversed)], [qw(context Kataron::Operations::final_item)]);
-        add_fact('custom', [qw(field custom Y Bool each 3 Kataron::Operations::fixed)]);
-    }";
+    let program = "package Sample;
+        def decode: Rule = rule(['builtin', 'decode'], ['bytes', '2'], ['scan', 'custom', '1'], ['transform', 'Kataron::Operations::reversed'], ['context', 'Kataron::Operations::final_item']);
+        def custom: Rule = rule(['field', 'custom', 'Y', 'Bool', 'each', '3', 'Kataron::Operations::fixed']);
+    ";
     for invalid in [
-        "BEGIN { add_rule('a', [qw(builtin decode)], [qw(bytes 2)], [qw(scan custom 1)], [qw(context Kataron::Operations::final_item)]); }",
-        "BEGIN { add_rule('a', [qw(builtin decode)], [qw(array 1)], [qw(number 1)]); }",
+        "package Sample; def a: Rule = rule(['builtin', 'decode'], ['bytes', '2'], ['scan', 'custom', '1'], ['context', 'Kataron::Operations::final_item']); ",
+        "package Sample; def a: Rule = rule(['builtin', 'decode'], ['array', '1'], ['number', '1']); ",
     ] {
         assert!(rules::lower(invalid, &mut lib.clone()).is_err());
     }
@@ -143,14 +143,14 @@ fn link_requires_evidence_for_each_operand_role() {
     let mut lib = Library::new();
     load("package Sample; sub edit[State]($array: Any, $offset: Any = undef, $length: Any = undef, @items: Any): Context<Any, Array<Any>>; sub options[IO](@pairs: Any): Bool;", &mut lib).unwrap();
     for bad in [
-        "BEGIN { add_rule('wrong roles', [qw(builtin edit)], [qw(array 1)], [qw(number 2 start 0)], [qw(number 3 size end)], [qw(rest 4 added)], [qw(compute out Kataron::Operations::range source source size)], [qw(store out)], [qw(yield out)], [qw(context Kataron::Operations::final_item)]); }",
-        "BEGIN { add_rule('unknown resource', [qw(builtin edit)], [qw(inputs list)], [qw(output 1 replace Missing)]); }",
-        "BEGIN { add_rule('missing type', [qw(builtin options)], [qw(write_pairs = - Int i)]); }",
-        "BEGIN { add_rule('duplicate suffix', [qw(builtin options)], [qw(write_pairs = - Int i Int i Num)]); }",
+        "package Sample; def wrong_roles: Rule = rule(['builtin', 'edit'], ['array', '1'], ['number', '2', 'start', '0'], ['number', '3', 'size', 'end'], ['rest', '4', 'added'], ['compute', 'out', 'Kataron::Operations::range', 'source', 'source', 'size'], ['store', 'out'], ['yield', 'out'], ['context', 'Kataron::Operations::final_item']); ",
+        "package Sample; def unknown_resource: Rule = rule(['builtin', 'edit'], ['inputs', 'list'], ['output', '1', 'replace', 'Missing']); ",
+        "package Sample; def missing_type: Rule = rule(['builtin', 'options'], ['write_pairs', '=', '-', 'Int', 'i']); ",
+        "package Sample; def duplicate_suffix: Rule = rule(['builtin', 'options'], ['write_pairs', '=', '-', 'Int', 'i', 'Int', 'i', 'Num']); ",
     ] {
         assert!(rules::lower(bad, &mut lib.clone()).is_err(), "{bad}");
     }
-    rules::lower("BEGIN { add_rule('valid', [qw(builtin edit)], [qw(array 1)], [qw(number 2 start 0)], [qw(number 3 size end)], [qw(rest 4 added)], [qw(compute out Kataron::Operations::range source start size)], [qw(store added)], [qw(yield out)], [qw(context Kataron::Operations::final_item)]); }",&mut lib).unwrap();
+    rules::lower("package Sample; def valid: Rule = rule(['builtin', 'edit'], ['array', '1'], ['number', '2', 'start', '0'], ['number', '3', 'size', 'end'], ['rest', '4', 'added'], ['compute', 'out', 'Kataron::Operations::range', 'source', 'start', 'size'], ['store', 'added'], ['yield', 'out'], ['context', 'Kataron::Operations::final_item']); ",&mut lib).unwrap();
 }
 
 #[test]
@@ -161,11 +161,11 @@ fn layout_uses_declared_delimiters_and_advance_function() {
         &mut lib,
     )
     .unwrap();
-    rules::lower("BEGIN {
-        add_fact('grammar',[qw(layout custom ! {})]);
-        add_fact('letter',[qw(field custom Y Bool each 3 Kataron::Operations::fixed +)]);
-        add_rule('decoder',[qw(builtin decode)],[qw(bytes 2)],[qw(scan custom 1)],[qw(context measured)]);
-    }",&mut lib).unwrap();
+    rules::lower("package Sample;
+        def grammar: Rule = rule(['layout', 'custom', '!', '{}']);
+        def letter: Rule = rule(['field', 'custom', 'Y', 'Bool', 'each', '3', 'Kataron::Operations::fixed', '+']);
+        def decoder: Rule = rule(['builtin', 'decode'],['bytes', '2'],['scan', 'custom', '1'],['context', 'measured']);
+    ",&mut lib).unwrap();
     let Step::Scan(alphabet, _) = &lib["decode"].plan.steps[1] else {
         panic!("missing scan")
     };

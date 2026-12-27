@@ -61,7 +61,7 @@ run = [
   "perl tools/bin/kataron-dev test-native",
   "cargo test --workspace --locked",
   "PERL5LIB=perl/blib/lib:perl/blib/arch target/debug/kataron run --native --strict example/magic.pl",
-  "target/debug/kataron check --strict --rules example/extension/kataron.rules.json example",
+  "target/debug/kataron check --strict --rules example/extension/kataron.rules.pt example",
   "for name in ports result generics magic types; do target/debug/kataron run --strict example/$name.pl || exit 1; done",
   "perl tools/bin/kataron-dev checkout",
 ]
@@ -77,9 +77,6 @@ run = [
 depends = ["build", "xs"]
 env = { PATH = "{{config_root}}/local/perl/bin:{{env.PATH}}" }
 run = "PERL5LIB=perl/blib/lib:perl/blib/arch target/debug/kataron run --native tools/bench/runtime/magic.pl"
-
-[tasks.rules]
-run = "perl tools/bin/kataron-dev rules"
 
 [tasks.editor]
 dir = "editors/vscode"

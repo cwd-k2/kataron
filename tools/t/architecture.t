@@ -5,7 +5,7 @@ use Kataron::Dev::Layout;
 use Kataron::Dev::Architecture;
 
 for my $file (qw(.github/workflows/docs.yml Cargo.toml ext/profiles.json ext/models/web.json src/syntax/native/scan.c perl/t/integration/applications/orders.t tools/hooks/pre-commit tools/hooks/pre-push
-        example/extension/kataron.rules.json ext/lib/Net/Client.pt tools/bench/workspace.rs
+        tests/fixtures/rules/example.json ext/lib/Net/Client.pt tools/bench/workspace.rs
         tests/inference/daily/main.rs tests/inference/daily/records.rs tests/fixtures/daily/cost.pl tools/lib/Kataron/Dev/IO.pm tools/t/archive.t)) {
     ok !Kataron::Dev::Layout::problem($file), $file;
 }

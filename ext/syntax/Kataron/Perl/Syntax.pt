@@ -1,0 +1,4 @@
+package Kataron::Perl::Syntax;
+# Bootstrap policy. These literal facts are available before name resolution.
+def qualified_list_operators: Rule = rule(['hash_operand', 'CORE::bless']);
+def imported_block_handlers: Rule = rule(['handler_import', 'Try::Tiny', 'try', 'catch']);

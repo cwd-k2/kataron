@@ -1,0 +1,4 @@
+package Kataron::Provider::Moo;
+use Kataron::Provider::Attributes ();
+
+def object_framework_Moo: Rule = rule('object/framework/Moo', ['object_framework', 'Moo']);

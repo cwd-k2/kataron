@@ -24,6 +24,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | --- | --- |
 | `src/logic/src/lib.rs` | First-order terms, positive clauses, bounded search and derivation replay |
 | `src/types/src/` | Value types, definitions, unions and three-way verdicts. Instantiate.rs handles substitution and display.rs handles rendering |
+| `src/types/src/reduction/` | Bounded evaluation of typed terms and primitive operations |
 | `src/types/src/effects.rs` | Symbolic rows, substitution, union and inclusion under assumptions |
 | `src/types/src/subtype.rs` | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
 
@@ -54,7 +55,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `workspace/checked.rs` | Provide scoped queries on solved programs without exposing the mutable index |
 | `workspace/dependencies.rs` | Track shared and routine-local reads and traverse reverse dependencies |
 | `workspace/inference.rs` | Schedule the fixed point and finalize reports |
-| `workspace/interfaces/validate.rs` and `workspace/interfaces.rs` | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
+| `extension/validate.rs` and `workspace/interfaces.rs` | Validate the declaration-only surface on the shared syntax tree and exclude invalid inputs before collecting rules |
 | `workspace/bindings.rs` | Resolve type exports and the rule environment before linking |
 | `workspace/mod.rs` | In-memory documents, cross-file resolution, analysis snapshots and invalidation |
 | `workspace/update.rs` | Select affected files, refresh providers and decide when to rebuild |
@@ -64,7 +65,6 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | Module | Responsibility |
 | --- | --- |
 | `prelude.rs` | Collect semantic clauses and provide nominal names before linking signatures |
-| `typeops/mod.rs` | Link acyclic, bounded, kind-checked type transformations |
 | `signature/contract/reduction.rs` | Compile typed static expressions and check both branches |
 | `rules/operators.rs` | Decode manifest operators and apply them to call evidence |
 | `stdlib/layout.rs` | Parse counts, repeated groups and modifiers against the supplied alphabet |
@@ -123,6 +123,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `obligation.rs` | Source propositions, obligation collection and discharge after inference stabilizes |
 | `rules/calls.rs` | Argument observations, type terms, signatures and results |
 | `rules/mod.rs` | Manifest validation, project closure, aliases and proof obligations |
+| `rules/modules.rs` | Link static rules, goals and explicitly selected providers |
 | `rules/project.rs` | Source observations and projection of generated bindings |
 | `rules/source.rs` | Compile inline clauses into the same theory as provider manifests |
 
@@ -176,10 +177,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `perl/lib/Kataron/Boundary/Value.pm` | Classify Perl values and test primitive types |
 | `perl/lib/Kataron/Checked.pm` | Choose import mode and coordinate source capture and replacement |
 | `perl/lib/Kataron/Compiler.pm` | Own the compiler process, byte streams and exit protocol |
-| `perl/lib/Kataron/Rules/For.pm` and `perl/lib/Kataron/TypeLibrary.pm` | Bind call results and publish reusable type operators in dedicated packages |
-| `perl/lib/Kataron/Rules/Types/DSL.pm` | Install package symbols and associate published code references with their input kinds |
-| `perl/lib/Kataron/Rules/Types.pm` and `perl/lib/Kataron/Rules/Types/Value.pm` | Optional operator registration and symbolic operands |
-| `perl/lib/Kataron/Rules.pm` | Compile-time provider registration and JSON export |
+
 | `perl/lib/Kataron/Runtime.pm` | Enable lexical runtime hints and expose the emitter entry points |
 | `perl/lib/Kataron/Runtime/Plans.pm` | Consume pending plans from lexical compilation hints and attach each CV plan once |
 | `perl/lib/Kataron/Runtime/Boundary.pm` | Adapt the common matcher to native brands, categories and constructors |

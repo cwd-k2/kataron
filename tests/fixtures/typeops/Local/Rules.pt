@@ -1,0 +1,12 @@
+package Local::Rules;
+use Local::Types ();
+use Kataron::Meta::Row qw(field);
+use Kataron::Meta::Type qw(nullable defined_type);
+
+def lookup($row: Type, $key: Str): Type = nullable(field($row, $key));
+def lookup_result: Rule = rule(
+    ['result', ['apply', 'Local::Rules::lookup', '?row', '?key']],
+    ['call', 'Local::lookup'], ['arity', '2'], ['type', '0', '?row'], ['literal', '1', '?key']);
+def at_result: Rule = rule(
+    ['result', ['apply', 'Local::Types::maybe_item', '?xs', '?i']],
+    ['call', 'Local::at'], ['arity', '2'], ['type', '0', '?xs'], ['integer', '1', '?i']);

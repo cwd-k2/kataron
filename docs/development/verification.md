@@ -60,7 +60,7 @@ export KATARON_BIN="$PWD/target/debug/kataron"
 perl tools/bin/kataron-dev test-native
 cargo test --locked --workspace
 PERL5LIB=perl/blib/lib:perl/blib/arch "$KATARON_BIN" run --native --strict example/magic.pl
-"$KATARON_BIN" check --strict --rules example/extension/kataron.rules.json example
+"$KATARON_BIN" check --strict --rules example/extension/kataron.rules.pt example
 perl tools/bin/kataron-dev checkout
 ```
 

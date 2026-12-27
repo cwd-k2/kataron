@@ -6,7 +6,7 @@ pub use checked::{Checked, Routine};
 mod dependencies;
 mod inference;
 mod interfaces;
-pub use interfaces::validate_interface;
+pub use crate::extension::validate_interface;
 mod shared;
 mod update;
 use crate::{

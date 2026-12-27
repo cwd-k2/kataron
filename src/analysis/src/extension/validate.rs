@@ -60,6 +60,8 @@ fn declaration(n: Expr<'_>) -> bool {
                                                     | "Bool"
                                                     | "Str"
                                                     | "Seq<Type>"
+                                                    | "Rule"
+                                                    | "Goal"
                                                     | "Prop"
                                                     | "Kind"
                                                     | "Effect"
@@ -93,7 +95,7 @@ fn literal_use(n: Expr<'_>) -> bool {
     })
 }
 
-pub(super) fn validate(doc: &Document, out: &mut Report) {
+pub(crate) fn validate(doc: &Document, out: &mut Report) {
     let root = doc.root();
     root.report_errors(|span, message| out.emit(span, "Syntax", message));
     let mut package = false;
@@ -117,4 +119,11 @@ pub(super) fn validate(doc: &Document, out: &mut Report) {
             "a .pt interface needs a package declaration",
         );
     }
+}
+
+/// Syntax and declaration surface only. Imports are linked by the workspace.
+pub fn validate_interface(doc: &Document) -> crate::Report {
+    let mut report = crate::Report::default();
+    validate(doc, &mut report);
+    report
 }
