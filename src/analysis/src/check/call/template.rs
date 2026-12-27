@@ -2,7 +2,7 @@
 use super::*;
 use crate::extension::literal;
 use crate::stdlib::{
-    Alphabet, Unit,
+    Alphabet, Emission,
     layout::{self, Count, Layout},
 };
 
@@ -48,7 +48,7 @@ pub(super) fn fields(
     bytes: Option<usize>,
     minimum: usize,
 ) -> Option<(Ty, Ty)> {
-    let mut fmt = match layout::parse(template)? {
+    let mut fmt = match layout::parse(alphabet, template)? {
         Layout::Fields(fmt) => fmt,
         Layout::RepeatGroup(group) => {
             let (_, Tuple(items)) = fields(alphabet, group, None, 0)? else {
@@ -66,13 +66,13 @@ pub(super) fn fields(
     while !fmt.is_empty() {
         let (field, count) = layout::next(alphabet, &mut fmt)?;
         let Count::Fixed(count) = count else {
-            match field.unit {
-                Unit::Take(_) if result.slots.len() < 256 => {
+            match field.emission {
+                Emission::One if result.slots.len() < 256 => {
                     result.push(field.ty.clone(), true);
                     break;
                 }
-                Unit::Repeat(width) if result.slots.is_empty() => {
-                    let first = if minimum >= width {
+                Emission::Each if result.slots.is_empty() => {
+                    let first = if minimum >= field.end(0, 1)? {
                         field.ty.clone()
                     } else {
                         field.ty.clone().nullable()
@@ -82,20 +82,20 @@ pub(super) fn fields(
                 _ => return None,
             }
         };
-        match field.unit {
-            Unit::Take(per_byte) => {
+        match field.emission {
+            Emission::One => {
                 if result.slots.len() >= 256 || count > i32::MAX as usize {
                     return None;
                 }
-                pos = pos.checked_add(count.div_ceil(per_byte))?;
+                pos = field.end(pos, count)?;
                 result.push(field.ty.clone(), true);
             }
-            Unit::Repeat(width) => {
+            Emission::Each => {
                 if count > 256 - result.slots.len() {
                     return None;
                 }
                 for _ in 0..count {
-                    let end = pos.checked_add(width)?;
+                    let end = field.end(pos, count)?;
                     if bytes.is_some_and(|n| end > n) {
                         break;
                     }

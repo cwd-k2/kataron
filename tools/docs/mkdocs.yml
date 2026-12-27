@@ -32,6 +32,7 @@ nav:
       - Standalone syntax: reference/syntax.md
       - Keywords and API: reference/keywords.md
       - Types: reference/types.md
+      - 型演算の記法と境界: reference/type-operators.md
       - Perl 組み込み関数: reference/perl-builtins.md
       - Generics: reference/generics.md
       - Effect polymorphism: reference/effects.md

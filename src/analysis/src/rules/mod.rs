@@ -4,6 +4,8 @@ pub(crate) use dependencies::key as predicate_key;
 mod calls;
 use kataron_logic as logic;
 mod observations;
+mod operators;
+pub(crate) use operators::bundled_operators;
 mod project;
 mod source;
 use crate::{
@@ -38,6 +40,8 @@ pub struct Proof {
 #[derive(Default, Clone)]
 pub struct Rules {
     program: Program,
+    definitions: Program,
+    operators: crate::typeops::Operators,
     base: Database,
     types: BTreeMap<String, Names>,
     goals: BTreeSet<Row>,
@@ -75,11 +79,25 @@ impl Rules {
             }
             result.extend(manifest)?;
         }
+        result.operators = operators::link(&result.definitions, crate::prelude::OPERATORS.clone())?;
+        operators::validate_results(&result.operators, &result.program)?;
         Ok(result)
     }
     fn extend(&mut self, manifest: Manifest) -> Result<()> {
         for c in manifest.rules {
             c.validate()?;
+            if c.head[0].text()? == "operator" {
+                if self.program.contains_key(&c.name)
+                    || self.definitions.get(&c.name).is_some_and(|x| x != &c)
+                {
+                    return Err(format!("conflicting rule {}", c.name));
+                }
+                self.definitions.insert(c.name.clone(), c);
+                continue;
+            }
+            if self.definitions.contains_key(&c.name) {
+                return Err(format!("conflicting rule {}", c.name));
+            }
             if matches!(c.head[0].text()?, "IsSubtype" | "IsSubset") {
                 return Err("structural subtyping is reserved".into());
             }

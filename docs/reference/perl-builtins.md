@@ -64,11 +64,11 @@ sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 | `gmtime`, `localtime` | `effect_if_empty IO` | 時刻を指定しない場合に `IO` を加えます。 |
 | `substr` | `slice_bound 1 2 3`, `defined_at_zero 2`, `write_at State 4 1` | 部分列の最小長を引き継ぎ、4引数のときだけ書き込みを追跡します。 |
 | `shift`, `pop` | `remove front` または `remove back`, `local_args` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
-| `bless` | `attach_class`, `local_fresh` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
+| `bless` | `reference`, `class`, `tag`, `instance`, `local_fresh` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
 
 ## 公開型と成功時の絞り込み
 
-`Rules.pm` の `nominal` は `IO::Handle`、`DirHandle`、`ValidationError` を注釈と補完に公開します。`open_handle` は宣言済みの変数にも、その場で宣言した変数にも、成功分岐で使える型を記録します。
+`Rules.pm` の `nominal` は `IO::Handle`、`DirHandle`、`ValidationError` を注釈と補完に公開します。`output 1 replace IO::Handle|Undef` と `when_true 1 defined` の組み合わせは宣言済みの変数にも、その場で宣言した変数にも、成功分岐で使える型を記録します。
 
 ```kataron
 sub directory($path: Str): DirHandle {
@@ -86,26 +86,34 @@ sub directory($path: Str): DirHandle {
 
 ```perl
 add_rule('replace array range', [qw(builtin splice)],
-    [qw(array 1)], [qw(number 2)], [qw(number 3)], [qw(rest 4)],
-    [qw(cut 2 3)], [qw(fill)], [qw(store)], [qw(context last)]);
+    [qw(array 1)], [qw(number 2 offset 0)], [qw(number 3 count end)], [qw(rest 4 added)],
+    [qw(compute removed Kataron::Operations::range source offset count)],
+    [qw(compute updated Kataron::Operations::replace source offset count added)],
+    [qw(store updated)], [qw(yield removed)], [qw(context Kataron::Operations::final_item)]);
 ```
 
-`array` は書き込み先を保持します。`number` と `rest` が引数を左から一度ずつ評価した後、`cut` が対象を取り出した列と残りに分けます。`fill` と `store` は残りに置換列を挿入し、別名からも見える更新を確定します。`context last` は取り出した列の末尾をスカラー結果に選びます。空なら `Undef` です。
-
-`array` はネストしたキーと添字、参照元、型制約も保存します。`number` で取得した位置だけを `cut` に渡せます。途中の引数が戻らなければ、先に評価した式の効果を残し、外側の書き込みと効果を適用しません。
+書き込み先を先に確保し、位置、長さ、置換列を一度ずつ評価します。途中で終了した場合は、それまでの効果だけを残します。評価後の配列を `source` に取り、同じ列から [Kataron の型演算](type-operators.md) で取り出す列と更新後の列を別々に計算します。`store` で参照先を更新し、`yield` でリスト結果、`context` でスカラー結果を選びます。末尾がなければ `Undef` です。
 
 たとえば `my @a=(1,'s',3); my $v=splice(@a,1,1,2)` の結果は `$v` が `Str`、更新後の `@a` が `Tuple<Int, Int, Int>` です。位置や長さが確定しない場合は要素型を結合します。
 
 ### バイナリの書式
 
 ```perl
-add_fact('octets', [qw(field binary cC Int repeat 1)]);
-add_fact('bits', [qw(field binary bB Str take 8)]);
+add_fact('binary grammar', [qw(layout binary * ())]);
+add_fact('octets', [qw(field binary cC Int each 1 Kataron::Operations::fixed)]);
+add_fact('shorts', [qw(field binary sS Int each 2 Kataron::Operations::fixed <>)]);
+add_fact('shorts ordered', [qw(field binary nv Int each 2 Kataron::Operations::fixed)]);
+add_fact('longs', [qw(field binary lL Int each 4 Kataron::Operations::fixed <>)]);
+add_fact('longs ordered', [qw(field binary NV Int each 4 Kataron::Operations::fixed)]);
+add_fact('quads', [qw(field binary qQ Int each 8 Kataron::Operations::fixed <>)]);
+add_fact('strings', [qw(field binary aAZ Str one 1 Kataron::Operations::counted)]);
+add_fact('nibbles', [qw(field binary hH Str one 2 Kataron::Operations::counted)]);
+add_fact('bits', [qw(field binary bB Str one 8 Kataron::Operations::counted)]);
 add_rule('binary fields', [qw(builtin unpack)],
-    [qw(bytes 2)], [qw(scan binary 1)], [qw(context first)], [qw(singleton)]);
+    [qw(bytes 2)], [qw(scan binary 1)], [qw(context measured)], [qw(singleton)]);
 ```
 
-`bytes` はリテラル、長さの検査、部分列から得た入力長を渡します。`scan` は指定された表で書式を読みます。`repeat 1` は1バイトにつき1項、`take 8` は1バイトにつき8単位を消費して文字列を1項返します。`unpack('B8C','XY')` はリストで `Tuple<Str, Int>`、スカラーで `Str` です。両文脈で同じ単一値を保証できる場合は `singleton` が文脈の区別を外します。
+`bytes` はリテラルや長さの検査から得た入力長を渡します。`scan` は表にある文字、修飾子、繰り返し記号を使います。`each` は項ごとに、`one` は指定された単位数全体に対して一度出力します。`fixed` は幅を加え、`counted` は単位数を密度で割って切り上げたバイト数を加えます。`context measured` は入力長から決まる先頭の候補を使います。`unpack('B8C','XY')` はリストで `Tuple<Str, Int>`、スカラーで `Str` です。同じ単一値を保証できる場合は `singleton` が文脈の区別を外します。
 
 この2種類の数え方に収まる書式は表への追記で拡張できます。入力が短いと数値が欠けて後続の文字列が前に詰まることがあります。動的な書式、未対応の組み合わせ、256項を超える固定展開には `Unchecked` を報告します。
 
@@ -113,9 +121,9 @@ add_rule('binary fields', [qw(builtin unpack)],
 
 ```perl
 add_rule('file metadata', [qw(builtin stat)], [qw(sentinel _)],
-    [qw(cache file Str)], [qw(on_success defined_fields)], [qw(on_hit success)]);
+    [qw(cache file Str)], [qw(on_success Kataron::Operations::present)], [qw(on_hit success)]);
 add_rule('link metadata', [qw(builtin lstat)],
-    [qw(sentinel _)], [qw(on_success defined_fields)]);
+    [qw(sentinel _)], [qw(on_success Kataron::Operations::present)]);
 ```
 
 `IO.pt` のリスト型は失敗時に欠け得る13項です。`on_success` は `if (my @s=stat($path))` の成功分岐で各項の `Undef` を除きます。`stat(_)` の `_` は引用符なしの特別な引数です。`cache` と `on_hit` は成功が証明された経路でだけこの型を再利用します。通常の関数呼び出しや、証拠の異なる経路の合流では再利用をやめます。`lstat` は同じ成功規則を使い、通常のファイルのキャッシュからは成功を仮定しません。
@@ -135,7 +143,7 @@ add_rule('link metadata', [qw(builtin lstat)],
 
 `src/analysis/src/stdlib/` が初回利用時に既存の構文解析器と型検査器で宣言を読み、リテラルの `add_fact` と `add_rule` を結び付けます。対象名や書式の重複、未知の操作・表、引数位置の誤り、未完の配列更新などを拒否します。作業ディレクトリの同名ファイルを読み込んだり、解析時に Perl の `BEGIN` を実行したりしません。
 
-`check/call/standard.rs` が名前解決後に引数の評価方法を選び、`standard/steps.rs` がその呼び出しの値と証拠に対して操作を順に適用します。宣言、操作の選択と順序、書式表の変更には標準ライブラリを編集して再ビルドします。新しい評価方法や、既存の操作では表せない状態遷移を追加するときは Rust 側の検査器と実行部も拡張します。この操作集合は同梱された標準ライブラリ専用です。
+`check/call/standard.rs` が名前解決後に引数の評価方法を選び、`standard/steps.rs` がその呼び出しの値と証拠に対して操作を順に適用します。宣言、操作の選択と順序、書式表の変更には標準ライブラリを編集して再ビルドします。新しい評価方法や、既存の操作では表せない状態遷移を追加するときは Rust 側の検査器と実行部も拡張します。書き込みや制御を伴う操作は同梱された標準ライブラリ専用です。純粋な型演算はプロジェクトでも定義できます。
 
 ## 監査と制約
 

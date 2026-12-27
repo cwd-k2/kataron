@@ -8,6 +8,9 @@ pub(crate) fn key(name: &str) -> String {
 
 impl Rules {
     pub(crate) fn changed_predicates(&self, next: &Self) -> Option<BTreeSet<String>> {
+        if self.definitions != next.definitions {
+            return None;
+        }
         if std::ptr::eq(self, next) || self.program == next.program {
             return Some(BTreeSet::new());
         }

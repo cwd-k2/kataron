@@ -78,12 +78,14 @@ impl Check<'_> {
             return;
         }
         if spec.plan.local_fresh
-            && args.first().is_some_and(|&v| {
-                matches!(
-                    crate::ir::ungroup(v).without_hashref_plus().kind(),
-                    "anonymous_hash_expression" | "anonymous_array_expression"
-                )
-            })
+            && args
+                .get(spec.plan.inputs.tag.unwrap_or(0))
+                .is_some_and(|&v| {
+                    matches!(
+                        crate::ir::ungroup(v).without_hashref_plus().kind(),
+                        "anonymous_hash_expression" | "anonymous_array_expression"
+                    )
+                })
         {
             return;
         }
@@ -196,8 +198,8 @@ impl Check<'_> {
                 if ty == Never {
                     return None;
                 }
-                frame.edit.destination = self.destination(aggregate_base(args[0]));
-                frame.edit.current = Some(
+                frame.destination = self.destination(aggregate_base(args[0]));
+                frame.current = Some(
                     if matches!(ty, Tuple(_))
                         && crate::ir::is_arguments(args[0])
                         && self.body.params.open
@@ -223,9 +225,9 @@ impl Check<'_> {
                     frame.first = Some(self.scalar(v));
                 }
             }
-            Eval::Open(count, handle) => self.open_handle(site, count, handle, args)?,
-            Eval::Buffer(dest) => self.read_buffer(dest, &spec.sig.args, args)?,
-            Eval::AttachClass => result = self.attach_class(site, args),
+            Eval::Inputs { list } => {
+                result = self.evaluate_locations(site, spec, args, list)?;
+            }
             Eval::EditText => self.edit_text(site, args)?,
             Eval::Probe { .. } if matches!(args,[arg] if arg.kind()=="hash_element_expression") => {
                 if self.probe_element(args[0]) == Never {

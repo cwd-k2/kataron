@@ -1,7 +1,7 @@
 //! Only embedded literal heads and premises are accepted. Reading a project
 //! can never execute Perl or extend the standard library's trusted operations.
 use super::*;
-use crate::prelude::{CLAUSES, NOMINALS};
+use crate::prelude::CLAUSES;
 use crate::syntax::literal_rules::{Clause, Words};
 
 mod plan;
@@ -34,29 +34,58 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
                     insert(lib, name, sig.clone(), 0, Some(1))?;
                 }
             }
-            (["field", table, codes, ty, mode, width, flags @ ..], []) => {
-                let width = positive(width)?;
-                let unit = match *mode {
-                    "repeat" => Unit::Repeat(width),
-                    "take" => Unit::Take(width),
-                    _ => return Err(format!("invalid unit {mode}")),
+            (["layout", table, repeat, group], []) => {
+                let chars: Vec<_> = repeat.chars().chain(group.chars()).collect();
+                let [rest, left, right] = chars[..] else {
+                    return Err("invalid layout delimiters".into());
                 };
-                let endian = match flags {
-                    [] => false,
-                    ["endian"] => true,
+                if repeat.chars().count() != 1
+                    || left == right
+                    || chars.iter().any(|c| !c.is_ascii_punctuation())
+                    || tables
+                        .entry(*table)
+                        .or_default()
+                        .grammar
+                        .replace((rest, left, right))
+                        .is_some()
+                {
+                    return Err(format!("invalid or duplicate grammar {table}"));
+                }
+            }
+            (["field", table, codes, ty, mode, width, next, flags @ ..], []) => {
+                let width = positive(width)?;
+                let emission = match *mode {
+                    "each" => Emission::Each,
+                    "one" => Emission::One,
+                    _ => return Err(format!("invalid emission {mode}")),
+                };
+                let modifiers = match flags {
+                    [] => "",
+                    [marks] if marks.chars().all(|c| c.is_ascii_punctuation()) => *marks,
                     _ => return Err("invalid field modifier".into()),
                 };
+                let advance = crate::prelude::OPERATORS
+                    .get(*next)
+                    .ok_or("unknown layout operator")?;
+                if advance.inputs != [crate::typeops::Kind::Index; 3]
+                    || advance.output != crate::typeops::Kind::Index
+                {
+                    return Err("layout requires three indices and an index result".into());
+                }
                 let alphabet = tables.entry(*table).or_default();
                 let ty = signature::value(ty, &Names::new())?;
                 for code in codes.chars() {
                     if !code.is_ascii_alphabetic()
                         || alphabet
+                            .fields
                             .insert(
                                 code,
                                 Field {
                                     ty: ty.clone(),
-                                    unit,
-                                    endian,
+                                    emission,
+                                    width,
+                                    advance: advance.clone(),
+                                    modifiers,
                                 },
                             )
                             .is_some()
@@ -78,6 +107,17 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
                 }
             }
             _ => return Err(format!("invalid rule {head:?}")),
+        }
+    }
+    for alphabet in tables.values() {
+        if alphabet.fields.is_empty()
+            || alphabet.grammar.is_some_and(|(rest, left, right)| {
+                rest == left
+                    || rest == right
+                    || alphabet.fields.values().any(|f| f.modifiers.contains(rest))
+            })
+        {
+            return Err("empty or ambiguous layout".into());
         }
     }
     for (name, program) in rules {

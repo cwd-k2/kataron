@@ -2,6 +2,8 @@
 
 ## Perl standard library
 
+Edit [Operations.pm](stdlib/Kataron/Operations.pm) for pure type transformations. Run `perl tools/bin/kataron-dev operators` to regenerate [type-operators.json](models/type-operators.json) and add `--check` to verify it. See [type operators](../docs/reference/type-operators.md) for the optional project API.
+
 [stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures in `.pt` files. `Rules.pm` binds ordered operations to these declarations with `add_rule` and supplies field tables with `add_fact`. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
 
 [Time/HiRes.pt](stdlib/Time/HiRes.pt) and [Getopt/Long.pt](stdlib/Getopt/Long.pt) describe qualified module APIs. They participate only after name resolution. A `library` head can attach an operation to that qualified name. A `nominal` fact publishes resource names for annotations and completion.

@@ -119,6 +119,8 @@ The syntax crate reads literal import and operand facts from `ext/syntax/` befor
 
 The [Perl standard library](../reference/perl-builtins.md) owns builtin signatures, effect rows, field tables and ordered programs composed with `add_rule`. The loader checks each program against its declaration before use. The analyzer records the resolved plan at the call site so branch analysis can reuse its evidence. The models crate embeds the sources. Analysis lowers them once and applies the selected operations to live argument and storage facts. The CLI and language server share this table.
 
+[Type operators](../reference/type-operators.md) are ordinary named Perl subs evaluated on symbolic operands during explicit manifest generation. The standard library and project manifests share a bounded checker and evaluator. Only the trusted call plan has access to storage and control flow. Project operators are local to their manifest and cannot contribute evidence for runtime check elision.
+
 The optional `ext/lib/` collection follows the same discovery rules as other `.pt` files. Only `kataron-models` embeds the manifests under `ext/models/`. They describe call defaults, special behavior, callbacks, projections and literal class builders. Analysis applies these facts to concrete expressions and gives explicit source signatures precedence. Model data cannot supply runtime proofs. The CLI is the only Rust adapter that executes a trusted generator.
 
 ## Module ownership
@@ -199,7 +201,7 @@ The checker keeps storage contracts separate from current facts. A direct refere
 
 The emitter uses resolved types and original ranges to generate Perl. The descriptor builder and runtime matcher share the same vocabulary with the Perl fallback used by XS. A direct projection can reuse a checked parameter, including a generic or compound value. A forwarding function can reuse a result from a known local sub when the live code reference matches the checked definition and the result contract agrees. A changed callee takes the checked path. The XS proof installer independently checks live operations for attribute contracts.
 
-Symbolic effect intersection and difference are decided pointwise, including a fresh label for all labels not mentioned in the query. The bounded search supports at most 14 independent effect variables and has a work budget. Exceeding either limit leaves the obligation unproved. Logical disjunction and implication are checked against scoped premises. Source replay reconstructs the same obligations and proof steps.
+Symbolic effect intersection and difference are decided pointwise, including a fresh label for all labels not mentioned in the query. The bounded search supports at most 14 independent effect variables and has a work budget. Exceeding either limit leaves the obligation unproved. Logical disjunction and implication are checked against scoped premises. Source replay reconstructs obligations, checks the submitted disjunction branch and scopes implication premises to their child. Atomic judgments still share the canonical evidence builder with proof generation.
 
 ## Call selection
 

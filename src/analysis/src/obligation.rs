@@ -1,9 +1,7 @@
 //! Source claims and instantiated function requirements share a proof context.
-use crate::{
-    Evidence, Report, Span,
-    rules::Rules,
-    types::{Judgment, Verdict},
-};
+mod atomic;
+mod replay;
+use crate::{Evidence, Report, Span, rules::Rules, types::Judgment};
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Obligation {
     span: Span,
@@ -36,7 +34,11 @@ impl Report {
             return;
         }
         for (i, request) in pending.into_iter().enumerate() {
-            match request.solve(rules, supplied.map(|xs| &xs[i])) {
+            let evidence = match supplied {
+                Some(xs) => request.verify(rules, &xs[i]).map(|()| xs[i].clone()),
+                None => request.derive(rules),
+            };
+            match evidence {
                 Ok(e) => self.evidence.push(e),
                 Err(e) => self.emit(
                     request.span,
@@ -68,7 +70,7 @@ impl Obligation {
                 goal: goal.clone(),
                 given: given.into(),
             }
-            .solve(rules, None)?
+            .derive(rules)?
             .steps;
             for step in &mut child {
                 for i in &mut step.premises {
@@ -87,25 +89,9 @@ impl Obligation {
         });
         Ok(steps)
     }
-    fn solve(&self, rules: &Rules, proof: Option<&Evidence>) -> Result<Evidence, String> {
+    fn derive(&self, rules: &Rules) -> Result<Evidence, String> {
         let goal = self.goal.notation();
-        if proof.is_some_and(|p| p.goal != goal || p.span != self.span) {
-            return Err("wrong source position or proposition".into());
-        }
-        let leaf = |name: &str| {
-            vec![crate::rules::Step {
-                rule: Some(name.into()),
-                premises: vec![],
-                judgment: vec![goal.as_str().into()],
-            }]
-        };
         let steps = match &self.goal {
-            Judgment::Decision(_, p, v) => {
-                if crate::check::decide(p, v) != Some(true) {
-                    return Err("predicate is false or undecidable".into());
-                }
-                leaf("literal decision")
-            }
             Judgment::Or(arms) => {
                 let mut chosen = None;
                 for arm in arms {
@@ -121,81 +107,8 @@ impl Obligation {
                 local.extend(a.clone());
                 self.all(b, &local, rules, "implication introduction")?
             }
-            Judgment::Predicate(n, args) if n == "IsEqual" && args.len() == 2 => {
-                if args[0].uncertain() || args[0] != args[1] {
-                    return Err("types are not equal".into());
-                }
-                leaf("type equality")
-            }
-            Judgment::Predicate(n, args)
-                if n == "IsDisjoint"
-                    && args.len() == 2
-                    && !matches!(args[0], crate::types::Ty::EffectSet(_)) =>
-            {
-                if args[0].clone().meet(args[1].clone()) != crate::types::Ty::Never {
-                    return Err("types may overlap".into());
-                }
-                leaf("empty intersection")
-            }
-            Judgment::Effects(Some(a), Some(b)) => {
-                let trace = a.inclusion(b, &self.given).ok_or("effect bound exceeded")?;
-                if proof.is_some_and(|p| p.steps != trace) {
-                    return Err("incorrect effect proof".into());
-                }
-                trace
-            }
-            Judgment::Subtype(a, b) if !a.uncertain() && !b.uncertain() => {
-                let mut trace = vec![];
-                if crate::subtype::check(a, b, &self.given, Some(&mut trace)) != Verdict::Ok {
-                    return Err("no structural derivation".into());
-                }
-                if proof.is_some_and(|p| p.steps != trace) {
-                    return Err("incorrect structural proof".into());
-                }
-                trace
-            }
-            Judgment::Predicate(name, args)
-                if name == "IsDisjoint"
-                    && matches!(
-                        args.as_slice(),
-                        [
-                            crate::types::Ty::EffectSet(_),
-                            crate::types::Ty::EffectSet(_)
-                        ]
-                    ) =>
-            {
-                let [
-                    crate::types::Ty::EffectSet(a),
-                    crate::types::Ty::EffectSet(b),
-                ] = args.as_slice()
-                else {
-                    unreachable!()
-                };
-                if a.clone()
-                    .product(b.clone(), true)
-                    .inclusion(&Default::default(), &self.given)
-                    .is_none()
-                {
-                    return Err("effects are not provably disjoint".into());
-                }
-                let trace = vec![crate::rules::Step {
-                    rule: Some("disjoint effect labels".into()),
-                    premises: vec![],
-                    judgment: vec![goal.as_str().into()],
-                }];
-                if proof.is_some_and(|p| p.steps != trace) {
-                    return Err("incorrect disjointness proof".into());
-                }
-                trace
-            }
-            Judgment::Predicate(name, args) if !args.iter().any(|t| t.uncertain()) => {
-                rules.witness(name, args, &self.given, proof.map(|p| p.steps.as_slice()))?
-            }
-            _ => return Err("missing type evidence".into()),
+            _ => self.atomic(rules, None)?,
         };
-        if proof.is_some_and(|p| p.steps != steps) {
-            return Err("proof trace differs from derivation".into());
-        }
         Ok(Evidence {
             span: self.span.clone(),
             goal,

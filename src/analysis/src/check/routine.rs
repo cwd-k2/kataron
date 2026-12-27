@@ -72,7 +72,7 @@ impl Check<'_> {
         {
             let inferred = index::infer::projection(n, &params, |site| {
                 self.standard_candidate(site)
-                    .is_some_and(|s| s.plan.eval == crate::stdlib::Evaluation::AttachClass)
+                    .is_some_and(|s| s.plan.inputs.instance == Some(0))
             });
             if f.sig.args.is_empty() && !f.annotated && !inferred.vars.is_empty() {
                 f.sig.args = inferred.args;
@@ -131,7 +131,8 @@ impl Check<'_> {
                 .map(index::ResultSource::Path)
                 .or_else(|| {
                     index::infer::named_constructor(n, |site| {
-                        self.standard_input(site) == Some(crate::stdlib::Evaluation::AttachClass)
+                        self.standard_plan(site)
+                            .is_some_and(|p| p.inputs.instance == Some(0))
                     })
                 });
         } else if infer_result

@@ -95,27 +95,7 @@ impl Check<'_> {
         }
         Some(())
     }
-    pub(super) fn attach_class(&mut self, n: Expr<'_>, args: &[Expr<'_>]) -> Ty {
-        let target = if args[0].kind() == "autoquoted_bareword" && args[0].text().starts_with(r"\%")
-        {
-            self.env
-                .get(&Binding::Named(args[0].text()[1..].into()))
-                .map_or(Hash(Box::new(Unknown)), |s| s.current.clone())
-        } else {
-            self.scalar(args[0])
-        };
-        if target == Never
-            || args
-                .get(1)
-                .is_some_and(|&class| self.scalar(class) == Never)
-        {
-            return Never;
-        }
-        if matches!(target, Str | Num | Int | Bool | Undef) {
-            self.out
-                .emit(args[0].span(), "TypeMismatch", "bless needs a reference");
-        }
-        self.bless(n, args);
+    pub(super) fn project_instance(&mut self, n: Expr<'_>, arg: Expr<'_>, target: Ty) -> Ty {
         if let Some(identity) = self.instance(n) {
             let pkg = match &identity {
                 index::Instance::Fixed(name) => name.as_str(),
@@ -125,7 +105,7 @@ impl Check<'_> {
             if let Some(layout) = self.layouts.hash_layout(pkg) {
                 let (instance, fields) = layout.construct(&target);
                 if let Some(fields) = fields {
-                    self.check_arg(args[0], &fields, &target, "blessed fields");
+                    self.check_arg(arg, &fields, &target, "instance fields");
                 }
                 return instance;
             }

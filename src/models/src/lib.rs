@@ -13,7 +13,9 @@ pub const STANDARD_LIBRARY: &[&str] = &[
     include_str!("../../../ext/stdlib/Kataron/Perl/System.pt"),
 ];
 pub const MODULE_INTERFACES: &[&str] = &[
+    include_str!("../../../ext/stdlib/Kataron/Rules/Types.pt"),
     include_str!("../../../ext/stdlib/Time/HiRes.pt"),
     include_str!("../../../ext/stdlib/Getopt/Long.pt"),
 ];
 pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pm");
+pub const TYPE_OPERATORS: &str = include_str!("../../../ext/models/type-operators.json");

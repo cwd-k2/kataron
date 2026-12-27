@@ -209,7 +209,7 @@ impl Check<'_> {
         if self.standard_plan(list).is_some_and(|p| {
             p.steps
                 .iter()
-                .any(|s| matches!(s, crate::stdlib::Step::Reverse))
+                .any(|s| matches!(s, crate::stdlib::Step::Transform(op) if op.permutes_input()))
         }) && let Some(input) = list.field("arguments")
         {
             return self.iterator_relation(input);

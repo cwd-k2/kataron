@@ -64,6 +64,9 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | Module | Responsibility |
 | --- | --- |
 | `prelude.rs` | Collect semantic clauses and provide nominal names before linking signatures |
+| `typeops/mod.rs` | Link acyclic, bounded, kind-checked type transformations |
+| `typeops/primitive.rs` | Pure operations on types, sequences, indices and keys |
+| `rules/operators.rs` | Decode manifest operators and apply them to call evidence |
 | `stdlib/layout.rs` | Parse counts, repeated groups and modifiers against the supplied alphabet |
 | `stdlib/` | Lower the bundled Perl declarations and literal facts and rules to an immutable table |
 | `stdlib/rules/plan.rs` | Check positions, input conventions and intermediate shapes before publishing a plan |
@@ -79,14 +82,13 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `check/call/dispatch.rs` | Track object class separately from structural storage |
 | `check/call/fallback.rs` | Handle remaining Perl operations and report unresolved calls |
 | `check/call/library/` | Apply model contracts to evaluated arguments. JSON decoders return facts without access to the checker |
-| `check/call/io.rs` | Track handle creation and destination buffers |
+| `check/call/locations.rs` | Capture locations, apply output writes and record success evidence |
 | `check/call/mod.rs` | Schedule receiver lookup, argument evaluation, rule selection and application |
 | `check/call/named.rs` | Named arguments in function and class calls |
 | `check/call/projection.rs` | Track the origin of a result, resolve steps against already evaluated arguments and specialize the selected signature |
 | `check/call/provider.rs` | Apply project rules before and after argument typing, merge emitted effects and publish the selected function signature |
 | `check/call/resolve.rs` | Resolve methods, functions and callbacks and retain the selected declaration's call requirements |
 | `check/call/special.rs` | Handle calls with their own evaluation contexts, including validation and pattern matching |
-| `check/call/sequence.rs` | Partition sequences and fill gaps without accessing the environment |
 | `check/call/template.rs` | Project output slots from layout fields and byte evidence with a bounded expansion |
 | `check/constants.rs` | Resolve package constants in declaration order. Check closed expressions through ordinary operator inference |
 | `check/effects.rs` | Body traces, effect propagation and call instantiation evidence |
@@ -116,6 +118,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `check/patterns.rs` | Check patterns and exhaustiveness |
 | `check/routine.rs` | Prepare captured bindings, bind parameters and summarize the body, including writes, call requirements, results and effects |
 | `check/slices.rs` | Share selector traversal between slice reads and writes |
+| `obligation/atomic.rs` | Shared atomic judgments and their evidence |
+| `obligation/replay.rs` | Check submitted branches, premise scopes and child ranges |
 | `obligation.rs` | Source propositions, obligation collection and discharge after inference stabilizes |
 | `rules/calls.rs` | Argument observations, type terms, signatures and results |
 | `rules/mod.rs` | Manifest validation, project closure, aliases and proof obligations |
@@ -172,6 +176,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `perl/lib/Kataron/Boundary/Value.pm` | Classify Perl values and test primitive types |
 | `perl/lib/Kataron/Checked.pm` | Choose import mode and coordinate source capture and replacement |
 | `perl/lib/Kataron/Compiler.pm` | Own the compiler process, byte streams and exit protocol |
+| `perl/lib/Kataron/Rules/Types.pm` and `perl/lib/Kataron/Rules/Types/Value.pm` | Optional operator registration and symbolic operands |
 | `perl/lib/Kataron/Rules.pm` | Compile-time provider registration and JSON export |
 | `perl/lib/Kataron/Runtime.pm` | Enable lexical runtime hints and expose the emitter entry points |
 | `perl/lib/Kataron/Runtime/Plans.pm` | Consume pending plans from lexical compilation hints and attach each CV plan once |

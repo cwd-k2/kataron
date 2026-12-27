@@ -460,3 +460,42 @@ my $other = shift ? +{{ n => 2 }} : 'new';
         );
     }
 }
+
+#[test]
+fn splice_boundaries_match_perl_for_both_sequences() {
+    // Distinct values stand for the four types. Ask Perl to perform the
+    // edits, including empty removals when a negative length overshoots.
+    let run = std::process::Command::new("perl")
+        .args([
+            "-e",
+            r#"
+            sub shape {
+                return 'Tuple<' . join(', ', map {
+                    ref ? '+{ id: Int }' : $_ eq 'z' ? 'Str' : $_ eq '1' ? 'Int' : 'Num'
+                } @_) . '>';
+            }
+            for my $i (-3..4) {
+                for my $n (-4..4) {
+                    my @xs = (1, 'z', +{id => 2});
+                    my @gone = splice(@xs, $i, $n, 3.5);
+                    print join("\t", $i, $n, shape(@gone), shape(@xs)), "\n";
+                }
+            }
+        "#,
+        ])
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let oracle = String::from_utf8(run.stdout).unwrap();
+    assert_eq!(oracle.lines().count(), 72);
+    for line in oracle.lines() {
+        let mut fields = line.split('\t');
+        let [offset, count, gone, remaining] = std::array::from_fn(|_| fields.next().unwrap());
+        let r = check(&format!(
+            "my @xs = (1,'z',+{{id=>2}}); my @gone = splice(@xs,{offset},{count},3.5); my @rest = @xs;"
+        ));
+        assert!(r.issues().is_empty(), "{line}: {:?}", r.issues());
+        has(&r, "@gone", gone);
+        has(&r, "@rest", remaining);
+    }
+}

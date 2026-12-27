@@ -499,3 +499,99 @@ fn framework_providers_select_rules_without_loading_runtime_packages() {
         generate(&["Moo", "Mouse", "TypeTiny"])
     );
 }
+
+#[test]
+fn native_perl_operators_are_local_to_their_manifest() {
+    let run = Command::new("perl")
+        .args([
+            "-Iperl/lib",
+            "-Itests/fixtures/typeops",
+            "tests/fixtures/typeops/provider.pl",
+        ])
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let mut ws = Workspace::default();
+    ws.insert(
+        "client.pl",
+        include_str!("../fixtures/typeops/client.pl").into(),
+    );
+    let baseline = ws.analyze();
+    assert!(!baseline["client.pl"].issues().is_empty());
+    ws.set_rules(Rules::parse([run.stdout.as_slice()]).unwrap());
+    let report = ws.analyze().remove("client.pl").unwrap();
+    assert!(report.issues().is_empty(), "{:?}", report.issues());
+    for (name, expected) in [("$id", "Int | Undef"), ("$tag", "Str | Undef")] {
+        let symbol = report
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap();
+        assert_eq!(symbol.notation(), expected);
+    }
+    let mut snapshot = ws.snapshot();
+    let mut changed: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
+    let op = changed["rules"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|r| r["head"][0] == "operator")
+        .unwrap();
+    op["body"][1][2] = json!("defined");
+    ws.set_rules(rules(&changed.to_string()));
+    snapshot.update(&ws, "client.pl");
+    assert_eq!(snapshot.reports(), &ws.analyze());
+    assert_eq!(
+        snapshot.reports()["client.pl"]
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == "$tag")
+            .unwrap()
+            .notation(),
+        "Str"
+    );
+    ws.set_rules(Rules::default());
+    assert_eq!(ws.analyze(), baseline);
+}
+
+#[test]
+fn malformed_operators_are_rejected_before_analyzing_clients() {
+    for body in [
+        json!([["let", "r", "take", "x", "x"], ["return", "r"]]),
+        json!([["let", "r", "Local::bad", "x"], ["return", "r"]]),
+        json!([["let", "r", "store", "x"], ["return", "r"]]),
+        json!([["let", "r", "reverse", "y"], ["return", "r"]]),
+        json!([["let", "x", "reverse", "x"], ["return", "x"]]),
+        json!([["let", "y", "reverse", "x"]]),
+        json!([["const", "r", "Index", "abc"], ["return", "r"]]),
+    ] {
+        let manifest = json!({"version":2,"rules":[{"name":"bad","head":["operator","Local::bad","x:Seq"],"body":body}]});
+        assert!(
+            Rules::parse([manifest.to_string().as_bytes()]).is_err(),
+            "{manifest}"
+        );
+    }
+}
+
+#[test]
+fn result_operators_are_linked_even_without_a_call_site() {
+    for (name, source, expected) in [
+        ("Kataron::Operations::final_item", "type", true),
+        ("Kataron::Operations::final_item", "literal", false),
+        ("Kataron::Operations::range", "type", false),
+        ("Local::absent", "type", false),
+        ("Local::size", "type", false),
+    ] {
+        let manifest = json!({"version":2,"rules":[
+            {"name":"size","head":["operator","Local::size","x:Seq"],
+             "body":[["let","n","length","x"],["return","n"]]},
+            {"name":"result","head":["result",["apply",name,"?x"]],
+             "body":[["call","Local::f"],[source,"0","?x"]]}
+        ]});
+        assert_eq!(
+            Rules::parse([manifest.to_string().as_bytes()]).is_ok(),
+            expected,
+            "{manifest}"
+        );
+    }
+}

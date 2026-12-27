@@ -6,9 +6,13 @@ mod rules;
 mod tests;
 use crate::{
     Document, signature, source,
+    typeops::Function,
     types::{Effects, Names, Sig, Ty},
 };
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, LazyLock},
+};
 
 // Exactly one input convention per call. Subsequent steps consume values
 // and evidence, never Perl expressions with unevaluated side effects.
@@ -22,7 +26,9 @@ pub(crate) enum Evaluation {
     },
     ReferenceKind,
     MeasureText,
-    AttachClass,
+    Inputs {
+        list: bool,
+    },
     EditText,
     List,
     Container,
@@ -34,46 +40,55 @@ pub(crate) enum Evaluation {
         front: bool,
     },
     Array,
-    Open(usize, &'static str),
-    Buffer(usize),
     Sentinel(&'static str),
     Label,
     Location,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Unit {
-    Repeat(usize),
-    Take(usize),
+pub(crate) enum Emission {
+    Each,
+    One,
 }
+
 #[derive(Clone, Debug)]
 pub(crate) struct Field {
     pub ty: Ty,
-    pub unit: Unit,
-    pub endian: bool,
+    pub emission: Emission,
+    pub width: usize,
+    pub advance: Arc<Function>,
+    pub modifiers: &'static str,
 }
-pub(crate) type Alphabet = BTreeMap<char, Field>;
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Alphabet {
+    pub fields: BTreeMap<char, Field>,
+    pub grammar: Option<(char, char, char)>,
+}
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Projection {
-    First,
-    Last,
+    Measured,
+    Computed(Arc<Function>),
     Declared,
+}
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Condition {
+    Empty,
+    UnlessLocal,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) enum Step {
-    TakeIfEmpty(usize),
-    NullableOutsideFrame,
-    Reverse,
+    TransformList(Condition, Arc<Function>),
+    Transform(Arc<Function>),
     Bind(&'static str, bool),
     PreserveRecords,
     OnPair,
-    Number(usize),
+    Number(usize, isize),
     Rest(usize),
-    Cut(usize, usize),
-    Fill,
-    Store,
+    Compute(Arc<Function>, Vec<usize>),
+    Store(usize),
+    Yield(usize),
     Bytes(usize),
     Scan(Alphabet, usize),
     Context(Projection),
@@ -81,7 +96,7 @@ pub(crate) enum Step {
     TextPath,
     Cache(&'static str, Ty),
     DefinedOnHit,
-    SuccessFields,
+    SuccessFields(Arc<Function>),
     SuccessOnHit,
     Bound(usize, usize, usize),
     PropagateUndef,
@@ -105,9 +120,27 @@ pub(crate) struct Pairs {
     pub suffixes: BTreeMap<&'static str, Ty>,
 }
 
+#[derive(Clone)]
+pub(crate) struct Output {
+    pub possible: bool,
+    pub ty: Ty,
+    pub defined_on_true: bool,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Inputs {
+    pub outputs: BTreeMap<usize, Output>,
+    pub bare: Option<usize>,
+    pub reference: Option<usize>,
+    pub class: Option<usize>,
+    pub tag: Option<usize>,
+    pub instance: Option<usize>,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Plan {
     pub eval: Evaluation,
+    pub inputs: Inputs,
     pub pairs: Option<Pairs>,
     pub steps: Vec<Step>,
     pub text: Option<usize>,

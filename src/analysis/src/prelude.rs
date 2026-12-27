@@ -22,3 +22,8 @@ pub(crate) static NOMINALS: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| 
     }
     names
 });
+
+pub(crate) static OPERATORS: LazyLock<crate::typeops::Operators> = LazyLock::new(|| {
+    crate::rules::bundled_operators(kataron_models::TYPE_OPERATORS)
+        .expect("invalid bundled type operators")
+});

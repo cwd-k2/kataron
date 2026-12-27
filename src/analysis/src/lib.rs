@@ -8,6 +8,7 @@ mod prelude;
 pub mod rules;
 pub mod signature;
 mod stdlib;
+mod typeops;
 
 pub mod source;
 pub use kataron_syntax as syntax;

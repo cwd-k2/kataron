@@ -22,7 +22,7 @@ impl Check<'_> {
                 if evaluated == Never {
                     return None;
                 }
-                let elem = super::sequence::elements(evaluated);
+                let elem = crate::typeops::elements(evaluated);
                 if let Array(expected) = &target
                     && !flexible
                 {

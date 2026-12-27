@@ -63,6 +63,40 @@ pub(super) fn decode(t: &Term, names: &Names) -> Result<Ty> {
     match t {
         Atom(s) => signature::contract::value(s, names, &[]),
         List(ts) => match ts.as_slice() {
+            [Atom(k), fields @ ..] if k == "record" => {
+                let mut result = std::collections::BTreeMap::new();
+                for field in fields {
+                    let List(row) = field else {
+                        return Err("invalid field".into());
+                    };
+                    let [Atom(name), value, Atom(presence)] = row.as_slice() else {
+                        return Err("invalid record field".into());
+                    };
+                    let optional = match presence.as_str() {
+                        "required" => false,
+                        "optional" => true,
+                        _ => return Err("invalid field presence".into()),
+                    };
+                    if result
+                        .insert(name.clone(), (decode(value, names)?, optional))
+                        .is_some()
+                    {
+                        return Err("duplicate field".into());
+                    }
+                }
+                Ok(Record(result))
+            }
+            [Atom(k), items @ ..] if k == "tuple" || k == "tupleRef" => {
+                let items = items
+                    .iter()
+                    .map(|item| decode(item, names))
+                    .collect::<Result<Vec<_>>>()?;
+                Ok(if k == "tuple" {
+                    Tuple(items)
+                } else {
+                    TupleRef(items)
+                })
+            }
             [Atom(k), v] if k == "maybe" => Ok(decode(v, names)?.nullable()),
             [Atom(k), v] if k == "array" => Ok(decode(v, names)?.array()),
             [Atom(k), v] if k == "hash" => Ok(Hash(Box::new(decode(v, names)?))),
@@ -162,7 +196,7 @@ impl Rules {
                 return Err("ambiguous signature".into());
             }
         }
-        model.result = unique_result(&db, names)?;
+        model.result = unique_result(&self.operators, &db, names)?;
         model.modeled = db.rows("recognize").next().is_some()
             || model.result.is_some()
             || model.signature.is_some();
@@ -190,17 +224,24 @@ impl Rules {
         if let Some([msg]) = db.rows("reject").next() {
             return Err(msg.text()?.into());
         }
-        unique_result(&db, names)
+        unique_result(&self.operators, &db, names)
     }
 }
 
-fn unique_result(db: &super::Database, names: &Names) -> Result<Option<Ty>> {
+fn unique_result(
+    operators: &crate::typeops::Operators,
+    db: &super::Database,
+    names: &Names,
+) -> Result<Option<Ty>> {
     let mut result = None;
     for row in db.rows("result") {
         let [t] = row else {
             return Err("bad result conclusion".into());
         };
-        if result.replace(decode(t, names)?).is_some() {
+        if result
+            .replace(super::operators::result(operators, t, names)?)
+            .is_some()
+        {
             return Err("ambiguous result".into());
         }
     }

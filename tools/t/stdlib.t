@@ -20,7 +20,8 @@ my %separate = map { $_ => 1 } qw(
     state sub tr/// undef use y///
 );
 SKIP: {
-    skip 'standard Perl baseline is 5.40', 6 if $] < 5.040;
+    skip 'standard Perl baseline is 5.40', 7 if $] < 5.040;
+    is system($^X,'tools/bin/kataron-dev','operators','--check'),0,'Perl definitions match the embedded operators';
     my %index = %Pod::Functions::Type;
     # Later releases have additional block operators.
     delete @index{qw(any all)} if $] >= 5.041;
@@ -36,7 +37,7 @@ SKIP: {
     my @expected;
     while ($source =~ /add_(?:fact|rule)\('([^']+)',([^;]+)\);/g) {
         my ($name, $terms) = ($1, $2);
-        my ($head, @body) = map { [split] } $terms =~ /\[qw\(([^)]+)\)\]/g;
+        my ($head, @body) = map { [split] } $terms =~ /\[qw\((.*?)\)\]/g;
         push @expected, +{ name => $name, head => $head, body => \@body };
     }
     is_deeply $rules, [sort { $a->{name} cmp $b->{name} } @expected],

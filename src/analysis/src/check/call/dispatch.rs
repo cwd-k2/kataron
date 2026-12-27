@@ -148,8 +148,8 @@ impl Check<'_> {
                         && !self.body.flow.stores.contains(&slot.def.start)
                 })
     }
-    pub(super) fn bless(&mut self, site: Expr<'_>, args: &[Expr<'_>]) {
-        let class = match args.get(1) {
+    pub(super) fn class_source(&self, operand: Option<&Expr<'_>>) -> Option<Instance> {
+        match operand {
             None => Some(Instance::Fixed(self.pkg.clone())),
             Some(name) if name.text() == "__PACKAGE__" => Some(Instance::Fixed(self.pkg.clone())),
             Some(name)
@@ -159,8 +159,16 @@ impl Check<'_> {
                 Some(Instance::Invocant)
             }
             Some(name) => crate::extension::literal(*name).map(|s| Instance::Fixed(s.into())),
-        };
-        if let Some(obj) = self.env.get(&self.program.binding(args[0])) {
+        }
+    }
+
+    pub(super) fn tag_reference(
+        &mut self,
+        site: Expr<'_>,
+        target: Expr<'_>,
+        class: Option<Instance>,
+    ) {
+        if let Some(obj) = self.env.get(&self.program.binding(target)) {
             let origins = obj.origins.clone();
             for s in self
                 .env
