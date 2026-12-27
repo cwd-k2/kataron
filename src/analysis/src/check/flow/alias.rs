@@ -1,6 +1,14 @@
 //! Direct references share an origin. Join origin sets at control-flow
 //! merges. Keep the storage contract separate from transient branch facts.
+use super::records::update_record;
 use super::*;
+
+impl Slot {
+    pub(in crate::check) fn shares_target(&self, identity: Option<usize>) -> bool {
+        identity.is_some() && self.identity == identity
+    }
+}
+
 impl Check<'_> {
     // At the declaration show the combined writes, never feed this summary
     // back into an earlier read. The flow environment starts genuinely empty.
@@ -19,6 +27,8 @@ impl Check<'_> {
             return;
         };
         let rhs = crate::ir::value_site(rhs);
+        let record_choice = matches!(&slot.current, Union(arms)
+            if arms.iter().all(|arm| matches!(arm, Record(_) | Open(..) | Undef)));
         let optional_array = matches!(&slot.current, Union(arms)
             if arms.iter().all(|arm| matches!(arm, Array(_) | TupleRef(_) | Undef)));
         // An open scalar can carry a mutable reference. Keep origins on
@@ -26,11 +36,39 @@ impl Check<'_> {
         let open_copy = slot.current == Unknown && rhs.kind() == "scalar" && to.kind() == "scalar";
         if !open_copy
             && !optional_array
+            && !record_choice
             && !matches!(
                 slot.current,
                 ScalarRef(_) | Record(_) | Open(..) | Array(_) | Hash(_) | TupleRef(_)
             )
         {
+            return;
+        }
+        // A scalar conditional copies one reference. Both operands may
+        // alias the result, even when their field types are identical.
+        let inst = self.program.instruction(rhs);
+        if to.kind() == "scalar"
+            && inst.op == Op::Select
+            && let [_, yes, no] = inst.inputs.as_slice()
+            && (record_choice || matches!(slot.current, Record(_) | Open(..)))
+        {
+            let arm = |v| {
+                let v = crate::ir::value_site(v);
+                (v.kind() == "scalar")
+                    .then(|| self.env.get(&self.program.binding(v)))
+                    .flatten()
+            };
+            let (left, right) = (arm(*yes), arm(*no));
+            let mut ids = BTreeSet::from([to.span().start]);
+            for source in [left, right].into_iter().flatten() {
+                ids.extend(&source.origins);
+            }
+            let identity = left
+                .and_then(|l| l.identity)
+                .filter(|id| right.is_some_and(|r| r.identity == Some(*id)));
+            let target = self.env.get_mut(&key).unwrap();
+            target.identity = identity.or(Some(to.span().start));
+            target.origins = ids;
             return;
         }
         let from = if rhs.kind() == "refgen_expression" {
@@ -81,7 +119,17 @@ impl Check<'_> {
             .and_then(|s| s.shape.as_ref())
             .filter(|s| matches!(s.as_ref(), relations::Shape::RecordLiteral(_)))
             .cloned();
+        // A copy after a join is definite even if the copied target
+        // varies by path. Give the pair a fresh witness in that case.
+        let identity =
+            if source.is_some() && (rhs.kind() != "refgen_expression" || from.kind() == "hash") {
+                let source = self.env.get_mut(&self.program.binding(from)).unwrap();
+                *source.identity.get_or_insert(to.span().start)
+            } else {
+                to.span().start
+            };
         let target = self.env.get_mut(&key).unwrap();
+        target.identity = Some(identity);
         if literal.is_some() && matches!(target.current, Record(_)) {
             target.shape = literal;
         }
@@ -131,16 +179,18 @@ impl Check<'_> {
         };
         let extend = element && self.binding_bound(&binding).is_none();
         let ids = slot.origins.clone();
+        let identity = slot.identity;
         self.body.flow.writes.extend(&ids);
         self.body.flow.facts = Default::default();
-        for slot in self
-            .env
-            .values_mut()
-            .filter(|s| !s.origins.is_disjoint(&ids))
-        {
+        for (other, slot) in &mut self.env {
+            if *other != binding && slot.origins.is_disjoint(&ids) {
+                continue;
+            }
+            let weak = *other != binding && !slot.shares_target(identity);
             if extend && let Some(ty) = self.out.hash_writes.get_mut(&slot.def.start) {
                 *ty = ty.clone().join(value.clone());
             }
+            let prior_shape = slot.shape.clone();
             slot.shape = match (slot.shape.as_deref(), key, &slot.current) {
                 (Some(relations::Shape::Instance(_)), _, _) if element => slot.shape.clone(),
                 (Some(relations::Shape::RecordLiteral(keys)), Some(k), Record(_))
@@ -186,6 +236,9 @@ impl Check<'_> {
                 }
                 _ => None,
             };
+            if weak && slot.shape != prior_shape {
+                slot.shape = None;
+            }
             // A store at an array offset cannot shrink its dense prefix.
             slot.relation = match (&slot.current, slot.relation) {
                 (Array(_), Relation::MinLength(len, _)) if element => {
@@ -195,26 +248,16 @@ impl Check<'_> {
             };
             slot.numeric = false;
             match &mut slot.current {
-                Record(fs) | Open(fs, _) => {
-                    if let Some(name) = key {
-                        let key = name.trim_matches(['\'', '"']);
-                        if fs.contains_key(key) || extend && !key.contains(['$', '@', '{', '}']) {
-                            let field = match store {
-                                Some(ty) => (ty.clone(), false),
-                                None => (Never, true),
-                            };
-                            fs.insert(key.to_owned(), field);
-                        } else if extend {
-                            // A computed key can replace a previously known field.
-                            let elem = fs
-                                .values()
-                                .map(|(v, _)| v.clone())
-                                .fold(value.clone(), Ty::join);
-                            slot.current = Hash(Box::new(elem));
-                        }
-                    } else {
-                        slot.current = Unknown
+                Record(_) | Open(..) => {
+                    update_record(&mut slot.current, key, store, extend, weak);
+                }
+                Union(arms) if arms.iter().all(|t| matches!(t, Record(_) | Open(..))) => {
+                    let mut result = Never;
+                    for mut arm in std::mem::take(arms) {
+                        update_record(&mut arm, key, store, extend, weak);
+                        result = result.join(arm);
                     }
+                    slot.current = result;
                 }
                 ScalarRef(t) => **t = value.clone(),
                 Array(t) | Hash(t) if extend => **t = t.as_ref().clone().join(value.clone()),
@@ -278,6 +321,7 @@ impl Check<'_> {
             {
                 slot.shape = None;
             }
+            slot.identity = None;
             slot.relation = Relation::None;
             slot.numeric = false;
             let contract = self

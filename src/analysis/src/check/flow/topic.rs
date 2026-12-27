@@ -72,6 +72,7 @@ impl Check<'_> {
         };
         let slot = Slot {
             def: block.span(),
+            identity: Some(id),
             origins: BTreeSet::from([id]),
             relation,
             ..Slot::implicit(elem.clone())

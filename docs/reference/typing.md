@@ -31,6 +31,8 @@ A fresh literal is checked element by element against its expected type. An exis
 
 A declaration records a storage bound. Its current value may have a narrower type after a guard. Initializing from an unresolved expression retains the bound and supplies no proof that the value meets it. A later checked assignment can establish that fact. Direct aliases share write origins. Inferred parameter writes propagate through named calls so a writer can invalidate a guard in its caller. See [gradual adoption](tools.md#gradual-adoption).
 
+For ordinary local records, assigning a new field value can change the inferred type. After a conditional rebinding, other references may still see the old value. Kataron keeps both possibilities there. A direct write through a choice of declared references must satisfy each known field contract. See [references after a branch](../reviews/record-reads.md#references-after-a-branch).
+
 ## Inference
 
 The index collects declarations before inspecting bodies. Iteration propagates argument requirements, results, possible writes and effect bounds across calls. Unresolved recursive signatures receive an `Unchecked` diagnostic. A result annotation can break a recursive type cycle. For implemented functions, the checker infers omitted effects through recursive calls, starting from the empty set and propagating effects until signatures stabilize. Unknown callees prevent a purity guarantee. A generic call binds variables from its actual inputs and checks the instantiated signature. In a union of package types, each arm binds only the type parameters it uses.

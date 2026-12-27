@@ -1,10 +1,8 @@
 //! Apply a verified record read at this call only. No changes to the
 //! caller's storage type, generic binding, or normal mutable subtyping.
 use super::*;
-use index::results::{FieldKey, FieldTest};
-
-mod evidence;
-use evidence::FieldState;
+use crate::check::flow::records::FieldState;
+use index::results::FieldKey;
 
 impl FieldKey {
     fn resolve<'s>(

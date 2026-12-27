@@ -110,6 +110,7 @@ impl Check<'_> {
                         shape: None,
                         relation: Relation::None,
                         numeric: false,
+                        identity: Some(n.span().start),
                         origins: BTreeSet::from([n.span().start]),
                         def: n.span(),
                         current: element,

@@ -18,6 +18,7 @@ impl Check<'_> {
         self.forget(key);
         if let Some(slot) = self.env.get_mut(key) {
             slot.referent = None;
+            slot.identity = None;
         }
     }
 

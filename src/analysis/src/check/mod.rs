@@ -54,6 +54,9 @@ struct Slot {
     shape: Option<std::sync::Arc<relations::Shape>>,
     relation: Relation,
     numeric: bool,
+    // Origins overapproximate possible targets. Equal nonempty identities
+    // additionally prove that two references still point to the same target.
+    identity: Option<usize>,
     origins: BTreeSet<usize>,
     def: crate::Span,
     current: Ty,
@@ -96,6 +99,7 @@ impl Check<'_> {
                 shape: None,
                 relation: Relation::None,
                 numeric: false,
+                identity: None,
                 origins: Default::default(),
                 def: site.span(),
                 current: Tuple(inputs.to_vec()),
@@ -134,6 +138,7 @@ impl Check<'_> {
                 shape: None,
                 relation: Relation::None,
                 numeric: false,
+                identity: Some(def.start),
                 origins: BTreeSet::from([def.start]),
                 def,
                 current,

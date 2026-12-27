@@ -91,7 +91,19 @@ impl Check<'_> {
             "hash_element_expression" | "array_element_expression"
         );
         let target = if element {
-            self.element(l, true)
+            let target = self.element(l, true);
+            // A plain replacement of a local record field need not have the
+            // old value's type. Compound updates still read that value.
+            if operator == "=" && l.kind() == "hash_element_expression"
+                && let root = self.aggregate_root(l)
+                && self.binding_bound(&root).is_none()
+                && self.env.get(&root).is_some_and(|s| matches!(s.current, Record(_))
+                    || matches!(&s.current, Union(ts) if ts.iter().all(|t| matches!(t, Record(_)))))
+            {
+                Unknown
+            } else {
+                target
+            }
         } else {
             // Compound operators need the input type. The occurrence on
             // the left denotes the new value once the store completes.

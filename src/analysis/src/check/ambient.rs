@@ -9,6 +9,7 @@ impl Slot {
             witnesses: None,
             current,
             def: usize::MAX..usize::MAX,
+            identity: None,
             origins: Default::default(),
             shape: None,
             relation: Relation::None,

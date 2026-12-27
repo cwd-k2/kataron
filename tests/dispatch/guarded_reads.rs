@@ -155,3 +155,120 @@ fn optional_field_with_an_open_tail_preserves_undef() {
     );
     assert!(r.issues().is_empty(), "{:?}", r.issues());
 }
+
+#[test]
+fn a_conditional_rebinding_does_not_repair_every_reference() {
+    let r = analyze(
+        r#"
+        sub get_n { my $r=shift; return undef unless exists $r->{n}; $r->{n} }
+        sub twice { my $r=shift; return 0 unless defined $r->{n}; $r->{n} * 2 }
+        my $r={n=>'bad',label=>'a'};
+        my $s=$r;
+        if (@ARGV) { $s={n=>1,label=>5} }
+        my $copy=$s;
+        $copy->{n}=4;
+        my $possible=get_n($r);
+        my $certain=get_n($s);
+        my $label=$r->{label};
+        twice($r);
+        twice($s);
+        delete $s->{n};
+        my $removed=get_n($copy);
+        my $old=get_n($r);
+    "#,
+    );
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert!(r.issues()[0].message.contains("twice.n"));
+    inferred(&r, "$possible", "Int | Str");
+    inferred(&r, "$certain", "Int");
+    inferred(&r, "$label", "Str");
+    inferred(&r, "$removed", "Undef");
+    // The two successive weak stores do not track path correlations.
+    inferred(&r, "$old", "Int | Str | Undef");
+}
+
+#[test]
+fn a_selected_reference_can_write_either_input() {
+    let src = r#"
+        sub twice { my $r=shift; return 0 unless defined $r->{n}; $r->{n} * 2 }
+        sub value_n { my $r=shift; return 0 unless exists $r->{n}; $r->{n} }
+        my $a={n=>1}; my $b={n=>2};
+        my $s=@ARGV ? $a : $b;
+        $s->{n}=undef;
+        my $left=value_n($a); my $right=value_n($b);
+        my $selected=value_n($s);
+        my $safe=twice($a);
+        $s={n=>2}; $s->{n}='bad';
+        my $unchanged=value_n($b);
+    "#;
+    let r = analyze(src);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for n in ["$left", "$right", "$unchanged"] {
+        inferred(&r, n, "Int | Undef");
+    }
+    inferred(&r, "$selected", "Undef");
+    inferred(&r, "$safe", "Int");
+    let r = analyze(&src.replace("defined", "exists"));
+    assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
+    assert!(r.issues()[0].message.contains("twice.n"));
+}
+
+#[test]
+fn nested_alias_update_keeps_sibling_fields_local() {
+    let r = analyze(
+        r#"
+        my $r={child=>{n=>1}, label=>2}; my $s=$r;
+        if (@ARGV) { $s={child=>{n=>2}, label=>'other'} }
+        $s->{child}{n}='changed';
+        my $x=$r->{child}{n}; my $y=$s->{child}{n}; my $z=$r->{label};
+    "#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    inferred(&r, "$x", "Int | Str");
+    inferred(&r, "$y", "Str");
+    inferred(&r, "$z", "Int");
+}
+
+#[test]
+fn joined_alias_cannot_bypass_a_declared_field_type() {
+    let r = analyze(
+        r#"
+        my $r: +{n:Int}=+{n=>1};
+        my $s=$r;
+        if (@ARGV) { $s={n=>2} }
+        $s->{n}=undef;
+    "#,
+    );
+    assert!(
+        r.issues()
+            .iter()
+            .any(|i| i.code == "TypeMismatch" && i.message.contains("element assignment")),
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn selected_write_checks_all_contracts_in_either_order() {
+    for (a, b) in [("Num", "Int"), ("Int", "Num")] {
+        let src = format!(
+            r#"
+            my $r: +{{n:{a}}}=+{{n=>1}};
+            my $t: +{{n:{b}}}=+{{n=>2}};
+            my $s=@ARGV ? $r : $t;
+        "#
+        );
+        for op in ["$s->{n}=1.5", "delete $s->{n}"] {
+            let r = analyze(&format!("{src} {op};"));
+            assert!(
+                r.issues().iter().any(|i| i.code == "TypeMismatch"),
+                "{op} {:?}",
+                r.issues()
+            );
+        }
+        let r = analyze(&format!("{src} $s->{{n}}=3;"));
+        assert!(r.issues().is_empty(), "{:?}", r.issues());
+    }
+    let r = analyze("my $r: +{n?:Int}=+{n=>1}; my $a=$r; delete $a->{n};");
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+}

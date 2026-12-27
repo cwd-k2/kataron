@@ -97,42 +97,50 @@ impl Check<'_> {
                 let Some(index) = node.field("key") else {
                     return;
                 };
-                let mut updated = slot.current.clone();
-                if matches!(updated, Hash(_)) {
-                    if !update_path(&mut updated, &mut path, value) {
-                        return;
-                    }
-                } else if let Record(fields) = &mut updated {
-                    let keys = if let Some(key) = crate::extension::literal(index) {
-                        vec![key.to_owned()]
-                    } else {
-                        match self
-                            .env
-                            .get(&self.program.binding(index))
-                            .and_then(|v| v.shape.as_deref())
-                        {
-                            Some(relations::Shape::Words(keys)) => keys.clone(),
-                            _ => return,
-                        }
-                    };
-                    path.pop();
-                    for field in keys {
-                        let (child, _) = fields.entry(field).or_insert((Undef, false));
-                        if !update_path(child, &mut path.clone(), value) {
-                            return;
-                        }
-                    }
+                let keys = if let Some(key) = crate::extension::literal(index) {
+                    Some(vec![key.to_owned()])
                 } else {
-                    return;
-                }
+                    match self
+                        .env
+                        .get(&self.program.binding(index))
+                        .and_then(|v| v.shape.as_deref())
+                    {
+                        Some(relations::Shape::Words(keys)) => Some(keys.clone()),
+                        _ => None,
+                    }
+                };
                 let ids = slot.origins.clone();
+                let identity = slot.identity;
                 self.body.flow.writes.extend(&ids);
-                for slot in self
-                    .env
-                    .values_mut()
-                    .filter(|s| !s.origins.is_disjoint(&ids))
-                {
-                    slot.current = updated.clone();
+                for (other, slot) in &mut self.env {
+                    if *other != binding && slot.origins.is_disjoint(&ids) {
+                        continue;
+                    }
+                    // Rebuild each root from its own fields. A selected
+                    // reference can have a wider type than either source.
+                    let weak = *other != binding && !slot.shares_target(identity);
+                    let mut updated = slot.current.clone();
+                    match &mut updated {
+                        Hash(_) => {
+                            if !update_path(&mut updated, &path, value, weak) {
+                                continue;
+                            }
+                        }
+                        Record(fields) => {
+                            let Some(keys) = &keys else { continue };
+                            if !keys.iter().all(|key| {
+                                let (child, optional) =
+                                    fields.entry(key.clone()).or_insert((Undef, weak));
+                                *optional &= weak;
+                                update_path(child, &path[..path.len() - 1], value, weak)
+                            }) {
+                                continue;
+                            }
+                        }
+                        _ => continue,
+                    }
+                    slot.current = updated;
+                    self.body.flow.record_store(slot.def.start, &slot.current);
                     if !matches!(slot.shape.as_deref(), Some(relations::Shape::Instance(_))) {
                         slot.shape = None;
                     }
@@ -476,6 +484,9 @@ impl Check<'_> {
                 }
                 let site = key;
                 let key = key.text().trim_matches(['\'', '"']);
+                if write && let Some(ty) = self.record_write_type(&binding, site, key) {
+                    return ty;
+                }
                 match fs.get(key) {
                     Some((Undef, _) | (Never, true)) if write && flexible => Unknown,
                     Some((Int, _)) if write && flexible => Num,
@@ -517,9 +528,13 @@ impl Check<'_> {
     }
 }
 
-fn update_path(current: &mut Ty, path: &mut Vec<Expr<'_>>, value: &Ty) -> bool {
-    let Some(node) = path.pop() else {
-        *current = value.clone();
+fn update_path(current: &mut Ty, path: &[Expr<'_>], value: &Ty, weak: bool) -> bool {
+    let Some((node, path)) = path.split_last() else {
+        *current = if weak {
+            current.clone().join(value.clone())
+        } else {
+            value.clone()
+        };
         return true;
     };
     if node.field("key").is_some() {
@@ -536,7 +551,7 @@ fn update_path(current: &mut Ty, path: &mut Vec<Expr<'_>>, value: &Ty) -> bool {
         }
         if let Hash(item) = current {
             let mut child = Undef;
-            if !update_path(&mut child, path, value) {
+            if !update_path(&mut child, path, value, false) {
                 return false;
             }
             **item = item.as_ref().clone().join(child);
@@ -548,9 +563,9 @@ fn update_path(current: &mut Ty, path: &mut Vec<Expr<'_>>, value: &Ty) -> bool {
             *current = Record(Default::default());
         }
         if let Record(fs) = current {
-            let field = fs.entry(name.into()).or_insert((Undef, false));
-            field.1 = false;
-            return update_path(&mut field.0, path, value);
+            let field = fs.entry(name.into()).or_insert((Undef, weak));
+            field.1 &= weak;
+            return update_path(&mut field.0, path, value, weak);
         }
     }
     if node.field("index").is_some() && path.is_empty() {

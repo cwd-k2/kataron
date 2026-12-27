@@ -95,10 +95,20 @@ impl Check<'_> {
                         && let Some(base) = field.first()
                     {
                         self.check_slot_write(*field);
-                        self.delete_binding(
-                            self.element_binding(*field, base),
-                            field.field("key").map(|k| k.text()),
-                        )
+                        let binding = self.element_binding(*field, base);
+                        let key = field.field("key");
+                        if let Some(name) = key.and_then(crate::extension::literal)
+                            && self.record_contracts(&binding).any(|fields| {
+                                fields.get(name).is_some_and(|(_, optional)| !optional)
+                            })
+                        {
+                            self.out.emit(
+                                field.span(),
+                                "TypeMismatch",
+                                format!("cannot delete required field {name}"),
+                            );
+                        }
+                        self.delete_binding(binding, key.map(|k| k.text()))
                     }
                     // The operand was read before the write. Deleting an
                     // absent key returns undef, slices have list semantics.

@@ -11,6 +11,7 @@ mod iteration;
 mod length;
 pub(super) mod nested;
 pub(super) mod order;
+pub(super) mod records;
 mod reference;
 pub(super) mod relations;
 use super::*;
@@ -270,6 +271,7 @@ impl Check<'_> {
                 {
                     if first && slot.def == other.def {
                         slot.origins.clone_from(&other.origins);
+                        slot.identity = other.identity;
                         slot.referent = other.referent.clone();
                         slot.witnesses = other.witnesses.clone();
                         slot.shape = other.shape.clone();
@@ -279,6 +281,9 @@ impl Check<'_> {
                         slot.numeric = other.numeric || matches!(other.current, Int | Num);
                     }
                     first = false;
+                    if slot.identity != other.identity {
+                        slot.identity = None;
+                    }
                     if slot.referent != other.referent {
                         slot.referent = None;
                     }

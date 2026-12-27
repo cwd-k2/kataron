@@ -59,6 +59,23 @@ my @cases = (
     ['ternary text',     $select, 'total({cents=>"bad"})', undef],
     ['changed key',      "$keyed ".q{my $k='price'; $k='label';}, 'total({price=>1,label=>"bad"},$k)', undef],
 );
+# Exercise both paths of the same source. An undefined expectation
+# means that this particular path must trigger a Perl warning.
+my $branch = q{my $r={cents=>"bad"}; my $s=$r; if (@ARGV) { $s={cents=>5} }};
+my $choice = q{my $r={cents=>3}; my $t={cents=>5}; my $s=@ARGV ? $r : $t;};
+push @cases,
+    ['possible repair', "$exists $branch".q{ $s->{cents}=4;}, 'total($r)', [8,undef]],
+    ['possible removal', "$exists $branch".q{ delete $s->{cents};}, 'total($r)', [7,undef]],
+    ['copy then repair', "$exists $branch".q{ my $p=$s; $p->{cents}=4;}, 'total($r)', [8,undef]],
+    ['selected left', "$exists $choice".q{ $s->{cents}="bad";}, 'total($r)', [6,undef]],
+    ['selected right', "$exists $choice".q{ $s->{cents}="bad";}, 'total($t)', [undef,10]],
+    ['selected undef', "$exists $choice".q{ $s->{cents}=undef;}, 'total($r)', [6,undef]],
+    ['writer', "$exists $branch".q{ $s->{cents}=4;}, 'total($s)', [8,8]],
+    ['copy of writer', "$exists $branch".q{ my $p=$s; $p->{cents}=4;}, 'total($s)', [8,8]],
+    ['writer removed', "$exists $branch".q{ delete $s->{cents};}, 'total($s)', [7,7]],
+    ['different target', "$exists $choice".q{ $s={cents=>"bad"}; $s->{cents}="wrong";}, 'total($r)', [6,6]],
+    ['selected delete', "$exists $choice".q{ delete $s->{cents};}, 'total($r)', [6,7]],
+    ['defined after selection', "$defined $choice".q{ $s->{cents}=undef;}, 'total($r)', [6,7]];
 my @tools = ([$psc,'check'], [$psc,'check','--strict','--warn-lossy-coercion',
     '--warn-possible-mismatch','--warn-possible-undef'], [$before,'check','--strict'], [$after,'check','--strict']);
 say join "\t", qw(case perl PSC PSC+ before after);
@@ -69,9 +86,13 @@ for my $case (@cases) {
     open my $fh, '>', $file or die $!;
     say $fh "use strict;\nuse warnings;\n$setup\nmy \$value = $expr;\nprint \$value;";
     close $fh or die $!;
-    my ($status,$out,$err) = @{KataronTest::Process::run('', $^X, $file)};
-    die "$name: $status $out $err" if $status || (defined $expected
-        ? $out ne "$expected" || length $err : $err !~ /isn't numeric|uninitialized value/);
+    my @paths = ref($expected) ? @$expected : ($expected);
+    for my $i (0 .. $#paths) {
+        my $want = $paths[$i];
+        my ($status,$out,$err) = @{KataronTest::Process::run('', $^X, $file, ($i ? ('other') : ()))};
+        die "$name path $i: $status $out $err" if $status || (defined $want
+            ? $out ne "$want" || length $err : $err !~ /isn't numeric|uninitialized value/);
+    }
     my @result;
     for my $tool (@tools) {
         my ($rc,$stdout,$stderr) = @{KataronTest::Process::run('', @$tool, $file)};
@@ -80,5 +101,5 @@ for my $case (@cases) {
         die "$name: @$tool ($rc) $text" if $rc != (@codes ? 256 : 0);
         push @result, @codes ? join(',', @codes) : '-';
     }
-    say join "\t", $name, $expected // 'warning', @result;
+    say join "\t", $name, join('/', map { $_ // 'warning' } @paths), @result;
 }
