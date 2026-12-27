@@ -521,7 +521,13 @@ fn native_perl_operators_are_local_to_their_manifest() {
     ws.set_rules(Rules::parse([run.stdout.as_slice()]).unwrap());
     let report = ws.analyze().remove("client.pl").unwrap();
     assert!(report.issues().is_empty(), "{:?}", report.issues());
-    for (name, expected) in [("$id", "Int | Undef"), ("$tag", "Str | Undef")] {
+    for (name, expected) in [
+        ("$id", "Int | Undef"),
+        ("$tag", "Str | Undef"),
+        ("$first", "Int | Undef"),
+        ("$last", "Str | Undef"),
+        ("$missing", "Undef"),
+    ] {
         let symbol = report
             .symbols()
             .iter()
@@ -530,12 +536,24 @@ fn native_perl_operators_are_local_to_their_manifest() {
         assert_eq!(symbol.notation(), expected);
     }
     let mut snapshot = ws.snapshot();
+    let mut misses = Workspace::default();
+    misses.set_rules(Rules::parse([run.stdout.as_slice()]).unwrap());
+    for expr in [
+        "Local::at([1], '1')",
+        "Local::at([1], 01)",
+        "Local::at([1], 0, 2)",
+        "Local::lookup(+{id=>1}, 'id', 3)",
+        "Local::lookup(+{id=>1}, 0)",
+    ] {
+        misses.insert("miss.pl", format!("my $x = {expr};"));
+        assert!(codes(&misses).contains(&"Unchecked"), "{expr}");
+    }
     let mut changed: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap();
     let op = changed["rules"]
         .as_array_mut()
         .unwrap()
         .iter_mut()
-        .find(|r| r["head"][0] == "operator")
+        .find(|r| r["head"][1] == "Local::Rules::lookup")
         .unwrap();
     op["body"][1][2] = json!("defined");
     ws.set_rules(rules(&changed.to_string()));
@@ -575,9 +593,14 @@ fn malformed_operators_are_rejected_before_analyzing_clients() {
 
 #[test]
 fn result_operators_are_linked_even_without_a_call_site() {
+    let forged = json!({"version":2,"rules":[
+        {"name":"forged index","head":["integer","1","0"],"body":[]}
+    ]});
+    assert!(Rules::parse([forged.to_string().as_bytes()]).is_err());
     for (name, source, expected) in [
         ("Kataron::Operations::final_item", "type", true),
         ("Kataron::Operations::final_item", "literal", false),
+        ("Kataron::Operations::final_item", "integer", false),
         ("Kataron::Operations::range", "type", false),
         ("Local::absent", "type", false),
         ("Local::size", "type", false),
@@ -594,4 +617,58 @@ fn result_operators_are_linked_even_without_a_call_site() {
             "{manifest}"
         );
     }
+}
+
+#[test]
+fn package_dsl_context_follows_imports_and_preserves_explicit_signatures() {
+    let mut ws = Workspace::default();
+    ws.insert(
+        "Types.pm",
+        include_str!("../fixtures/typeops/Local/Types.pm").into(),
+    );
+    ws.insert(
+        "Rules.pm",
+        include_str!("../fixtures/typeops/Local/Rules.pm").into(),
+    );
+    for with_sources in [false, true] {
+        if with_sources {
+            ws.insert(
+                "TypeLibrary.pt",
+                include_str!("../../ext/stdlib/Kataron/TypeLibrary.pt").into(),
+            );
+            ws.insert(
+                "For.pt",
+                include_str!("../../ext/stdlib/Kataron/Rules/For.pt").into(),
+            );
+        }
+        let reports = ws.analyze();
+        for report in reports.values() {
+            assert!(report.issues().is_empty(), "{:?}", report.issues());
+        }
+        assert!(reports["Rules.pm"].symbols().iter().any(|s|
+            s.name == "$row" && s.notation() == "Object<Kataron::Rules::Types::Value>"));
+    }
+    for setup in [
+        "",
+        "use Kataron::TypeLibrary ();",
+        "use Kataron::TypeLibrary; package Other;",
+    ] {
+        let mut ws = Workspace::default();
+        ws.insert(
+            "Other.pm",
+            format!(
+                "package Local; {setup} operator 'item', [Seq], sub ($x) {{ $x }}; my $v=item(1);"
+            ),
+        );
+        assert!(codes(&ws).contains(&"Unchecked"), "{setup}");
+    }
+    let mut ws = Workspace::default();
+    ws.insert("Other.pm", "package Local; use Kataron::Rules::For 'App::Model'; result 'f', [Type], sub ($v: Int): Int { $v };".into());
+    let reports = ws.analyze();
+    assert!(
+        reports["Other.pm"]
+            .symbols()
+            .iter()
+            .any(|s| s.name == "$v" && s.notation() == "Int")
+    );
 }

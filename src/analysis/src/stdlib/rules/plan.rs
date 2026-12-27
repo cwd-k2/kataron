@@ -195,6 +195,12 @@ pub(super) fn compile(
                 spec.sig.ret = Ty::open_code().nullable();
                 continue;
             }
+            ["callback_inputs", i, class]
+                if p.eval == E::Arguments && spec.max.is_some() && source::module_name(class) =>
+            {
+                p.callback_inputs = Some((pos(i)?, class));
+                continue;
+            }
             ["write_pairs", separators, punctuation, default, rest @ ..]
                 if p.eval == E::Arguments && spec.max.is_none() && spec.min == 0 =>
             {

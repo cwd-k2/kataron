@@ -86,7 +86,9 @@ pub(super) fn validate_results(scope: &Operators, program: &Program) -> Result<(
                     && value == arg
                     && matches!(
                         (mode.as_str(), kind),
-                        ("literal", Kind::Type | Kind::Seq) | ("type", Kind::Key | Kind::Index)
+                        ("literal", Kind::Type | Kind::Seq)
+                            | ("integer", Kind::Key | Kind::Type | Kind::Seq)
+                            | ("type", Kind::Key | Kind::Index)
                     )
                 {
                     return Err(format!("{}: {mode} cannot supply {kind:?}", clause.name));

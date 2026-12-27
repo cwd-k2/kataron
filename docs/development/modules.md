@@ -176,6 +176,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `perl/lib/Kataron/Boundary/Value.pm` | Classify Perl values and test primitive types |
 | `perl/lib/Kataron/Checked.pm` | Choose import mode and coordinate source capture and replacement |
 | `perl/lib/Kataron/Compiler.pm` | Own the compiler process, byte streams and exit protocol |
+| `perl/lib/Kataron/Rules/For.pm` and `perl/lib/Kataron/TypeLibrary.pm` | Bind call results and publish reusable type operators in dedicated packages |
+| `perl/lib/Kataron/Rules/Types/DSL.pm` | Install package symbols and associate published code references with their input kinds |
 | `perl/lib/Kataron/Rules/Types.pm` and `perl/lib/Kataron/Rules/Types/Value.pm` | Optional operator registration and symbolic operands |
 | `perl/lib/Kataron/Rules.pm` | Compile-time provider registration and JSON export |
 | `perl/lib/Kataron/Runtime.pm` | Enable lexical runtime hints and expose the emitter entry points |

@@ -19,6 +19,21 @@ sub _literal ($self, $kind, $value) {
     return bless +{body => $body, id => $id}, __PACKAGE__;
 }
 
+# A published operation records one call edge. Its original Perl body
+# runs only when the definition is collected, never again at each use.
+sub invoke ($name, $inputs, @args) {
+    die "wrong arity for $name\n" unless @args == @$inputs;
+    my ($owner) = grep { ref($_) eq __PACKAGE__ } @args;
+    die "expected a symbolic operand for $name\n" unless defined $owner;
+    for my $i (0 .. $#args) {
+        my $kind = $inputs->[$i];
+        $args[$i] = $owner->_literal($kind, $args[$i]) if $kind eq 'Index' || $kind eq 'Key';
+    }
+    my $first = shift @args;
+    slot($owner->{body}, $first);
+    return $first->_emit($name, @args);
+}
+
 sub _emit ($self, $op, @args) {
     my $body = $self->{body};
     my $id = 'v' . scalar @$body;

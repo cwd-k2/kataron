@@ -7,3 +7,4 @@ sub operator[State | Exn]($code: Any, @kinds: Str): Any;
 sub result_for[State | Exn]($target: Str, $code: Any, @sources: Any): Any;
 sub type_at[Pure]($position: Int): ArrayRef<Any>;
 sub literal_at[Pure]($position: Int): ArrayRef<Any>;
+sub integer_at[Pure]($position: Int): ArrayRef<Any>;

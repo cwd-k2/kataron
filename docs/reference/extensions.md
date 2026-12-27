@@ -1,5 +1,7 @@
 # Extending Kataron
 
+For value-dependent results, see [package-scoped type operators](type-operators.md). A provider can target one package with `Kataron::Rules::For` and reuse definitions from `Kataron::TypeLibrary`.
+
 ## Share types in the standalone checker
 
 Use one package per module. Put public names in literal Exporter lists. The static checker reads these declarations without calling `import`. A list can also contain exported functions.

@@ -14,6 +14,8 @@ pub const STANDARD_LIBRARY: &[&str] = &[
 ];
 pub const MODULE_INTERFACES: &[&str] = &[
     include_str!("../../../ext/stdlib/Kataron/Rules/Types.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Rules/For.pt"),
+    include_str!("../../../ext/stdlib/Kataron/TypeLibrary.pt"),
     include_str!("../../../ext/stdlib/Time/HiRes.pt"),
     include_str!("../../../ext/stdlib/Getopt/Long.pt"),
 ];

@@ -35,26 +35,22 @@ impl Check<'_> {
             }
         }
     }
+    pub(in crate::check::call) fn uniform_inputs(
+        &mut self,
+        position: usize,
+        class: &str,
+        nodes: &[Expr<'_>],
+    ) {
+        if let Some(node) = callback_at(position, nodes) {
+            let inputs = vec![Object(class.into()); index::params(node).len()];
+            self.body.callback.inputs.insert(node.span().start, inputs);
+        }
+    }
+
     fn stage_inputs(&mut self, spec: &Callback, owner: Option<&str>, nodes: &[Expr<'_>]) {
-        let Some(node) = nodes.get(spec.position) else {
+        let Some(node) = callback_at(spec.position, nodes) else {
             return;
         };
-        // A list expansion before the callback makes its index indeterminate.
-        if node.kind() != "anonymous_subroutine_expression"
-            || node.header().is_some()
-            || !nodes[..spec.position].iter().all(|v| {
-                matches!(
-                    v.without_hashref_plus().kind(),
-                    "scalar"
-                        | "anonymous_subroutine_expression"
-                        | "anonymous_array_expression"
-                        | "anonymous_hash_expression"
-                        | "number"
-                ) || crate::extension::literal(*v).is_some()
-            })
-        {
-            return;
-        }
         let inputs = spec
             .inputs
             .iter()
@@ -65,4 +61,25 @@ impl Check<'_> {
             .collect();
         self.body.callback.inputs.insert(node.span().start, inputs);
     }
+}
+
+fn callback_at<'a>(position: usize, nodes: &[Expr<'a>]) -> Option<Expr<'a>> {
+    let &node = nodes.get(position)?;
+    // A list expansion before the callback makes its index indeterminate.
+    if node.kind() != "anonymous_subroutine_expression"
+        || node.header().is_some()
+        || !nodes[..position].iter().all(|v| {
+            matches!(
+                v.without_hashref_plus().kind(),
+                "scalar"
+                    | "anonymous_subroutine_expression"
+                    | "anonymous_array_expression"
+                    | "anonymous_hash_expression"
+                    | "number"
+            ) || crate::extension::literal(*v).is_some()
+        })
+    {
+        return None;
+    }
+    Some(node)
 }

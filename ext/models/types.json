@@ -50,6 +50,10 @@
     }
   },
   "methods": {
+    "Kataron::Rules::Types::Value": {
+      "take drop concat at field join add min max ceil_div": "__CLASS__/1",
+      "reverse elements length map_defined map_nullable defined nullable": "__CLASS__"
+    },
     "Type::Library": {
       "meta": "@Type::Library",
       "get_type": "@Type::Tiny",
@@ -285,6 +289,8 @@
     ]
   },
   "defaults": {
+    "Kataron::TypeLibrary": ["operator", "Type", "Seq", "Index", "Key"],
+    "Kataron::Rules::For": ["result", "Type", "Seq", "Index", "Key"],
     "Params::ValidationCompiler": [
       "validation_for"
     ],

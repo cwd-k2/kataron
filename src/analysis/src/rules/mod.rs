@@ -113,6 +113,7 @@ impl Rules {
                     | "call"
                     | "class_call"
                     | "literal"
+                    | "integer"
                     | "type"
                     | "arity"
             ) {

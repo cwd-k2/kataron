@@ -1,0 +1,6 @@
+package Kataron::Rules::For;
+sub Type[Pure](): Str;
+sub Key[Pure](): Str;
+sub Index[Pure](): Str;
+sub Seq[Pure](): Str;
+sub result[State | Exn]($name: Str, $inputs: Any, $body: Any = undef): Any;

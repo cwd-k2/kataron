@@ -160,6 +160,7 @@ impl Rules {
         if ![
             "call",
             "literal",
+            "integer",
             "type",
             "arity",
             "callback_effect",
@@ -258,6 +259,12 @@ fn observations(key: &str, args: &[Expr<'_>], typed: Option<&[(Expr<'_>, Ty)]>) 
         for (i, &arg) in args.iter().enumerate() {
             if let Some(s) = literal(arg) {
                 input.push(vec!["literal".into(), Atom(i.to_string()), s.into()])
+            } else if let Some(n) = crate::syntax::decimal_offset(arg.text()) {
+                input.push(vec![
+                    "integer".into(),
+                    Atom(i.to_string()),
+                    Atom(n.to_string()),
+                ]);
             }
         }
         if let Some(typed) = typed {

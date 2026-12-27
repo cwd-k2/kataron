@@ -6,6 +6,8 @@ use Kataron::Rules qw(add_fact add_rule);
 # Positions are one-based. The declaration supplies the initial result.
 BEGIN {
     add_fact('public names', [qw(nominal IO::Handle DirHandle ValidationError)]);
+    add_rule('symbolic inputs', [qw(library Kataron::TypeLibrary::operator Kataron::Rules::For::result)],
+        [qw(callback_inputs 3 Kataron::Rules::Types::Value)]);
     # Literal specification / scalar reference pairs. The first type
     # applies without a suffix. Following pairs override it by suffix.
     add_rule('option destinations', [qw(library Getopt::Long::GetOptions)],
