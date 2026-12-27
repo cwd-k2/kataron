@@ -14,8 +14,6 @@ fn transform(name: &str) -> Result<&'static Function, String> {
 enum Shape {
     Value,
     Sequence,
-    Array,
-    Values,
     Context,
 }
 
@@ -40,18 +38,12 @@ pub(super) fn compile(
         body = &body[1..];
     }
     let mut shape = match p.eval {
-        E::Array => Shape::Array,
+        E::Array => {
+            p.edit = Some(super::edit::link(spec.sig.args.len(), spec.max, &mut body)?);
+            Shape::Sequence
+        }
         E::List => Shape::Sequence,
         _ => Shape::Value,
-    };
-    let mut next = 1;
-    let mut store = None;
-    let mut operands = BTreeMap::new();
-    let bind = |vars: &mut BTreeMap<&'static str, (usize, Kind)>, name: &'static str, kind| {
-        if !source::identifier(name) || vars.insert(name, (vars.len(), kind)).is_some() {
-            return Err(format!("invalid operand {name}"));
-        }
-        Ok(())
     };
     let fields = match &spec.sig.ret {
         Ty::Context(_, list) => match &**list {
@@ -96,7 +88,7 @@ pub(super) fn compile(
         {
             continue;
         }
-        if !matches!(*op, "bind" | "number") && !seen.insert(op) {
+        if *op != "bind" && !seen.insert(op) {
             return Err(format!("duplicate operation {op}"));
         }
         let step = match words.as_slice() {
@@ -213,47 +205,11 @@ pub(super) fn compile(
                 cached = true;
                 Cache(key, signature::value(ty, &Names::new())?)
             }
-            ["on_hit", "defined"] if cached => DefinedOnHit,
+            ["on_hit", "result", op, args @ ..] if cached => {
+                ProjectOnHit(application(op, args, Kind::Type, false)?)
+            }
             ["on_success", op] if fields.is_some() => SuccessFields(transform(op)?),
             ["on_hit", "success"] if cached && seen.contains(&"on_success") => SuccessOnHit,
-            ["number", i, var, default] if shape == Shape::Array && pos(i)? == next => {
-                let default = if *default == "end" {
-                    isize::MAX
-                } else {
-                    default.parse().map_err(|_| "invalid index default")?
-                };
-                bind(&mut operands, var, Kind::Int)?;
-                next += 1;
-                Number(next - 1, default)
-            }
-            ["rest", i, var]
-                if shape == Shape::Array
-                    && pos(i)? == next
-                    && next + 1 == spec.sig.args.len()
-                    && spec.max.is_none() =>
-            {
-                bind(&mut operands, "source", Kind::Seq)?;
-                bind(&mut operands, var, Kind::Seq)?;
-                shape = Shape::Values;
-                Rest(next)
-            }
-            [action @ ("store" | "yield"), op, args @ ..] if shape == Shape::Values => {
-                let f = projection::Application::bind(op, args, Kind::Seq, |name| {
-                    let &(i, kind) = operands
-                        .get(name)
-                        .ok_or_else(|| format!("unknown operand {name}"))?;
-                    Ok((kind, i))
-                })?;
-                if *action == "store" {
-                    store = Some(f);
-                    continue;
-                }
-                shape = Shape::Sequence;
-                Publish(Change {
-                    store: store.take().ok_or("missing store")?,
-                    result: f,
-                })
-            }
             ["scan", table, i, input] if shape == Shape::Value && pos(i)? < spec.min => {
                 shape = Shape::Sequence;
                 measured = true;

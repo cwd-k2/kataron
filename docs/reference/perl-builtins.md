@@ -86,14 +86,14 @@ sub directory($path: Str): DirHandle {
 
 ```perl
 def replace_array_range: Rule = rule(['builtin', 'splice'],
-    ['array', '1'], ['number', '2', 'offset', '0'], ['number', '3', 'count', 'end'], ['rest', '4', 'added'],
+    ['array', '1'], ['number', '2', 'offset', '0'], ['number', '3', 'count', 'Kataron::Meta::Seq::size'], ['rest', '4', 'added'],
     ['store', 'Kataron::Operations::replace', 'source', 'offset', 'count', 'added'],
     ['yield', 'Kataron::Operations::range', 'source', 'offset', 'count'], ['context', 'Kataron::Operations::final_item']);
 ```
 
 書き込み先を先に確保し、位置、長さ、置換列を一度ずつ評価します。途中で終了した場合は、それまでの効果だけを残します。評価後の配列を `source` に取り、同じ列から [Kataron の型演算](type-operators.md) で取り出す列と更新後の列を別々に計算します。`store` で参照先を更新し、`yield` でリスト結果、`context` でスカラー結果を選びます。末尾がなければ `Undef` です。
 
-たとえば `my @a=(1,'s',3); my $v=splice(@a,1,1,2)` の結果は `$v` が `Str`、更新後の `@a` が `Tuple<Int, Int, Int>` です。位置や長さが確定しない場合は要素型を結合します。
+たとえば `my @a=(1,'s',3); my $v=splice(@a,1,1,2)` の結果は `$v` が `Str`、更新後の `@a` が `Tuple<Int, Int, Int>` です。長さが省略された場合は評価後の列に `size` を適用します。指定した位置や長さが確定しない場合は要素型を結合します。
 
 `push` と `unshift` では、追加する項をリスト文脈で一度だけ評価します。長さ不明の列を展開すると位置は未確定となり、配列参照は1項を占めます。更新は `concat` または `prepend` で計算します。
 

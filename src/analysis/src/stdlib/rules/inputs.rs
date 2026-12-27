@@ -32,10 +32,10 @@ pub(super) fn input(words: &[&'static str], min: usize) -> Result<Option<E>, Str
             combine: projection::operator(op, &[Seq, Seq], Seq)?,
             front: words[1] == "front",
         },
-        ["location"] => E::Location,
+        ["location", op] => E::Location(projection::operator(op, &[Seq], Type)?),
         ["array", "1"] => E::Array,
         ["container"] => E::Container,
-        ["delete_slot"] => E::Delete,
+        ["delete_slot", op] => E::Delete(projection::operator(op, &[Type], Type)?),
         ["inputs", mode @ ("scalar" | "list")] => E::Inputs {
             list: *mode == "list",
         },

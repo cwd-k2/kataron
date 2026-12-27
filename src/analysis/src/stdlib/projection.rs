@@ -106,16 +106,37 @@ impl<I: Copy> Application<I> {
     }
 }
 
-/// Both projections see the same snapshot. No writes are authorized here.
 #[derive(Clone, Debug)]
-pub(crate) struct Change {
+pub(crate) enum IndexDefault {
+    Literal(isize),
+    FromSource(&'static Function),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Edit {
+    pub defaults: Vec<IndexDefault>,
     pub(super) store: Application<usize>,
     pub(super) result: Application<usize>,
 }
 
-impl Change {
-    pub(crate) fn apply(&self, values: &[Value]) -> Result<(Ty, Ty), String> {
-        let run = |op: &Application<usize>| op.run(|i| values[i].clone())?.ty();
+impl Edit {
+    pub(crate) fn apply(
+        &self,
+        source: Ty,
+        indices: Vec<Option<isize>>,
+        added: Ty,
+    ) -> Result<(Ty, Ty), String> {
+        let source = Value::Seq(source);
+        let mut values = indices.into_iter().map(Value::Int).collect::<Vec<_>>();
+        // Unknown provided arguments never take omitted-argument defaults.
+        for default in &self.defaults[values.len()..] {
+            values.push(match default {
+                IndexDefault::Literal(n) => Value::Int(Some(*n)),
+                IndexDefault::FromSource(f) => f.run(vec![source.clone()])?,
+            });
+        }
+        values.extend([source, Value::Seq(added)]);
+        let run = |f: &Application<usize>| f.run(|i| values[i].clone())?.ty();
         Ok((run(&self.store)?, run(&self.result)?))
     }
 }

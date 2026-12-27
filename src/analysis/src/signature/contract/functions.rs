@@ -65,6 +65,12 @@ fn builtin_constructor(name: &str) -> Option<Definition> {
     Some(Definition::new(vec!["A".into()], body, vec![]))
 }
 
+pub(super) fn static_constructor(name: &str, names: &Names) -> Option<Definition> {
+    builtin_constructor(name)
+        .or_else(|| names.get(name).cloned())
+        .filter(|f| plain(f) && f.requires.is_empty() && f.captures.is_empty())
+}
+
 fn plain(def: &Definition) -> bool {
     def.group_ends.len() == 1
         && def

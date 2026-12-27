@@ -14,15 +14,18 @@ def Name = field<Item, 'label'>;
 def Items = sequence(TupleRef<Int, Str>);
 def First = at(take(Items, 1), -1);
 def Maybe = at(sequence(ArrayRef<Int>), 0);
+def Wrapped<T: Type> = HashRef<T>;
+def collect_first($xs: Seq<Type>): Type = ArrayRef(Wrapped<at($xs, 0)>);
+def FirstRow = collect_first(Items);
 my $x: First = 42;
 say $x;
 ```
 
-`Id` と `First` は `Int`、`Name` は `Str | Undef`、`Maybe` は `Int | Undef` です。有限列では位置ごとの型を保持します。長さ不明の同種列では、添字が既知でも要素の存在を仮定しません。
+`Id` と `First` は `Int`、`Name` は `Str | Undef`、`Maybe` は `Int | Undef` です。`FirstRow` は `ArrayRef<HashRef<Int>>` です。列の項を取り出して、閉じた制約なしの型関数に渡せます。有限列では位置ごとの型を保持します。長さ不明の同種列では、添字が既知でも要素の存在を仮定しません。
 
 | モジュール | 公開演算 |
 |---|---|
-| `Kataron::Meta::Type` | `Optional`、`defined_type`、`nullable`、`join_types` |
+| `Kataron::Meta::Type` | `Optional`、`defined_type`、`nullable`、`join_types`、`open_code` |
 | `Kataron::Meta::Row` | `field` |
 | `Kataron::Meta::Seq` | `sequence`、`take`、`drop`、`concat`、`reverse_seq`、`at`、`elements`、`size`、`map_defined`、`map_nullable` |
 | `Kataron::Meta::Effect` | `union_effects`、`common_effects`、`without_effects` |

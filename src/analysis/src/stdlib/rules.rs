@@ -4,6 +4,7 @@ use super::*;
 use crate::prelude::CLAUSES;
 use crate::syntax::literal_rules::{Clause, Words};
 
+mod edit;
 mod inputs;
 mod plan;
 

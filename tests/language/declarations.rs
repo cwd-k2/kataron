@@ -490,6 +490,9 @@ def Tags = nullable(field(Row, 'tag'));
 def Items = sequence(TupleRef<Int, Str>);
 def First = at(take(Items, 1), -1);
 def Maybe = at(sequence(ArrayRef<Int>), 0);
+def Wrapped<T: Type> = HashRef<T>;
+def collect_first($xs: Seq<Type>): Type = ArrayRef(Wrapped<at($xs, 0)>);
+def FirstRow = collect_first(Items);
 "#
         .into(),
     );
@@ -500,6 +503,7 @@ def Maybe = at(sequence(ArrayRef<Int>), 0);
         ("Tags", "Str | Undef"),
         ("First", "Int"),
         ("Maybe", "Int | Undef"),
+        ("FirstRow", "ArrayRef<HashRef<Int>>"),
     ] {
         assert_eq!(
             r.symbols()

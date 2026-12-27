@@ -1,6 +1,5 @@
-//! Execute the checked premises against a single invocation. The only steps
-//! reading new arguments are the ordered numeric prefix and list tail of a
-//! mutable array operation. All projections consume previously read values.
+//! Apply checked projections to observations from a single invocation.
+//! This pass never evaluates an argument or changes a destination.
 use super::*;
 use crate::types::reduction::Value;
 use crate::{
@@ -15,8 +14,6 @@ pub(super) struct Frame {
     pub bindings: Bindings,
     pub list: Option<Ty>,
     pub reuse: bool,
-    pub destination: Option<flow::Destination>,
-    pub current: Option<Ty>,
 }
 impl Default for Frame {
     fn default() -> Self {
@@ -27,14 +24,17 @@ impl Default for Frame {
             bindings: Bindings::new(),
             list: None,
             reuse: false,
-            destination: None,
-            current: None,
         }
     }
 }
 
 impl Check<'_> {
-    fn transform(&mut self, site: Expr<'_>, op: &crate::types::reduction::Function, seq: Ty) -> Ty {
+    pub(super) fn transform(
+        &mut self,
+        site: Expr<'_>,
+        op: &crate::types::reduction::Function,
+        seq: Ty,
+    ) -> Ty {
         op.run(vec![Value::Seq(seq)])
             .and_then(Value::ty)
             .unwrap_or_else(|reason| {
@@ -54,100 +54,8 @@ impl Check<'_> {
         let name = spec.name;
         let mut head = None;
         let mut hit = false;
-        let mut values = vec![];
         for step in &spec.plan.steps {
             match *step {
-                Step::Number(i, default) => {
-                    if let Some(&arg) = args.get(i) {
-                        let actual = self.scalar(arg);
-                        if actual == Never {
-                            return None;
-                        }
-                        if !self.numeric_text(arg) {
-                            self.expect(arg, &Num, &actual, &format!("{name} argument {}", i + 1));
-                        }
-                        values.push(Value::Int(aggregate::decimal_offset(arg.text())));
-                    } else {
-                        values.push(Value::Int(Some(default)));
-                    }
-                }
-                Step::Rest(i) => {
-                    let added = self.sequence(args.get(i..).unwrap_or_default().to_vec());
-                    if added == Never {
-                        return None;
-                    }
-                    match frame.destination.as_ref().and_then(|d| d.bound.clone()) {
-                        Some(Tuple(_) | TupleRef(_)) => {
-                            self.out.emit(
-                                site.span(),
-                                "TypeMismatch",
-                                "cannot resize a fixed tuple",
-                            );
-                            return Some(Unknown);
-                        }
-                        Some(Array(t)) => self.check_arg(
-                            site,
-                            &t,
-                            &crate::types::reduction::elements(added.clone()),
-                            &format!("{name} replacement"),
-                        ),
-                        _ => {}
-                    }
-                    let fresh = frame
-                        .destination
-                        .as_ref()
-                        .and_then(|d| d.current(&self.env))
-                        .filter(|t| {
-                            !crate::ir::is_arguments(args[0]) && matches!(t, Tuple(_) | Array(_))
-                        });
-                    let Some(seq @ (Tuple(_) | Array(_))) = fresh.or(frame.current.take()) else {
-                        if let Some(dest) = frame.destination.take() {
-                            self.commit_array(dest, Unknown);
-                        } else {
-                            self.escaped(aggregate_base(args[0]), false);
-                        }
-                        self.out.emit(
-                            site.span(),
-                            "Unchecked",
-                            format!("cannot establish {name} target"),
-                        );
-                        return Some(Unknown);
-                    };
-                    values.push(Value::Seq(seq));
-                    values.push(Value::Seq(added));
-                }
-                Step::Publish(ref change) => {
-                    let (updated, list) = match change.apply(&values) {
-                        Ok(pair) => pair,
-                        Err(reason) => {
-                            if let Some(dest) = frame.destination.take() {
-                                self.commit_array(dest, Unknown);
-                            } else {
-                                self.escaped(aggregate_base(args[0]), false);
-                            }
-                            self.out.emit(site.span(), "Unchecked", reason);
-                            return Some(Unknown);
-                        }
-                    };
-                    if let Some(dest) = frame.destination.take() {
-                        self.commit_array(dest, updated);
-                    } else {
-                        self.escaped(aggregate_base(args[0]), false);
-                        self.out.emit(
-                            args[0].span(),
-                            "Unchecked",
-                            format!("cannot track {name} destination"),
-                        );
-                    }
-                    if list.uncertain() {
-                        self.out.emit(
-                            site.span(),
-                            "Unchecked",
-                            format!("{name} has unknown element types"),
-                        );
-                    }
-                    frame.list = Some(list);
-                }
                 Step::Scan(ref alphabet, i, data) => {
                     let input = args.get(data).copied();
                     let exact = input
@@ -230,11 +138,6 @@ impl Check<'_> {
                         self.body.tests.cache_tests.insert(site.id(), key);
                     }
                 }
-                Step::DefinedOnHit => {
-                    if hit {
-                        result = result.defined();
-                    }
-                }
                 Step::SuccessFields(op) => {
                     if let Context(_, list) = &result {
                         let projected = self.transform(site, op, *list.clone());
@@ -254,7 +157,8 @@ impl Check<'_> {
                         self.body.tests.byte_bounds.insert(site.id(), n);
                     }
                 }
-                Step::Project(ref op) => {
+                Step::ProjectOnHit(_) if !hit => (),
+                Step::ProjectOnHit(ref op) | Step::Project(ref op) => {
                     if let Some(Value::Type(ty)) =
                         self.site_value(site, args, op, &result, frame.first.as_ref())
                     {

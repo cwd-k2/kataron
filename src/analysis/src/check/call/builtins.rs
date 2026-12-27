@@ -113,7 +113,11 @@ impl Check<'_> {
         target
     }
 
-    pub(super) fn delete_slot(&mut self, nodes: &[Expr<'_>]) -> Ty {
+    pub(super) fn delete_slot(
+        &mut self,
+        nodes: &[Expr<'_>],
+        op: &crate::types::reduction::Function,
+    ) -> Ty {
         let mut args = Vec::new();
         for &arg in nodes {
             let value = self.expr(arg);
@@ -150,7 +154,13 @@ impl Check<'_> {
                     "hash_element_expression" | "array_element_expression"
                 ) =>
             {
-                old.clone().nullable()
+                use crate::types::reduction::Value;
+                op.run(vec![Value::Type(old.clone())])
+                    .and_then(Value::ty)
+                    .unwrap_or_else(|reason| {
+                        self.out.emit(field.span(), "Unchecked", reason);
+                        Unknown
+                    })
             }
             _ => Unknown,
         }

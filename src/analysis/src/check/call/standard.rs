@@ -1,6 +1,7 @@
 //! Execute a compiled standard contract after normal name resolution.
 //! Only the selected evaluation strategy visits operands. In particular a
 //! writable location must not first be flattened as an ordinary Perl list.
+mod edit;
 mod observations;
 mod pairs;
 mod steps;
@@ -171,29 +172,19 @@ impl Check<'_> {
                     return None;
                 }
             }
-            Eval::Location => result = self.location_value(args[0], name),
+            Eval::Location(op) => result = self.location_value(args[0], name, op),
             Eval::Insert { combine, .. } => self.append(site, name, combine, args)?,
             Eval::Remove(removal) => {
                 result = self.remove_item(site, args.first().copied(), removal)
             }
             Eval::Array => {
-                let (ty, _) = self.array_target(args[0]);
-                if ty == Never {
-                    return None;
+                let list = self.edit_array(site, args, spec)?;
+                if list == Unknown {
+                    return Some(Unknown);
                 }
-                frame.destination = self.destination(aggregate_base(args[0]));
-                frame.current = Some(
-                    if matches!(ty, Tuple(_))
-                        && crate::ir::is_arguments(args[0])
-                        && self.body.params.open
-                    {
-                        Unknown.array()
-                    } else {
-                        ty
-                    },
-                );
+                frame.list = Some(list);
             }
-            Eval::Delete => result = self.delete_slot(args),
+            Eval::Delete(op) => result = self.delete_slot(args, op),
             Eval::Container => {
                 (frame.key, frame.value) = self.iteration_types(args[0]);
                 if frame.key == Never {
@@ -218,23 +209,11 @@ impl Check<'_> {
                 }
             }
             Eval::List => {
-                let mut repeated = None;
-                let mut values = Vec::new();
-                for &arg in args {
-                    match self.list_value(arg) {
-                        Never => return None,
-                        Tuple(items) => values.extend(items),
-                        Array(t) if lists::spread_node(arg) => {
-                            repeated = Some(repeated.take().unwrap_or(Never).join(*t));
-                        }
-                        t => values.push(t),
-                    }
+                let list = self.sequence(args.to_vec());
+                if list == Never {
+                    return None;
                 }
-                frame.list = Some(if let Some(t) = repeated.take() {
-                    values.into_iter().fold(t, Ty::join).array()
-                } else {
-                    Tuple(values)
-                });
+                frame.list = Some(list);
             }
             Eval::Arguments | Eval::ReferenceKind | Eval::MeasureText | Eval::Probe { .. } => {
                 for (i, &arg) in args.iter().enumerate() {
@@ -272,10 +251,15 @@ impl Check<'_> {
 
     // Aggregate lvalues yield references. Taking a code reference does not
     // call the referenced function or contribute its body effects.
-    fn location_value(&mut self, arg: Expr<'_>, name: &str) -> Ty {
+    fn location_value(
+        &mut self,
+        arg: Expr<'_>,
+        name: &str,
+        op: &crate::types::reduction::Function,
+    ) -> Ty {
         match arg.kind() {
             "array" | "array_deref_expression" => match self.array_type(arg) {
-                Tuple(ts) => ts.into_iter().fold(Never, Ty::join).array(),
+                t @ Tuple(_) => self.transform(arg, op, t),
                 t => t,
             },
             "hash" | "hash_deref_expression" => {

@@ -56,6 +56,7 @@ pub enum Action {
     Template(Template),
     Primitive(Primitive),
     Call(Arc<Function>),
+    Construct(Arc<crate::Definition>),
     Map(Arc<Function>),
     Branch(Arc<Function>, Arc<Function>),
 }
@@ -94,6 +95,23 @@ impl Function {
                 Action::Template(t) => t.build(&args)?,
                 Action::Primitive(op) => op.eval(args)?,
                 Action::Call(f) => f.run(args)?,
+                Action::Construct(f) => {
+                    if f.params.len() != args.len()
+                        || !f.requires.is_empty()
+                        || !f.captures.is_empty()
+                        || f.group_ends.len() != 1
+                    {
+                        return Err("expected closed unconstrained constructor".into());
+                    }
+                    let mut bindings = crate::Bindings::new();
+                    for (param, arg) in f.params.iter().zip(args) {
+                        let Value::Type(ty) = arg else {
+                            return Err("expected type argument".into());
+                        };
+                        bindings.insert(param.clone(), ty);
+                    }
+                    Value::Type(f.instantiate(&bindings)?)
+                }
                 Action::Map(f) => {
                     let Some(Value::Seq(xs)) = args.into_iter().next() else {
                         return Err("expected sequence".into());

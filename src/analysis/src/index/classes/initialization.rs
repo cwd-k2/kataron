@@ -167,7 +167,7 @@ impl<'a> Flow<'a> {
             }
             (op, _)
                 if matches!(op, Op::Builtin("undef") | Op::Call(_) | Op::Assign(_))
-                    || op.evaluation() == Some(crate::stdlib::Evaluation::Delete) =>
+                    || matches!(op.evaluation(), Some(crate::stdlib::Evaluation::Delete(_))) =>
             {
                 for &arg in args {
                     s.invalidate(arg);

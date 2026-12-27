@@ -168,6 +168,10 @@ impl Builder {
     fn emit(&mut self, action: Action, operands: Vec<usize>) -> Parse<usize> {
         let template_inputs;
         let (inputs, output, cost): (&[Kind], _, _) = match &action {
+            Action::Construct(f) => {
+                template_inputs = vec![Kind::Type; f.params.len()];
+                (&template_inputs, Kind::Type, 1)
+            }
             Action::Template(t) => {
                 template_inputs = vec![Kind::Str; operands.len()];
                 let output = if t.goal { Kind::Goal } else { Kind::Rule };
@@ -369,6 +373,10 @@ impl Parser<'_> {
             _ => {
                 if let Some(op) = name.strip_prefix("intrinsic::").and_then(Primitive::parse) {
                     Action::Primitive(op)
+                } else if self.s.trim_start().starts_with(['(', '<'])
+                    && let Some(f) = functions::static_constructor(&name, self.names)
+                {
+                    Action::Construct(Arc::new(f))
                 } else {
                     self.s = start;
                     let ty = self.contract()?;

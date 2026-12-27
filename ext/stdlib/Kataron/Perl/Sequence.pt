@@ -1,7 +1,7 @@
 package Kataron::Perl::Sequence;
 use Kataron::Operations qw(optional short_frame);
-use Kataron::Meta::Seq qw(concat take drop at);
-our @EXPORT_OK = qw(caller_fields prepend first_item tail init);
+use Kataron::Meta::Seq qw(concat take drop at elements);
+our @EXPORT_OK = qw(caller_fields prepend first_item tail init array_reference);
 
 def prepend($xs: Seq<Type>, $added: Seq<Type>): Seq<Type> = concat($added, $xs);
 def first_item($xs: Seq<Type>): Type = at($xs, 0);
@@ -14,3 +14,5 @@ def caller_fields($fields: Seq<Type>, $arity: Int, $local: Bool): Seq<Type> {
         if ($local) { $short } else { optional($short) }
     } else { optional($fields) }
 }
+
+def array_reference($xs: Seq<Type>): Type = ArrayRef(elements($xs));

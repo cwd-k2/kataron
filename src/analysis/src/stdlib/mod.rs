@@ -7,7 +7,7 @@ mod json;
 pub(crate) mod layout;
 mod projection;
 pub(crate) mod providers;
-pub(crate) use projection::Change;
+use projection::{Edit, IndexDefault};
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -39,7 +39,7 @@ pub(crate) enum Evaluation {
     EditText,
     List,
     Container,
-    Delete,
+    Delete(&'static Function),
     Insert {
         front: bool,
         combine: &'static Function,
@@ -48,7 +48,7 @@ pub(crate) enum Evaluation {
     Array,
     Sentinel(&'static str),
     Label,
-    Location,
+    Location(&'static Function),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,15 +110,12 @@ pub(crate) enum Step {
     Bind(&'static str, bool),
     PreserveRecords,
     OnPair,
-    Number(usize, isize),
-    Rest(usize),
-    Publish(Change),
     Scan(Arc<Alphabet>, usize, usize),
     Context(Projection),
     Singleton,
     TextPath,
     Cache(&'static str, Ty),
-    DefinedOnHit,
+    ProjectOnHit(SiteFunction),
     SuccessFields(&'static Function),
     SuccessOnHit,
 }
@@ -159,6 +156,7 @@ pub(crate) struct Inputs {
 #[derive(Clone, Default)]
 pub(crate) struct Plan {
     pub eval: Evaluation,
+    pub edit: Option<Edit>,
     pub inputs: Inputs,
     pub pairs: Option<Pairs>,
     pub steps: Vec<Step>,
