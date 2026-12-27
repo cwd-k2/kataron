@@ -22,6 +22,10 @@ pub struct Workspace {
     rules: Arc<crate::rules::Rules>,
     compiled: Arc<crate::ir::Compiled>,
 }
+fn same_source(a: &Document, b: &Document) -> bool {
+    a.same_revision(b) || a.recoded() == b.recoded() && a.text == b.text
+}
+
 impl Workspace {
     pub fn load_perl_ops(&mut self, json: &[u8]) -> Result<(), String> {
         self.compiled = Arc::new(crate::ir::Compiled::parse(json)?);
@@ -31,6 +35,13 @@ impl Workspace {
         self.rules = Arc::new(rules);
     }
     pub fn insert(&mut self, path: &str, text: String) {
+        if self
+            .docs
+            .get(path)
+            .is_some_and(|doc| !doc.recoded() && doc.text == text)
+        {
+            return;
+        }
         self.docs.insert(path.into(), Document::new(text));
     }
     pub fn analyze(&self) -> Reports {
@@ -96,36 +107,9 @@ impl Workspace {
             scope.hierarchy = hierarchy.clone();
             scope.defaults = defaults.clone()
         }
-        if let Some(state) = incremental.as_mut() {
-            state.declared = idx.clone();
-        }
         let mut dependencies = dependencies::Graph::default();
         let mut reuse = previous.and_then(|prev| {
-            let prior = prev.source_rules.as_deref().unwrap_or(&prev.inputs.rules);
-            let mut keys = prior.changed_predicates(rules)?;
-            for name in prev
-                .defaults
-                .keys()
-                .chain(defaults.keys().filter(|n| !prev.defaults.contains_key(*n)))
-            {
-                if prev.defaults.get(name) != defaults.get(name) {
-                    keys.insert(index::imports::default_dependency(name));
-                }
-            }
-            prev.hierarchy.changed_keys(&hierarchy, &mut keys);
-            let prior = &prev.libraries;
-            for name in prior.classes.keys().chain(
-                libraries
-                    .classes
-                    .keys()
-                    .filter(|k| !prior.classes.contains_key(*k)),
-            ) {
-                if prior.classes.get(name) != libraries.classes.get(name)
-                    || prior.layouts.changed(&libraries.layouts, name)
-                {
-                    keys.insert(index::classes::dependency(name));
-                }
-            }
+            let keys = prev.changed_keys(rules, &defaults, &hierarchy, &libraries)?;
             Some((prev, keys))
         });
         if let Some((prev, keys)) = &mut reuse {
@@ -136,11 +120,14 @@ impl Workspace {
             for path in &dirty {
                 dependencies.remove(path);
             }
-            for (key, f) in &mut idx {
-                if !dirty.contains(&f.def.file) {
-                    *f = prev.resolved.remove(key).unwrap();
-                }
+            let inputs = prev.solver_inputs(&idx, &dirty);
+            if let Some(state) = incremental.as_mut() {
+                state.declared = std::mem::replace(&mut idx, inputs);
+            } else {
+                idx = inputs;
             }
+        } else if let Some(state) = incremental.as_mut() {
+            state.declared = idx.clone();
         }
         let programs: BTreeMap<_, _> = types
             .iter()

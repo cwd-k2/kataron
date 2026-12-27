@@ -466,7 +466,17 @@ impl Parser<'_> {
                     self.need("}")?;
                     break;
                 }
-                let key = self.name()?;
+                // A dotted key is a single Perl hash entry. Only record
+                // fields accept this spelling, never type or row names.
+                let mut key = self.name()?;
+                while self.s.starts_with('.') {
+                    self.s = &self.s[1..];
+                    if self.s.starts_with(char::is_whitespace) {
+                        return Err("expected a field segment".into());
+                    }
+                    key.push('.');
+                    key.push_str(&self.name()?);
+                }
                 let opt = self.eat("?");
                 self.need(":")?;
                 let ty = input(self.contract()?)?;
@@ -504,7 +514,7 @@ impl Parser<'_> {
                 }
                 self.need(">")?;
                 Apply(key, args)
-            } else if name == "ValidationError" {
+            } else if matches!(name.as_str(), "ValidationError" | "IO::Handle") {
                 Named(name)
             } else if let Some(t) = primitive(&name) {
                 t

@@ -1660,3 +1660,45 @@ fn returned_callbacks_and_tuples_check_literal_values_in_context() {
         assert!(!w.analyze()["F.pm"].issues().is_empty());
     }
 }
+
+#[test]
+fn callbacks_and_union_results_check_the_returned_tuple_in_place() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Flow.pt",
+        r#"package Flow;
+        def Input: Type = +{ request.id: Str, request.trace?: Bool };
+        def Result: Type = TupleRef<Int, Str> | TupleRef<Int, Int> | (Int) -> Str;
+        sub run($f: [Pure](Input) -> Result): Int;
+    "#
+        .into(),
+    );
+    let src = "use Flow; Flow::run(sub { my $r=shift; [1,$r->{'request.id'}] });";
+    w.insert("use.pl", src.into());
+    let report = w.analyze();
+    for r in report.values() {
+        assert!(r.issues().is_empty(), "{:?}", r.issues());
+    }
+    for (bad, code) in [
+        (src.replace("request.id", "request.typo"), "UnknownField"),
+        (src.replace("[1,", "['bad',"), "TypeMismatch"),
+    ] {
+        w.insert("use.pl", bad);
+        assert!(
+            w.analyze()["use.pl"]
+                .issues()
+                .iter()
+                .any(|d| d.code == code)
+        );
+    }
+    w.insert(
+        "Flow.pt",
+        "package Flow; def In: Type = +{ request..key: Str };".into(),
+    );
+    assert!(
+        w.analyze()["Flow.pt"]
+            .issues()
+            .iter()
+            .any(|d| d.code == "InvalidType")
+    );
+}

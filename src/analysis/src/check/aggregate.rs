@@ -136,7 +136,7 @@ impl Check<'_> {
             node = base;
         }
     }
-    fn aggregate_root(&self, n: Expr<'_>) -> Binding {
+    pub(super) fn aggregate_root(&self, n: Expr<'_>) -> Binding {
         let Some(base) = n.first() else {
             return self.program.binding(n);
         };

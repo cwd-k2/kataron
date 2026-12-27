@@ -2,6 +2,12 @@
 //! operand in scalar context. Mutations need the underlying lvalue.
 use super::*;
 
+fn matches_array_or_empty(t: &Ty) -> bool {
+    matches!(t, Undef)
+        || matches!(t, Union(arms)
+        if arms.iter().all(|v| matches!(v, Undef | Array(_) | TupleRef(_))))
+}
+
 impl Check<'_> {
     // $#xs is the last index, not the count. Indirect forms evaluate
     // their operand once, even when only the integer result is needed.
@@ -9,34 +15,34 @@ impl Check<'_> {
         let base = aggregate_base(n);
         if base.id() != n.id() {
             let t = self.scalar(base);
-            let key = self.program.binding(base);
-            let vivifies = base.kind() == "scalar"
+            let nested = matches!(
+                base.kind(),
+                "hash_element_expression" | "array_element_expression"
+            );
+            let key = if nested {
+                self.aggregate_root(base)
+            } else {
+                self.program.binding(base)
+            };
+            let writable = (nested || base.kind() == "scalar")
                 && self.env.contains_key(&key)
                 && self.binding_bound(&key).is_none();
             match t {
                 Never => return Never,
-                Undef if vivifies => self.mutate_slot(
-                    base,
-                    key,
-                    Mutation::Replace(Never.array()),
-                    "array autovivification",
-                ),
-                Union(ref arms)
-                    if vivifies
-                        && arms.contains(&Undef)
-                        && arms
-                            .iter()
-                            .all(|v| matches!(v, Undef | Array(_) | TupleRef(_))) =>
-                {
-                    // Creating an empty array does not initialize any other
-                    // scalar which happened to hold the same undef value.
-                    let possible = t.defined().join(Never.array());
-                    self.mutate_slot(
-                        base,
-                        key,
-                        Mutation::Replace(possible),
-                        "array autovivification",
-                    );
+                _ if writable && t.defined() != t && matches_array_or_empty(&t) => {
+                    // A writable missing position acquires a new empty
+                    // array. Existing references keep their element type.
+                    let value = t.defined().join(Never.array());
+                    if nested {
+                        self.store_element(base, &value);
+                    } else {
+                        self.mutate_slot(
+                            base,
+                            key,
+                            Mutation::Replace(value),
+                            "array autovivification",
+                        );
+                    }
                 }
                 Array(_) | TupleRef(_) => (),
                 Union(ref arms) if arms.iter().all(|v| matches!(v, Array(_) | TupleRef(_))) => (),

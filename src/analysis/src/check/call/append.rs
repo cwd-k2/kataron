@@ -6,6 +6,7 @@ impl Check<'_> {
         let (target, flexible) = self.array_target(nodes[0]);
         self.resize_array(&self.program.binding(base));
         let mut added = vec![];
+        let mut guaranteed = 0;
         for x in &nodes[1..] {
             if x.kind() == "conditional_expression" && matches!(target, Array(_)) {
                 let elem = self.elements(Some(*x));
@@ -14,6 +15,7 @@ impl Check<'_> {
                 {
                     self.check_arg(*x, expected, &elem, name);
                 }
+                guaranteed += usize::from(self.single(*x));
                 added.push(elem);
                 continue;
             }
@@ -21,6 +23,11 @@ impl Check<'_> {
                 self.capture(*x, true)
             } else {
                 self.list_value(*x)
+            };
+            guaranteed += if let Tuple(values) = &t {
+                values.len()
+            } else {
+                usize::from(self.single(*x))
             };
             let items = match t {
                 Tuple(xs) => xs,
@@ -57,6 +64,16 @@ impl Check<'_> {
             for item in &added {
                 self.write_binding(self.program.binding(base), None, item, true);
             }
+        }
+        // Argument evaluation can invalidate the old bounds. Only the
+        // newly inserted slots are guaranteed even in that case. Avoid
+        // rebinding through a scalar reference changed by an argument.
+        if base.id() == nodes[0].id()
+            && base.kind() == "array"
+            && let Some(slot) = self.env.get_mut(&self.program.binding(base))
+            && matches!(slot.current, Array(_))
+        {
+            slot.require_length(guaranteed);
         }
         if matches!(target, TupleRef(_)) {
             self.out

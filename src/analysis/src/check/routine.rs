@@ -4,6 +4,23 @@ use super::*;
 use crate::index::Function;
 
 impl Function {
+    // Fixed scalar suffixes are representable in an inferred function
+    // type. Captured inputs are still checked at the underlying call.
+    pub(super) fn forwarded_inputs(&self, prefix: usize) -> Option<&[Ty]> {
+        let suffix = self.sig.args.get(prefix..)?;
+        ((self.annotated || self.demands.forwards_contract)
+            && !self.variadic
+            && self.minimum == self.sig.args.len()
+            && !suffix.is_empty()
+            && self.sig.vars.is_empty()
+            && self.sig.requires.is_empty()
+            && self.mutates.iter().all(|i| *i < prefix)
+            && suffix
+                .iter()
+                .all(|v| matches!(v, Str | Int | Num | Bool | Unknown)))
+        .then_some(suffix)
+    }
+
     /// Inferred arguments are used to bind the next pass. Result metadata
     /// is output only, except for widening and receiver classification.
     pub(crate) fn changes_body_input(&self, old: &Self) -> bool {
@@ -53,7 +70,8 @@ impl Check<'_> {
             let target = self
                 .program
                 .forwarding_call(block)
-                .and_then(|name| self.lookup(name))
+                .filter(|(_, offset)| *offset == 0)
+                .and_then(|(name, _)| self.lookup(name))
                 .filter(|t| t.def != f.def);
             self.forward_inputs(target, f);
             target
@@ -157,22 +175,10 @@ impl Check<'_> {
         let Some(target) = target else {
             return;
         };
-        if (!target.annotated && !target.demands.forwards_contract)
-            || target.variadic
-            || target.minimum != target.sig.args.len()
-            || target.sig.args.is_empty()
-            || !target.sig.vars.is_empty()
-            || !target.sig.requires.is_empty()
-            || !target.mutates.is_empty()
-            || !target
-                .sig
-                .args
-                .iter()
-                .all(|v| matches!(v, Str | Int | Num | Bool | Unknown))
-        {
+        let Some(args) = target.forwarded_inputs(0) else {
             return;
-        }
-        f.sig.args.clone_from(&target.sig.args);
+        };
+        f.sig.args = args.to_vec();
         f.variadic = false;
         f.minimum = target.minimum;
         self.body.params.demands.forwards_contract = true;

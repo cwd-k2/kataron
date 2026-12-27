@@ -1,0 +1,10 @@
+package PSGI::Streaming;
+our @EXPORT_OK = qw(Stream Download Result Application);
+use PSGI::Buffered qw(Environment Response);
+use PSGI::Writer ();
+def Start: Type = TupleRef<Int, ArrayRef<Str>>;
+def Respond: Type = [IO | State | Exn](Start) -> PSGI::Writer;
+def Stream: Type = [IO | State | Exn](Respond) -> Void;
+def Download: Type = TupleRef<Int, ArrayRef<Str>, IO::Handle>;
+def Result: Type = Response | Stream | Download;
+def Application: Type = [IO | State | Exn](Environment) -> Result;

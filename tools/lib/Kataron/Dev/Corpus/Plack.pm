@@ -63,11 +63,11 @@ sub library ($args, $root) {
     my @sites = sort map { substr($_->{file},length("$root/lib/")).":$_->{line}" } @added;
     same(\@sites, [qw(Plack/Handler/Apache1.pm:16 Plack/Handler/Apache2.pm:24
         Plack/Runner.pm:181 Plack/Test/Suite.pm:660 Plack/Test/Suite.pm:672
-        Plack/Util.pm:158 Plack/Util.pm:159 Plack/Util.pm:159)], 'unverified callers');
+        Plack/Util.pm:158 Plack/Util.pm:159)], 'unverified callers');
     say "Additional caller obligations: ", scalar @sites;
     # Strict bodies must be clean even with the original findings present.
     # The one definite error belongs to an unrelated file-size query.
-    same(scalar @strict, 22, 'eleven strict selectors');
+    same(scalar @strict, 42, 'twenty-one strict selectors');
     my $scoped = check($binary, $files, [], [], undef, @strict);
     same($scoped->{errors}, $before->{errors}, 'no additional strict errors');
     my $adoption = check($binary, $files, [], [], undef, '--baseline', $base, @strict);
@@ -102,28 +102,45 @@ sub application ($args, $root) {
     same($boundary->{errors}, 0, 'factory and response contracts');
     say "Factory and response: $boundary->{unchecked} unchecked";
     write_file($sources[-1], $contract);
-    my $clean = check($binary, \@sources);
+    verify_client($binary, $root, \@sources, [
+        ['app.psgi', 'ParcelDesk::build({})', 'ParcelDesk::build(1)'],
+        ['lib/ParcelDesk.pm', '[$status, $headers,', '["oops", $headers,'],
+        ['lib/ParcelDesk.pm', "'Cache-Control', 'no-store'", "'Cache-Control', []"],
+        ['lib/ParcelDesk.pm', 'handle($ledger, shift)', 'handle($ledger, {})', 'MissingField', 4],
+    ]);
+    push @sources, map { install($root, $_) } qw(
+        service.psgi bin/relay.pl lib/HTTP/Tiny.pt lib/PSGI/Writer.pt lib/PSGI/Streaming.pt
+        lib/ParcelDesk/Feed.pm lib/ParcelDesk/Feed.pt lib/ParcelDesk/Relay.pm
+        lib/ParcelDesk/Relay.pt lib/ParcelDesk/Journal.pm lib/ParcelDesk/Journal.pt
+    );
+    my $feed = 'lib/ParcelDesk/Feed.pm';
+    verify_client($binary, $root, \@sources, [
+        [$feed, 'write($line)', 'write(42)'],
+        [$feed, q{], $in];}, q{], 7];}],
+        [$feed, "'psgi.streaming'", "'psgi.streamng'", 'UnknownField'],
+        ['lib/ParcelDesk/Relay.pm', 'max_redirect => 0', 'max_redirect => "bad"'],
+        ['service.psgi', 'Feed::build($dir)', 'Feed::build(123)'],
+    ]);
+}
+
+sub verify_client ($binary, $root, $sources, $faults) {
+    my $clean = check($binary, $sources);
     checked($binary, qw(check --no-project-rules --strict), "$root");
     die "Incomplete client types\n" if grep { $_->{type} =~ /Any|Unchecked|Unknown/ } $clean->{types}->@*;
     say "Strict application: $clean->{files} files, ", scalar $clean->{types}->@*, " declarations";
     my @edits;
-    for my $fault (
-        [0, 'ParcelDesk::build({})', 'ParcelDesk::build(1)'],
-        [1, '[$status, $headers,', '["oops", $headers,'],
-        [1, "'Cache-Control', 'no-store'", "'Cache-Control', []"],
-        [1, 'handle($ledger, shift)', 'handle($ledger, {})', 'MissingField', 4],
-    ) {
-        my ($idx, $old, $new, $code, $count) = @$fault;
-        my $path = $sources[$idx];
+    for my $fault (@$faults) {
+        my ($relative, $old, $new, $code, $count) = @$fault;
+        my $path = "$root/$relative";
         my $good = read_file($path);
         my $bad = replace_once($good, $old, $new);
         write_file($path, $bad);
-        my $report = check($binary, \@sources);
+        my $report = check($binary, $sources);
         my @errors = grep { $_->{file} eq $path && $_->{code} eq ($code // 'TypeMismatch') }
             $report->{diagnostics}->@*;
         same(scalar @errors, $count // 1, "detect $new");
         write_file($path, $good);
-        same(check($binary, \@sources), $clean, 'application repair');
+        same(check($binary, $sources), $clean, 'application repair');
         push @edits, [$path,$good,$clean], [$path,$bad,$report], [$path,$good,$clean];
     }
     replay($binary, "$root", \@edits);
@@ -135,5 +152,6 @@ sub run ($args) {
     library($args, "$lib");
     application($args, File::Temp->newdir);
     checked($^X, "-I$lib/lib", "-I$app/lib", 'tools/bench/plack/requests.pl');
+    checked($^X, "-I$lib/lib", "-I$app/lib", 'tools/bench/plack/service.pl');
 }
 1;

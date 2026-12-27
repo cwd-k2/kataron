@@ -68,11 +68,10 @@ impl Graph {
         seeds: impl IntoIterator<Item = &'a str>,
         changed_keys: impl IntoIterator<Item = &'a str>,
         previous: &'a Index,
-        next: &'a Index,
         libraries: &BTreeMap<String, String>,
     ) -> Names {
         let mut providers = BTreeMap::<&str, Vec<&str>>::new();
-        for (name, f) in previous.iter().chain(next) {
+        for (name, f) in previous {
             providers.entry(&f.def.file).or_default().push(name);
         }
         let mut files = Names::new();

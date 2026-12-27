@@ -12,6 +12,16 @@ struct Candidate<'a> {
 }
 impl Snapshot {
     pub fn update(&mut self, ws: &Workspace, changed: &str) -> bool {
+        if self
+            .inputs
+            .docs
+            .get(changed)
+            .zip(ws.docs.get(changed))
+            .is_some_and(|(a, b)| same_source(a, b))
+            && self.reuse_unchanged(ws)
+        {
+            return true;
+        }
         if !self.can_reuse(ws) {
             *self = ws.snapshot();
             return false;
@@ -79,9 +89,12 @@ impl Snapshot {
                 return false;
             }
         }
-        let affected =
-            self.dependencies
-                .affected([changed], [], &self.declared, &next, &self.library_files);
+        let affected = self.dependencies.affected(
+            [changed],
+            next.keys().map(String::as_str),
+            &self.declared,
+            &self.library_files,
+        );
         // An indirect dependency can bring a paired source or its .pt
         // back into the batch. Relink both sides before checking the body.
         if affected
@@ -152,11 +165,41 @@ impl Snapshot {
     }
     /// Reconcile a complete revision without inventing a single edit hint.
     pub fn refresh(&mut self, ws: &Workspace) {
+        if self.reuse_unchanged(ws) {
+            return;
+        }
         if self.can_reuse(ws) {
             self.relink(ws);
         } else {
             *self = ws.snapshot();
         }
+    }
+
+    // Re-opening or saving a buffer can create a new tree with identical
+    // bytes. Reuse reports but keep the exact input revisions for callers.
+    fn reuse_unchanged(&mut self, ws: &Workspace) -> bool {
+        if !Arc::ptr_eq(&self.inputs.rules, &ws.rules)
+            || !Arc::ptr_eq(&self.inputs.compiled, &ws.compiled)
+            || self.inputs.docs.len() != ws.docs.len()
+        {
+            return false;
+        }
+        if !self
+            .inputs
+            .docs
+            .iter()
+            .zip(&ws.docs)
+            .all(|((p, a), (q, b))| p == q && same_source(a, b))
+        {
+            return false;
+        }
+        for (previous, current) in self.inputs.docs.values_mut().zip(ws.docs.values()) {
+            if !previous.same_revision(current) {
+                previous.clone_from(current);
+            }
+        }
+        self.rechecked.clear();
+        true
     }
 
     fn relink(&mut self, ws: &Workspace) {

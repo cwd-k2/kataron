@@ -1097,3 +1097,63 @@ fn forwarded_list_segments_follow_source_changes_and_restore() {
         assert_eq!(s.reports()["app"].issues().is_empty(), ok);
     }
 }
+
+#[test]
+fn repeated_buffer_notifications_skip_work_and_do_not_hide_other_changes() {
+    let mut w = Workspace::default();
+    let src = "package Topic; sub id(): Int;";
+    w.insert("Topic.pt", src.into());
+    w.insert("client.psgi", "use Topic; my $n: Int=Topic::id();".into());
+    let mut s = w.snapshot();
+    w.insert("Topic.pt", src.into());
+    assert!(w.docs["Topic.pt"].same_revision(&s.workspace().docs["Topic.pt"]));
+    s.update(&w, "Topic.pt");
+    compare(&w, &s, &[]);
+    let mut fresh = Workspace::default();
+    fresh.insert("Topic.pt", src.into());
+    w.docs
+        .insert("Topic.pt".into(), fresh.docs.remove("Topic.pt").unwrap());
+    s.refresh(&w);
+    compare(&w, &s, &[]);
+    assert!(w.docs["Topic.pt"].same_revision(&s.workspace().docs["Topic.pt"]));
+    w.insert("Topic.pt", src.replace("Int", "Str"));
+    s.update(&w, "client.psgi");
+    assert_eq!(s.reports(), &w.analyze());
+    assert!(
+        s.reports()["client.psgi"]
+            .issues()
+            .iter()
+            .any(|d| d.code == "TypeMismatch")
+    );
+}
+
+#[test]
+fn captured_forwarder_tracks_an_added_changed_and_removed_contract() {
+    let mut w = Workspace::default();
+    w.insert(
+        "client.pl",
+        "use Sink; my $f = sub { Sink::put('event', @_) }; $f->(1);".into(),
+    );
+    w.insert("other.pl", "my $x=1;".into());
+    let mut s = w.snapshot();
+    for contract in [Some("Int"), Some("Str"), None, Some("Int")] {
+        if let Some(t) = contract {
+            w.insert(
+                "Sink.pt",
+                format!("package Sink; sub put($name: Str,$n: {t}): Int;"),
+            );
+        } else {
+            w.docs.remove("Sink.pt");
+        }
+        s.refresh(&w);
+        assert_eq!(s.reports(), &w.analyze());
+        assert_eq!(
+            s.reports()["client.pl"]
+                .issues()
+                .iter()
+                .any(|d| d.code == "TypeMismatch"),
+            contract == Some("Str")
+        );
+        assert!(!s.rechecked().contains("other.pl"));
+    }
+}

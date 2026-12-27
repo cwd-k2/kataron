@@ -952,3 +952,80 @@ fn numeric_demands_after_reference_conversion_do_not_reject_the_original_array()
     let direct = check("sub plus {my ($v)=@_; return $v+1} plus([]);");
     assert!(direct.issues().iter().any(|d| d.code == "TypeMismatch"));
 }
+
+#[test]
+fn captured_prefix_rebases_only_an_untouched_callback_tail() {
+    let header = "sub sink($label: Str, $n: Int, $key: Str): Int { $n } my $label='row';";
+    let relay = format!("{header} my $f=sub {{ return sink($label,@_) }};");
+    let good = check(&format!("{relay} $f->(2,'id');"));
+    assert!(good.issues().is_empty(), "{:?}", good.issues());
+    for (call, code) in [
+        ("$f->(1);", "ArityMismatch"),
+        ("$f->('bad','id');", "TypeMismatch"),
+        ("$f->(1,2);", "TypeMismatch"),
+    ] {
+        let report = check(&format!("{relay} {call}"));
+        assert!(report.issues().iter().any(|d| d.code == code), "{call}");
+    }
+    assert!(
+        check(&format!("{header} my $f=sub {{ sink(1,@_) }};"))
+            .issues()
+            .iter()
+            .any(|d| d.code == "TypeMismatch")
+    );
+    for value in [
+        "sink(shift,@_)",
+        "sink(@_,$label)",
+        "shift; sink($label,@_)",
+        "sink(@more,@_)",
+    ] {
+        let report = check(&format!("{header} my $f=sub {{ {value} }};"));
+        assert!(
+            report.issues().iter().any(|d| d.code == "Unchecked"),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn newly_appended_values_bound_offsets_until_a_resize() {
+    let r = check(
+        r#"sub sizes { my ($s,@more)=@_;
+        my @a; push @a,length($s); my $last=$a[-1]; my $prior=$a[-2];
+        my $alias=\@a; pop @$alias; my $gone=$a[-1];
+        my @b; unshift @b,1,2; my $second=$b[1];
+        my @c; push @c, @more; my $maybe=$c[-1];
+    }"#,
+    );
+    for (name, ty) in [
+        ("$last", "Int"),
+        ("$prior", "Int | Undef"),
+        ("$gone", "Int | Undef"),
+        ("$second", "Int"),
+    ] {
+        let s = r
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap();
+        assert_eq!(s.notation(), ty, "{name}");
+    }
+    assert!(
+        check("sub tail(@args: Int) { my @a; push @a, @args;my $n: Int = $a[-1] }")
+            .issues()
+            .iter()
+            .any(|d| d.code == "TypeMismatch")
+    );
+}
+
+#[test]
+fn last_index_vivifies_unconstrained_nested_slots_but_respects_declared_storage() {
+    let good = check("my $groups=[[1]]; my $last=$#{$groups->[4]};");
+    assert!(good.issues().is_empty(), "{:?}", good.issues());
+    for src in [
+        "my $groups: ArrayRef<Int>=[1];my $n=$#{$groups->[0]};",
+        "my $groups=[1];my $n=$#{$groups->[0]};",
+    ] {
+        assert!(check(src).issues().iter().any(|d| d.code == "TypeMismatch"));
+    }
+}

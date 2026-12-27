@@ -1,0 +1,8 @@
+package ParcelDesk::Journal;
+use ParcelDesk qw(Ledger);
+use PSGI::Buffered qw(Environment Response);
+sub route[Exn]($line: Str): Str;
+sub restore[IO | State | Exn]($path: Str, $ledger: Ledger): Str;
+sub empty_ledger[Pure](): Ledger;
+sub transact[IO | State | Exn]($dir: Str, $env: Environment): Response;
+sub publish[IO | Exn]($path: Str, $bytes: Str): Void;

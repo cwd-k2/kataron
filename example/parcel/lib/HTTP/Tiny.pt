@@ -1,0 +1,5 @@
+package HTTP::Tiny;
+def Options: Type = +{ content: Str, headers: HashRef<Str> };
+def Result: Type = +{ success: Bool | Str, status: Int | Str };
+sub new[State | Exn]($class: Str, $timeout: Str, $seconds: Int, $redirect: Str, $limit: Int): __PACKAGE__;
+sub post[IO | State | Exn]($self: __PACKAGE__, $url: Str, $options: Options): Result;

@@ -19,8 +19,24 @@ impl Check<'_> {
             .callback
             .inputs
             .remove(&n.span().start)
-            .filter(|_| params.is_empty() && n.header().is_none());
+            .filter(|_| params.is_empty() && ret.is_none() && n.header().is_none());
         let params = context.as_deref().unwrap_or(params);
+        // An explicit callback context takes precedence. Otherwise a
+        // tail relay can supply the exact unbound input positions.
+        let relay = if params.is_empty()
+            && context.is_none()
+            && ret.is_none()
+            && n.header().is_none()
+            && n.child("signature").is_none()
+            && n.kind() == "anonymous_subroutine_expression"
+        {
+            self.program
+                .forwarding_call(block)
+                .and_then(|(name, offset)| self.lookup(name)?.forwarded_inputs(offset))
+        } else {
+            None
+        };
+        let params = relay.unwrap_or(params);
         let callback = self
             .body
             .closure(n.kind() == "subroutine_declaration_statement");
@@ -64,8 +80,9 @@ impl Check<'_> {
         self.env.remove(&Binding::Named("@_".into()));
         let implicit = annotation.is_none() && n.child("signature").is_none();
         self.body.callback.prefix = inputs.len();
-        self.body.params.open = implicit && (inputs.is_empty() || context.is_some());
-        if implicit && !inputs.is_empty() {
+        let open = implicit && ret.is_none() && (inputs.is_empty() || context.is_some());
+        self.body.params.open = open;
+        if implicit && (!inputs.is_empty() || !open) {
             args.extend_from_slice(inputs);
             self.bind_arguments(n, inputs);
         }
@@ -104,7 +121,7 @@ impl Check<'_> {
             self.given = given;
         }
         let mut sig = annotation.unwrap_or(Sig {
-            implicit_args: implicit && (args.is_empty() || context.is_some()),
+            implicit_args: open,
             requires: vec![],
             args,
             vars: vec![],

@@ -1,6 +1,7 @@
 use v5.36;
 use Test::More;
 use Plack::Test;
+use Plack::Request;
 use Plack::Middleware::Lint;
 use Plack::Util ();
 use HTTP::Request::Common qw(GET HEAD POST DELETE);
@@ -51,4 +52,23 @@ is Plack::Util::header_push($headers, 'X-Parcel', 'A'), 2;
 ok Plack::Util::header_exists($headers, 'x-parcel');
 ok !Plack::Util::header_exists($headers, 'missing');
 is Plack::Util::class_to_file('Parcel::Desk'), 'Parcel/Desk.pm';
+my $env = GET('http://localhost/parcels/PK-21?trace=on')->to_psgi;
+my $request = Plack::Request->new($env);
+for my $pair (
+    [address => 'REMOTE_ADDR'], [remote_host => 'REMOTE_HOST'],
+    [protocol => 'SERVER_PROTOCOL'], [port => 'SERVER_PORT'],
+    [user => 'REMOTE_USER'], [request_uri => 'REQUEST_URI'],
+    [scheme => 'psgi.url_scheme'], [content_length => 'CONTENT_LENGTH'],
+    [content_type => 'CONTENT_TYPE'],
+) {
+    my ($reader, $key) = @$pair;
+    is $request->$reader(), $env->{$key}, "request $reader reads $key";
+}
+ok !$request->secure, 'http request';
+$env->{'psgi.url_scheme'} = 'https';
+ok $request->secure, 'request observes updated scheme';
+my $view = Plack::Util::headers($headers);
+$view->push('X-Relay', 'forwarded');
+ok $view->exists('x-relay'), 'captured header list receives forwarded arguments';
+is $view->get('X-Relay'), 'forwarded', 'forwarded header value';
 done_testing;

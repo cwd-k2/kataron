@@ -8,7 +8,8 @@ fn main() {
     let [file, old, new, paths @ ..] = args.as_slice() else {
         panic!("expected FILE OLD NEW ROOT [ENTRY ...]");
     };
-    assert!(!paths.is_empty() && !old.is_empty() && old != new);
+    let unchanged = std::env::var_os("KATARON_BENCH_UNCHANGED").is_some();
+    assert!(!paths.is_empty() && !old.is_empty() && (old == new) == unchanged);
     let file = Path::new(file)
         .canonicalize()
         .unwrap()
@@ -39,6 +40,9 @@ fn main() {
     // Opt in to paired comparisons. Both paths include the same edit
     // parse and build a snapshot. The other documents are already parsed.
     let paired = std::env::var_os("KATARON_BENCH_PAIRED").is_some();
+    // Use an independent input buffer. Re-inserting into ws after the
+    // incremental pass would measure an unchanged save on the full path.
+    let mut reference = paired.then(|| ws.clone());
     let mut full_times = Vec::new();
     let mut times = Vec::new();
     let mut files = Vec::new();
@@ -49,12 +53,17 @@ fn main() {
         state.update(&ws, &file);
         times.push(edit.elapsed());
         files.push(state.rechecked().len());
+        if unchanged {
+            assert!(state.rechecked().is_empty());
+        }
         if paired || step < 2 {
             let start = Instant::now();
-            if paired {
-                ws.insert(&file, replacement.clone());
-            }
-            let fresh = ws.snapshot();
+            let fresh = if let Some(other) = &mut reference {
+                other.insert(&file, replacement.clone());
+                other.snapshot()
+            } else {
+                ws.snapshot()
+            };
             full_times.push(start.elapsed());
             assert_eq!(state.reports().len(), fresh.reports().len());
             for (name, report) in fresh.reports() {

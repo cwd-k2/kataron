@@ -20,4 +20,15 @@ $x = 'ok';
 eval { $x = [] };
 like $@, qr/assignment/;
 is $x, 'ok';
+def Meta: Type = +{ client.version: Str };
+sub version($row: Meta): Str { $row->{'client.version'} }
+is version({'client.version' => 'v1'}), 'v1', 'literal dotted field';
+eval { version({client => {version => 'v1'}}) };
+like $@, qr/argument .*expected/, 'dotted field is not nested';
+sub echo_handle($fh: IO::Handle): IO::Handle { $fh }
+open my $fh, '<', __FILE__ or die $!;
+is echo_handle($fh), $fh, 'lexical handle at both boundaries';
+eval { echo_handle({}) };
+like $@, qr/argument .*expected/, 'a hash is not a handle';
+close $fh;
 done_testing;

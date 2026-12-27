@@ -290,7 +290,7 @@ impl<'a> Check<'a> {
         args.push((receiver, recv));
         let method = self.method_declaration(plan.owner.as_deref(), name)?;
         if nodes.is_empty() && method.reader() {
-            self.body.values.readers.insert(n.id());
+            self.body.values.single_results.insert(n.id());
         }
         let dispatch = method.dispatch()?;
         let f = dispatch.function;

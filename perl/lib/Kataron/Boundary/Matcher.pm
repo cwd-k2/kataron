@@ -16,6 +16,9 @@ sub matches ($backend, $type, $value, $vars) {
 # Perl can report the same stash as Foo or main::Foo once a method
 # in that package has been resolved. Include inherited methods without invoking a custom isa.
 sub _named ($value, $name) {
+    # Lexical open returns an unblessed glob with an IO slot. Its type
+    # does not imply that the handle is still open or a read will succeed.
+    return defined *{$value}{IO} if $name eq 'IO::Handle' && ref($value) eq 'GLOB';
     my $class = blessed($value) // return 0;
     return $class eq $name || "main::$class" eq $name || UNIVERSAL::isa($value, $name);
 }

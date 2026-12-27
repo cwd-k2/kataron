@@ -9,8 +9,8 @@ use crate::{
 impl Check<'_> {
     /// Syntactic one-value evidence in list context. Even a single call can
     /// emit zero or many values. Do not count it as a scalar by default.
-    fn single(&self, n: Expr<'_>) -> bool {
-        crate::ir::single_value(n, |v| self.body.values.readers.contains(&v.id()))
+    pub(super) fn single(&self, n: Expr<'_>) -> bool {
+        crate::ir::single_value(n, |v| self.body.values.single_results.contains(&v.id()))
     }
 
     fn original_tail(&self, key: &Binding) -> Option<usize> {

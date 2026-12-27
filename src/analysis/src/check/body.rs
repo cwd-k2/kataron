@@ -80,8 +80,8 @@ pub(super) struct Predicates {
 
 #[derive(Default, Clone)]
 pub(super) struct Values {
-    // A generated reader returns one slot even if its value type is open.
-    pub(super) readers: BTreeSet<usize>,
+    // One output in list context, independently of its type.
+    pub(super) single_results: BTreeSet<usize>,
     pub(super) record_results: BTreeSet<usize>,
     // Only the direct return of this exact call can forward its condition.
     pub(super) defined_calls: BTreeMap<usize, usize>,

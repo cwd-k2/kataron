@@ -368,7 +368,7 @@ fn plain_perl_parcel_service_checks_its_entry_and_implementation() {
         .unwrap();
     let result: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(output.status.success(), "{:?}", result["diagnostics"]);
-    assert_eq!(result["files"], 7);
+    assert_eq!(result["files"], 18);
     assert_eq!(result["unchecked"], 0);
     assert!(result["types"].as_array().unwrap().iter().all(|item| {
         let ty = item["type"].as_str().unwrap();

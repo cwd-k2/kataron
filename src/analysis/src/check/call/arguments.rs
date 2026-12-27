@@ -53,7 +53,9 @@ impl Check<'_> {
                 continue;
             }
             let expected = if matches!(positions, Positions::Exact) {
-                resolved.and_then(|target| target.parameter(args.len()))
+                resolved
+                    .and_then(|target| target.parameter(args.len()))
+                    .and_then(|ty| Self::literal_context(x, ty))
             } else {
                 None
             };
@@ -128,7 +130,8 @@ impl Check<'_> {
                 } else {
                     cb.args.iter().map(|t| t.subst(&known)).collect()
                 };
-                args[index].1 = self.closure(site, &params);
+                let result = cb.ret.subst(&known);
+                args[index].1 = self.closure_in_context(site, &params, Some(&result));
             }
         }
         Some(positions)

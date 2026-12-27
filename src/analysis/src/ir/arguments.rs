@@ -153,10 +153,11 @@ impl<'a> ParameterSetup<'a> {
     }
 }
 
-// Reject any prologue, conditional call or additional argument. A shift,
-// local assignment or argument expression may change slot identities.
+// A single tail call may bind captured scalars or constants before
+// forwarding untouched @_. Calls, assignments and spreads may change
+// either the length or the identity of the forwarded slots.
 impl super::Program<'_> {
-    pub(crate) fn forwarding_call<'s>(&'s self, block: Expr<'s>) -> Option<&'s str> {
+    pub(crate) fn forwarding_call<'s>(&'s self, block: Expr<'s>) -> Option<(&'s str, usize)> {
         let body = self.instruction(block);
         let [only] = body.inputs.as_slice() else {
             return None;
@@ -167,7 +168,17 @@ impl super::Program<'_> {
             _ => expr,
         };
         match (call.op, call.inputs.as_slice()) {
-            (Op::Call(name), [value]) if is_arguments(*value) => Some(name),
+            (Op::Call(name), [prefix @ .., rest])
+                if is_arguments(*rest)
+                    && prefix.iter().all(|v| {
+                        matches!(
+                            v.kind(),
+                            "scalar" | "number" | "string_literal" | "undef_expression"
+                        )
+                    }) =>
+            {
+                Some((name, prefix.len()))
+            }
             _ => None,
         }
     }
@@ -204,7 +215,9 @@ pub(crate) fn single_value<'a>(mut n: Expr<'a>, known: impl Fn(Expr<'a>) -> bool
                         | "array_element_expression"
                 )
             }),
-            "func1op_call_expression" => matches!(n.get("function"), "shift" | "pop" | "scalar"),
+            "func1op_call_expression" => {
+                matches!(n.get("function"), "shift" | "pop" | "scalar") || known(n)
+            }
             "binary_expression" if matches!(n.get("operator"), "||" | "//" | "&&") => {
                 let Some(rhs) = n.field("right") else {
                     return false;

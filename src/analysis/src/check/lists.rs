@@ -428,9 +428,29 @@ impl Check<'_> {
             t => t,
         }
     }
-    // Expected types tell us how to evaluate a literal, never what
-    // result to claim. The enclosing assignment or exit checks the value.
+    // Several tuple alternatives all require positional capture. Two
+    // different callback signatures cannot supply one set of inputs.
+    pub(super) fn literal_context<'a>(n: Expr<'_>, expected: &'a Ty) -> Option<&'a Ty> {
+        let Union(arms) = expected else {
+            return Some(expected);
+        };
+        match n.kind() {
+            "anonymous_array_expression" if !arms.iter().any(|v| matches!(v, Array(_))) => {
+                arms.iter().find(|v| matches!(v, TupleRef(_)))
+            }
+            "anonymous_subroutine_expression" => {
+                let mut functions = arms.iter().filter(|v| matches!(v, Fn(_)));
+                let first = functions.next()?;
+                functions.next().is_none().then_some(first)
+            }
+            _ => None,
+        }
+    }
+
+    // Expected types direct evaluation only. The enclosing assignment,
+    // argument or exit checks the actual value against the whole contract.
     pub(super) fn contextual_literal(&mut self, n: Expr<'_>, expected: &Ty) -> Option<Ty> {
+        let expected = Self::literal_context(n, expected)?;
         match (n.kind(), expected) {
             ("anonymous_array_expression", TupleRef(_)) => Some(self.capture(n, true)),
             ("anonymous_subroutine_expression", Fn(sig)) => {

@@ -118,7 +118,10 @@ impl Check<'_> {
                     Bool
                 }
             }
-            "length" | "int" | "index" | "ord" | "time" => Int,
+            "length" | "int" | "index" | "ord" | "time" => {
+                self.body.values.single_results.insert(n.id());
+                Int
+            }
             "sqrt" | "rand" => Num,
             "uc" | "lc" | "join" | "sprintf" | "ref" => Str,
             "scalar" => args.into_iter().last().map_or(Undef, |(_, v)| v),

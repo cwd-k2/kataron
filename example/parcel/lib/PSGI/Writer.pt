@@ -1,0 +1,4 @@
+package PSGI::Writer;
+def __PACKAGE__: Type;
+sub write[IO | State | Exn]($self: __PACKAGE__, $chunk: Str): Void;
+sub close[IO | State | Exn]($self: __PACKAGE__): Void;
