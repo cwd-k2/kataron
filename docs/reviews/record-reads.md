@@ -21,7 +21,7 @@ my $e = total({ cents => 250, units => 'x' }); # TypeMismatch: units
 
 The body summary records the source argument, field keys, numeric defaults
 and whether the arithmetic preserves integers. A key can also be another
-positional argument when the caller supplies a literal string. Each call uses
+positional argument when the caller supplies a literal string or a lexical whose text is known. Each call uses
 its own argument types. A fractional quantity in one order leaves other
 calls unchanged. A key edit invalidates consumers even if the displayed
 function signature stays the same.
@@ -41,46 +41,103 @@ usual mutable storage rules. A purity annotation alone is insufficient.
 Copying a reference shares the known keys. Rebinding the copy severs that
 link. Writes can invalidate the facts for every remaining alias.
 
-The analysis is bounded to straight-line, single-record calculations.
-Computed keys, control flow in the reader, recursive calls, argument spreads,
-and opaque helpers can prevent specialization. Normal checking still runs.
+## Guarded returns
+
+```perl
+sub price {
+    my ($r) = @_;
+    return undef unless defined $r->{cents};
+    return $r->{cents} * 2;
+}
+my $order = {cents => 0};
+my $copy = $order;
+my $first = price($order);  # Int, including zero
+delete $copy->{cents};
+my $later = price($order);  # Undef
+```
+
+A lookup has two independent pieces of evidence. The key may be absent,
+and its present values have a type. A read of an absent key yields
+`undef`. The two predicates distinguish different subsets of these states.
+
+| State | exists | defined | Arithmetic after returning unless defined |
+| --- | --- | --- | --- |
+| Missing | false | false | Unreachable |
+| Present, undef | true | false | Unreachable |
+| Present, 0 | true | true | Integer result |
+| Present, 'bad' | true | true | Numeric mismatch |
+
+For each guard, split the remaining states of that key. Include the type
+of the early return only if its side is possible. Continue with the other
+side. If it is empty, stop before checking the final arithmetic. Repeated
+guards intersect their conditions on the same key. A guard on another key
+can prevent reaching the read but cannot narrow the value being read.
+A missing key has no possible present value, represented by an optional
+`Never` field. Assigning `undef` instead leaves a required `Undef` field.
+
+The reader summary accepts numeric or undef exits in statement modifiers,
+single-return blocks, and a final conditional with a constant arm.
+The surviving expression can return a field directly or perform arithmetic.
+A write, recursion, an opaque helper, multiple record sources, argument
+expansion or an unresolved key can prevent specialization. The regular
+checker still runs. A named open row supplies facts for its named fields
+only. A key hidden by a view cannot be assumed absent.
+
+### Design references and verification
+
+- PSC's [branch analysis](https://github.com/perigrin/pvm/blob/v1.0.0-rc78/internal/infer/node_flow.go)
+  and [coercion rules](https://github.com/perigrin/pvm/blob/v1.0.0-rc78/internal/types/coercion.go)
+  informed the separation of reachability from observations of Perl conversions.
+- [TypeScript control flow](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#control-flow-analysis)
+  and [Typed Racket occurrence typing](https://docs.racket-lang.org/ts-guide/occurrence-typing.html)
+  illustrate early exits and predicate-specific facts about a particular value.
+- [Lean's dependent conditional](https://lean-lang.org/doc/api/Init/Prelude.html#dite)
+  illustrates how a condition or its negation is available to its own branch.
+  Here the facts are scoped to one call. They cannot authorize runtime check removal.
+
+The [finite model test](../../src/analysis/src/check/call/records/evidence.rs)
+enumerates the 16 subsets of missing, undef, integer and text, for both
+predicates. It compares the abstract split and branch reachability with
+filtering concrete states first. This covers that finite domain only.
+There is no Lean dependency or machine-checked soundness proof for Perl.
 
 ## Comparison with PSC
 
-[24 small programs](../../tools/bench/record_reads.pl) run first under
+[38 small programs](../../tools/bench/record_reads.pl) run first under
 Perl 5.40.1 with strict and warnings. The harness verifies expected output
-and empty stderr for 13 controls, and a numeric or uninitialized-value
-warning for 11 others. It counts a program once even when both the write
+and empty stderr for 21 controls, and a numeric or uninitialized-value
+warning for 17 others. It counts a program once even when both the write
 and the later use have a diagnostic. One warning case is a scalar control.
 These examples target the changed rules and cannot estimate general accuracy.
 
-| Analyzer | Record warning cases flagged (10) | Scalar control flagged (1) | Clean cases flagged (13) |
+| Analyzer | Original warning cases (11) | Additional warning cases (6) | Clean cases flagged (21) |
 | --- | ---: | ---: | ---: |
 | [PSC 1.0.0-rc78](https://github.com/perigrin/pvm/releases/tag/v1.0.0-rc78), default | 0 | 0 | 0 |
-| PSC with strict checking and three warning flags | 0 | 1 | 0 |
-| Kataron 61084e8, strict | 1 | 1 | 0 |
-| Kataron with record reads, strict | 8 | 1 | 0 |
+| PSC with strict checking and three warning flags | 1 | 0 | 0 |
+| Kataron 57fe21c, strict | 9 | 1 | 0 |
+| Kataron with guarded reads, strict | 10 | 6 | 0 |
 
-Both checkers missed the computed key `lc "CENTS"` and the reader with an
-early return on an undefined field. PSC's additional scalar finding was
-`lossy-coercion`. Kataron already flagged a bad alias write. It now also
-flags the numeric use through the original reference.
+Both checkers missed the computed key `lc "CENTS"`. PSC's additional
+scalar finding was `lossy-coercion`. Kataron now catches the text
+operand behind the early return while accepting an absent key.
+The original 24 programs are the first 24 entries in the harness.
 
 ### Existing CPAN cases
 
-The [project corpus](../../tools/bench/corpus/projects.json) provides a
-separate check on 32 single edits across 11 pinned distributions. The
-ordinary Perl results still match the repository's pre-existing expectations.
-Kataron identified 13 edits with errors and another five with conversion
-hints. Fourteen edits had neither. With a typed boundary the existing tests
-identify all 32. The corpus was built to test those specific contracts.
+The [project corpus](../../tools/bench/corpus/projects.json) supplies
+32 individual edits across 11 pinned distributions. On ordinary Perl,
+Kataron identified 13 edits with errors and seven more with conversion
+hints. Twelve edits had neither. The previous version reported 13 errors
+and five additional edits with hints. With a typed boundary the existing
+tests identify all 32. The corpus was built to test those specific contracts.
 
 [PSC replay](../../tools/bench/psc_projects.pl) reported new warnings or
-errors for six of the same 32 edits with the extra flags. For example,
-changing `return $out` to `return [$out]` in rainbarf produced four PSC
-warnings where the result was converted to text. Kataron missed that
-edit without a declared return type. This is a useful case for improving
-cross-call text conversion checks.
+errors for six of the same 32 edits with the extra flags. Changing
+`return $out` to `return [$out]` in rainbarf produced four PSC warnings.
+Kataron now reports the same four conversions at lines 510, 529, 531
+and 533 plus the call using `map` at line 116. The App-CLI mutation
+produces hints at Command.pm line 191 and Command/Help.pm line 71.
+The runner checks each consumer file, location, message and multiplicity.
 
 The CPAN counts have different criteria. Kataron checks the included project
 and verifies expected positions and messages. PSC starts from each changed
@@ -92,7 +149,7 @@ not runtime warning counts or a general ranking.
 
 ## Reproduction
 
-Build a separate Kataron executable from 61084e8 first. From the repository
+Build a separate Kataron executable from 57fe21c first. From the repository
 root, provide its absolute path in BEFORE and the PSC executable in PSC.
 The CPAN commands fetch checksum-pinned sources on a cold cache. They never
 run the upstream code.

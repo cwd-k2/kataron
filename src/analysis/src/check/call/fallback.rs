@@ -95,11 +95,9 @@ impl Check<'_> {
                         && let Some(base) = field.first()
                     {
                         self.check_slot_write(*field);
-                        self.write_binding(
+                        self.delete_binding(
                             self.element_binding(*field, base),
                             field.field("key").map(|k| k.text()),
-                            &Undef,
-                            true,
                         )
                     }
                     // The operand was read before the write. Deleting an
@@ -132,6 +130,18 @@ impl Check<'_> {
                 Never
             }
             "say" | "print" | "warn" => {
+                // warn can carry an exception object. Print and say consume
+                // the list as text, even when a producer returns a reference.
+                if name != "warn" {
+                    let usage = if name == "say" {
+                        index::TextUse::Say
+                    } else {
+                        index::TextUse::Print
+                    };
+                    for (site, ty) in &args {
+                        self.text_operand(*site, ty, usage);
+                    }
+                }
                 self.observe(n, name, &Effects::label("IO"));
                 Bool
             }

@@ -65,13 +65,13 @@ An unannotated wrapper that immediately returns the call can pass this condition
 
 ### Record reads at direct calls
 
-A straight-line reader can infer a result separately for each record. For example, multiplying an integer price by an omitted quantity with a default of `1` yields `Int`. Passing a fractional quantity yields `Num`. An annotated reader may accept a stored record whose required field supplies an optional one. The checker must establish that the body only reads the record. Returning the record or writing through a copy keeps the mutable storage rules. See the [examples and limits](../reviews/record-reads.md).
+A reader can infer a result separately for each record. A guard with `exists` establishes presence, while `defined` also excludes `undef`. Only reachable return values contribute to the result. For example, multiplying an integer price by an omitted quantity with a default of `1` yields `Int`. Passing a fractional quantity yields `Num`. An annotated reader may accept a stored record whose required field supplies an optional one. The checker must establish that the body only reads the record. Returning the record or writing through a copy keeps the mutable storage rules. See the [examples and limits](../reviews/record-reads.md).
 
 ## Forwarded inputs and text conversion
 
 A plain subroutine whose entire body is `return target(@_)` or `target(@_)` can carry the target's fixed arity and input types to its callers. The target must resolve to a source declaration or another such forwarder. The supported slots are `Int`, `Num`, `Bool`, `Str` and open inputs. Extra statements, conditional forwarding, optional or variadic slots, generic parameters, requirements and known parameter mutations exclude this rule. Result and effect inference still inspect the wrapper body.
 
-A pattern, the text input to `split` or a file test can stringify a plain array or hash reference. A known reference can produce an `Unchecked` hint at the operand or a corresponding call argument. A direct use of an unchanged open parameter can propagate through unambiguous calls before a control-flow decision. This observation imposes no `Str` constraint. Numbers, explicit interpolation and known objects do not trigger this hint. See the [application examples](../audit/projects.md#first-missing-premise).
+A pattern, the text input to `split`, a file test, `print` or `say` can stringify a plain array or hash reference. A known reference can produce an `Unchecked` hint at the operand or a corresponding call argument. A direct use of an unchanged open parameter can propagate through unambiguous calls before a control-flow decision. This observation imposes no `Str` constraint. Numbers, explicit interpolation and known objects do not trigger this hint. See the [application examples](../audit/projects.md#first-missing-premise).
 
 ## Mapped elements
 

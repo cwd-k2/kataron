@@ -438,6 +438,13 @@
             "edit" : [ "return $out;", "return [$out];" ],
             "control" : "return 'red';",
             "raw" : [],
+            "conversions" : [
+               [ 116, 11, "print may stringify ArrayRef<Str> instead of using its contents" ],
+               [ 510, 15, "print may stringify ArrayRef<Str> instead of using its contents" ],
+               [ 529, 27, "print may stringify ArrayRef<Str> instead of using its contents" ],
+               [ 531, 27, "print may stringify ArrayRef<Str> instead of using its contents" ],
+               [ 533, 27, "print may stringify ArrayRef<Str> instead of using its contents" ]
+            ],
             "expected" : [
                [ 242, 12, "TypeMismatch", "return" ]
             ]
@@ -486,6 +493,10 @@
             ],
             "kind" : "result",
             "control" : "return 'help';",
+            "conversions" : [
+               [ 191, 11, "print may stringify ArrayRef<Str> instead of using its contents" ],
+               [ 71, 19, "print may stringify ArrayRef<Str> instead of using its contents", "lib/App/CLI/Command/Help.pm" ]
+            ],
             "raw" : []
          }
       ],

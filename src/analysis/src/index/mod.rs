@@ -52,6 +52,8 @@ pub(crate) enum TextUse {
     Split,
     Pattern,
     FileTest,
+    Print,
+    Say,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Demands {

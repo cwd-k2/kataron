@@ -128,11 +128,11 @@ Use [cb574cc](https://github.com/cwd-k2/kataron/commit/cb574cc90fc0658623b6c6e2e
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Misuse | 10 | 10 | 0 | 0 | 10 |
 | Argument | 10 | 2 | 4 | 4 | 10 |
-| Result | 9 | 1 | 1 | 7 | 9 |
+| Result | 9 | 1 | 3 | 5 | 9 |
 | Field | 1 | 0 | 0 | 1 | 1 |
-| Total | 30 | 13 | 5 | 12 | 30 |
+| Total | 30 | 13 | 7 | 10 | 30 |
 
-The five new cases account for six `Unchecked` hints. A reference can stringify legally. For example, splitting an array reference on commas can produce a single element containing `ARRAY(0x...)`. A class may define its own string conversion. The checker reports a possible unintended conversion only for a known plain array or hash reference. It leaves the input contract open. The manifest fixes each new message, file, line, column and multiplicity. A pre-existing hint, an unrelated list expansion or a hint in place of a required error fails the corresponding check.
+The seven cases account for 13 `Unchecked` hints. The [print and say checks](../reviews/record-reads.md#existing-cpan-cases) contribute seven hints across two result mutations. A reference can stringify legally. For example, splitting an array reference on commas can produce a single element containing `ARRAY(0x...)`. A class may define its own string conversion. The checker reports a possible unintended conversion only for a known plain array or hash reference. It leaves the input contract open. The manifest fixes each new message, file, line, column and multiplicity. A pre-existing hint, an unrelated list expansion or a hint in place of a required error fails the corresponding check.
 
 The first implementation also flagged three unchanged operands. FatPacker's `trace` returns a file read. Rainbarf splits a readline result and command output. Each can produce a list in list context, but `split` takes its text in scalar context. Selecting that arm before inspecting the operand removes these false positives. The regression covers direct reads, a wrapper, a nullable branch and a file test.
 
@@ -148,8 +148,8 @@ The last column gives the relevant part of the boundary used by the test. Where 
 | Pod-Markdown | The argument reaches `split` (669:35). The result goes through conditional indentation and text assembly. | Paragraph and result `Str` |
 | App-CSV | The result flows through `map` into `columns`. The source declares `ArrayRef[Int]` via a generated `hasrw` helper. The [provider comparison](objects.md#app-csv-008) checks that path with explicit helper semantics. Plain Perl still lacks those assumptions. | Result `Num` rejects the reference. The setter's integer constraint is stronger. |
 | App-pmdeps | The optional prefix is concatenated. The result is formatted for output. Both accept conversion. | Optional prefix and result `Str` |
-| App-rainbarf | The foreground argument has backend-dependent conversions. The result is printed. | Foreground and result `Str` |
-| App-CLI | The inherited call in `Command/Help.pm` passes the argument to `split` (71:35). The result is printed. | Buffer and result `Str` |
+| App-rainbarf | The foreground argument has backend-dependent conversions. The result reaches five print sites. | Foreground and result `Str` |
+| App-CLI | The inherited call in `Command/Help.pm` passes the argument to `split` (71:35). The result reaches print in both the producer module and the help module. | Buffer and result `Str` |
 | App-ModuleBuildTiny | The argument reaches `split` (60:30). The result reaches a file test (61:61) and a pattern (238:16). These are two observations of one edit. | Distribution name and result `Str` |
 
 ### Forwarded boundary in App-Rad

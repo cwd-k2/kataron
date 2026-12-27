@@ -980,3 +980,6 @@ fn record_key_arguments_are_resolved_per_call() {
     inferred(&r, "$b", "Num");
     inferred(&r, "$c", "Num");
 }
+
+#[path = "dispatch/guarded_reads.rs"]
+mod guarded_reads;

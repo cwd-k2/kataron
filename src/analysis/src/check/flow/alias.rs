@@ -106,6 +106,23 @@ impl Check<'_> {
         value: &Ty,
         element: bool,
     ) {
+        self.update_binding(binding, key, Some(value), element);
+    }
+
+    pub(in crate::check) fn delete_binding(&mut self, binding: Binding, key: Option<&str>) {
+        self.update_binding(binding, key, None, true);
+    }
+
+    // A delete removes a record slot. For lists and scalar reads the
+    // resulting value is still undef.
+    fn update_binding(
+        &mut self,
+        binding: Binding,
+        key: Option<&str>,
+        store: Option<&Ty>,
+        element: bool,
+    ) {
+        let value = store.unwrap_or(&Undef);
         if binding == Binding::Named("@_".into()) {
             self.body.params.change_arguments(Arguments::Modified);
         }
@@ -126,6 +143,20 @@ impl Check<'_> {
             }
             slot.shape = match (slot.shape.as_deref(), key, &slot.current) {
                 (Some(relations::Shape::Instance(_)), _, _) if element => slot.shape.clone(),
+                (Some(relations::Shape::RecordLiteral(keys)), Some(k), Record(_))
+                    if element && crate::source::identifier(k.trim_matches(['\'', '"'])) =>
+                {
+                    let mut keys = keys.clone();
+                    let key = k.trim_matches(['\'', '"']);
+                    if store.is_none() {
+                        keys.remove(key);
+                    } else {
+                        // Never reuse a numeric-string observation after replacement.
+                        keys.insert(key.to_owned(), false);
+                    }
+                    (keys.len() <= 64)
+                        .then(|| std::sync::Arc::new(relations::Shape::RecordLiteral(keys)))
+                }
                 (prior, Some(k), Hash(_))
                     if element
                         && matches!(value, Int | Num | Str | Bool | Undef)
@@ -168,7 +199,11 @@ impl Check<'_> {
                     if let Some(name) = key {
                         let key = name.trim_matches(['\'', '"']);
                         if fs.contains_key(key) || extend && !key.contains(['$', '@', '{', '}']) {
-                            fs.insert(key.to_owned(), (value.clone(), false));
+                            let field = match store {
+                                Some(ty) => (ty.clone(), false),
+                                None => (Never, true),
+                            };
+                            fs.insert(key.to_owned(), field);
                         } else if extend {
                             // A computed key can replace a previously known field.
                             let elem = fs

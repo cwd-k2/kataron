@@ -3,7 +3,9 @@
 //! recorded store rules out returning the reference or passing it elsewhere.
 use super::*;
 use crate::ir::{ParameterSetup, value_site};
-use index::results::{FieldKey, FieldRead, LIMIT, RecordReads};
+use index::results::{FieldGuard, FieldKey, FieldRead, FieldTest, LIMIT, RecordReads};
+
+mod guards;
 
 #[derive(Clone)]
 enum Source {
@@ -107,10 +109,24 @@ impl Check<'_> {
             bindings,
             direct: !signature && skip == 0,
         };
-        // Only straight-line lexical copies and field loads may precede
-        // the expression. Resolve the RHS before shadowing its binding.
+        let mut guards = vec![];
+        let mut input = None;
+        // A copy observes the binding before shadowing. A conditional
+        // return contributes only its surviving edge to the next statement.
         for stmt in copies {
             let inst = self.program.instruction(*stmt);
+            if let (
+                Op::Branch {
+                    inverted,
+                    statement,
+                },
+                [cond, exit],
+            ) = (inst.op, inst.inputs.as_slice())
+            {
+                let exit = sources.return_value(*exit, statement)?;
+                guards.push(sources.guard(*cond, inverted, exit, &mut input)?);
+                continue;
+            }
             let (Op::Assign("="), [lhs, rhs]) = (inst.op, inst.inputs.as_slice()) else {
                 return None;
             };
@@ -131,8 +147,8 @@ impl Check<'_> {
             (Op::Return, [value]) => *value,
             _ => *last,
         };
+        let root = sources.split_tail(root, &mut input, &mut guards)?;
         let mut pending = vec![root];
-        let mut input = None;
         let mut fields = vec![];
         let mut arithmetic = false;
         let mut integral = true;
@@ -165,6 +181,7 @@ impl Check<'_> {
             }
         }
         Some(RecordReads {
+            guards,
             input: input?,
             fields,
             arithmetic,

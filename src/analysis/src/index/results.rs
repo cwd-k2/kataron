@@ -69,8 +69,25 @@ pub(crate) struct FieldRead {
     pub fallback: Option<crate::types::Ty>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FieldTest {
+    Exists,
+    Defined,
+}
+
+/// A literal return on one edge, with the opposite fact available only
+/// to the remainder of this read. Guards are replayed in source order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FieldGuard {
+    pub key: FieldKey,
+    pub test: FieldTest,
+    pub continues_if: bool,
+    pub exit: crate::types::Ty,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RecordReads {
+    pub guards: Vec<FieldGuard>,
     pub input: usize,
     pub fields: Vec<FieldRead>,
     pub arithmetic: bool,

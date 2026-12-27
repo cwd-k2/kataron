@@ -1278,3 +1278,26 @@ fn same_signature_record_edits_invalidate_callers() {
         );
     }
 }
+
+#[test]
+fn edited_field_predicate_changes_the_caller_without_changing_the_signature() {
+    let mut w = Workspace::default();
+    let body = |test: &str| {
+        format!(
+            "package Price; sub cost {{ my $o=shift; return 0 unless {test} $o->{{n}}; $o->{{n}} * 2 }}"
+        )
+    };
+    w.insert("Price.pm", body("defined"));
+    w.insert("app.pl", "my $n = Price::cost({n=>undef});".into());
+    w.insert("other.pl", "my $x=1;".into());
+    let mut s = w.snapshot();
+    for test in ["exists", "defined"] {
+        w.insert("Price.pm", body(test));
+        s.update(&w, "Price.pm");
+        compare(&w, &s, &["Price.pm", "app.pl"]);
+        assert_eq!(
+            s.reports()["app.pl"].issues().len(),
+            usize::from(test == "exists")
+        );
+    }
+}

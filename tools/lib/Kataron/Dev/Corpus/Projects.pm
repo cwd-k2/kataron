@@ -19,9 +19,13 @@ sub conversions ($report) {
     }
     return \%out;
 }
-sub check_conversions ($path, $clean, $edited, $expected, $label) {
+sub check_conversions ($path, $clean, $edited, $expected, $label, $root = undef) {
     my %want;
-    $want{key($path, @$_)}++ for @$expected;
+    for my $entry (@$expected) {
+        my ($line, $column, $message, $consumer) = @$entry;
+        my $file = defined $consumer ? "$root/$consumer" : $path;
+        $want{key($file, $line, $column, $message)}++;
+    }
     my %added;
     $added{key(@$_)}++ for excess(conversions($edited), conversions($clean));
     same(\%added, \%want, "$label conversions");
@@ -29,7 +33,7 @@ sub check_conversions ($path, $clean, $edited, $expected, $label) {
 
 # A seed must change the judgment at the intended use. Another error on
 # the same line, or a diagnostic already present before the edit, cannot pass.
-sub verify_seed ($path, $clean, $broken, $seed, $mode) {
+sub verify_seed ($path, $clean, $broken, $seed, $mode, $root = undef) {
     my $want = $mode eq 'raw' ? $seed->{raw} // $seed->{expected} : $seed->{expected};
     my %remove = map { $_ => 1 } ($seed->{replaces} // [])->@*;
     my $label = "$path $mode $seed->{kind}";
@@ -52,7 +56,7 @@ sub verify_seed ($path, $clean, $broken, $seed, $mode) {
     }
     if ($mode eq 'raw' && !@$want) {
         my $hints = $seed->{conversions} // [];
-        check_conversions($path, $clean, $broken, $hints, $label);
+        check_conversions($path, $clean, $broken, $hints, $label, $root);
         return 'conversion hint' if @$hints;
     }
     return @$want ? 'detected' : 'not detected';
@@ -169,7 +173,7 @@ sub exercise ($options, $case) {
                 $record->($file, $source, $clean);
             }
             my $broken = $analyze->($file, $edit);
-            $row->{seeds}{$seed->{kind}} = verify_seed($file, $clean, $broken, $seed, $mode);
+            $row->{seeds}{$seed->{kind}} = verify_seed($file, $clean, $broken, $seed, $mode, $root);
             # Keep the broken client open while removing and restoring the
             # provider contract. Only the provider buffer changes here.
             if (defined $case->{client}) {

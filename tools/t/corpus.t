@@ -61,6 +61,14 @@ like $@, qr/missing boundary expectation/, 'a missed typed seed cannot become a 
             {%$seed, conversions=>[[3,5,$message]]}, 'raw');
     };
     is $raw->($empty, $hint), 'conversion hint', 'separate conversion from an error';
+    my $consumer = {%$seed, conversions=>[[3,5,$message,'lib/Client.pm']]};
+    my $replay = sub ($path) {
+        Kataron::Dev::Corpus::Projects::verify_seed('/work/a.pm', $empty,
+            {diagnostics=>[{%$hint, file=>$path}]}, $consumer, 'raw', '/work');
+    };
+    is $replay->('/work/lib/Client.pm'), 'conversion hint', 'conversion at a downstream consumer';
+    eval { $replay->('/work/a.pm') };
+    like $@, qr/conversions: expected/, 'same conversion in the producer cannot substitute';
     for my $args ([$empty, $hint, $hint], [{diagnostics=>[$hint]}, $hint],
                   [$empty, {%$hint, column=>6}], [$empty, {%$hint, file=>'b.pm'}],
                   [$empty, {%$hint, message=>'other'}]) {

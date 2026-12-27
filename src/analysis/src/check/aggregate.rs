@@ -477,7 +477,7 @@ impl Check<'_> {
                 let site = key;
                 let key = key.text().trim_matches(['\'', '"']);
                 match fs.get(key) {
-                    Some((Undef, _)) if write && flexible => Unknown,
+                    Some((Undef, _) | (Never, true)) if write && flexible => Unknown,
                     Some((Int, _)) if write && flexible => Num,
                     Some((t, opt)) => {
                         if *opt && !write {
