@@ -1,0 +1,23 @@
+package Kataron::Perl::Scalar;
+use Kataron::Meta::Type qw(defined_type);
+our @EXPORT_OK = qw(nonempty_result strict_result reference_result);
+
+def nonempty_result($n: Int, $result: Type): Type {
+    if ($n == 0) { Undef } else { defined_type($result) }
+}
+
+def strict_result($arg: Type, $result: Type): Type {
+    if (intrinsic::opaque($arg)) { $arg } else {
+        if (intrinsic::same_type($arg, Undef)) { Undef } else {
+            if (intrinsic::same_type($arg, Any)) { $result } else {
+                if (intrinsic::same_type($arg, defined_type($arg))) { defined_type($result) } else { $result }
+            }
+        }
+    }
+}
+
+def reference_result($arg: Type, $result: Type): Type {
+    if (intrinsic::is_ref($arg)) { defined_type($result) } else {
+        if (intrinsic::is_plain($arg)) { Undef } else { $result }
+    }
+}

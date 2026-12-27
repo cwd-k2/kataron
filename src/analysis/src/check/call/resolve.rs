@@ -119,9 +119,7 @@ impl<'a> Check<'a> {
             return f.annotated && f.minimum > 0;
         }
         let key = self.call_key(name);
-        self.catalog
-            .model(&key, false)
-            .is_some_and(|model| model.contract(1).arity.0 > 0)
+        crate::stdlib::api::lookup(&key, false).is_some_and(|spec| spec.min > 0)
             || self
                 .catalog
                 .function(&key)

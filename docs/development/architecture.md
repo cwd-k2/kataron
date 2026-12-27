@@ -252,3 +252,26 @@ The source declaration owns parameter names and structural requirements througho
 | Snapshot reuse after declaration relinking | `analysis/src/workspace/shared.rs` |
 | Private field checks in executable Perl | `emit/src/emit/fields.rs` consumes checked storage bounds |
 | Pinned external declarations | `project/src/pins.rs` validates intervals and release selections shared by editor and CLI. `project/src/version.rs` extracts inert literals. `syntax/src/version.rs` compares their numeric components for release bounds and language features |
+
+### Linked API contracts
+
+The provider signatures in `ext/stdlib/Kataron/Provider/Signatures.pt`
+use the ordinary signature parser. `Bindings.pt` maps a qualified function,
+prototype or method to a signature. Open method fallbacks must have a fixed
+arity and unknown effects. Local declarations and selected provider rules
+take precedence. Pure projections such as the definedness of a canonical
+path are functions in `Kataron::Perl::Scalar`. The linker checks argument
+positions and classifications before any call is analyzed.
+
+```mermaid
+flowchart TD
+  S["Signatures.pt"] --> L["Contract linker"]
+  B["Bindings.pt"] --> L
+  F["Static functions"] --> L
+  R["Resolved call"] --> D{"Source implementation?"}
+  D -->|Yes| I["Source signature"]
+  D -->|No| A["Select contract and evaluate inputs once"]
+  L --> A
+  A --> P["Pure result projection"]
+  A --> W["Checked writes and effect observations"]
+```

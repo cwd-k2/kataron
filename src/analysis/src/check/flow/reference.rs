@@ -34,7 +34,7 @@ impl Check<'_> {
 
     pub(super) fn reference_guard(&mut self, cond: Expr<'_>, truth: bool) {
         if truth
-            && let Some(class) = self.body.tests.isa_tests.get(&cond.span().start)
+            && let Some(class) = self.body.tests.class_tests.get(&cond.span().start)
             && let Some(var) = cond.field("invocant").filter(|v| v.kind() == "scalar")
             && let Some(slot) = self.env.get_mut(&self.program.binding(var))
             && slot.current == Unknown

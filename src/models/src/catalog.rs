@@ -1,8 +1,6 @@
 //! Decode the bundled manifests once. No source or flow state is needed.
 use kataron_types::{Ty, Ty::*};
 use std::{collections::BTreeMap, sync::LazyLock};
-mod model;
-pub use model::{CallSpec, Model, Operation};
 mod lookup;
 /// Scalar context and list binding are independent. Only a unary
 /// prototype returns following comma operands to the surrounding list.
@@ -20,19 +18,6 @@ pub enum TopicBlock {
     Selected,
     Predicate,
 }
-#[derive(Clone, Copy, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Behavior {
-    Throw,
-    Warn,
-    Stringify,
-    NumericGuard,
-    ClassName,
-    Address,
-    Weaken,
-    Predicate,
-}
-
 #[derive(Clone, serde::Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct Postcondition {
@@ -44,11 +29,8 @@ pub struct Postcondition {
 #[serde(default, deny_unknown_fields)]
 pub struct Catalog {
     defaults: BTreeMap<String, Vec<String>>,
-    behaviors: BTreeMap<String, Behavior>,
     topic_blocks: BTreeMap<String, TopicBlock>,
     scalar_inputs: BTreeMap<String, ScalarInput>,
-    function_models: BTreeMap<String, Model>,
-    method_models: BTreeMap<String, Model>,
     methods: Packages<Contract>,
     functions: Packages<Contract>,
     callback_tables: Packages<Callback>,
@@ -107,11 +89,8 @@ static API: LazyLock<Catalog> = LazyLock::new(|| {
     ] {
         let spec: Catalog = serde_json::from_str(data).expect("bundled interface");
         expand(&mut api.defaults, spec.defaults);
-        expand(&mut api.behaviors, spec.behaviors);
         expand(&mut api.topic_blocks, spec.topic_blocks);
         expand(&mut api.scalar_inputs, spec.scalar_inputs);
-        expand(&mut api.function_models, spec.function_models);
-        expand(&mut api.method_models, spec.method_models);
         merge(&mut api.callback_tables, spec.callback_tables);
         merge(&mut api.listeners, spec.listeners);
         merge(&mut api.fields, spec.fields);

@@ -1,0 +1,70 @@
+package Kataron::Provider::Bindings;
+# Names are resolved before these rules run. A fallback is considered
+# only after local methods, contracts and explicit providers.
+def function_decode_json: Rule = rule(['function', 'decode_json', 'JSON::PP::decode_json']);
+def function_encode_json: Rule = rule(['function', 'encode_json', 'JSON::PP::encode_json']);
+def function_path_join: Rule = rule(['function', 'path_join', 'File::Spec::Functions::catfile']);
+def function_path_directory: Rule = rule(['function', 'path_directory', 'File::Spec::Functions::catdir']);
+def function_path_triple: Rule = rule(['function', 'path_triple', 'File::Spec::Functions::catpath']);
+def function_path_unary: Rule = rule(['function', 'path_unary', 'File::Spec::Functions::canonpath']);
+def function_path_constant: Rule = rule(['function', 'path_constant', 'File::Spec::Functions::curdir', 'File::Spec::Functions::updir', 'File::Spec::Functions::rootdir', 'File::Spec::Functions::devnull']);
+def function_path_temp: Rule = rule(['function', 'path_temp', 'File::Spec::Functions::tmpdir']);
+def function_path_relative: Rule = rule(['function', 'path_relative', 'File::Spec::Functions::rel2abs', 'File::Spec::Functions::abs2rel']);
+def function_path_test: Rule = rule(['function', 'path_test', 'File::Spec::Functions::file_name_is_absolute']);
+def function_path_split: Rule = rule(['function', 'path_split', 'File::Spec::Functions::splitpath']);
+def function_path_parts: Rule = rule(['function', 'path_parts', 'File::Spec::Functions::splitdir']);
+def method_path_join: Rule = rule(['method', 'path_join', 'File::Spec::catfile']);
+def method_path_directory: Rule = rule(['method', 'path_directory', 'File::Spec::catdir']);
+def method_path_triple: Rule = rule(['method', 'path_triple', 'File::Spec::catpath']);
+def method_path_unary: Rule = rule(['method', 'path_unary', 'File::Spec::canonpath']);
+def method_path_constant: Rule = rule(['method', 'path_constant', 'File::Spec::curdir', 'File::Spec::updir', 'File::Spec::rootdir', 'File::Spec::devnull']);
+def method_path_temp: Rule = rule(['method', 'path_temp', 'File::Spec::tmpdir']);
+def method_path_relative: Rule = rule(['method', 'path_relative', 'File::Spec::rel2abs', 'File::Spec::abs2rel']);
+def method_path_test: Rule = rule(['method', 'path_test', 'File::Spec::file_name_is_absolute']);
+def method_path_split: Rule = rule(['method', 'path_split', 'File::Spec::splitpath']);
+def method_path_parts: Rule = rule(['method', 'path_parts', 'File::Spec::splitdir']);
+def method_new_codec: Rule = rule(['method', 'new_codec', 'JSON::PP::new']);
+def method_decode_json: Rule = rule(['method', 'decode_json', 'JSON::PP::decode']);
+def method_encode_json: Rule = rule(['method', 'encode_json', 'JSON::PP::encode']);
+def method_new_file: Rule = rule(['method', 'new_file', 'IO::File::new']);
+def method_position: Rule = rule(['method', 'position', 'IO::File::tell', 'IO::Seekable::tell']);
+def method_reposition: Rule = rule(['method', 'reposition', 'IO::File::seek', 'IO::Seekable::seek']);
+def method_file_status: Rule = rule(['method', 'file_status', 'IO::File::eof', 'IO::File::close', 'IO::Handle::eof', 'IO::Handle::close']);
+
+def capability: Rule = rule(['fallback', 'lookup_method', 'can']);
+def membership: Rule = rule(['fallback', 'membership', 'isa']);
+def roles: Rule = rule(['fallback', 'supports_role', 'DOES']);
+def version: Rule = rule(['fallback', 'read_version', 'VERSION']);
+def checked_version: Rule = rule(['fallback', 'require_version', 'VERSION']);
+
+def codec: Rule = rule(['effect_label', 'JSON codec', 'decode_json', 'encode_json']);
+def handle: Rule = rule(['effect_label', 'file handle', 'new_file', 'position', 'reposition', 'file_status']);
+def filesystem: Rule = rule(['effect_label', 'filesystem path', 'path_temp', 'path_relative']);
+def components: Rule = rule(['input_label', 'path component', 'path_join', 'path_directory', 'path_test', 'path_split', 'path_parts', 'path_triple', 'path_unary', 'path_relative']);
+def position: Rule = rule(['input_label', 'seek position', 'reposition']);
+def document: Rule = rule(['input_label', 'JSON input', 'decode_json']);
+
+def decoder: Rule = rule(['model', 'decode_json'], ['json_shape', '1', 'JSON input has no statically known shape']);
+def codec_instance: Rule = rule(['model', 'new_codec'], ['instance', 'required']);
+def file_instance: Rule = rule(['model', 'new_file'], ['instance', 'optional']);
+def combine: Rule = rule(['model', 'path_join'], ['result', 'Kataron::Perl::Scalar::nonempty_result', 'arity', 'result']);
+def canonical: Rule = rule(['model', 'path_unary'], ['result', 'Kataron::Perl::Scalar::strict_result', 'type:1', 'result']);
+def method_reference: Rule = rule(['model', 'lookup_method'], ['method_reference', '1']);
+def class_guard: Rule = rule(['model', 'membership'], ['receiver_class', '1']);
+def comparable: Rule = rule(['model', 'read_version'], ['numeric_comparison']);
+def require_comparable: Rule = rule(['model', 'require_version'], ['numeric_comparison'], ['effect', 'Exn']);
+
+# Prototype-sensitive calls are selected before ordinary argument expansion.
+def stringification: Rule = rule(['prototype', 'text_of', 'B::perlstring']);
+def predicates: Rule = rule(['prototype', 'predicate', 'utf8::is_utf8', 'Scalar::Util::isweak', 'Scalar::Util::readonly']);
+def number_tests: Rule = rule(['prototype', 'number_test', 'Scalar::Util::looks_like_number', 'DBI::looks_like_number']);
+def exceptions: Rule = rule(['prototype', 'raise', 'Carp::croak', 'Carp::confess']);
+def warnings: Rule = rule(['prototype', 'report', 'Carp::carp', 'Carp::cluck']);
+def categories: Rule = rule(['prototype', 'category', 'Scalar::Util::blessed', 'Scalar::Util::reftype']);
+def weak_refs: Rule = rule(['prototype', 'weaken_slot', 'Scalar::Util::weaken']);
+def addresses: Rule = rule(['prototype', 'identity_of', 'Scalar::Util::refaddr']);
+def numeric: Rule = rule(['model', 'number_test'], ['numeric_guard']);
+def diagnostic: Rule = rule(['model', 'report'], ['unknown_result']);
+def optional_slot: Rule = rule(['model', 'weaken_slot'], ['write', '1', 'Kataron::Meta::Type::nullable', 'weak reference']);
+def address: Rule = rule(['model', 'identity_of'], ['identity_comparison'],
+    ['result', 'Kataron::Perl::Scalar::reference_result', 'type:1', 'result']);

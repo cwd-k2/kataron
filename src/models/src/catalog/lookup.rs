@@ -23,17 +23,6 @@ impl Catalog {
     pub fn scalar_input(&self, key: &str) -> Option<ScalarInput> {
         self.scalar_inputs.get(key).copied()
     }
-    pub fn model(&self, key: &str, method: bool) -> Option<Model> {
-        let entries = if method {
-            &self.method_models
-        } else {
-            &self.function_models
-        };
-        entries.get(key).copied()
-    }
-    pub fn behavior(&self, key: &str) -> Option<Behavior> {
-        self.behaviors.get(key).copied()
-    }
     pub fn role(&self, class: &str) -> Option<&str> {
         let (group, path) = class.split_once("::")?;
         let (_, leaf) = path.rsplit_once("::")?;
@@ -87,31 +76,13 @@ impl Catalog {
 mod tests {
     use super::*;
     #[test]
-    fn catalog_queries_keep_functions_and_methods_separate() {
-        let custom: Catalog = serde_json::from_str(
-            r#"{
-            "function_models":{"Local::read":"decode_json"},
-            "method_models":{"Local::read":"position"},
-            "topic_blocks":{"Search::find":"selected"}
-        }"#,
-        )
-        .unwrap();
-        assert!(matches!(
-            custom.model("Local::read", false),
-            Some(Model::DecodeJson)
-        ));
-        assert!(matches!(
-            custom.model("Local::read", true),
-            Some(Model::Position)
-        ));
+    fn queries_are_local_to_the_loaded_catalog() {
+        let custom: Catalog =
+            serde_json::from_str(r#"{"topic_blocks":{"Search::find":"selected"}}"#).unwrap();
         assert!(matches!(
             custom.topic_block("Search::find"),
             Some(TopicBlock::Selected)
         ));
-        assert!(Catalog::bundled().model("Local::read", true).is_none());
-        assert!(
-            serde_json::from_str::<Catalog>(r#"{"function_models":{"f":"unknown_model"}}"#)
-                .is_err()
-        );
+        assert!(Catalog::bundled().topic_block("Search::find").is_none());
     }
 }

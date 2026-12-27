@@ -41,12 +41,23 @@ pub(crate) fn reduction(
             "Int" | "Bool" | "Seq<Type>" | "Str" | "Rule" | "Goal"
         )
     });
-    let starts_value = rhs.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '\''))
-        || rhs.starts_with("if ")
-        || rhs.starts_with("if(")
-        || rhs.starts_with("rule(")
-        || rhs.starts_with("goal(")
-        || qualified_prefix(rhs)
+    // A Type-only parameter list can still return a computed value.
+    // Inspect the first expression, including named and anonymous blocks.
+    let first = if block || lambda.is_some() {
+        lambda
+            .unwrap_or(rhs)
+            .split_once('{')
+            .map_or(rhs, |(_, body)| body.trim_start())
+    } else {
+        rhs
+    };
+    let first = first.strip_prefix("return ").unwrap_or(first).trim_start();
+    let starts_value = first.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '\''))
+        || first.starts_with("if ")
+        || first.starts_with("if(")
+        || first.starts_with("rule(")
+        || first.starts_with("goal(")
+        || qualified_prefix(first)
             .is_some_and(|n| lookup(names, &n).is_some() || n.starts_with("intrinsic::"));
     if !value_inputs && !starts_value {
         return Ok(None);

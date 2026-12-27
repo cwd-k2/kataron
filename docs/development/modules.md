@@ -142,7 +142,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `lsp/src/session/diagnostics.rs` | Encode reports and publish or clear project errors independently of watcher registration |
 | `lsp/src/session/watches.rs` | Translate provider dependencies into client file registrations and release obsolete registrations |
 | `models/src/catalog/lookup.rs` | Expose read-only queries over private manifest tables |
-| `models/src/catalog/model.rs` | Select argument constraints, effects and result operations together. Every model must select an explicit contract |
+| `analysis/src/stdlib/api.rs` | Link bundled API signatures to function, prototype, method and fallback names |
+| `analysis/src/stdlib/projection.rs` | Check static functions against the classification of each available observation |
 | `models/src/catalog.rs` and `models/src/providers.rs` | Decode bundled call and provider facts once |
 | `editor/src/inspect.rs` and `editor/src/completion.rs` | Select signatures, explanations, hints and completion candidates |
 | `editor/src/navigation.rs` | Resolve bindings and validate all rename targets before returning edits |

@@ -287,9 +287,9 @@ impl Check<'_> {
             && let Some(model) = plan
                 .key
                 .as_deref()
-                .and_then(|key| self.catalog.model(key, kind == Kind::Method))
+                .and_then(|key| crate::stdlib::api::lookup(key, kind == Kind::Method))
         {
-            return self.library_call(n, model, explicit, open);
+            return self.library_call(n, model, explicit, open, plan.owner.as_deref());
         }
         if let Some(spec) = plan.interface {
             let has_signature = matches!(plan.target, Target::Checked(_));
@@ -305,7 +305,7 @@ impl Check<'_> {
             }
         }
         match plan.target {
-            Target::Open => self.fallback(call, plan.key.as_deref(), args, spread),
+            Target::Open => self.fallback(call, plan.owner.as_deref(), args, spread),
             Target::Rejected => {
                 self.unresolved(n, &args, format!("no rule matches the arguments of {name}"))
             }

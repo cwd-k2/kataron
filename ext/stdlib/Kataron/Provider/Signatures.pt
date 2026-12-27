@@ -1,0 +1,36 @@
+package Kataron::Provider::Signatures;
+# All signatures describe explicit arguments, excluding a method receiver.
+sub decode_json[Exn]($input: Str): Any;
+sub encode_json[Exn]($value: Any): Str;
+sub new_codec[Pure](): Any;
+sub new_file[IO]($path: Any = undef, $mode: Any = undef, $perm: Any = undef): Any;
+sub position[IO](): Int;
+sub reposition[IO]($position: Num, $origin: Num): Bool;
+sub file_status[IO](): Bool;
+
+sub path_test[Pure]($part: Str | Num): Bool;
+sub path_join[Pure](@parts: Str | Num): Str | Undef;
+sub path_directory[Pure](@parts: Str | Num): Str;
+sub path_split[Pure]($part: Str | Num, $directory: Any = undef): Context<Str, Tuple<Str, Str, Str>>;
+sub path_parts[Pure]($part: Str | Num): Context<Int, Array<Str>>;
+sub path_triple[Pure]($volume: Str | Num, $dir: Str | Num, $file: Str | Num): Str;
+sub path_unary[Pure]($part: Str | Num | Undef): Str | Undef;
+sub path_constant[Pure](): Str;
+sub path_temp[IO](): Str;
+sub path_relative[IO]($part: Str | Num, $base: Str | Num | Undef = undef): Str;
+
+# Fallbacks remain effect-open even when the standard result is known.
+sub lookup_method[AnyEffect]($name: Any): Any;
+sub membership[AnyEffect]($class: Any): Bool;
+sub supports_role[AnyEffect]($role: Any): Bool;
+sub read_version[AnyEffect](): Str | Undef;
+sub require_version[AnyEffect]($requirement: Any): Str;
+
+sub text_of[Pure]($value: Any): Str;
+sub predicate[Pure]($value: Any): Bool;
+sub number_test[Pure]($value: Any): Bool;
+sub raise[Exn](@message: Any): Never;
+sub report[IO](@message: Any): Any;
+sub category[Pure]($value: Any): Str | Undef;
+sub weaken_slot[AnyEffect]($value: Any): Undef;
+sub identity_of[Pure]($value: Any): Int | Undef;

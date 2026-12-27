@@ -161,10 +161,9 @@ impl Check<'_> {
             let identity = matches!(op, "==" | "!=")
                 && ["left", "right"].iter().all(|field| {
                     n.field(field).is_some_and(|site| {
-                        matches!(
-                            self.external(site.get("function")),
-                            Some(external::Behavior::Address)
-                        ) && site.field("arguments").is_some_and(|a| a.list().len() == 1)
+                        self.external(site.get("function"))
+                            .is_some_and(|s| s.guard == external::Guard::Identity)
+                            && site.field("arguments").is_some_and(|a| a.list().len() == 1)
                     })
                 });
             let comparison = matches!(op, "==" | "!=" | "<=>" | "<" | ">" | "<=" | ">=");
@@ -198,7 +197,7 @@ impl Check<'_> {
                         && self
                             .body
                             .tests
-                            .version_calls
+                            .comparison_calls
                             .contains(&(site.span().start, site.span().end))
                         || code_identity && matches!(t.defined(), Fn(_))
                         || identity && *t != Undef

@@ -213,8 +213,5 @@
       "carp_once",
       "carp_unique"
     ]
-  },
-  "behaviors": {
-    "DBI::looks_like_number": "numeric_guard"
   }
 }

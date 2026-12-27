@@ -310,10 +310,9 @@ impl Check<'_> {
             return;
         }
         if truth
-            && matches!(
-                self.external(cond.get("function")),
-                Some(external::Behavior::NumericGuard)
-            )
+            && self
+                .external(cond.get("function"))
+                .is_some_and(|s| s.guard == external::Guard::Numeric)
             && let Some(arg) = cond.field("arguments").filter(|x| x.kind() == "scalar")
             && let Some(slot) = self.env.get_mut(&self.program.binding(arg))
         {
