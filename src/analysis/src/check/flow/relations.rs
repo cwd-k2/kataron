@@ -4,6 +4,7 @@ use super::*;
 #[derive(PartialEq, Eq)]
 pub(in crate::check) enum Shape {
     Text(String),
+    RecordLiteral(BTreeMap<String, bool>),
     Callback(BTreeMap<usize, Ty>),
     KeyList,
     Arguments(Vec<Ty>, Ty),
@@ -176,6 +177,16 @@ impl Check<'_> {
                 _ => self.instance(rhs).map(Shape::Instance),
             }
         };
+        let shape = shape.or_else(|| {
+            if var.kind() != "scalar" {
+                return None;
+            }
+            let slot = self.env.get(&self.program.binding(var))?;
+            if !matches!(slot.current, Record(_)) {
+                return None;
+            }
+            self.literal_fields(rhs).map(Shape::RecordLiteral)
+        });
         if let Some(s) = self.env.get_mut(&self.program.binding(var)) {
             s.shape = shape.map(std::sync::Arc::new);
             s.relation = relation.unwrap_or_default();

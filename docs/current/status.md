@@ -10,6 +10,8 @@ The [Plack review](../reviews/plack.md) and [streaming follow-up](../reviews/str
 
 The [preview review](../reviews/preview.md) covers onboarding, the VS Code client, mutable record writes across exceptions, count guards and interface reuse. The [task guide](../guide-ja.md) includes executable examples of sum types and effect propagation.
 
+The [record read review](../reviews/record-reads.md) covers unannotated arithmetic on hash references, shared storage, and comparisons with PSC on small programs and CPAN edits.
+
 ## External libraries
 
 The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. [Offline release selection](../reference/extensions.md#offline-release-selection) supports exact pins and installed version ranges. The installer copies independently versioned declarations from a local catalog. Remote updates and broader upstream compatibility tests remain on the [roadmap](../roadmap/ecosystem.md).

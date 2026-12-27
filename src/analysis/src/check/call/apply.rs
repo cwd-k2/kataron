@@ -3,12 +3,13 @@ use super::*;
 pub(super) struct Application<'s, 'a> {
     pub args: Vec<(Expr<'s>, Ty)>,
     pub numeric_context: bool,
+    pub read: Option<usize>,
     pub parameters: &'a [String],
     pub mutates: BTreeSet<usize>,
     pub positions: Positions,
 }
 enum Alignment<'a> {
-    FromStart(&'a [String]),
+    FromStart(&'a [String], Option<usize>),
     FromEnd,
 }
 
@@ -28,6 +29,7 @@ impl Check<'_> {
         } = target;
         let Application {
             numeric_context,
+            read,
             args,
             parameters,
             mutates,
@@ -45,7 +47,7 @@ impl Check<'_> {
                 &args[..prefix],
                 &partial.args,
                 numeric_context,
-                Alignment::FromStart(parameters),
+                Alignment::FromStart(parameters, read),
             );
             // Condition on a valid total arity only for type diagnostics.
             // Never use these positions to discharge a proof or bind a generic.
@@ -159,7 +161,7 @@ impl Check<'_> {
             &args,
             &applied.args,
             numeric_context,
-            Alignment::FromStart(parameters),
+            Alignment::FromStart(parameters, read),
         );
         self.invalidate_writes(n, &args, mutates);
         if let Some(effects) = &applied.effects {
@@ -228,11 +230,17 @@ impl Check<'_> {
         alignment: Alignment<'_>,
     ) {
         let offset = match alignment {
-            Alignment::FromStart(_) => 0,
+            Alignment::FromStart(..) => 0,
             Alignment::FromEnd => expected.len() - args.len(),
         };
         for (i, ((node, actual), expected)) in args.iter().zip(&expected[offset..]).enumerate() {
             let i = offset + i;
+            if let Alignment::FromStart(_, Some(slot)) = alignment
+                && slot == i
+                && self.readable(*node, actual, expected)
+            {
+                continue;
+            }
             if *expected == Interpolated {
                 self.interpolate(*node, actual);
                 continue;
@@ -249,7 +257,7 @@ impl Check<'_> {
             let specialized;
             let expected = if let Constraint(base, p) = expected {
                 match alignment {
-                    Alignment::FromStart(parameters) => {
+                    Alignment::FromStart(parameters, _) => {
                         specialized = Constraint(base.clone(), order::apply(p, parameters, args));
                         &specialized
                     }

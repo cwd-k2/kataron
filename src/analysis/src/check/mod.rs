@@ -26,6 +26,7 @@ mod slices;
 
 use flow::{Mutation, order};
 mod patterns;
+mod record_reads;
 mod refinement;
 mod results;
 use flow::relations;

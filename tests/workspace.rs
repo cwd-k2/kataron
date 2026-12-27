@@ -1258,3 +1258,23 @@ fn unchanged_interface_syntax_observes_rebound_imports_and_recovery() {
         assert_eq!(s.rechecked().contains("caller.pl"), path != "Other.pt");
     }
 }
+
+#[test]
+fn same_signature_record_edits_invalidate_callers() {
+    let mut w = Workspace::default();
+    let body = |key: &str| format!("package Cart; sub cost {{ my $o=shift; $o->{{{key}}} * 2 }}");
+    w.insert("Cart.pm", body("price"));
+    w.insert("app.pl", "my $n = Cart::cost({price=>42});".into());
+    w.insert("other.pl", "my $x = 42;".into());
+    let mut s = w.snapshot();
+    assert!(s.reports()["app.pl"].issues().is_empty());
+    for key in ["quantity", "price"] {
+        w.insert("Cart.pm", body(key));
+        s.update(&w, "Cart.pm");
+        compare(&w, &s, &["Cart.pm", "app.pl"]);
+        assert_eq!(
+            s.reports()["app.pl"].issues().len(),
+            usize::from(key == "quantity")
+        );
+    }
+}

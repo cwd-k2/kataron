@@ -63,6 +63,10 @@ For an unannotated subroutine beginning with parameter unpacking and `return unl
 
 An unannotated wrapper that immediately returns the call can pass this condition to its own caller, even if it reorders parameters. A second nullable exit, an intervening assignment, an ambiguous argument position or a later argument that could change an earlier one prevents specialization. An omitted argument supplies no evidence. See [guarded scalar returns](../audit/guarded-returns.md) for the scope of the argument.
 
+### Record reads at direct calls
+
+A straight-line reader can infer a result separately for each record. For example, multiplying an integer price by an omitted quantity with a default of `1` yields `Int`. Passing a fractional quantity yields `Num`. An annotated reader may accept a stored record whose required field supplies an optional one. The checker must establish that the body only reads the record. Returning the record or writing through a copy keeps the mutable storage rules. See the [examples and limits](../reviews/record-reads.md).
+
 ## Forwarded inputs and text conversion
 
 A plain subroutine whose entire body is `return target(@_)` or `target(@_)` can carry the target's fixed arity and input types to its callers. The target must resolve to a source declaration or another such forwarder. The supported slots are `Int`, `Num`, `Bool`, `Str` and open inputs. Extra statements, conditional forwarding, optional or variadic slots, generic parameters, requirements and known parameter mutations exclude this rule. Result and effect inference still inspect the wrapper body.

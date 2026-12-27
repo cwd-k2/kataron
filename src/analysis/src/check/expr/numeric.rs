@@ -2,7 +2,7 @@ use super::*;
 
 // Use the decimal scale, never a round trip through f64. A fractional
 // spelling close to an integer must not become a proof by rounding.
-pub(super) fn literal(text: &str) -> Ty {
+pub(in crate::check) fn literal(text: &str) -> Ty {
     if text.starts_with("0x") || text.starts_with("0X") {
         return if text.contains(['.', 'p', 'P']) {
             Num

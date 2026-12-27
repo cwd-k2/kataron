@@ -75,7 +75,16 @@ impl Check<'_> {
         } else {
             source.and_then(|s| s.referent.clone())
         };
+        // An ordinary reference copy sees the same literal until a write
+        // through any origin invalidates it. A new binding gets its own fact.
+        let literal = source
+            .and_then(|s| s.shape.as_ref())
+            .filter(|s| matches!(s.as_ref(), relations::Shape::RecordLiteral(_)))
+            .cloned();
         let target = self.env.get_mut(&key).unwrap();
+        if literal.is_some() && matches!(target.current, Record(_)) {
+            target.shape = literal;
+        }
         target.origins = ids;
         target.referent = referent;
     }

@@ -57,6 +57,26 @@ pub(crate) struct Operation {
 }
 pub(crate) const LIMIT: usize = 8;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FieldKey {
+    Literal(String),
+    Input(usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct FieldRead {
+    pub key: FieldKey,
+    pub fallback: Option<crate::types::Ty>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecordReads {
+    pub input: usize,
+    pub fields: Vec<FieldRead>,
+    pub arithmetic: bool,
+    pub integral: bool,
+}
+
 impl Projection {
     pub(crate) fn can_extend(&self) -> bool {
         self.steps.len() < LIMIT

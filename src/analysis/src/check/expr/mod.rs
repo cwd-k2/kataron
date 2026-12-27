@@ -1,6 +1,6 @@
 mod assignment;
 mod local;
-mod numeric;
+pub(super) mod numeric;
 use super::*;
 impl Check<'_> {
     pub(super) fn expr(&mut self, n: Expr<'_>) -> Ty {

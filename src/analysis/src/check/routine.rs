@@ -94,6 +94,9 @@ impl Check<'_> {
 
         let tail = self.block(block, true);
         self.summarize_inputs(f, name);
+        if f.mutates.is_empty() && f.sig.vars.is_empty() {
+            f.demands.record = self.record_reads(n, block, &params).map(Box::new);
+        }
         if contextual {
             let actual = self.body.result.join_tail(tail);
             self.check_context_result(name, &f.sig.ret, actual);

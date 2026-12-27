@@ -16,6 +16,7 @@ mod named;
 mod projection;
 mod prototypes;
 mod provider;
+mod records;
 mod removal;
 mod resolve;
 mod special;
@@ -196,6 +197,7 @@ impl Check<'_> {
                     .insert((n.span().start, n.span().end), plan.numeric_result);
             }
             self.specialize_result(call, &mut plan, &args);
+            self.specialize_record(call, &mut plan, &args);
             if plan.open_class_result
                 && !plan.recursive
                 && let (Some(class), Target::Checked(target)) = (&plan.owner, &mut plan.target)
@@ -250,6 +252,11 @@ impl Check<'_> {
             nodes,
             kind,
         } = call;
+        let read = if plan.annotated && !spread {
+            self.read_position(call, &plan, &args)
+        } else {
+            None
+        };
         let open = spread
             || self.body.params.open
                 && nodes
@@ -312,6 +319,7 @@ impl Check<'_> {
                     target,
                     apply::Application {
                         numeric_context: plan.numeric_context,
+                        read,
                         args,
                         parameters: plan.parameters,
                         mutates: plan.mutates,
