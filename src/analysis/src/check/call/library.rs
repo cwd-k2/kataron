@@ -1,12 +1,8 @@
 //! Interpret resolved contracts on already evaluated arguments. A fallback
 //! cannot establish purity, or remove the receiver from an unbound method.
-mod json;
 use super::*;
 use crate::{
-    stdlib::{
-        Observation,
-        api::{Contract, ResultSource},
-    },
+    stdlib::api::{Contract, ResultSource},
     types::reduction::Value,
 };
 impl Check<'_> {
@@ -85,12 +81,9 @@ impl Check<'_> {
         match &spec.result {
             ResultSource::Declared => spec.sig.ret.clone(),
             ResultSource::Compute(f) => f
-                .run(|obs| match obs {
-                    Observation::Arity => Value::Int(isize::try_from(args.len()).ok()),
-                    Observation::Result => Value::Type(spec.sig.ret.clone()),
-                    Observation::Argument(i) => Value::Type(args[i].1.clone()),
+                .apply_types(args.len(), &spec.sig.ret, |i| {
+                    args.get(i).map(|(_, ty)| ty.clone())
                 })
-                .and_then(Value::ty)
                 .unwrap_or_else(|reason| self.unresolved(site, args, reason)),
             ResultSource::Instance { optional } => {
                 let Some(class) = site.field("invocant").filter(|v| v.kind() == "bareword") else {
@@ -112,7 +105,7 @@ impl Check<'_> {
                 let code = target.map_or_else(Ty::open_code, |f| Fn(Box::new(f.sig.clone())));
                 if loaded { code } else { code.nullable() }
             }
-            ResultSource::Json(i, message) => {
+            ResultSource::Json(i, message, types) => {
                 let arg = args[*i].0;
                 let text = crate::extension::literal(arg).or_else(|| {
                     match self.env.get(&self.program.binding(arg))?.shape.as_deref()? {
@@ -120,7 +113,7 @@ impl Check<'_> {
                         _ => None,
                     }
                 });
-                text.and_then(json::decode).unwrap_or_else(|| {
+                text.and_then(|s| types.decode(s)).unwrap_or_else(|| {
                     self.out.emit(arg.span(), "Unchecked", *message);
                     Unknown
                 })

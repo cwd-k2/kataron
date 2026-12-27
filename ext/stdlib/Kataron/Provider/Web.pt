@@ -1,0 +1,209 @@
+package Kataron::Provider::Web;
+
+def listeners_Mojo_EventEmitter_1: Rule = rule(['listeners', 'Mojo::EventEmitter', '1', 'on', 'once'], ['value', 'receiver']);
+def listeners_Mojo_EventEmitter_0: Rule = rule(['listeners', 'Mojo::EventEmitter', '0', 'catch'], ['value', 'receiver']);
+
+def callback_tables_Plack_Test_Suite_1: Rule = rule(['callback_tables', 'Plack::Test::Suite', '1', '@TEST'],
+    ['code', 'instance', 'HTTP::Response']);
+
+def function_HTTP_Request_Common_GET: Rule = rule(['function', 'HTTP::Request::Common', 'GET', 'HEAD', 'PUT', 'POST', 'PATCH', 'DELETE'],
+    ['minimum', '1'],
+    ['instance', 'HTTP::Request']);
+def function_Mojo_Util_monkey_patch: Rule = rule(['function', 'Mojo::Util', 'monkey_patch'], ['minimum', '3'], ['result', 'Undef']);
+def function_Mojo_Util_steady_time: Rule = rule(['function', 'Mojo::Util', 'steady_time'], ['result', 'Num']);
+def function_Mojo_Util_md5_sum: Rule = rule(['function', 'Mojo::Util', 'md5_sum', 'sha1_sum', 'b64_encode', 'b64_decode', 'xml_escape', 'url_escape', 'url_unescape'],
+    ['minimum', '1'],
+    ['result', 'Str']);
+def function_Mojo_File_path: Rule = rule(['function', 'Mojo::File', 'path', 'tempfile', 'tempdir'], ['instance', 'Mojo::File']);
+def function_Mojo_Collection_c: Rule = rule(['function', 'Mojo::Collection', 'c'], ['instance', 'Mojo::Collection']);
+def function_Mojo_ByteStream_b: Rule = rule(['function', 'Mojo::ByteStream', 'b'], ['instance', 'Mojo::ByteStream']);
+def function_Plack_Util_headers: Rule = rule(['function', 'Plack::Util', 'headers'], ['minimum', '1'], ['instance', 'Plack::Util::Headers']);
+def function_Plack_Request_new: Rule = rule(['function', 'Plack::Request', 'new'], ['instance', 'Plack::Request']);
+def function_HTTP_Headers_Util_split_header_words: Rule = rule(['function', 'HTTP::Headers::Util', 'split_header_words'], ['unknown']);
+def function_HTTP_Headers_Util_join_header_words: Rule = rule(['function', 'HTTP::Headers::Util', 'join_header_words'], ['result', 'Str']);
+
+def method_HTML_Element__fold_case: Rule = rule(['method', 'HTML::Element', '_fold_case'], ['result', 'Context<Str, Array<Str>>']);
+def method_Plack_LWPish_request: Rule = rule(['method', 'Plack::LWPish', 'request'], ['minimum', '1'], ['instance', 'HTTP::Response']);
+def method_Mojo_Base_new: Rule = rule(['method', 'Mojo::Base', 'new', 'tap'], ['receiver']);
+def method_Mojo_Base_attr: Rule = rule(['method', 'Mojo::Base', 'attr'], ['minimum', '1'], ['result', 'Undef']);
+def method_Mojo_Transaction_req: Rule = rule(['method', 'Mojo::Transaction', 'req'], ['instance', 'Mojo::Message::Request']);
+def method_Mojo_Transaction_res: Rule = rule(['method', 'Mojo::Transaction', 'res'], ['instance', 'Mojo::Message::Response']);
+def method_Mojo_Transaction_WebSocket_handshake: Rule = rule(['method', 'Mojo::Transaction::WebSocket', 'handshake'],
+    ['instance', 'Mojo::Transaction::HTTP']);
+def method_Mojo_Message_headers: Rule = rule(['method', 'Mojo::Message', 'headers'], ['instance', 'Mojo::Headers']);
+def method_Mojo_Message_content: Rule = rule(['method', 'Mojo::Message', 'content'], ['instance', 'Mojo::Content']);
+def method_Mojo_Message_body_params: Rule = rule(['method', 'Mojo::Message', 'body_params'], ['instance', 'Mojo::Parameters']);
+def method_Mojo_Message_dom: Rule = rule(['method', 'Mojo::Message', 'dom'], ['instance', 'Mojo::DOM']);
+def method_Mojo_Message_fix_headers: Rule = rule(['method', 'Mojo::Message', 'fix_headers', 'finish', 'parse'], ['receiver']);
+def method_Mojo_Message_Request_url: Rule = rule(['method', 'Mojo::Message::Request', 'url', 'proxy'], ['instance', 'Mojo::URL']);
+def method_Mojo_Message_Request_params: Rule = rule(['method', 'Mojo::Message::Request', 'params', 'query_params'],
+    ['instance', 'Mojo::Parameters']);
+def method_Mojo_Message_Request_clone: Rule = rule(['method', 'Mojo::Message::Request', 'clone'], ['receiver']);
+def method_Mojo_Message_Request_is_secure: Rule = rule(['method', 'Mojo::Message::Request', 'is_secure', 'is_xhr'], ['result', 'Bool']);
+def method_Mojo_Content_headers: Rule = rule(['method', 'Mojo::Content', 'headers'], ['instance', 'Mojo::Headers']);
+def method_Mojo_Content_asset: Rule = rule(['method', 'Mojo::Content', 'asset'], ['instance', 'Mojo::Asset']);
+def method_Mojo_URL_clone: Rule = rule(['method', 'Mojo::URL', 'clone', 'to_abs', 'base'], ['receiver']);
+def method_Mojo_URL_path: Rule = rule(['method', 'Mojo::URL', 'path'], ['instance', 'Mojo::Path']);
+def method_Mojo_URL_query: Rule = rule(['method', 'Mojo::URL', 'query'], ['instance', 'Mojo::Parameters']);
+def method_Mojo_URL_to_rel: Rule = rule(['method', 'Mojo::URL', 'to_rel'], ['receiver']);
+def method_Mojo_UserAgent_build_tx: Rule = rule(['method', 'Mojo::UserAgent', 'build_tx'], ['instance', 'Mojo::Transaction::HTTP']);
+def method_Mojo_UserAgent_transactor: Rule = rule(['method', 'Mojo::UserAgent', 'transactor'], ['instance', 'Mojo::UserAgent::Transactor']);
+def method_Mojo_UserAgent_cookie_jar: Rule = rule(['method', 'Mojo::UserAgent', 'cookie_jar'], ['instance', 'Mojo::UserAgent::CookieJar']);
+def method_Mojo_UserAgent_ioloop: Rule = rule(['method', 'Mojo::UserAgent', 'ioloop'], ['instance', 'Mojo::IOLoop']);
+def method_Mojo_UserAgent_start_p: Rule = rule(['method', 'Mojo::UserAgent', 'start_p', 'get_p', 'post_p'], ['instance', 'Mojo::Promise']);
+def method_Mojo_Server_app: Rule = rule(['method', 'Mojo::Server', 'app'], ['instance', 'Mojolicious']);
+def method_Mojo_Server_log: Rule = rule(['method', 'Mojo::Server', 'log'], ['instance', 'Mojo::Log']);
+def method_Mojo_Server_build_tx: Rule = rule(['method', 'Mojo::Server', 'build_tx'], ['instance', 'Mojo::Transaction::HTTP']);
+def method_Mojolicious_log: Rule = rule(['method', 'Mojolicious', 'log'], ['instance', 'Mojo::Log']);
+def method_Mojolicious_ua: Rule = rule(['method', 'Mojolicious', 'ua'], ['instance', 'Mojo::UserAgent']);
+def method_Mojolicious_renderer: Rule = rule(['method', 'Mojolicious', 'renderer'], ['instance', 'Mojolicious::Renderer']);
+def method_Mojolicious_routes: Rule = rule(['method', 'Mojolicious', 'routes'], ['instance', 'Mojolicious::Routes']);
+def method_Mojolicious_static: Rule = rule(['method', 'Mojolicious', 'static'], ['instance', 'Mojolicious::Static']);
+def method_Mojolicious_home: Rule = rule(['method', 'Mojolicious', 'home'], ['instance', 'Mojo::Home']);
+def method_Mojolicious_plugins: Rule = rule(['method', 'Mojolicious', 'plugins'], ['instance', 'Mojolicious::Plugins']);
+def method_Mojolicious_sessions: Rule = rule(['method', 'Mojolicious', 'sessions'], ['instance', 'Mojolicious::Sessions']);
+def method_Mojolicious_build_controller: Rule = rule(['method', 'Mojolicious', 'build_controller'], ['instance', 'Mojolicious::Controller']);
+def method_Mojolicious_build_tx: Rule = rule(['method', 'Mojolicious', 'build_tx'], ['instance', 'Mojo::Transaction::HTTP']);
+def method_Mojolicious_Controller_app: Rule = rule(['method', 'Mojolicious::Controller', 'app'], ['instance', 'Mojolicious']);
+def method_Mojolicious_Controller_req: Rule = rule(['method', 'Mojolicious::Controller', 'req'], ['instance', 'Mojo::Message::Request']);
+def method_Mojolicious_Controller_res: Rule = rule(['method', 'Mojolicious::Controller', 'res'], ['instance', 'Mojo::Message::Response']);
+def method_Mojolicious_Controller_tx: Rule = rule(['method', 'Mojolicious::Controller', 'tx'], ['instance', 'Mojo::Transaction']);
+def method_Mojolicious_Controller_log: Rule = rule(['method', 'Mojolicious::Controller', 'log'], ['instance', 'Mojo::Log']);
+def method_Mojolicious_Controller_ua: Rule = rule(['method', 'Mojolicious::Controller', 'ua'], ['instance', 'Mojo::UserAgent']);
+def method_Mojolicious_Controller_url_for: Rule = rule(['method', 'Mojolicious::Controller', 'url_for'], ['instance', 'Mojo::URL']);
+def method_Mojolicious_Controller_match: Rule = rule(['method', 'Mojolicious::Controller', 'match'], ['instance', 'Mojolicious::Routes::Match']);
+def method_Mojolicious_Controller_helpers: Rule = rule(['method', 'Mojolicious::Controller', 'helpers'], ['instance', 'Mojolicious::Controller']);
+def method_Mojolicious_Controller_reply: Rule = rule(['method', 'Mojolicious::Controller', 'reply'], ['instance', 'Mojolicious::Controller']);
+def method_Mojolicious_Controller_exception_format: Rule = rule(['method', 'Mojolicious::Controller', 'exception_format'], ['result', 'Str']);
+def method_Mojolicious_Controller_url_with: Rule = rule(['method', 'Mojolicious::Controller', 'url_with', 'url_for_asset', 'url_for_file'],
+    ['instance', 'Mojo::URL']);
+def method_Mojolicious_Controller_csrf_token: Rule = rule(['method', 'Mojolicious::Controller', 'csrf_token'], ['result', 'Str']);
+def method_Mojolicious_Controller_is_fresh: Rule = rule(['method', 'Mojolicious::Controller', 'is_fresh'], ['result', 'Bool']);
+def method_Mojolicious_Routes_Route_get: Rule = rule(['method', 'Mojolicious::Routes::Route', 'get', 'post', 'put', 'any', 'delete', 'patch', 'route', 'under', 'to', 'name'],
+    ['instance', 'Mojolicious::Routes::Route']);
+def method_Plack_Middleware_app: Rule = rule(['method', 'Plack::Middleware', 'app'], ['project', 'Kataron::Meta::Type::open_code']);
+def method_Plack_Middleware_wrap: Rule = rule(['method', 'Plack::Middleware', 'wrap'],
+    ['minimum', '1'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def method_Plack_Request_uri: Rule = rule(['method', 'Plack::Request', 'uri', 'base'], ['instance', 'URI']);
+def method_Plack_Request_headers: Rule = rule(['method', 'Plack::Request', 'headers'], ['instance', 'HTTP::Headers']);
+def method_Plack_Request_new_response: Rule = rule(['method', 'Plack::Request', 'new_response'], ['instance', 'Plack::Response']);
+def method_Plack_Response_headers: Rule = rule(['method', 'Plack::Response', 'headers'], ['instance', 'HTTP::Headers']);
+def method_LWP_UserAgent_new: Rule = rule(['method', 'LWP::UserAgent', 'new', 'clone'], ['receiver']);
+def method_LWP_UserAgent_request: Rule = rule(['method', 'LWP::UserAgent', 'request', 'simple_request', 'get', 'post', 'head', 'put', 'delete', 'mirror'],
+    ['minimum', '1'],
+    ['instance', 'HTTP::Response']);
+def method_LWP_UserAgent_cookie_jar: Rule = rule(['method', 'LWP::UserAgent', 'cookie_jar'], ['instance', 'HTTP::Cookies']);
+def method_LWP_UserAgent_default_headers: Rule = rule(['method', 'LWP::UserAgent', 'default_headers'], ['instance', 'HTTP::Headers']);
+def method_LWP_UserAgent_conn_cache: Rule = rule(['method', 'LWP::UserAgent', 'conn_cache'], ['instance', 'LWP::ConnCache']);
+def method_LWP_Protocol_create: Rule = rule(['method', 'LWP::Protocol', 'create'], ['receiver']);
+def method_LWP_Protocol_collect: Rule = rule(['method', 'LWP::Protocol', 'collect', 'collect_once'], ['instance', 'HTTP::Response']);
+def method_LWP_Protocol_new: Rule = rule(['method', 'LWP::Protocol', 'new'], ['receiver']);
+def method_HTTP_Request_new: Rule = rule(['method', 'HTTP::Request', 'new', 'clone'], ['receiver']);
+def method_HTTP_Request_uri: Rule = rule(['method', 'HTTP::Request', 'uri'], ['instance', 'URI']);
+def method_HTTP_Request_headers: Rule = rule(['method', 'HTTP::Request', 'headers'], ['instance', 'HTTP::Headers']);
+def method_HTTP_Request_method: Rule = rule(['method', 'HTTP::Request', 'method', 'as_string'], ['result', 'Str']);
+def method_HTTP_Request_content: Rule = rule(['method', 'HTTP::Request', 'content', 'decoded_content', 'content_type', 'header'],
+    ['result', 'Str | Undef']);
+def method_HTTP_Request_content_length: Rule = rule(['method', 'HTTP::Request', 'content_length'], ['result', 'Int | Undef']);
+def method_HTTP_Request_push_header: Rule = rule(['method', 'HTTP::Request', 'push_header', 'remove_header'], ['minimum', '1'], ['unknown']);
+def method_HTTP_Response_new: Rule = rule(['method', 'HTTP::Response', 'new', 'clone'], ['receiver']);
+def method_HTTP_Response_headers: Rule = rule(['method', 'HTTP::Response', 'headers'], ['instance', 'HTTP::Headers']);
+def method_HTTP_Response_request: Rule = rule(['method', 'HTTP::Response', 'request'], ['instance', 'HTTP::Request']);
+def method_HTTP_Response_code: Rule = rule(['method', 'HTTP::Response', 'code'], ['result', 'Int']);
+def method_HTTP_Response_is_success: Rule = rule(['method', 'HTTP::Response', 'is_success', 'is_redirect', 'is_error', 'is_client_error', 'is_server_error', 'is_info'],
+    ['result', 'Bool']);
+def method_HTTP_Response_as_string: Rule = rule(['method', 'HTTP::Response', 'as_string', 'status_line'], ['result', 'Str']);
+def method_HTTP_Response_content: Rule = rule(['method', 'HTTP::Response', 'content', 'decoded_content', 'header', 'content_type', 'message'],
+    ['result', 'Str | Undef']);
+def method_HTTP_Response_content_length: Rule = rule(['method', 'HTTP::Response', 'content_length', 'last_modified'], ['result', 'Int | Undef']);
+def method_HTTP_Response_push_header: Rule = rule(['method', 'HTTP::Response', 'push_header', 'remove_header'], ['minimum', '1'], ['unknown']);
+def method_HTTP_Headers_header_field_names: Rule = rule(['method', 'HTTP::Headers', 'header_field_names'], ['result', 'Context<Int, Array<Str>>']);
+def method_HTTP_Headers_new: Rule = rule(['method', 'HTTP::Headers', 'new', 'clone'], ['receiver']);
+def method_HTTP_Headers_header: Rule = rule(['method', 'HTTP::Headers', 'header', 'content_type', 'content_encoding'],
+    ['result', 'Str | Undef']);
+def method_HTTP_Headers_content_length: Rule = rule(['method', 'HTTP::Headers', 'content_length'], ['result', 'Int | Undef']);
+def method_HTTP_Headers_push_header: Rule = rule(['method', 'HTTP::Headers', 'push_header', 'remove_header', 'scan'],
+    ['minimum', '1'],
+    ['unknown']);
+def method_HTTP_Headers_date: Rule = rule(['method', 'HTTP::Headers', 'date', 'client_date', 'expires', 'if_modified_since'],
+    ['result', 'Int | Undef']);
+def method_URI_new: Rule = rule(['method', 'URI', 'new', 'new_abs', 'clone', 'abs', 'rel', 'canonical'], ['receiver']);
+def method_URI_scheme: Rule = rule(['method', 'URI', 'scheme', 'host', 'host_port', 'path', 'query', 'fragment', 'userinfo', 'authority', 'user', 'password', 'path_query'],
+    ['result', 'Str | Undef']);
+def method_URI_port: Rule = rule(['method', 'URI', 'port', 'default_port'], ['result', 'Int | Undef']);
+def method_URI_as_string: Rule = rule(['method', 'URI', 'as_string'], ['result', 'Str']);
+def method_Hash_MultiValue_new: Rule = rule(['method', 'Hash::MultiValue', 'new', 'from_mixed'], ['receiver']);
+def method_Hash_MultiValue_get: Rule = rule(['method', 'Hash::MultiValue', 'get', 'get_all', 'set', 'add', 'mixed', 'flatten'],
+    ['unknown']);
+def method_Mojo_Headers_content_type: Rule = rule(['method', 'Mojo::Headers', 'content_type', 'content_length', 'connection', 'authorization', 'host', 'transfer_encoding', 'content_encoding', 'location', 'user_agent', 'accept', 'accept_encoding', 'cache_control', 'cookie', 'set_cookie', 'date', 'server', 'upgrade', 'origin', 'expires', 'vary', 'range', 'last_modified', 'expect', 'content_range', 'content_disposition', 'www_authenticate', 'proxy_authorization', 'sec_websocket_key', 'sec_websocket_accept', 'sec_websocket_version'],
+    ['project', 'Kataron::Provider::Projection::getter', 'arity', 'result']);
+def method_Test_Mojo_app: Rule = rule(['method', 'Test::Mojo', 'app'], ['instance', 'Mojolicious']);
+def method_Test_Mojo_tx: Rule = rule(['method', 'Test::Mojo', 'tx'], ['instance', 'Mojo::Transaction::HTTP']);
+def method_Test_Mojo_ua: Rule = rule(['method', 'Test::Mojo', 'ua'], ['instance', 'Mojo::UserAgent']);
+def method_Mojo_IOLoop_singleton: Rule = rule(['method', 'Mojo::IOLoop', 'singleton'], ['receiver']);
+def method_Mojo_IOLoop_reactor: Rule = rule(['method', 'Mojo::IOLoop', 'reactor'], ['instance', 'Mojo::Reactor']);
+def method_Mojo_IOLoop_stream: Rule = rule(['method', 'Mojo::IOLoop', 'stream'], ['instance', 'Mojo::IOLoop::Stream']);
+def method_Mojo_IOLoop_Stream_handle: Rule = rule(['method', 'Mojo::IOLoop::Stream', 'handle'], ['instance', 'IO::Handle']);
+def method_Mojo_Server_Daemon_ioloop: Rule = rule(['method', 'Mojo::Server::Daemon', 'ioloop'], ['instance', 'Mojo::IOLoop']);
+def method_Mojo_Asset_File_handle: Rule = rule(['method', 'Mojo::Asset::File', 'handle'], ['instance', 'IO::File']);
+def method_Mojo_File_open: Rule = rule(['method', 'Mojo::File', 'open'], ['instance', 'IO::File']);
+def method_Mojo_Transaction_HTTP_build_websocket: Rule = rule(['method', 'Mojo::Transaction::HTTP', 'build_websocket'],
+    ['instance', 'Mojo::Transaction::WebSocket']);
+def method_Mojo_UserAgent_Transactor_tx: Rule = rule(['method', 'Mojo::UserAgent::Transactor', 'tx'], ['instance', 'Mojo::Transaction::HTTP']);
+def method_Mojo_Path_merge: Rule = rule(['method', 'Mojo::Path', 'merge', 'clone'], ['receiver']);
+def method_Plack_Util_Headers_get: Rule = rule(['method', 'Plack::Util::Headers', 'get'], ['result', 'Str | Undef']);
+def method_Plack_Util_Headers_set: Rule = rule(['method', 'Plack::Util::Headers', 'set', 'remove', 'push'], ['minimum', '1'], ['unknown']);
+def method_Plack_Util_Headers_exists: Rule = rule(['method', 'Plack::Util::Headers', 'exists'], ['minimum', '1'], ['result', 'Bool']);
+def method_Plack_Component_new: Rule = rule(['method', 'Plack::Component', 'new'], ['receiver']);
+def method_Plack_Component_to_app: Rule = rule(['method', 'Plack::Component', 'to_app'], ['project', 'Kataron::Meta::Type::open_code']);
+def method_Mojo_Promise_then: Rule = rule(['method', 'Mojo::Promise', 'then', 'catch', 'finally', 'clone', 'resolve', 'reject'],
+    ['receiver']);
+def method_Mojo_IOLoop_Client_ioloop: Rule = rule(['method', 'Mojo::IOLoop::Client', 'ioloop'], ['instance', 'Mojo::IOLoop']);
+def method_Mojo_IOLoop_Server_ioloop: Rule = rule(['method', 'Mojo::IOLoop::Server', 'ioloop'], ['instance', 'Mojo::IOLoop']);
+def method_HTTP_Message_new: Rule = rule(['method', 'HTTP::Message', 'new', 'clone'], ['receiver']);
+def method_HTTP_Message_headers: Rule = rule(['method', 'HTTP::Message', 'headers'], ['instance', 'HTTP::Headers']);
+def method_Mojo_Log_context: Rule = rule(['method', 'Mojo::Log', 'context'], ['receiver']);
+def method_Mojolicious_Routes_Match_endpoint: Rule = rule(['method', 'Mojolicious::Routes::Match', 'endpoint'],
+    ['instance', 'Mojolicious::Routes::Route']);
+
+def parameters_Mojolicious_Plugin_register: Rule = rule(['parameters', 'Mojolicious::Plugin', 'register'], ['values', '', 'Mojolicious']);
+def parameters_Mojolicious_dispatch: Rule = rule(['parameters', 'Mojolicious', 'dispatch'], ['values', '', 'Mojolicious::Controller']);
+def parameters_Mojolicious_Renderer_render: Rule = rule(['parameters', 'Mojolicious::Renderer', 'render', 'respond', 'get_data', 'get_template_path'],
+    ['values', '', 'Mojolicious::Controller']);
+def parameters_Mojolicious_Static_dispatch: Rule = rule(['parameters', 'Mojolicious::Static', 'dispatch', 'serve'],
+    ['values', '', 'Mojolicious::Controller']);
+def parameters_Mojolicious_Routes_dispatch: Rule = rule(['parameters', 'Mojolicious::Routes', 'dispatch'], ['values', '', 'Mojolicious::Controller']);
+def parameters_Mojo_UserAgent_Transactor_endpoint: Rule = rule(['parameters', 'Mojo::UserAgent::Transactor', 'endpoint', 'peer', 'redirect', 'upgrade', 'promisify'],
+    ['values', '', 'Mojo::Transaction::HTTP']);
+def parameters_LWP_Protocol_request: Rule = rule(['parameters', 'LWP::Protocol', 'request'], ['values', '', 'HTTP::Request', 'URI']);
+def parameters_LWP_Protocol_collect: Rule = rule(['parameters', 'LWP::Protocol', 'collect', 'collect_once'],
+    ['values', '', '', 'HTTP::Response']);
+def parameters_LWP_UserAgent_request: Rule = rule(['parameters', 'LWP::UserAgent', 'request', 'simple_request', 'prepare_request', 'send_request'],
+    ['values', '', 'HTTP::Request']);
+def parameters_LWP_UserAgent_redirect_ok: Rule = rule(['parameters', 'LWP::UserAgent', 'redirect_ok'],
+    ['values', '', 'HTTP::Request', 'HTTP::Response']);
+def parameters_HTTP_Message_new: Rule = rule(['parameters', 'HTTP::Message', 'new'], ['values', '', 'HTTP::Headers']);
+def parameters_Mojo_UserAgent_start: Rule = rule(['parameters', 'Mojo::UserAgent', 'start'], ['values', '', 'Mojo::Transaction::HTTP']);
+def parameters_Mojo_UserAgent__start: Rule = rule(['parameters', 'Mojo::UserAgent', '_start', '_connect', '_connection', '_connect_proxy'],
+    ['values', '', 'Mojo::IOLoop', 'Mojo::Transaction::HTTP']);
+def parameters_Mojolicious_Sessions_load: Rule = rule(['parameters', 'Mojolicious::Sessions', 'load', 'store'],
+    ['values', '', 'Mojolicious::Controller']);
+def parameters_Mojolicious_Routes_Match_match: Rule = rule(['parameters', 'Mojolicious::Routes::Match', 'match', 'find'],
+    ['values', '', 'Mojolicious::Controller']);
+def parameters_Mojo_UserAgent_Proxy_prepare: Rule = rule(['parameters', 'Mojo::UserAgent::Proxy', 'prepare'],
+    ['values', '', 'Mojo::Transaction::HTTP']);
+def parameters_Mojo_UserAgent_CookieJar_prepare: Rule = rule(['parameters', 'Mojo::UserAgent::CookieJar', 'prepare', 'collect'],
+    ['values', '', 'Mojo::Transaction::HTTP']);
+def parameters_Mojolicious_Plugin_DefaultHelpers__asset: Rule = rule(['parameters', 'Mojolicious::Plugin::DefaultHelpers', '_asset', '_csrf_token', '_current_route', '_fallbacks', '_file', '_flash', '_http_exception', '_http_not_found', '_inactivity_timeout', '_is_fresh', '_json_exception', '_json_not_found', '_log', '_redirect_to', '_respond_to', '_static', '_timing_begin', '_timing_elapsed', '_timing_server_timing', '_txt_exception', '_txt_not_found', '_url_with', '_validation'],
+    ['values', 'Mojolicious::Controller']);
+
+def fields_Mojo_URL_path: Rule = rule(['fields', 'Mojo::URL', 'path'], ['values', 'Mojo::Path']);
+def fields_Mojo_URL_query: Rule = rule(['fields', 'Mojo::URL', 'query'], ['values', 'Mojo::Parameters']);
+def fields_Mojo_URL_base: Rule = rule(['fields', 'Mojo::URL', 'base'], ['values', 'Mojo::URL']);
+def fields_Mojo_Transaction_req: Rule = rule(['fields', 'Mojo::Transaction', 'req'], ['values', 'Mojo::Message::Request']);
+def fields_Mojo_Transaction_res: Rule = rule(['fields', 'Mojo::Transaction', 'res'], ['values', 'Mojo::Message::Response']);
+def fields_Mojo_Message_content: Rule = rule(['fields', 'Mojo::Message', 'content'], ['values', 'Mojo::Content']);
+def fields_Mojo_Message_headers: Rule = rule(['fields', 'Mojo::Message', 'headers'], ['values', 'Mojo::Headers']);
+
+def defaults_HTTP_Request_Common_GET: Rule = rule(['defaults', 'HTTP::Request::Common', 'GET', 'POST', 'HEAD', 'PUT']);

@@ -1,7 +1,7 @@
 //! The Perl grammar cannot see imported prototypes. A trailing bare unary
 //! call can own a whole comma tail in the parse tree, even across hash pairs.
 use super::*;
-use kataron_models::catalog::ScalarInput;
+use crate::stdlib::catalog::ScalarInput;
 
 impl Check<'_> {
     pub(super) fn scalar_input(&self, key: &str) -> Option<ScalarInput> {

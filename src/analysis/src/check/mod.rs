@@ -63,7 +63,7 @@ struct Slot {
 type Env = BTreeMap<Binding, Slot>;
 
 struct Check<'a> {
-    catalog: &'static kataron_models::catalog::Catalog,
+    catalog: &'static crate::stdlib::catalog::Catalog,
     annotations: &'a index::Annotations,
     path: &'a str,
     program: &'a Program<'a>,

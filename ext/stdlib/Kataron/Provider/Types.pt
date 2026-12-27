@@ -1,0 +1,154 @@
+package Kataron::Provider::Types;
+
+def function_Types_TypeTiny_is_TypeTiny: Rule = rule(['function', 'Types::TypeTiny', 'is_TypeTiny', 'is_TypeCoercion', 'is_TypeTinyLike'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_Types_TypeTiny_is_StringLike: Rule = rule(['function', 'Types::TypeTiny', 'is_StringLike', 'is_CodeLike', 'is_HashLike', 'is_ArrayLike'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_Types_TypeTiny_TypeTiny: Rule = rule(['function', 'Types::TypeTiny', 'TypeTiny', 'TypeTinyLike', 'ClassNameLike', 'BoolLike', 'StringLike', 'CodeLike', 'ArrayLike', 'HashLike'],
+    ['instance', 'Type::Tiny']);
+def function_Types_TypeTiny_to_TypeTiny: Rule = rule(['function', 'Types::TypeTiny', 'to_TypeTiny'], ['minimum', '1'], ['instance', 'Type::Tiny']);
+def function_Type_Tiny__USE_XS: Rule = rule(['function', 'Type::Tiny', '_USE_XS', '_USE_MOOSE', '_USE_MOUSE', '_STRICT_MODE'],
+    ['result', 'Bool']);
+def function_Type_Tiny_XS_get_coderef_for: Rule = rule(['function', 'Type::Tiny::XS', 'get_coderef_for'],
+    ['minimum', '1'],
+    ['project', 'Kataron::Perl::Scalar::current_code']);
+def function_Type_Tiny_XS_get_subname_for: Rule = rule(['function', 'Type::Tiny::XS', 'get_subname_for'], ['minimum', '1'], ['result', 'Str | Undef']);
+def function_Type_Tiny_XS_is_known: Rule = rule(['function', 'Type::Tiny::XS', 'is_known'], ['minimum', '1'], ['result', 'Bool']);
+def function_Type_Utils_dwim_type: Rule = rule(['function', 'Type::Utils', 'dwim_type', 'resolve_type'], ['instance', 'Type::Tiny']);
+def function_Type_Utils_declare: Rule = rule(['function', 'Type::Utils', 'declare', 'enum', 'class_type', 'role_type', 'duck_type'],
+    ['minimum', '1'],
+    ['instance', 'Type::Tiny']);
+def function_Eval_TypeTiny_eval_closure: Rule = rule(['function', 'Eval::TypeTiny', 'eval_closure'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def function_Eval_TypeTiny_set_subname: Rule = rule(['function', 'Eval::TypeTiny', 'set_subname'],
+    ['minimum', '2'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def function_Eval_TypeTiny_quotify: Rule = rule(['function', 'Eval::TypeTiny', 'quotify'], ['minimum', '1'], ['result', 'Str']);
+def function_Types_Standard_Any: Rule = rule(['function', 'Types::Standard', 'Any', 'Item', 'Bool', 'Value', 'Int', 'Num', 'Str', 'ArrayRef', 'HashRef', 'Defined', 'Undef', 'Object', 'CodeRef', 'ScalarRef', 'Ref', 'ClassName', 'RegexpRef', 'Optional', 'Maybe', 'Dict', 'Tuple', 'Enum', 'Slurpy'],
+    ['instance', 'Type::Tiny']);
+def function_Types_Standard_LazyLoad: Rule = rule(['function', 'Types::Standard', 'LazyLoad'],
+    ['minimum', '2'],
+    ['instance', 'Types::Standard::LazyLoad']);
+def function_Types_Standard_is_Any: Rule = rule(['function', 'Types::Standard', 'is_Any', 'is_Item', 'is_Bool', 'is_Value', 'is_Int', 'is_Num', 'is_Str', 'is_ArrayRef', 'is_HashRef', 'is_Defined', 'is_Undef', 'is_Object', 'is_CodeRef', 'is_ScalarRef', 'is_Ref', 'is_ClassName', 'is_RegexpRef', 'is_Optional', 'is_Maybe', 'is_Dict', 'is_Tuple', 'is_Enum', 'is_Slurpy'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_Types_Standard_assert_Any: Rule = rule(['function', 'Types::Standard', 'assert_Any', 'assert_Item', 'assert_Bool', 'assert_Value', 'assert_Int', 'assert_Num', 'assert_Str', 'assert_ArrayRef', 'assert_HashRef', 'assert_Defined', 'assert_Undef', 'assert_Object', 'assert_CodeRef', 'assert_ScalarRef', 'assert_Ref', 'assert_ClassName', 'assert_RegexpRef', 'assert_Optional', 'assert_Maybe', 'assert_Dict', 'assert_Tuple', 'assert_Enum', 'assert_Slurpy'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_Types_Standard_Stringable: Rule = rule(['function', 'Types::Standard', 'Stringable', 'Overload', 'HasMethods', 'InstanceOf', 'ConsumerOf', 'Tied', 'OptList'],
+    ['instance', 'Type::Tiny']);
+def function_DateTime_Types_t: Rule = rule(['function', 'DateTime::Types', 't'],
+    ['minimum', '1'],
+    ['instance', 'Specio::Constraint::Simple']);
+def function_Params_ValidationCompiler_validation_for: Rule = rule(['function', 'Params::ValidationCompiler', 'validation_for'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def function_DateTime_LeapSecond_leap_seconds: Rule = rule(['function', 'DateTime::LeapSecond', 'leap_seconds'], ['minimum', '1'], ['result', 'Int']);
+def function_Specio_Declare_declare: Rule = rule(['function', 'Specio::Declare', 'declare', 'enum', 'any_can_type', 'object_can_type'],
+    ['minimum', '1'],
+    ['instance', 'Specio::Constraint::Simple']);
+def function_Moose_Util_TypeConstraints_find_type_constraint: Rule = rule(['function', 'Moose::Util::TypeConstraints', 'find_type_constraint'],
+    ['minimum', '1'],
+    ['instance', 'Moose::Meta::TypeConstraint']);
+def function_Types_Common_String_NonEmptySimpleStr: Rule = rule(['function', 'Types::Common::String', 'NonEmptySimpleStr', 'NonEmptyStr', 'SimpleStr'],
+    ['instance', 'Type::Tiny']);
+
+def method_Type_Library_meta: Rule = rule(['method', 'Type::Library', 'meta'], ['instance', 'Type::Library']);
+def method_Type_Library_get_type: Rule = rule(['method', 'Type::Library', 'get_type'], ['instance', 'Type::Tiny']);
+def method_Type_Library_get_coercion: Rule = rule(['method', 'Type::Library', 'get_coercion'], ['instance', 'Type::Coercion']);
+def method_Type_Library_add_type: Rule = rule(['method', 'Type::Library', 'add_type', 'add_coercion'], ['minimum', '1'], ['unknown']);
+def method_Type_Params_Signature__new_code_accumulator: Rule = rule(['method', 'Type::Params::Signature', '_new_code_accumulator'],
+    ['instance', 'Eval::TypeTiny::CodeAccumulator']);
+def method_Type_Params_Signature_coderef: Rule = rule(['method', 'Type::Params::Signature', 'coderef'],
+    ['instance', 'Eval::TypeTiny::CodeAccumulator']);
+def method_Type_Tiny_new: Rule = rule(['method', 'Type::Tiny', 'new'], ['receiver']);
+def method_Type_Tiny_create_child_type: Rule = rule(['method', 'Type::Tiny', 'create_child_type', 'parent', 'find_parent', 'complementary_type'],
+    ['instance', 'Type::Tiny']);
+def method_Type_Tiny_coercion: Rule = rule(['method', 'Type::Tiny', 'coercion'], ['instance', 'Type::Coercion']);
+def method_Type_Tiny_compiled_check: Rule = rule(['method', 'Type::Tiny', 'compiled_check'], ['project', 'Kataron::Meta::Type::open_code']);
+def method_Type_Tiny_of: Rule = rule(['method', 'Type::Tiny', 'of', 'parameterize', 'type_parameter'], ['instance', 'Type::Tiny']);
+def method_Type_Coercion_type_constraint: Rule = rule(['method', 'Type::Coercion', 'type_constraint'], ['instance', 'Type::Tiny']);
+def method_Type_Coercion_compiled_coercion: Rule = rule(['method', 'Type::Coercion', 'compiled_coercion'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def method_Type_Coercion_new: Rule = rule(['method', 'Type::Coercion', 'new'], ['receiver']);
+def method_Type_Coercion__source_type_union: Rule = rule(['method', 'Type::Coercion', '_source_type_union'], ['instance', 'Type::Tiny']);
+def method_Type_Registry_for_class: Rule = rule(['method', 'Type::Registry', 'for_class'], ['instance', 'Type::Registry']);
+def method_Type_Registry_lookup: Rule = rule(['method', 'Type::Registry', 'lookup'], ['instance', 'Type::Tiny']);
+def method_DateTime_clone: Rule = rule(['method', 'DateTime', 'clone', 'set', 'set_time_zone', 'add', 'subtract', 'add_duration', 'subtract_duration', 'truncate'],
+    ['receiver']);
+def method_DateTime_time_zone: Rule = rule(['method', 'DateTime', 'time_zone'], ['instance', 'DateTime::TimeZone']);
+def method_DateTime_locale: Rule = rule(['method', 'DateTime', 'locale'], ['instance', 'DateTime::Locale']);
+def method_DateTime_subtract_datetime: Rule = rule(['method', 'DateTime', 'subtract_datetime', 'subtract_datetime_absolute'],
+    ['instance', 'DateTime::Duration']);
+def method_DateTime_new: Rule = rule(['method', 'DateTime', 'new', 'now', 'today', 'from_epoch', 'from_object'], ['receiver']);
+def method_DateTime_TimeZone_new: Rule = rule(['method', 'DateTime::TimeZone', 'new'], ['receiver']);
+def method_DateTime_TimeZone_is_floating: Rule = rule(['method', 'DateTime::TimeZone', 'is_floating', 'is_utc', 'is_dst_for_datetime'],
+    ['result', 'Bool']);
+def method_DateTime_TimeZone_offset_for_datetime: Rule = rule(['method', 'DateTime::TimeZone', 'offset_for_datetime', 'offset_for_local_datetime'],
+    ['result', 'Int']);
+def method_DateTime_TimeZone_name: Rule = rule(['method', 'DateTime::TimeZone', 'name', 'offset_as_string', 'short_name_for_datetime'],
+    ['result', 'Str']);
+def method_Eval_TypeTiny_CodeAccumulator_new: Rule = rule(['method', 'Eval::TypeTiny::CodeAccumulator', 'new'], ['receiver']);
+def method_Type_Params_Parameter_type: Rule = rule(['method', 'Type::Params::Parameter', 'type'], ['instance', 'Type::Tiny']);
+def method_DateTime_Duration_new: Rule = rule(['method', 'DateTime::Duration', 'new', 'clone'], ['receiver']);
+def method_DateTime_Locale_load: Rule = rule(['method', 'DateTime::Locale', 'load'], ['receiver']);
+def method_Type_Parser_TokenStream_peek: Rule = rule(['method', 'Type::Parser::TokenStream', 'peek', 'eat'], ['instance', 'Type::Parser::Token']);
+def method_Types_Standard_meta: Rule = rule(['method', 'Types::Standard', 'meta'], ['instance', 'Type::Library']);
+def method_Moose_Meta_TypeConstraint_name: Rule = rule(['method', 'Moose::Meta::TypeConstraint', 'name', 'message'], ['result', 'Str']);
+def method_Moose_Meta_TypeConstraint_check: Rule = rule(['method', 'Moose::Meta::TypeConstraint', 'check', 'is_a_type_of'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def method_Moose_Meta_TypeConstraint_parent: Rule = rule(['method', 'Moose::Meta::TypeConstraint', 'parent'],
+    ['instance', 'Moose::Meta::TypeConstraint']);
+def method_Type_Tiny_Union_new: Rule = rule(['method', 'Type::Tiny::Union', 'new'], ['receiver']);
+
+def parameters_DateTime_subtract_datetime: Rule = rule(['parameters', 'DateTime', 'subtract_datetime', 'subtract_datetime_absolute', 'delta_ms', 'delta_md', 'delta_days'],
+    ['values', '', 'DateTime']);
+def parameters_DateTime_is_between: Rule = rule(['parameters', 'DateTime', 'is_between'], ['values', '', 'DateTime', 'DateTime']);
+def parameters_Type_Library_add_type: Rule = rule(['parameters', 'Type::Library', 'add_type'], ['values', '', 'Type::Tiny']);
+def parameters_Type_Tiny_equals: Rule = rule(['parameters', 'Type::Tiny', 'equals', 'is_a_type_of', 'is_subtype_of', 'is_strictly_a_type_of', 'is_supertype_of'],
+    ['values', '', 'Type::Tiny']);
+def parameters_Type_Params_Signature__coderef_start: Rule = rule(['parameters', 'Type::Params::Signature', '_coderef_start', '_coderef_head', '_coderef_tail', '_coderef_parameters', '_coderef_slurpy', '_coderef_extra_names', '_coderef_end'],
+    ['values', '', 'Eval::TypeTiny::CodeAccumulator']);
+
+def predicates_Type_Coercion_is_parameterized: Rule = rule(['predicates', 'Type::Coercion', 'is_parameterized'], ['values', 'parameterized_from']);
+
+def guarded_field_Type_Coercion_parameterized_from: Rule = rule(['guarded_field', 'Type::Coercion', 'parameterized_from'], ['instance', 'Type::Coercion']);
+def guarded_field_Type_Tiny__build_coercion: Rule = rule(['guarded_field', 'Type::Tiny', '_build_coercion'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+
+def fields_Type_Parser_AstBuilder_tokens: Rule = rule(['fields', 'Type::Parser::AstBuilder', 'tokens'], ['values', 'Type::Parser::TokenStream']);
+def fields_DateTime_tz: Rule = rule(['fields', 'DateTime', 'tz'], ['values', 'DateTime::TimeZone']);
+def fields_DateTime_locale: Rule = rule(['fields', 'DateTime', 'locale'], ['values', 'DateTime::Locale']);
+def fields_Type_Tiny_parent: Rule = rule(['fields', 'Type::Tiny', 'parent'], ['values', 'Type::Tiny']);
+def fields_Type_Tiny_coercion: Rule = rule(['fields', 'Type::Tiny', 'coercion'], ['values', 'Type::Coercion']);
+
+def named_Type_Params_Parameter__make_code_coderef: Rule = rule(['named', 'Type::Params::Parameter::_make_code', 'coderef'],
+    ['values', 'Eval::TypeTiny::CodeAccumulator']);
+def named_Type_Params_Parameter__make_code_signature: Rule = rule(['named', 'Type::Params::Parameter::_make_code', 'signature'],
+    ['values', 'Type::Params::Signature']);
+
+def tags_Types_Standard__types: Rule = rule(['tags', 'Types::Standard', '-types'],
+    ['values', 'Any', 'Item', 'Bool', 'Value', 'Int', 'Num', 'Str', 'ArrayRef', 'HashRef', 'Defined', 'Undef', 'Object', 'CodeRef', 'ScalarRef', 'Ref', 'ClassName', 'RegexpRef', 'Optional', 'Maybe', 'Dict', 'Tuple', 'Enum', 'Slurpy']);
+def tags_Types_Standard__is: Rule = rule(['tags', 'Types::Standard', '-is'],
+    ['values', 'is_Any', 'is_Item', 'is_Bool', 'is_Value', 'is_Int', 'is_Num', 'is_Str', 'is_ArrayRef', 'is_HashRef', 'is_Defined', 'is_Undef', 'is_Object', 'is_CodeRef', 'is_ScalarRef', 'is_Ref', 'is_ClassName', 'is_RegexpRef', 'is_Optional', 'is_Maybe', 'is_Dict', 'is_Tuple', 'is_Enum', 'is_Slurpy']);
+def tags_Types_Standard__assert: Rule = rule(['tags', 'Types::Standard', '-assert'],
+    ['values', 'assert_Any', 'assert_Item', 'assert_Bool', 'assert_Value', 'assert_Int', 'assert_Num', 'assert_Str', 'assert_ArrayRef', 'assert_HashRef', 'assert_Defined', 'assert_Undef', 'assert_Object', 'assert_CodeRef', 'assert_ScalarRef', 'assert_Ref', 'assert_ClassName', 'assert_RegexpRef', 'assert_Optional', 'assert_Maybe', 'assert_Dict', 'assert_Tuple', 'assert_Enum', 'assert_Slurpy']);
+
+def refines_Types_TypeTiny_is_TypeTiny_Type_Tiny: Rule = rule(['refines', 'Types::TypeTiny::is_TypeTiny', 'Type::Tiny']);
+def refines_Types_TypeTiny_is_TypeCoercion_Type_Coercion: Rule = rule(['refines', 'Types::TypeTiny::is_TypeCoercion', 'Type::Coercion']);
+
+def non_null_DateTime_quarter_length: Rule = rule(['non_null', 'DateTime::quarter_length']);
+def non_null_DateTime__month_length: Rule = rule(['non_null', 'DateTime::_month_length'], ['producer', 'DateTime::month'], ['input', '2']);
+def non_null_DateTime_compare: Rule = rule(['non_null', 'DateTime::compare'], ['class', 'DateTime'], ['input', '1']);
+def non_null_DateTime_compare_ignore_floating: Rule = rule(['non_null', 'DateTime::compare_ignore_floating'], ['class', 'DateTime'], ['input', '1']);
+
+def required_DateTime_is_between_1: Rule = rule(['required', 'DateTime::is_between', '1', '2']);
+
+def defaults_Params_ValidationCompiler_validation_for: Rule = rule(['defaults', 'Params::ValidationCompiler', 'validation_for']);
+def defaults_Moose_has: Rule = rule(['defaults', 'Moose', 'has', 'extends', 'with', 'around', 'before', 'after']);
+def defaults_Specio_Declare_declare: Rule = rule(['defaults', 'Specio::Declare', 'declare', 'enum', 'any_can_type']);
+def defaults_Sub_Quote_quote_sub: Rule = rule(['defaults', 'Sub::Quote', 'quote_sub']);
+def defaults_Moose_Role_has: Rule = rule(['defaults', 'Moose::Role', 'has', 'with', 'around', 'before', 'after', 'requires']);
+def defaults_Moose_Util_TypeConstraints_subtype: Rule = rule(['defaults', 'Moose::Util::TypeConstraints', 'subtype', 'as', 'where', 'message', 'coerce', 'from', 'via']);

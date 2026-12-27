@@ -1,0 +1,140 @@
+package Kataron::Provider::Database;
+
+def function_DBIx_Class_Carp_carp: Rule = rule(['function', 'DBIx::Class::Carp', 'carp', 'carp_once', 'carp_unique'], ['result', 'Void']);
+def function_SQL_Abstract_Util_is_plain_value: Rule = rule(['function', 'SQL::Abstract::Util', 'is_plain_value', 'is_literal_value'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_DBI_SQL_VARCHAR: Rule = rule(['function', 'DBI', 'SQL_VARCHAR', 'SQL_INTEGER', 'SQL_CHAR', 'SQL_NUMERIC', 'SQL_DECIMAL', 'SQL_SMALLINT', 'SQL_BIGINT', 'SQL_DATE', 'SQL_TIME', 'SQL_TIMESTAMP', 'SQL_LONGVARCHAR', 'SQL_BINARY', 'SQL_VARBINARY', 'SQL_LONGVARBINARY', 'SQL_DOUBLE', 'SQL_FLOAT', 'SQL_REAL', 'SQL_TINYINT', 'SQL_BIT', 'SQL_TYPE_DATE', 'SQL_TYPE_TIME', 'SQL_TYPE_TIMESTAMP', 'SQL_WVARCHAR', 'SQL_WLONGVARCHAR', 'SQL_WCHAR', 'SQL_BLOB', 'SQL_CLOB', 'SQL_ALL_TYPES'],
+    ['result', 'Int']);
+def function_Moose_has: Rule = rule(['function', 'Moose', 'has', 'extends', 'with', 'around', 'before', 'after'],
+    ['minimum', '1'],
+    ['result', 'Undef']);
+def function_MooseX_Types_Moose_Str: Rule = rule(['function', 'MooseX::Types::Moose', 'Str', 'Int', 'Bool', 'Object', 'ArrayRef', 'HashRef', 'ClassName', 'CodeRef'],
+    ['instance', 'Moose::Meta::TypeConstraint']);
+def function_DBIx_Class_ResultSource_UNRESOLVABLE_CONDITION: Rule = rule(['function', 'DBIx::Class::ResultSource', 'UNRESOLVABLE_CONDITION'], ['unknown']);
+def function_Moose_Role_has: Rule = rule(['function', 'Moose::Role', 'has', 'with', 'around', 'before', 'after', 'requires'],
+    ['minimum', '1'],
+    ['result', 'Undef']);
+def function_Moose_Util_TypeConstraints_subtype: Rule = rule(['function', 'Moose::Util::TypeConstraints', 'subtype', 'as', 'where', 'message', 'coerce', 'from', 'via'],
+    ['unknown']);
+def function_DBIx_Class__Util_quote_sub: Rule = rule(['function', 'DBIx::Class::_Util', 'quote_sub', 'qsub'],
+    ['minimum', '1'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def function_DBIx_Class__Util_perlstring: Rule = rule(['function', 'DBIx::Class::_Util', 'perlstring'], ['minimum', '1'], ['result', 'Str']);
+def function_DBIx_Class__Util_UNRESOLVABLE_CONDITION: Rule = rule(['function', 'DBIx::Class::_Util', 'UNRESOLVABLE_CONDITION'], ['unknown']);
+def function_DBIx_Class__Util_is_exception: Rule = rule(['function', 'DBIx::Class::_Util', 'is_exception'], ['minimum', '1'], ['result', 'Bool']);
+def function_DBIx_Class__ENV__OLD_MRO: Rule = rule(['function', 'DBIx::Class::_ENV_', 'OLD_MRO', 'BROKEN_FORK', 'MULTICREATE_DEBUG'],
+    ['result', 'Bool']);
+
+def method_Class_Accessor_Grouped_mk_group_accessors: Rule = rule(['method', 'Class::Accessor::Grouped', 'mk_group_accessors', 'mk_group_ro_accessors', 'mk_group_wo_accessors'],
+    ['minimum', '2'],
+    ['result', 'Undef']);
+def method_Class_Accessor_Grouped_get_inherited: Rule = rule(['method', 'Class::Accessor::Grouped', 'get_inherited', 'set_inherited', 'get_simple', 'set_simple', 'get_component_class', 'set_component_class'],
+    ['minimum', '1'],
+    ['unknown']);
+def method_Class_C3_Componentised_load_components: Rule = rule(['method', 'Class::C3::Componentised', 'load_components', 'load_own_components', 'inject_base'],
+    ['result', 'Undef']);
+def method_Class_C3_Componentised_ensure_class_loaded: Rule = rule(['method', 'Class::C3::Componentised', 'ensure_class_loaded'],
+    ['minimum', '1'],
+    ['result', 'Undef']);
+def method_DBIx_Class_Storage_schema: Rule = rule(['method', 'DBIx::Class::Storage', 'schema'], ['instance', 'DBIx::Class::Schema']);
+def method_DBIx_Class_Storage_DBI__dbh: Rule = rule(['method', 'DBIx::Class::Storage::DBI', '_dbh', 'dbh', '_get_dbh'], ['instance', 'DBI::db']);
+def method_DBIx_Class_Storage_DBI__prepare_sth: Rule = rule(['method', 'DBIx::Class::Storage::DBI', '_prepare_sth'], ['instance', 'DBI::st']);
+def method_DBIx_Class_Storage_DBI_sql_maker: Rule = rule(['method', 'DBIx::Class::Storage::DBI', 'sql_maker'], ['instance', 'SQL::Abstract']);
+def method_DBIx_Class_ResultSet_result_source: Rule = rule(['method', 'DBIx::Class::ResultSet', 'result_source'],
+    ['instance', 'DBIx::Class::ResultSource']);
+def method_DBIx_Class_ResultSet_search_rs: Rule = rule(['method', 'DBIx::Class::ResultSet', 'search_rs', 'related_resultset'],
+    ['instance', 'DBIx::Class::ResultSet']);
+def method_DBIx_Class_ResultSet_cursor: Rule = rule(['method', 'DBIx::Class::ResultSet', 'cursor'], ['instance', 'DBIx::Class::Cursor']);
+def method_DBIx_Class_ResultSet_new: Rule = rule(['method', 'DBIx::Class::ResultSet', 'new'], ['receiver']);
+def method_DBIx_Class_ResultSet_search_literal: Rule = rule(['method', 'DBIx::Class::ResultSet', 'search_literal', 'search'],
+    ['instance', 'DBIx::Class::ResultSet']);
+def method_DBIx_Class_Row_result_source: Rule = rule(['method', 'DBIx::Class::Row', 'result_source'], ['instance', 'DBIx::Class::ResultSource']);
+def method_DBIx_Class_Row_new: Rule = rule(['method', 'DBIx::Class::Row', 'new', 'copy'], ['receiver']);
+def method_DBIx_Class_Schema_storage: Rule = rule(['method', 'DBIx::Class::Schema', 'storage'], ['instance', 'DBIx::Class::Storage']);
+def method_DBIx_Class_Schema_source: Rule = rule(['method', 'DBIx::Class::Schema', 'source'], ['instance', 'DBIx::Class::ResultSource']);
+def method_DBIx_Class_Schema_resultset: Rule = rule(['method', 'DBIx::Class::Schema', 'resultset'], ['instance', 'DBIx::Class::ResultSet']);
+def method_DBIx_Class_Schema_clone: Rule = rule(['method', 'DBIx::Class::Schema', 'clone', 'compose_namespace'], ['receiver']);
+def method_DBIx_Class_ResultSource_result_class: Rule = rule(['method', 'DBIx::Class::ResultSource', 'result_class'], ['result', 'Str']);
+def method_DBIx_Class_ResultSource_storage: Rule = rule(['method', 'DBIx::Class::ResultSource', 'storage'], ['instance', 'DBIx::Class::Storage']);
+def method_DBIx_Class_ResultSource_schema: Rule = rule(['method', 'DBIx::Class::ResultSource', 'schema'], ['instance', 'DBIx::Class::Schema']);
+def method_DBIx_Class_ResultSource_resultset: Rule = rule(['method', 'DBIx::Class::ResultSource', 'resultset'], ['instance', 'DBIx::Class::ResultSet']);
+def method_DBIx_Class_ResultSource_related_source: Rule = rule(['method', 'DBIx::Class::ResultSource', 'related_source'],
+    ['instance', 'DBIx::Class::ResultSource']);
+def method_DBI_connect: Rule = rule(['method', 'DBI', 'connect', 'connect_cached'], ['minimum', '1'], ['instance', 'DBI::db']);
+def method_DBI_install_driver: Rule = rule(['method', 'DBI', 'install_driver'], ['instance', 'DBI::dr']);
+def method_DBI_trace_msg: Rule = rule(['method', 'DBI', 'trace_msg'], ['minimum', '1'], ['result', 'Bool']);
+def method_DBI_trace: Rule = rule(['method', 'DBI', 'trace'], ['result', 'Int']);
+def method_DBI_require_version: Rule = rule(['method', 'DBI', 'require_version'], ['minimum', '1'], ['result', 'Bool']);
+def method_DBI_db_prepare: Rule = rule(['method', 'DBI::db', 'prepare', 'prepare_cached', 'table_info', 'column_info', 'primary_key_info', 'foreign_key_info', 'statistics_info'],
+    ['instance', 'DBI::st']);
+def method_DBI_db_commit: Rule = rule(['method', 'DBI::db', 'commit', 'rollback', 'begin_work', 'disconnect', 'ping'],
+    ['result', 'Bool']);
+def method_DBI_db_errstr: Rule = rule(['method', 'DBI::db', 'errstr', 'state'], ['result', 'Str | Undef']);
+def method_DBI_db_quote: Rule = rule(['method', 'DBI::db', 'quote', 'quote_identifier'], ['minimum', '1'], ['result', 'Str']);
+def method_DBI_db_rows: Rule = rule(['method', 'DBI::db', 'rows'], ['result', 'Int']);
+def method_DBI_db_selectrow_arrayref: Rule = rule(['method', 'DBI::db', 'selectrow_arrayref', 'selectrow_hashref', 'selectall_arrayref', 'selectall_hashref', 'selectcol_arrayref', 'do', 'last_insert_id', 'get_info', 'func', 'FETCH', 'STORE'],
+    ['unknown']);
+def method_DBI_db_set_err: Rule = rule(['method', 'DBI::db', 'set_err'], ['minimum', '1'], ['unknown']);
+def method_DBI_db_err: Rule = rule(['method', 'DBI::db', 'err'], ['result', 'Str | Undef']);
+def method_DBI_db_trace: Rule = rule(['method', 'DBI::db', 'trace'], ['result', 'Int']);
+def method_DBI_db_trace_msg: Rule = rule(['method', 'DBI::db', 'trace_msg'], ['minimum', '1'], ['result', 'Bool']);
+def method_DBI_st_finish: Rule = rule(['method', 'DBI::st', 'finish', 'more_results', 'bind_param', 'bind_columns', 'bind_param_array', 'bind_col'],
+    ['result', 'Bool']);
+def method_DBI_st_rows: Rule = rule(['method', 'DBI::st', 'rows'], ['result', 'Int']);
+def method_DBI_st_errstr: Rule = rule(['method', 'DBI::st', 'errstr', 'state'], ['result', 'Str | Undef']);
+def method_DBI_st_fetch: Rule = rule(['method', 'DBI::st', 'fetch', 'fetchrow_arrayref', 'fetchrow_hashref', 'fetchall_arrayref', 'fetchall_hashref', 'fetchrow_array', 'execute', 'execute_array', 'func', 'FETCH', 'STORE'],
+    ['unknown']);
+def method_DBI_st_set_err: Rule = rule(['method', 'DBI::st', 'set_err'], ['minimum', '1'], ['unknown']);
+def method_DBI_st_err: Rule = rule(['method', 'DBI::st', 'err'], ['result', 'Str | Undef']);
+def method_DBI_st_trace: Rule = rule(['method', 'DBI::st', 'trace'], ['result', 'Int']);
+def method_DBI_st_trace_msg: Rule = rule(['method', 'DBI::st', 'trace_msg'], ['minimum', '1'], ['result', 'Bool']);
+def method_DBI_dr_connect: Rule = rule(['method', 'DBI::dr', 'connect', 'connect_cached'], ['instance', 'DBI::db']);
+def method_DBI_dr_set_err: Rule = rule(['method', 'DBI::dr', 'set_err'], ['minimum', '1'], ['unknown']);
+def method_DBI_dr_FETCH: Rule = rule(['method', 'DBI::dr', 'FETCH', 'STORE', 'data_sources'], ['unknown']);
+def method_DBI_dr_default_user: Rule = rule(['method', 'DBI::dr', 'default_user'], ['result', 'Str | Undef']);
+def method_DBI_dr_disconnect_all: Rule = rule(['method', 'DBI::dr', 'disconnect_all'], ['result', 'Bool']);
+def method_DBIx_Class_throw_exception: Rule = rule(['method', 'DBIx::Class', 'throw_exception'], ['minimum', '1'], ['raise', 'Exn']);
+def method_Moose_Meta_Class_make_immutable: Rule = rule(['method', 'Moose::Meta::Class', 'make_immutable'], ['result', 'Undef']);
+def method_DBIx_Class_ResultSourceProxy_result_source_instance: Rule = rule(['method', 'DBIx::Class::ResultSourceProxy', 'result_source_instance'],
+    ['instance', 'DBIx::Class::ResultSource']);
+def method_DBIx_Class_ResultSourceProxy_resultset_instance: Rule = rule(['method', 'DBIx::Class::ResultSourceProxy', 'resultset_instance'],
+    ['instance', 'DBIx::Class::ResultSet']);
+def method_DBIx_Class_Storage_DBI_Replicated_master: Rule = rule(['method', 'DBIx::Class::Storage::DBI::Replicated', 'master'],
+    ['instance', 'DBIx::Class::Storage::DBI']);
+def method_DBIx_Class_Storage_DBI_Replicated_pool: Rule = rule(['method', 'DBIx::Class::Storage::DBI::Replicated', 'pool'],
+    ['instance', 'DBIx::Class::Storage::DBI::Replicated::Pool']);
+def method_DBIx_Class_Storage_DBI_Replicated_balancer: Rule = rule(['method', 'DBIx::Class::Storage::DBI::Replicated', 'balancer'],
+    ['instance', 'DBIx::Class::Storage::DBI::Replicated::Balancer']);
+def method_DBIx_Class_Storage_DBI_Replicated_Pool_master: Rule = rule(['method', 'DBIx::Class::Storage::DBI::Replicated::Pool', 'master'],
+    ['instance', 'DBIx::Class::Storage::DBI']);
+def method_DBIx_Class_Storage_DBI_Replicated_Balancer_master: Rule = rule(['method', 'DBIx::Class::Storage::DBI::Replicated::Balancer', 'master'],
+    ['instance', 'DBIx::Class::Storage::DBI']);
+def method_DBIx_Class_Storage_DBI_Replicated_Balancer_pool: Rule = rule(['method', 'DBIx::Class::Storage::DBI::Replicated::Balancer', 'pool'],
+    ['instance', 'DBIx::Class::Storage::DBI::Replicated::Pool']);
+def method_Hash_Merge_new: Rule = rule(['method', 'Hash::Merge', 'new'], ['receiver']);
+def method_Hash_Merge_merge: Rule = rule(['method', 'Hash::Merge', 'merge'], ['minimum', '2'], ['unknown']);
+def method_SQL_Abstract_new: Rule = rule(['method', 'SQL::Abstract', 'new'], ['receiver']);
+def method_SQL_Abstract_select: Rule = rule(['method', 'SQL::Abstract', 'select', 'insert', 'update', 'delete', 'where'], ['unknown']);
+def method_Class_Inspector_loaded: Rule = rule(['method', 'Class::Inspector', 'loaded', 'installed'], ['minimum', '1'], ['result', 'Bool']);
+def method_Class_Inspector_methods: Rule = rule(['method', 'Class::Inspector', 'methods'], ['minimum', '1'], ['unknown']);
+def method_DBIx_Class_Storage_DBI_Cursor_storage: Rule = rule(['method', 'DBIx::Class::Storage::DBI::Cursor', 'storage'],
+    ['instance', 'DBIx::Class::Storage::DBI']);
+
+def guarded_field_DBIx_Class_ResultSourceHandle_schema: Rule = rule(['guarded_field', 'DBIx::Class::ResultSourceHandle', 'schema'],
+    ['instance', 'DBIx::Class::Schema']);
+
+def fields_DBI_st_Database: Rule = rule(['fields', 'DBI::st', 'Database'], ['values', 'DBI::db']);
+def fields_DBI_db_Driver: Rule = rule(['fields', 'DBI::db', 'Driver'], ['values', 'DBI::dr']);
+def fields_DBIx_Class_ResultSet_result_source: Rule = rule(['fields', 'DBIx::Class::ResultSet', 'result_source'],
+    ['values', 'DBIx::Class::ResultSource']);
+def fields_DBIx_Class_Row__result_source: Rule = rule(['fields', 'DBIx::Class::Row', '_result_source'], ['values', 'DBIx::Class::ResultSource']);
+
+def roles_DBD_st_DBI_st: Rule = rule(['roles', 'DBD::*::st', 'DBI::st']);
+def roles_DBD_dr_DBI_dr: Rule = rule(['roles', 'DBD::*::dr', 'DBI::dr']);
+def roles_DBD_db_DBI_db: Rule = rule(['roles', 'DBD::*::db', 'DBI::db']);
+
+def tags_DBI__sql_types: Rule = rule(['tags', 'DBI', ':sql_types'],
+    ['values', 'SQL_VARCHAR', 'SQL_INTEGER', 'SQL_CHAR', 'SQL_NUMERIC', 'SQL_DECIMAL', 'SQL_SMALLINT', 'SQL_BIGINT', 'SQL_DATE', 'SQL_TIME', 'SQL_TIMESTAMP', 'SQL_LONGVARCHAR', 'SQL_BINARY', 'SQL_VARBINARY', 'SQL_LONGVARBINARY', 'SQL_DOUBLE', 'SQL_FLOAT', 'SQL_REAL', 'SQL_TINYINT', 'SQL_BIT', 'SQL_TYPE_DATE', 'SQL_TYPE_TIME', 'SQL_TYPE_TIMESTAMP', 'SQL_WVARCHAR', 'SQL_WLONGVARCHAR', 'SQL_WCHAR', 'SQL_BLOB', 'SQL_CLOB', 'SQL_ALL_TYPES']);
+
+def defaults_DBIx_Class_Carp_carp: Rule = rule(['defaults', 'DBIx::Class::Carp', 'carp', 'carp_once', 'carp_unique']);

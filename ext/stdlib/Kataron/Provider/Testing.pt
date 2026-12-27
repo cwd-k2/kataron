@@ -1,0 +1,59 @@
+package Kataron::Provider::Testing;
+
+def function_Test2_API_context: Rule = rule(['function', 'Test2::API', 'context'], ['instance', 'Test2::API::Context']);
+def function_Test2_API_test2_stack: Rule = rule(['function', 'Test2::API', 'test2_stack'], ['instance', 'Test2::API::Stack']);
+def function_Test2_API_test2_ipc: Rule = rule(['function', 'Test2::API', 'test2_ipc'], ['instance', 'Test2::IPC']);
+def function_Test2_API_test2_context: Rule = rule(['function', 'Test2::API', 'test2_context', 'test2_get_context'],
+    ['instance', 'Test2::API::Context']);
+def function_Test2_Util_get_tid: Rule = rule(['function', 'Test2::Util', 'get_tid'], ['result', 'Int']);
+def function_Test2_Util_USE_THREADS: Rule = rule(['function', 'Test2::Util', 'USE_THREADS', 'USE_TIMES'], ['result', 'Bool']);
+def function_Test2_Util_try: Rule = rule(['function', 'Test2::Util', 'try'], ['result', 'Bool']);
+def function_Test2_Util_do_unlink: Rule = rule(['function', 'Test2::Util', 'do_unlink'], ['minimum', '1'], ['result', 'Bool']);
+def function_Test_More_is: Rule = rule(['function', 'Test::More', 'is', 'isnt', 'like', 'unlike'],
+    ['minimum', '2'],
+    ['result', 'Bool']);
+def function_Test_More_ok: Rule = rule(['function', 'Test::More', 'ok'], ['minimum', '1'], ['result', 'Bool']);
+def function_Test_More_pass: Rule = rule(['function', 'Test::More', 'pass', 'fail', 'diag', 'note'], ['result', 'Bool']);
+def function_Test_More_done_testing: Rule = rule(['function', 'Test::More', 'done_testing'], ['result', 'Void']);
+def function_Term_ANSIColor_color: Rule = rule(['function', 'Term::ANSIColor', 'color', 'colored'], ['result', 'Str']);
+
+def method_Test2_AsyncSubtest_hub: Rule = rule(['method', 'Test2::AsyncSubtest', 'hub'], ['instance', 'Test2::AsyncSubtest::Hub']);
+def method_Test2_API_InterceptResult_hub: Rule = rule(['method', 'Test2::API::InterceptResult', 'hub'],
+    ['instance', 'Test2::API::InterceptResult::Hub']);
+def method_Test2_Formatter_write: Rule = rule(['method', 'Test2::Formatter', 'write'], ['minimum', '1'], ['unknown']);
+def method_Test_Builder_new: Rule = rule(['method', 'Test::Builder', 'new', 'create'], ['receiver']);
+def method_Test_Builder_ctx: Rule = rule(['method', 'Test::Builder', 'ctx'], ['instance', 'Test2::API::Context']);
+def method_Test_Builder_hub: Rule = rule(['method', 'Test::Builder', 'hub'], ['instance', 'Test2::Hub']);
+def method_Test_Builder__ctx: Rule = rule(['method', 'Test::Builder', '_ctx'], ['instance', 'Test2::API::Context']);
+def method_Test_Builder_Module_builder: Rule = rule(['method', 'Test::Builder::Module', 'builder'], ['instance', 'Test::Builder']);
+def method_Test2_API_Context_hub: Rule = rule(['method', 'Test2::API::Context', 'hub'], ['instance', 'Test2::Hub']);
+def method_Test2_API_Context_trace: Rule = rule(['method', 'Test2::API::Context', 'trace'], ['instance', 'Test2::EventFacet::Trace']);
+def method_Test2_API_Context_stack: Rule = rule(['method', 'Test2::API::Context', 'stack'], ['instance', 'Test2::API::Stack']);
+def method_Test2_API_Context_snapshot: Rule = rule(['method', 'Test2::API::Context', 'snapshot'], ['receiver']);
+def method_Test2_API_Stack_top: Rule = rule(['method', 'Test2::API::Stack', 'top', 'new_hub', 'peek'], ['instance', 'Test2::Hub']);
+def method_Test2_API_Instance_stack: Rule = rule(['method', 'Test2::API::Instance', 'stack'], ['instance', 'Test2::API::Stack']);
+def method_Test2_API_Instance_ipc: Rule = rule(['method', 'Test2::API::Instance', 'ipc'], ['instance', 'Test2::IPC']);
+def method_Test2_Event_trace: Rule = rule(['method', 'Test2::Event', 'trace'], ['instance', 'Test2::EventFacet::Trace']);
+def method_Test2_Hub_parent: Rule = rule(['method', 'Test2::Hub', 'parent'], ['instance', 'Test2::Hub']);
+def method_Test2_Hub_format: Rule = rule(['method', 'Test2::Hub', 'format'], ['instance', 'Test2::Formatter']);
+def method_Test2_Hub_ipc: Rule = rule(['method', 'Test2::Hub', 'ipc'], ['instance', 'Test2::IPC']);
+def method_Test2_Util_HashBase_import: Rule = rule(['method', 'Test2::Util::HashBase', 'import'], ['result', 'Undef']);
+
+def parameters_Test2_Hub_send: Rule = rule(['parameters', 'Test2::Hub', 'send', 'process', 'format_event'],
+    ['values', '', 'Test2::Event']);
+def parameters_Test2_Formatter_TAP_write: Rule = rule(['parameters', 'Test2::Formatter::TAP', 'write', 'event_tap'],
+    ['values', '', 'Test2::Event']);
+
+def guarded_field_Test2_Hub__formatter: Rule = rule(['guarded_field', 'Test2::Hub', '_formatter'], ['instance', 'Test2::Formatter']);
+
+def fields_Test2_Util_Grabber_hub: Rule = rule(['fields', 'Test2::Util::Grabber', 'hub'], ['values', 'Test2::Hub']);
+def fields_Test2_AsyncSubtest_hub: Rule = rule(['fields', 'Test2::AsyncSubtest', 'hub'], ['values', 'Test2::AsyncSubtest::Hub']);
+def fields_Test2_AsyncSubtest_send_to: Rule = rule(['fields', 'Test2::AsyncSubtest', 'send_to'], ['values', 'Test2::Hub']);
+def fields_Test_Builder_Hub: Rule = rule(['fields', 'Test::Builder', 'Hub'], ['values', 'Test2::Hub']);
+def fields_Test_Builder_Stack: Rule = rule(['fields', 'Test::Builder', 'Stack'], ['values', 'Test2::API::Stack']);
+def fields_Test2_API_Context_hub: Rule = rule(['fields', 'Test2::API::Context', 'hub'], ['values', 'Test2::Hub']);
+def fields_Test2_API_Context_trace: Rule = rule(['fields', 'Test2::API::Context', 'trace'], ['values', 'Test2::EventFacet::Trace']);
+
+def injects_Test2_API_Instance_Test2_API_Instance: Rule = rule(['injects', 'Test2::API::Instance', 'Test2::API::Instance']);
+
+def defaults_Test_More_ok: Rule = rule(['defaults', 'Test::More', 'ok', 'is', 'isnt', 'like', 'unlike', 'pass', 'fail', 'diag', 'note', 'done_testing']);

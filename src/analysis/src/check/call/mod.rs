@@ -237,11 +237,9 @@ impl Check<'_> {
             {
                 let params = call.explicit(&args);
                 if spec.accepts_count(params.len()) {
-                    target.sig.ret = spec.value(
-                        plan.owner.as_deref(),
-                        params.len(),
-                        params.first().map(|p| p.1.clone()),
-                    );
+                    target.sig.ret = spec.value(plan.owner.as_deref(), params.len(), |i| {
+                        params.get(i).map(|p| p.1.clone())
+                    });
                 }
             }
         }

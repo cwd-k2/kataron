@@ -27,7 +27,7 @@ pub(crate) fn value(
     let mut c = Check {
         field_sites: Default::default(),
         layouts: &Default::default(),
-        catalog: kataron_models::catalog::Catalog::bundled(),
+        catalog: crate::stdlib::catalog::Catalog::bundled(),
         annotations: &annotations,
         constants: Default::default(),
         path: "",

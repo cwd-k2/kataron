@@ -10,7 +10,7 @@ pub(crate) enum ResultSource {
     Instance {
         optional: bool,
     },
-    Json(usize, &'static str),
+    Json(usize, &'static str, Box<json::JsonTypes>),
     Method(usize),
     Compute(Application),
 }
@@ -87,7 +87,9 @@ impl Contract {
             ["instance", mode @ ("required" | "optional")] => ResultSource::Instance {
                 optional: *mode == "optional",
             },
-            ["json_shape", i, message] => ResultSource::Json(index(i)?, message),
+            ["json_shape", i, message, types @ ..] => {
+                ResultSource::Json(index(i)?, message, Box::new(json::JsonTypes::link(types)?))
+            }
             ["method_reference", i] => ResultSource::Method(index(i)?),
             _ => return Err(format!("invalid API operation {words:?}")),
         };

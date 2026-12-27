@@ -44,7 +44,9 @@ def components: Rule = rule(['input_label', 'path component', 'path_join', 'path
 def position: Rule = rule(['input_label', 'seek position', 'reposition']);
 def document: Rule = rule(['input_label', 'JSON input', 'decode_json']);
 
-def decoder: Rule = rule(['model', 'decode_json'], ['json_shape', '1', 'JSON input has no statically known shape']);
+# JSON scalar projections are ordered by null, boolean, integer, number and string.
+def decoder: Rule = rule(['model', 'decode_json'], ['json_shape', '1', 'JSON input has no statically known shape',
+    'Undef', 'Bool', 'Int', 'Num', 'Str']);
 def codec_instance: Rule = rule(['model', 'new_codec'], ['instance', 'required']);
 def file_instance: Rule = rule(['model', 'new_file'], ['instance', 'optional']);
 def combine: Rule = rule(['model', 'path_join'], ['result', 'Kataron::Perl::Scalar::nonempty_result', 'arity', 'result']);

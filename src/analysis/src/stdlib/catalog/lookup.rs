@@ -77,8 +77,10 @@ mod tests {
     use super::*;
     #[test]
     fn queries_are_local_to_the_loaded_catalog() {
-        let custom: Catalog =
-            serde_json::from_str(r#"{"topic_blocks":{"Search::find":"selected"}}"#).unwrap();
+        let custom = link::catalog(&[
+            "package Demo; def search: Rule = rule(['topic_blocks','selected','Search::find']);",
+        ])
+        .unwrap();
         assert!(matches!(
             custom.topic_block("Search::find"),
             Some(TopicBlock::Selected)

@@ -186,7 +186,7 @@ impl Check<'_> {
         let Some(f) = self.hierarchy.resolve(&self.idx, class, method) else {
             let spec = api?;
             return Some(Value {
-                ty: spec.value(Some(class), argc, op.arguments.first().map(|k| k.ty())),
+                ty: spec.value(Some(class), argc, |i| op.arguments.get(i).map(|k| k.ty())),
                 class: spec.class(class),
             });
         };
@@ -236,7 +236,7 @@ impl Check<'_> {
         {
             result.class = result.class.or_else(|| spec.class(class));
             if result.ty == Unknown {
-                result.ty = spec.value(Some(class), argc, op.arguments.first().map(|k| k.ty()));
+                result.ty = spec.value(Some(class), argc, |i| op.arguments.get(i).map(|k| k.ty()));
             }
         }
         Some(result)

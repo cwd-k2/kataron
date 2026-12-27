@@ -4,7 +4,7 @@
 use super::*;
 use index::Instance;
 mod callbacks;
-use kataron_models::catalog;
+use crate::stdlib::catalog;
 mod fields;
 pub(super) use catalog::Contract;
 use catalog::Outcome;
@@ -95,11 +95,13 @@ impl Check<'_> {
             return None;
         }
         self.unknown_effect();
-        if spec.throws() {
-            self.observe(site, "throw", &Effects::label("Exn"));
+        if let Outcome::Raise(row) = &spec.result {
+            self.observe(site, "throw", row);
             return Some(Never);
         }
-        Some(spec.value(dispatch, params.len(), params.first().map(|p| p.1.clone())))
+        Some(spec.value(dispatch, params.len(), |i| {
+            params.get(i).map(|p| p.1.clone())
+        }))
     }
 }
 

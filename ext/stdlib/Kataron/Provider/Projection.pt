@@ -1,0 +1,6 @@
+package Kataron::Provider::Projection;
+our @EXPORT_OK = qw(getter);
+
+def getter($arity: Int, $fallback: Type): Type {
+    if ($arity == 0) { Str | Undef } else { $fallback }
+}

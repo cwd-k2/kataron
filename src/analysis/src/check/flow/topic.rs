@@ -3,7 +3,7 @@
 //! Evaluate the list once, before binding the topic. Join with the path
 //! where no callback ran, without losing the identity of an outer topic.
 use super::*;
-use kataron_models::catalog::TopicBlock;
+use crate::stdlib::catalog::TopicBlock;
 
 impl Check<'_> {
     pub(in crate::check) fn topic_callback(

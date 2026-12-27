@@ -36,7 +36,6 @@ flowchart TD
     A --> M[kataron-models]
     A --> Y[kataron-types]
     A --> G[kataron-logic]
-    M --> Y
     Y --> G
 ```
 
@@ -48,7 +47,7 @@ flowchart TD
 | `kataron-editor` | `src/editor/` | Byte-based hover, signatures, hints, completion, references, rename and highlighting |
 | `kataron-emit` | `src/emit/` | Portable and native Perl lowering, generator templates and runtime proof encoding |
 | `kataron` | `src/analysis/` | In-memory indexing, inference, checking, proof obligations and incremental invalidation |
-| `kataron-models` | `src/models/` | Typed call contracts, model vocabulary, class providers and bundled data loading |
+| `kataron-models` | `src/models/` | Bundled static library sources and class provider data |
 | `kataron-syntax` | `src/syntax/` | Documents, parser recovery, lexical captures, formatting and byte ranges |
 | `kataron-types` | `src/types/` | Type algebra, structural inclusion and effect evidence |
 | `kataron-logic` | `src/logic/` | Terms, clause evaluation and certificate replay |
@@ -136,7 +135,7 @@ flowchart TD
     I --> J
 ```
 
-The optional `ext/lib/` collection follows the same discovery rules as other `.pt` files. Only `kataron-models` embeds the manifests under `ext/models/`. They describe call defaults, special behavior, callbacks, projections and literal class builders. Analysis applies these facts to concrete expressions and gives explicit source signatures precedence. Model data cannot supply runtime proofs.
+The optional `ext/lib/` collection follows the same discovery rules as other `.pt` files. The models crate embeds the static sources. The analysis crate links `Kataron/Provider/*.pt` to return types, callback positions, imports, dispatch and postconditions. Analysis applies these facts to concrete expressions and gives explicit source signatures precedence. Model data cannot supply runtime proofs.
 
 ## Module ownership
 

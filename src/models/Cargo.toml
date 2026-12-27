@@ -11,6 +11,5 @@ description = "Bundled API facts and declaration providers"
 workspace = true
 
 [dependencies]
-kataron-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true

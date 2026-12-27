@@ -59,7 +59,7 @@ impl Check<'_> {
                 .flow
                 .facts
                 .fields
-                .insert(id, spec.value(Some(&owner), 0, None));
+                .insert(id, spec.value(Some(&owner), 0, |_| None));
         }
     }
     // A class predicate can establish presence of a backing field. Do
@@ -96,7 +96,7 @@ impl Check<'_> {
                 .flow
                 .facts
                 .fields
-                .insert((id, key.clone()), spec.value(Some(&owner), 0, None));
+                .insert((id, key.clone()), spec.value(Some(&owner), 0, |_| None));
         }
     }
     pub(in crate::check::call) fn interface_field(

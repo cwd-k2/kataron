@@ -41,6 +41,6 @@ For the editor, add the absolute path of `ext/lib` to `PERL5LIB` before starting
 
 ## Bundled models
 
-`models/` contains JSON consumed at build time by [kataron-models](../src/models/). These files describe default imports, value-dependent behavior, callbacks, projections and generated accessors. They are active without an include path. Keep public, version-specific signatures in `lib/` or alongside their source.
+`stdlib/Kataron/Provider/` supplies imports, returns, callback inputs and method projections as literal Kataron rules. The models crate embeds these sources. Analysis resolves their types and function references before use. Keep public, version-specific signatures in `lib/` or alongside their source.
 
 Use [project rules](../docs/rules/providers.md) for local inference or proof facts. See the [architecture](../docs/development/architecture.md) for the boundary between model interpretation and checking.

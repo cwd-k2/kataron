@@ -21,7 +21,7 @@ pub(crate) fn file(
     let mut c = Check {
         field_sites: Default::default(),
         layouts: &scope.layouts,
-        catalog: kataron_models::catalog::Catalog::bundled(),
+        catalog: crate::stdlib::catalog::Catalog::bundled(),
         annotations: &scope.explicit.annotations,
         path,
         program,

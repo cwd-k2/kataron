@@ -30,6 +30,23 @@ pub(crate) struct Application<I = Observation> {
     inputs: Vec<I>,
 }
 impl Application {
+    pub(crate) fn apply_types(
+        &self,
+        arity: usize,
+        result: &Ty,
+        mut arg: impl FnMut(usize) -> Option<Ty>,
+    ) -> Result<Ty, String> {
+        self.try_run(|obs| {
+            Some(match obs {
+                Observation::Arity => Value::Int(isize::try_from(arity).ok()),
+                Observation::Result => Value::Type(result.clone()),
+                Observation::Argument(i) => Value::Type(arg(i)?),
+            })
+        })
+        .ok_or("unavailable argument")?
+        .and_then(Value::ty)
+    }
+
     pub(super) fn link(
         name: &str,
         args: &[&str],

@@ -100,7 +100,10 @@ pub(crate) fn interface_result(s: &str) -> Parse<Ty> {
     let mut p = parser(s, &names, &[]);
     let t = p.interface_result()?;
     p.end()?;
-    proven(input(t)?, &p.obligations)
+    if matches!(t, Storage(_)) {
+        return Err("container result requires a reference".into());
+    }
+    proven(t, &p.obligations)
 }
 
 fn proven(ty: Ty, req: &[Judgment]) -> Parse<Ty> {

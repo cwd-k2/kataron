@@ -43,8 +43,10 @@ impl Check<'_> {
             .inputs
             .iter()
             .map(|param| match param {
-                Input::Value(spec) => spec.value(owner, 0, None),
-                Input::Code { returns } => Ty::open_code_returning(returns.value(owner, 0, None)),
+                Input::Value(spec) => spec.value(owner, 0, |_| None),
+                Input::Code { returns } => {
+                    Ty::open_code_returning(returns.value(owner, 0, |_| None))
+                }
             })
             .collect();
         self.body.callback.inputs.insert(node.span().start, inputs);

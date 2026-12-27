@@ -1,0 +1,211 @@
+package Kataron::Provider::Core;
+
+def function_UNIVERSAL_isa: Rule = rule(['function', 'UNIVERSAL', 'isa', 'DOES'], ['minimum', '2'], ['result', 'Bool']);
+def function_UNIVERSAL_can: Rule = rule(['function', 'UNIVERSAL', 'can'],
+    ['minimum', '2'],
+    ['project', 'Kataron::Perl::Scalar::current_code']);
+def function_POSIX_floor: Rule = rule(['function', 'POSIX', 'floor', 'ceil'], ['minimum', '1'], ['result', 'Num']);
+def function_POSIX_strftime: Rule = rule(['function', 'POSIX', 'strftime'], ['minimum', '2'], ['result', 'Str']);
+def function_POSIX_fmod: Rule = rule(['function', 'POSIX', 'fmod'], ['minimum', '2'], ['result', 'Num']);
+def function_POSIX_setlocale: Rule = rule(['function', 'POSIX', 'setlocale'], ['result', 'Str | Undef']);
+def function_POSIX_WIFEXITED: Rule = rule(['function', 'POSIX', 'WIFEXITED', 'WIFSIGNALED', 'WIFSTOPPED'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_POSIX_WEXITSTATUS: Rule = rule(['function', 'POSIX', 'WEXITSTATUS', 'WTERMSIG', 'WSTOPSIG'],
+    ['minimum', '1'],
+    ['result', 'Int']);
+def function_Time_Local_timegm: Rule = rule(['function', 'Time::Local', 'timegm', 'timelocal', 'timegm_modern', 'timelocal_modern'],
+    ['minimum', '6'],
+    ['result', 'Int']);
+def function_Time_HiRes_time: Rule = rule(['function', 'Time::HiRes', 'time', 'clock_gettime'], ['result', 'Num']);
+def function_Time_HiRes_sleep: Rule = rule(['function', 'Time::HiRes', 'sleep', 'usleep', 'alarm'], ['result', 'Num']);
+def function_Time_HiRes_tv_interval: Rule = rule(['function', 'Time::HiRes', 'tv_interval'], ['minimum', '1'], ['result', 'Num']);
+def function_overload_StrVal: Rule = rule(['function', 'overload', 'StrVal'], ['minimum', '1'], ['result', 'Str']);
+def function_overload_Overloaded: Rule = rule(['function', 'overload', 'Overloaded'], ['minimum', '1'], ['result', 'Bool']);
+def function_overload_Method: Rule = rule(['function', 'overload', 'Method'],
+    ['minimum', '2'],
+    ['project', 'Kataron::Perl::Scalar::current_code']);
+def function_Params_Util__SCALAR0: Rule = rule(['function', 'Params::Util', '_SCALAR0', '_ARRAY0', '_STRING', '_HASH0', '_CODE', '_ARRAY', '_HASH', '_SCALAR', '_OBJECT'],
+    ['minimum', '1'],
+    ['project', 'Kataron::Meta::Type::nullable', 'type:1']);
+def function_Params_Util__INSTANCE: Rule = rule(['function', 'Params::Util', '_INSTANCE'],
+    ['minimum', '2'],
+    ['project', 'Kataron::Meta::Type::nullable', 'type:1']);
+def function_Sub_Quote_quote_sub: Rule = rule(['function', 'Sub::Quote', 'quote_sub'],
+    ['minimum', '1'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def function_Sub_Quote_quotify: Rule = rule(['function', 'Sub::Quote', 'quotify', 'sanitize_identifier'],
+    ['minimum', '1'],
+    ['result', 'Str']);
+def function_Sub_Quote_quoted_from_sub: Rule = rule(['function', 'Sub::Quote', 'quoted_from_sub'], ['minimum', '1'], ['unknown']);
+def function_Scalar_Util_dualvar: Rule = rule(['function', 'Scalar::Util', 'dualvar'], ['minimum', '2'], ['unknown']);
+def function_Scalar_Util_isdual: Rule = rule(['function', 'Scalar::Util', 'isdual'], ['minimum', '1'], ['result', 'Bool']);
+def function_Scalar_Util_tainted: Rule = rule(['function', 'Scalar::Util', 'tainted'], ['minimum', '1'], ['result', 'Bool']);
+def function_Scalar_Util_isweak: Rule = rule(['function', 'Scalar::Util', 'isweak', 'readonly'], ['minimum', '1'], ['result', 'Bool']);
+def function_Scalar_Util_openhandle: Rule = rule(['function', 'Scalar::Util', 'openhandle'],
+    ['minimum', '1'],
+    ['project', 'Kataron::Meta::Type::nullable', 'type:1']);
+def function_Carp_longmess: Rule = rule(['function', 'Carp', 'longmess', 'shortmess'], ['result', 'Str']);
+def function_Digest_MD5_md5: Rule = rule(['function', 'Digest::MD5', 'md5', 'md5_hex', 'md5_base64'], ['result', 'Str']);
+def function_MIME_Base64_encode_base64: Rule = rule(['function', 'MIME::Base64', 'encode_base64', 'decode_base64'],
+    ['minimum', '1'],
+    ['result', 'Str']);
+def function_Data_Dumper_Dumper: Rule = rule(['function', 'Data::Dumper', 'Dumper'], ['result', 'Str']);
+def function_Storable_freeze: Rule = rule(['function', 'Storable', 'freeze', 'nfreeze'], ['minimum', '1'], ['result', 'Str']);
+def function_Storable_dclone: Rule = rule(['function', 'Storable', 'dclone'], ['minimum', '1'], ['unknown']);
+def function_HTTP_Status_RC_OK: Rule = rule(['function', 'HTTP::Status', 'RC_OK', 'RC_NOT_FOUND', 'RC_BAD_REQUEST', 'RC_INTERNAL_SERVER_ERROR', 'RC_NOT_IMPLEMENTED', 'RC_FORBIDDEN', 'RC_UNAUTHORIZED', 'RC_FOUND', 'RC_MOVED_PERMANENTLY', 'RC_REQUEST_TIMEOUT', 'RC_NOT_MODIFIED', 'RC_SERVICE_UNAVAILABLE', 'RC_BAD_GATEWAY', 'RC_REQUEST_ENTITY_TOO_LARGE', 'RC_METHOD_NOT_ALLOWED', 'RC_NO_CONTENT'],
+    ['result', 'Int']);
+def function_HTTP_Status_status_message: Rule = rule(['function', 'HTTP::Status', 'status_message'], ['minimum', '1'], ['result', 'Str | Undef']);
+def function_HTTP_Status_is_error: Rule = rule(['function', 'HTTP::Status', 'is_error', 'is_success', 'is_redirect', 'is_client_error', 'is_server_error'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_HTTP_Date_time2str: Rule = rule(['function', 'HTTP::Date', 'time2str'], ['result', 'Str']);
+def function_HTTP_Date_str2time: Rule = rule(['function', 'HTTP::Date', 'str2time'], ['minimum', '1'], ['result', 'Int | Undef']);
+def function_File_Basename_basename: Rule = rule(['function', 'File::Basename', 'basename', 'dirname'], ['minimum', '1'], ['result', 'Str']);
+def function_File_Basename_fileparse: Rule = rule(['function', 'File::Basename', 'fileparse'], ['minimum', '1'], ['unknown']);
+def function_Cwd_abs_path: Rule = rule(['function', 'Cwd', 'abs_path', 'getcwd', 'cwd'], ['result', 'Str | Undef']);
+def function_utf8_encode: Rule = rule(['function', 'utf8', 'encode', 'upgrade'], ['minimum', '1'], ['unknown']);
+def function_utf8_decode: Rule = rule(['function', 'utf8', 'decode', 'downgrade'], ['minimum', '1'], ['result', 'Bool']);
+def function_B_svref_2object: Rule = rule(['function', 'B', 'svref_2object'], ['minimum', '1'], ['instance', 'B::OBJECT']);
+def function_List_Util_any: Rule = rule(['function', 'List::Util', 'any', 'all', 'none', 'notall'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_List_MoreUtils_firstidx: Rule = rule(['function', 'List::MoreUtils', 'firstidx'], ['minimum', '1'], ['result', 'Int']);
+def function_Sub_Util_set_subname: Rule = rule(['function', 'Sub::Util', 'set_subname', 'set_prototype'],
+    ['minimum', '2'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+def function_Sub_Util_subname: Rule = rule(['function', 'Sub::Util', 'subname'], ['minimum', '1'], ['result', 'Str']);
+def function_XSLoader_load: Rule = rule(['function', 'XSLoader', 'load'], ['result', 'Undef']);
+def function_Try_Tiny_try: Rule = rule(['function', 'Try::Tiny', 'try', 'catch', 'finally'], ['unknown']);
+def function_Fcntl_SEEK_SET: Rule = rule(['function', 'Fcntl', 'SEEK_SET', 'SEEK_CUR', 'SEEK_END', 'O_CREAT', 'O_RDWR', 'O_RDONLY', 'O_WRONLY', 'O_EXCL', 'O_TRUNC', 'O_APPEND', 'LOCK_EX', 'LOCK_SH', 'LOCK_UN'],
+    ['result', 'Int']);
+def function_re_is_regexp: Rule = rule(['function', 're', 'is_regexp'], ['minimum', '1'], ['result', 'Bool']);
+def function_threads_shared_share: Rule = rule(['function', 'threads::shared', 'share'], ['minimum', '1'], ['unknown']);
+def function_URI_Escape_uri_unescape: Rule = rule(['function', 'URI::Escape', 'uri_unescape', 'uri_escape', 'uri_escape_utf8'],
+    ['minimum', '1'],
+    ['result', 'Str']);
+def function_Term_ANSIColor_red: Rule = rule(['function', 'Term::ANSIColor', 'red', 'green', 'yellow', 'blue', 'cyan', 'magenta', 'white', 'bold'],
+    ['result', 'Str']);
+def function_Term_ANSIColor_colorstrip: Rule = rule(['function', 'Term::ANSIColor', 'colorstrip'], ['result', 'Str']);
+def function_Term_ANSIColor_RED: Rule = rule(['function', 'Term::ANSIColor', 'RED', 'GREEN', 'YELLOW', 'BLUE', 'MAGENTA', 'CYAN', 'WHITE', 'RESET', 'BOLD'],
+    ['result', 'Str']);
+def function_Symbol_gensym: Rule = rule(['function', 'Symbol', 'gensym'], ['unknown']);
+def function_Module_Load_load: Rule = rule(['function', 'Module::Load', 'load'], ['minimum', '1'], ['result', 'Undef']);
+def function_Encode_encode: Rule = rule(['function', 'Encode', 'encode', 'decode', 'encode_utf8', 'decode_utf8'],
+    ['minimum', '1'],
+    ['result', 'Str']);
+def function_Crypt_Misc_decode_b64: Rule = rule(['function', 'Crypt::Misc', 'decode_b64', 'encode_b64'], ['minimum', '1'], ['result', 'Str']);
+def function_Socket_IPPROTO_TCP: Rule = rule(['function', 'Socket', 'IPPROTO_TCP', 'SOL_SOCKET', 'SO_REUSEADDR', 'SO_ERROR', 'TCP_NODELAY', 'SOCK_STREAM', 'AF_INET', 'AF_INET6', 'SOCK_DGRAM'],
+    ['result', 'Int']);
+def function_IO_Poll_POLLIN: Rule = rule(['function', 'IO::Poll', 'POLLIN', 'POLLPRI', 'POLLOUT', 'POLLERR', 'POLLHUP', 'POLLNVAL'],
+    ['result', 'Int']);
+def function_Clone_clone: Rule = rule(['function', 'Clone', 'clone'], ['minimum', '1'], ['unknown']);
+def function_Context_Preserve_preserve_context: Rule = rule(['function', 'Context::Preserve', 'preserve_context'], ['unknown']);
+def function_builtin_is_bool: Rule = rule(['function', 'builtin', 'is_bool', 'is_weak', 'created_as_number', 'created_as_string'],
+    ['minimum', '1'],
+    ['result', 'Bool']);
+def function_builtin_true: Rule = rule(['function', 'builtin', 'true', 'false'], ['result', 'Bool']);
+def function_builtin_stringify: Rule = rule(['function', 'builtin', 'stringify'], ['minimum', '1'], ['result', 'Str']);
+def function_mro_get_linear_isa: Rule = rule(['function', 'mro', 'get_linear_isa'], ['minimum', '1'], ['unknown']);
+def function_mro_get_mro: Rule = rule(['function', 'mro', 'get_mro'], ['minimum', '1'], ['result', 'Str']);
+def function_Sub_Name_subname: Rule = rule(['function', 'Sub::Name', 'subname'],
+    ['minimum', '2'],
+    ['project', 'Kataron::Meta::Type::open_code']);
+
+def method_Badger_Exception_type: Rule = rule(['method', 'Badger::Exception', 'type'], ['result', 'Str']);
+def method_Badger_Exception_info: Rule = rule(['method', 'Badger::Exception', 'info'], ['unknown']);
+def method_PPI_Element_parent: Rule = rule(['method', 'PPI::Element', 'parent', 'sprevious_sibling', 'snext_sibling', 'next_sibling', 'previous_sibling'],
+    ['instance', 'PPI::Element']);
+def method_PPI_Element_document: Rule = rule(['method', 'PPI::Element', 'document'], ['instance', 'PPI::Document']);
+def method_PPI_Node_child: Rule = rule(['method', 'PPI::Node', 'child', 'schild', 'first_element', 'last_element'],
+    ['instance', 'PPI::Element']);
+def method_PPI_Token_set_class: Rule = rule(['method', 'PPI::Token', 'set_class'], ['instance', 'PPI::Token']);
+def method_PPI_Tokenizer_get_token: Rule = rule(['method', 'PPI::Tokenizer', 'get_token'], ['instance', 'PPI::Token']);
+def method_PPI_Tokenizer__finalize_token: Rule = rule(['method', 'PPI::Tokenizer', '_finalize_token'], ['instance', 'PPI::Token']);
+def method_Template_Context_stash: Rule = rule(['method', 'Template::Context', 'stash'], ['instance', 'Template::Stash']);
+def method_Template_Context_template: Rule = rule(['method', 'Template::Context', 'template'], ['instance', 'Template::Document']);
+def method_Template_Parser_factory: Rule = rule(['method', 'Template::Parser', 'factory'], ['instance', 'Template::Directive']);
+def method_Data_Dumper_new: Rule = rule(['method', 'Data::Dumper', 'new', 'Indent', 'Sortkeys', 'Terse', 'Purity', 'Deepcopy', 'Useqq'],
+    ['receiver']);
+def method_Data_Dumper_Dump: Rule = rule(['method', 'Data::Dumper', 'Dump'], ['result', 'Str']);
+def method_IO_Handle_new: Rule = rule(['method', 'IO::Handle', 'new'], ['receiver']);
+def method_IO_Handle_autoflush: Rule = rule(['method', 'IO::Handle', 'autoflush', 'close', 'flush'], ['result', 'Bool']);
+def method_IO_Handle_fileno: Rule = rule(['method', 'IO::Handle', 'fileno', 'syswrite', 'sysread'], ['result', 'Int | Undef']);
+def method_IO_Handle_getline: Rule = rule(['method', 'IO::Handle', 'getline'], ['result', 'Str | Undef']);
+def method_IO_File_new: Rule = rule(['method', 'IO::File', 'new', 'new_tmpfile'], ['receiver']);
+def method_B_OBJECT_FLAGS: Rule = rule(['method', 'B::OBJECT', 'FLAGS', 'REFCNT'], ['result', 'Int']);
+def method_B_GV_NAME: Rule = rule(['method', 'B::GV', 'NAME', 'FILE'], ['result', 'Str']);
+def method_B_GV_LINE: Rule = rule(['method', 'B::GV', 'LINE'], ['result', 'Int']);
+def method_Net_FTP_new: Rule = rule(['method', 'Net::FTP', 'new'], ['receiver']);
+def method_Net_FTP_code: Rule = rule(['method', 'Net::FTP', 'code'], ['result', 'Int']);
+def method_Net_FTP_message: Rule = rule(['method', 'Net::FTP', 'message'], ['result', 'Str']);
+def method_Net_FTP_login: Rule = rule(['method', 'Net::FTP', 'login', 'cwd', 'binary', 'ascii', 'supported', 'restart', 'quit'],
+    ['result', 'Bool']);
+def method_Net_FTP_get: Rule = rule(['method', 'Net::FTP', 'get', 'put', 'retr', 'list', 'size', 'mdtm'], ['unknown']);
+def method_IO_Socket_new: Rule = rule(['method', 'IO::Socket', 'new'], ['receiver']);
+def method_IO_Socket_connected: Rule = rule(['method', 'IO::Socket', 'connected', 'blocking'], ['result', 'Bool']);
+def method_IO_Socket_peerhost: Rule = rule(['method', 'IO::Socket', 'peerhost', 'sockhost'], ['result', 'Str | Undef']);
+def method_IO_Socket_peerport: Rule = rule(['method', 'IO::Socket', 'peerport', 'sockport'], ['result', 'Int | Undef']);
+def method_IO_Poll_new: Rule = rule(['method', 'IO::Poll', 'new'], ['receiver']);
+def method_IO_Poll_mask: Rule = rule(['method', 'IO::Poll', 'mask', 'poll', 'events'], ['result', 'Int']);
+def method_IO_Poll_remove: Rule = rule(['method', 'IO::Poll', 'remove'], ['unknown']);
+def method_File_Temp_new: Rule = rule(['method', 'File::Temp', 'new', 'newdir'], ['receiver']);
+def method_File_Temp_filename: Rule = rule(['method', 'File::Temp', 'filename', 'dirname'], ['result', 'Str']);
+def method_DateTime_Format_Strptime_new: Rule = rule(['method', 'DateTime::Format::Strptime', 'new'], ['receiver']);
+def method_DateTime_Format_Strptime_parse_datetime: Rule = rule(['method', 'DateTime::Format::Strptime', 'parse_datetime'],
+    ['minimum', '1'],
+    ['instance', 'DateTime']);
+def method_DateTime_Format_Strptime_format_datetime: Rule = rule(['method', 'DateTime::Format::Strptime', 'format_datetime'],
+    ['minimum', '1'],
+    ['result', 'Str']);
+def method_SQL_Translator_new: Rule = rule(['method', 'SQL::Translator', 'new'], ['receiver']);
+def method_SQL_Translator_schema: Rule = rule(['method', 'SQL::Translator', 'schema'], ['instance', 'SQL::Translator::Schema']);
+def method_SQL_Translator_translate: Rule = rule(['method', 'SQL::Translator', 'translate'], ['unknown']);
+def method_IO_Select_new: Rule = rule(['method', 'IO::Select', 'new'], ['receiver']);
+def method_IO_Select_add: Rule = rule(['method', 'IO::Select', 'add', 'remove', 'can_read', 'can_write'], ['unknown']);
+def method_IO_Dir_new: Rule = rule(['method', 'IO::Dir', 'new'], ['receiver']);
+def method_IO_Dir_read: Rule = rule(['method', 'IO::Dir', 'read'], ['result', 'Context<Str | Undef, Array<Str>>']);
+def method_IO_Dir_close: Rule = rule(['method', 'IO::Dir', 'close'], ['result', 'Bool']);
+def method_POSIX_SigSet_new: Rule = rule(['method', 'POSIX::SigSet', 'new'], ['receiver']);
+def method_Scope_Guard_new: Rule = rule(['method', 'Scope::Guard', 'new'], ['receiver']);
+def method_Scope_Guard_dismiss: Rule = rule(['method', 'Scope::Guard', 'dismiss'], ['unknown']);
+def method_Email_MessageID_new: Rule = rule(['method', 'Email::MessageID', 'new'], ['receiver']);
+def method_Email_MessageID_as_string: Rule = rule(['method', 'Email::MessageID', 'as_string'], ['result', 'Str']);
+def method_Cpanel_JSON_XS_new: Rule = rule(['method', 'Cpanel::JSON::XS', 'new', 'canonical', 'ascii', 'utf8', 'allow_nonref'],
+    ['receiver']);
+def method_Cpanel_JSON_XS_encode: Rule = rule(['method', 'Cpanel::JSON::XS', 'encode'], ['minimum', '1'], ['result', 'Str']);
+def method_Cpanel_JSON_XS_decode: Rule = rule(['method', 'Cpanel::JSON::XS', 'decode'], ['minimum', '1'], ['unknown']);
+def method_HTTP_Headers_Fast_new: Rule = rule(['method', 'HTTP::Headers::Fast', 'new', 'clone'], ['receiver']);
+def method_HTTP_Headers_Fast_header: Rule = rule(['method', 'HTTP::Headers::Fast', 'header', 'content_type'], ['result', 'Str | Undef']);
+def method_HTTP_Headers_Fast_push_header: Rule = rule(['method', 'HTTP::Headers::Fast', 'push_header', 'remove_header'],
+    ['minimum', '1'],
+    ['unknown']);
+def method_Class_Method_Modifiers_install_modifier: Rule = rule(['method', 'Class::Method::Modifiers', 'install_modifier'], ['result', 'Undef']);
+
+def parameters_PPI_Token___TOKENIZER__on_char: Rule = rule(['parameters', 'PPI::Token', '__TOKENIZER__on_char', '__TOKENIZER__on_line_start', '__TOKENIZER__on_line_end', '__TOKENIZER__commit', '__TOKENIZER__scan_for_end', '__TOKENIZER__is_an_attribute'],
+    ['values', '', 'PPI::Tokenizer']);
+def parameters_PPI_Structure___LEXER__closes: Rule = rule(['parameters', 'PPI::Structure', '__LEXER__closes'], ['values', '', 'PPI::Token']);
+def parameters_Template_Document_process: Rule = rule(['parameters', 'Template::Document', 'process'], ['values', '', 'Template::Context']);
+
+def fields_PPI_Tokenizer_class: Rule = rule(['fields', 'PPI::Tokenizer', 'class'], ['values', 'PPI::Token']);
+def fields_PPI_Tokenizer_token: Rule = rule(['fields', 'PPI::Tokenizer', 'token'], ['values', 'PPI::Token']);
+
+def tags_Term_ANSIColor__constants: Rule = rule(['tags', 'Term::ANSIColor', ':constants'],
+    ['values', 'RED', 'GREEN', 'YELLOW', 'BLUE', 'MAGENTA', 'CYAN', 'WHITE', 'RESET', 'BOLD']);
+
+def defaults_Locale_TextDomain: Rule = rule(['defaults', 'Locale::TextDomain', '__', '__x']);
+def defaults_Carp_carp: Rule = rule(['defaults', 'Carp', 'carp', 'croak', 'confess']);
+def defaults_Getopt_Long_GetOptions: Rule = rule(['defaults', 'Getopt::Long', 'GetOptions']);
+def defaults_JSON_PP_encode_json: Rule = rule(['defaults', 'JSON::PP', 'encode_json', 'decode_json']);
+def defaults_File_Spec_Functions_canonpath: Rule = rule(['defaults', 'File::Spec::Functions', 'canonpath', 'catdir', 'catfile', 'curdir', 'rootdir', 'updir', 'no_upwards', 'file_name_is_absolute', 'path']);
+def defaults_DateTime_Types_t: Rule = rule(['defaults', 'DateTime::Types', 't']);
+def defaults_Data_Dumper_Dumper: Rule = rule(['defaults', 'Data::Dumper', 'Dumper']);
+def defaults_File_Basename_basename: Rule = rule(['defaults', 'File::Basename', 'basename', 'dirname']);
+def defaults_Try_Tiny_try: Rule = rule(['defaults', 'Try::Tiny', 'try', 'catch', 'finally']);
+def defaults_Symbol_gensym: Rule = rule(['defaults', 'Symbol', 'gensym']);
+
+def topic_blocks_selected_List_Util_first: Rule = rule(['topic_blocks', 'selected', 'List::Util::first']);
+def topic_blocks_predicate_List_Util_any: Rule = rule(['topic_blocks', 'predicate', 'List::Util::any', 'List::Util::all', 'List::Util::none', 'List::Util::notall']);
+
+def scalar_inputs_unary_JSON_PP_encode_json: Rule = rule(['scalar_inputs', 'unary', 'JSON::PP::encode_json', 'Locale::TextDomain::__']);
+def scalar_inputs_first_JSON_PP_decode_json: Rule = rule(['scalar_inputs', 'first', 'JSON::PP::decode_json', 'Locale::TextDomain::__x']);

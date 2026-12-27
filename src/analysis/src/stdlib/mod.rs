@@ -1,10 +1,12 @@
 //! Lower the embedded .pt files once, with the same parser and type algebra
 //! as project interfaces. No Perl interpreter, filesystem or project scope.
 pub(crate) mod api;
+pub(crate) mod catalog;
 pub(crate) mod environment;
+mod json;
 pub(crate) mod layout;
 mod projection;
-pub(crate) use projection::{Change, Observation};
+pub(crate) use projection::Change;
 mod rules;
 #[cfg(test)]
 mod tests;

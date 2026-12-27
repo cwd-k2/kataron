@@ -559,7 +559,7 @@ flowchart TD
     J --> I
 ```
 
-`ext/lib/results.pt` · `ext/lib/Result/Ok.pt` · `ext/lib/Result/Err.pt` · `perl/lib/Kataron/Provider/Objects.pm` · `src/analysis/src/index/interfaces.rs` · `src/analysis/src/rules/project.rs` · `src/models/src/catalog.rs`
+`ext/lib/results.pt` · `ext/lib/Result/Ok.pt` · `ext/lib/Result/Err.pt` · `perl/lib/Kataron/Provider/Objects.pm` · `src/analysis/src/index/interfaces.rs` · `src/analysis/src/rules/project.rs` · `src/analysis/src/stdlib/catalog.rs`
 
 ## 18 · Evidence and replay
 

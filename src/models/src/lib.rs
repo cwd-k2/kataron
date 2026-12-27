@@ -1,5 +1,5 @@
 //! Bundled Perl API and declaration models. No source, inference or I/O state.
-pub mod catalog;
+
 pub mod providers;
 
 /// Source only. The analysis crate owns the ordinary Kataron frontend.
@@ -21,7 +21,15 @@ pub const ENVIRONMENT: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Env
 pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pt");
 pub const API_SIGNATURES: &str = include_str!("../../../ext/stdlib/Kataron/Provider/Signatures.pt");
 pub const API_BINDINGS: &str = include_str!("../../../ext/stdlib/Kataron/Provider/Bindings.pt");
+pub const CATALOG: &[&str] = &[
+    include_str!("../../../ext/stdlib/Kataron/Provider/Core.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Provider/Database.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Provider/Testing.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Provider/Types.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Provider/Web.pt"),
+];
 pub const STATIC_LIBRARY: &[&str] = &[
+    include_str!("../../../ext/stdlib/Kataron/Provider/Projection.pt"),
     include_str!("../../../ext/stdlib/Kataron/Perl/Scalar.pt"),
     include_str!("../../../ext/stdlib/Kataron/Perl/Sequence.pt"),
     include_str!("../../../ext/stdlib/Kataron/Perl/Layout.pt"),
