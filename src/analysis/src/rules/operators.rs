@@ -1,25 +1,10 @@
 //! Manifest-local type programs use the same pure evaluator as the standard
 //! library. Their definitions never enter the logical database.
-use super::{Manifest, Program, Result, Term, calls::decode};
+use super::{Program, Result, Term, calls::decode};
 use crate::{
     typeops::{self, Definition, Kind, Operators, Value},
     types::{Names, Ty},
 };
-
-pub(crate) fn bundled_operators(source: &str) -> Result<Operators> {
-    let manifest: Manifest = serde_json::from_str(source).map_err(|e| e.to_string())?;
-    if manifest.version != 2 || !manifest.goals.is_empty() {
-        return Err("invalid operator manifest".into());
-    }
-    let mut definitions = Program::new();
-    for c in manifest.rules {
-        c.validate()?;
-        if definitions.insert(c.name.clone(), c).is_some() {
-            return Err("duplicate operator clause".into());
-        }
-    }
-    link(&definitions, Operators::new())
-}
 
 pub(super) fn link(program: &Program, scope: Operators) -> Result<Operators> {
     let mut definitions = Vec::new();

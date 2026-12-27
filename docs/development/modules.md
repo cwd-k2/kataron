@@ -65,7 +65,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | --- | --- |
 | `prelude.rs` | Collect semantic clauses and provide nominal names before linking signatures |
 | `typeops/mod.rs` | Link acyclic, bounded, kind-checked type transformations |
-| `typeops/primitive.rs` | Pure operations on types, sequences, indices and keys |
+| `signature/contract/reduction.rs` | Compile typed static expressions and check both branches |
 | `rules/operators.rs` | Decode manifest operators and apply them to call evidence |
 | `stdlib/layout.rs` | Parse counts, repeated groups and modifiers against the supplied alphabet |
 | `stdlib/` | Lower the bundled Perl declarations and literal facts and rules to an immutable table |

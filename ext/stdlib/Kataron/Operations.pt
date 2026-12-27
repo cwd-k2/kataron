@@ -1,0 +1,25 @@
+package Kataron::Operations;
+use Kataron::Meta::Seq qw(take drop concat at reverse_seq map_defined map_nullable);
+our @EXPORT_OK = qw(range replace final_item short_frame reversed present optional fixed counted);
+
+def range($xs: Seq<Type>, $offset: Int, $count: Int): Seq<Type> {
+    take(drop($xs, $offset), $count)
+}
+
+def replace($xs: Seq<Type>, $offset: Int, $count: Int, $new: Seq<Type>): Seq<Type> {
+    my $left = take($xs, $offset);
+    my $right = drop(drop($xs, $offset), $count);
+    concat(concat($left, $new), $right)
+}
+
+def final_item($xs: Seq<Type>): Type = at($xs, -1);
+def short_frame($xs: Seq<Type>): Seq<Type> = take($xs, 3);
+def reversed($xs: Seq<Type>): Seq<Type> = reverse_seq($xs);
+def present($xs: Seq<Type>): Seq<Type> = map_defined($xs);
+def optional($xs: Seq<Type>): Seq<Type> = map_nullable($xs);
+
+def fixed($position: Int, $width: Int, $count: Int): Int = $position + $width;
+def counted($position: Int, $density: Int, $count: Int): Int {
+    my $whole = $position + $count / $density;
+    if ($count % $density == 0) { $whole } else { $whole + 1 }
+}

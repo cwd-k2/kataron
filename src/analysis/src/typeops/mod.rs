@@ -108,7 +108,7 @@ fn compile(def: &Definition<'_>, scope: &Operators) -> Result<Function> {
             )
         };
         let (kinds, output) = match &action {
-            Action::Literal(_) | Action::Branch(..) => unreachable!(),
+            Action::Literal(_) | Action::Map(_) | Action::Branch(..) => unreachable!(),
             Action::Primitive(op) => {
                 cost += 1;
                 op.signature()

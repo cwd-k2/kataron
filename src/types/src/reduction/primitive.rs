@@ -18,6 +18,7 @@ macro_rules! primitives {
     }
 }
 primitives! {
+    Sequence "sequence" (Type) -> Seq,
     Take "take" (Seq,Int) -> Seq,
     Drop "drop" (Seq,Int) -> Seq,
     Concat "concat" (Seq,Seq) -> Seq,
@@ -28,8 +29,6 @@ primitives! {
     Nullable "nullable" (Type) -> Type,
     Join "join" (Type,Type) -> Type,
     Field "field" (Type,Str) -> Type,
-    MapDefined "map_defined" (Seq) -> Seq,
-    MapNullable "map_nullable" (Seq) -> Seq,
     Length "length" (Seq) -> Int,
     Neg "neg" (Int) -> Int,
     Sub "sub" (Int,Int) -> Int,
@@ -70,6 +69,8 @@ impl Primitive {
         let a = args.next().ok_or("missing operand")?;
         let b = args.next();
         Ok(match (self, a, b) {
+            (Sequence, Type(TupleRef(xs) | Tuple(xs)), _) => Seq(Tuple(xs)),
+            (Sequence, Type(t @ Array(_)), _) => Seq(t),
             (Take | Drop, Seq(Tuple(mut xs)), Some(Int(i))) => {
                 let Some(i) = i else {
                     return Ok(Seq(elements(Tuple(xs)).array()));
@@ -115,20 +116,6 @@ impl Primitive {
                 Hash(t) => t.nullable(),
                 _ => return Err("field requires a record or hash".into()),
             }),
-            (MapDefined | MapNullable, Seq(s), _) => {
-                let map = |t: Ty| {
-                    if matches!(self, MapDefined) {
-                        t.defined()
-                    } else {
-                        t.nullable()
-                    }
-                };
-                Seq(match s {
-                    Tuple(xs) => Tuple(xs.into_iter().map(map).collect()),
-                    Array(t) => map(*t).array(),
-                    _ => return Err("expected sequence".into()),
-                })
-            }
             (Length, Seq(Tuple(xs)), _) => Int(Some(xs.len() as isize)),
             (Length, Seq(_), _) => Int(None),
             (Neg, Int(n), _) => Int(n

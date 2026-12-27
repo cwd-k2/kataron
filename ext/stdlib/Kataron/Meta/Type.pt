@@ -1,0 +1,6 @@
+package Kataron::Meta::Type;
+our @EXPORT_OK = qw(defined_type nullable join_types);
+
+def defined_type($t: Type): Type = intrinsic::defined($t);
+def nullable($t: Type): Type = intrinsic::nullable($t);
+def join_types($a: Type, $b: Type): Type = intrinsic::join($a, $b);

@@ -96,11 +96,6 @@ sub run ($args) {
             push @errors, "$file: only emit may embed Perl code" if $target =~ m{^perl/} && $file !~ m{^src/emit/src/};
         }
     }
-    # The authoring module is lowered by the operators command. Only
-    # the checked literal artifact is embedded in the analysis binary.
-    my $source = 'ext/stdlib/Kataron/Operations.pm';
-    push @errors, "missing $source" if $embedded{'ext/models/type-operators.json'} && !$tracked{$source};
-    $embedded{$source} = 1 if $embedded{'ext/models/type-operators.json'};
     push @errors, "$_: unbundled model" for grep { m{^ext/(?:models|stdlib|syntax)/} && !$embedded{$_} } sort keys %tracked;
     die join("\n", @errors, '') if @errors;
 }

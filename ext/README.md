@@ -2,7 +2,7 @@
 
 ## Perl standard library
 
-Edit [Operations.pm](stdlib/Kataron/Operations.pm) for pure type transformations. Run `perl tools/bin/kataron-dev operators` to regenerate [type-operators.json](models/type-operators.json) and add `--check` to verify it. See [type operators](../docs/reference/type-operators.md) for the optional project API.
+Edit [Operations.pt](stdlib/Kataron/Operations.pt) and the [Meta modules](stdlib/Kataron/Meta/) for pure type transformations. The analyzer links the embedded source directly. See [type operators](../docs/reference/type-operators.md).
 
 [stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures in `.pt` files. `Rules.pm` binds ordered operations to these declarations with `add_rule` and supplies field tables with `add_fact`. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
 

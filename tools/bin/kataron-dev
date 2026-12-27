@@ -13,7 +13,6 @@ my %commands = (
     layout       => ['Layout'],
     architecture => ['Architecture'],
     contract     => ["Contract", "check"],
-    operators    => ["Operators", "check"],
     checkout     => ['Checkout'],
     perl         => ['Interpreter'],
     "test-native" => ["RuntimeTests", "archives=s"],

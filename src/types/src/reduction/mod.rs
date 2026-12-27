@@ -46,6 +46,7 @@ pub enum Action {
     Literal(Value),
     Primitive(Primitive),
     Call(Arc<Function>),
+    Map(Arc<Function>),
     Branch(Arc<Function>, Arc<Function>),
 }
 
@@ -82,6 +83,19 @@ impl Function {
                 Action::Literal(v) => v.clone(),
                 Action::Primitive(op) => op.eval(args)?,
                 Action::Call(f) => f.run(args)?,
+                Action::Map(f) => {
+                    let Some(Value::Seq(xs)) = args.into_iter().next() else {
+                        return Err("expected sequence".into());
+                    };
+                    let map = |t| f.run(vec![Value::Type(t)])?.ty();
+                    Value::Seq(match xs {
+                        Ty::Tuple(items) => {
+                            Ty::Tuple(items.into_iter().map(map).collect::<Result<_>>()?)
+                        }
+                        Ty::Array(item) => map(*item)?.array(),
+                        _ => return Err("expected sequence".into()),
+                    })
+                }
                 Action::Branch(yes, no) => {
                     let [Value::Bool(condition)] = args.as_slice() else {
                         return Err("expected a known condition".into());

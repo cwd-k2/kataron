@@ -20,4 +20,9 @@ pub const MODULE_INTERFACES: &[&str] = &[
     include_str!("../../../ext/stdlib/Getopt/Long.pt"),
 ];
 pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pm");
-pub const TYPE_OPERATORS: &str = include_str!("../../../ext/models/type-operators.json");
+pub const STATIC_LIBRARY: &[&str] = &[
+    include_str!("../../../ext/stdlib/Kataron/Meta/Type.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Meta/Row.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Meta/Seq.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Operations.pt"),
+];

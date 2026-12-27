@@ -115,6 +115,7 @@ impl Builder {
                 let (args, out) = op.signature();
                 (args, out, 1)
             }
+            Action::Map(f) => (&[Kind::Seq], Kind::Seq, f.cost + 1),
             Action::Call(f) => (&f.inputs, f.output, f.cost),
             Action::Branch(a, b) => {
                 if a.output != b.output {
@@ -250,6 +251,7 @@ impl Parser<'_> {
             self.s = &self.s[n..];
             return b.emit(Action::Literal(Value::Int(Some(i))), vec![]);
         }
+        let start = self.s;
         let name = self.qualified()?;
         if name == "if" {
             self.need("(")?;
@@ -260,6 +262,20 @@ impl Parser<'_> {
             let no = self.value_body(b.branch(), true)?;
             return b.emit(Action::Branch(yes, no), vec![cond]);
         }
+        if name == "intrinsic::map" {
+            self.need("(")?;
+            let func = self.qualified()?;
+            let Some(Term::Function(f)) = lookup(self.names, &func) else {
+                return Err("expected static function".into());
+            };
+            if f.inputs != [Kind::Type] || f.output != Kind::Type {
+                return Err("expected Type -> Type".into());
+            }
+            self.need(",")?;
+            let seq = self.expression(b, 0, false)?;
+            self.need(")")?;
+            return b.emit(Action::Map(f.clone()), vec![seq]);
+        }
         let action = match lookup(self.names, &name) {
             Some(Term::Function(f)) => Action::Call(f.clone()),
             Some(Term::Constant(value)) => return b.emit(Action::Literal(value.clone()), vec![]),
@@ -267,7 +283,11 @@ impl Parser<'_> {
                 if let Some(op) = name.strip_prefix("intrinsic::").and_then(Primitive::parse) {
                     Action::Primitive(op)
                 } else {
-                    let ty = super::super::value(&name, self.names)?;
+                    self.s = start;
+                    let ty = self.contract()?;
+                    if !self.obligations.is_empty() {
+                        return Err("unresolved static operand constraints".into());
+                    }
                     return b.emit(Action::Literal(Value::Type(ty)), vec![]);
                 }
             }

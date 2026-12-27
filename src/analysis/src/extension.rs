@@ -2,6 +2,7 @@
 //! literal declarations. Loading a project never invokes Perl's import().
 use crate::{Document, Report, Symbol, index, signature, syntax::Expr, types::Names};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, LazyLock};
 
 #[derive(Default)]
 pub(crate) struct Library {
@@ -17,7 +18,7 @@ pub(crate) struct Library {
 pub(crate) struct Libraries {
     pub classes: Names,
     pub layouts: std::sync::Arc<index::classes::Layouts>,
-    pub modules: BTreeMap<String, Library>,
+    pub modules: BTreeMap<String, Arc<Library>>,
 }
 impl Libraries {
     // Relinking already rebuilt every public interface, including
@@ -58,7 +59,10 @@ impl Libraries {
     }
 
     pub fn from_docs(docs: &BTreeMap<String, Document>) -> Self {
-        let mut libs = Self::default();
+        let mut libs = Self {
+            modules: STANDARD.modules.clone(),
+            ..Default::default()
+        };
         for (path, doc) in docs {
             index::classes::declare(path, doc.root(), &mut libs.classes);
         }
@@ -189,7 +193,7 @@ pub(crate) fn publish(
             lib.symbols.insert(sym.name.clone(), sym.clone());
         }
     }
-    libs.modules.insert(pkg.into(), lib);
+    libs.modules.insert(pkg.into(), Arc::new(lib));
 }
 pub(crate) fn uses<'a>(root: Expr<'a>, package: &'a str) -> impl Iterator<Item = Expr<'a>> {
     root.module_items()
@@ -373,4 +377,51 @@ pub(crate) fn words(content: Expr<'_>) -> Vec<(&str, crate::Span)> {
             (word, start..start + word.len())
         })
         .collect()
+}
+
+// Bootstrap in an empty environment. The regular workspace inherits only
+// module handles, so its own declarations cannot mutate trusted operators.
+pub(crate) static STANDARD: LazyLock<Libraries> = LazyLock::new(|| {
+    let docs = kataron_models::STATIC_LIBRARY
+        .iter()
+        .map(|source| {
+            let doc = Document::new((*source).into());
+            let pkg = library(doc.root()).expect("missing static package");
+            (format!("{pkg}.pt"), doc)
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut libs = Libraries::default();
+    let mut reports = crate::Reports::new();
+    populate(
+        &mut libs,
+        docs.iter(),
+        &Default::default(),
+        &mut reports,
+        &mut BTreeMap::new(),
+    );
+    for (path, report) in reports {
+        assert!(report.issues().is_empty(), "{path}: {:?}", report.issues());
+    }
+    assert_eq!(
+        libs.modules.len(),
+        docs.len(),
+        "static library dependency cycle"
+    );
+    libs
+});
+
+impl Libraries {
+    pub(crate) fn operators(&self) -> crate::typeops::Operators {
+        let mut ops = crate::typeops::Operators::new();
+        for (pkg, lib) in &self.modules {
+            for name in &lib.public {
+                if let crate::types::Ty::Static(term) = &lib.names[name].body
+                    && let crate::types::Static::Function(f) = term.as_ref()
+                {
+                    ops.insert(format!("{pkg}::{name}"), f.clone());
+                }
+            }
+        }
+        ops
+    }
 }

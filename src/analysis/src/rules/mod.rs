@@ -5,7 +5,6 @@ mod calls;
 use kataron_logic as logic;
 mod observations;
 mod operators;
-pub(crate) use operators::bundled_operators;
 mod project;
 mod source;
 use crate::{

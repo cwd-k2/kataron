@@ -475,3 +475,39 @@ say $x;
         );
     }
 }
+
+#[test]
+fn static_library_distinguishes_tuple_positions_from_unknown_lengths() {
+    let mut w = Workspace::default();
+    w.insert(
+        "app.pl",
+        r#"use Kataron::Meta::Seq qw(sequence at take);
+use Kataron::Meta::Row qw(field);
+use Kataron::Meta::Type qw(nullable);
+def Row = +{ id: Int, tag?: Str };
+def Id = field<Row, 'id'>;
+def Tags = nullable(field(Row, 'tag'));
+def Items = sequence(TupleRef<Int, Str>);
+def First = at(take(Items, 1), -1);
+def Maybe = at(sequence(ArrayRef<Int>), 0);
+"#
+        .into(),
+    );
+    let r = &w.analyze()["app.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, expected) in [
+        ("Id", "Int"),
+        ("Tags", "Str | Undef"),
+        ("First", "Int"),
+        ("Maybe", "Int | Undef"),
+    ] {
+        assert_eq!(
+            r.symbols()
+                .iter()
+                .find(|s| s.declaration && s.name == name)
+                .unwrap()
+                .notation(),
+            expected
+        );
+    }
+}

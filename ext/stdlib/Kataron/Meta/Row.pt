@@ -1,0 +1,4 @@
+package Kataron::Meta::Row;
+our @EXPORT_OK = qw(field);
+
+def field($record: Type, $key: Str): Type = intrinsic::field($record, $key);

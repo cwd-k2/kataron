@@ -20,8 +20,7 @@ my %separate = map { $_ => 1 } qw(
     state sub tr/// undef use y///
 );
 SKIP: {
-    skip 'standard Perl baseline is 5.40', 7 if $] < 5.040;
-    is system($^X,'tools/bin/kataron-dev','operators','--check'),0,'Perl definitions match the embedded operators';
+    skip 'standard Perl baseline is 5.40', 6 if $] < 5.040;
     my %index = %Pod::Functions::Type;
     # Later releases have additional block operators.
     delete @index{qw(any all)} if $] >= 5.041;
