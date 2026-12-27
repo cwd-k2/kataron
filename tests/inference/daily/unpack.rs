@@ -97,6 +97,8 @@ if (length $data >= 8) {
 fn mixed_unpack_matches_perl_across_truncation_boundaries() {
     // Distinguish native numbers from strings even for numeric-looking hex.
     let formats = [
+        "b9C",
+        "B8C",
         "Na4",
         "Na4N",
         "N2Ca2",

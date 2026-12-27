@@ -35,10 +35,11 @@ impl Check<'_> {
             self.guard_predicate(cond);
             return;
         }
-        let field = match self.program.instruction(cond).op {
-            Op::Builtin("ref" | "defined") => {
-                self.program.instruction(cond).inputs.first().copied()
-            }
+        let field = match self.standard_input(cond) {
+            Some(
+                crate::stdlib::Evaluation::ReferenceKind
+                | crate::stdlib::Evaluation::Probe { defined: true },
+            ) => self.program.instruction(cond).inputs.first().copied(),
             _ => Some(cond),
         };
         let Some(field) = field.filter(|v| v.kind() == "hash_element_expression") else {

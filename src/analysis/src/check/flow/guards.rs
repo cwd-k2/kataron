@@ -32,10 +32,7 @@ impl Check<'_> {
             _ => return None,
         }
         let mut capture = test.preceding_expression()?;
-        if matches!(capture.get("function"), "chomp" | "chop")
-            && self.lookup(capture.get("function")).is_none()
-            && !self.imports.contains_key(capture.get("function"))
-        {
+        if self.standard_input(capture) == Some(Evaluation::EditText) {
             let args = self.program.instruction(capture);
             let [only] = args.inputs.as_slice() else {
                 return None;
@@ -92,7 +89,7 @@ impl Check<'_> {
             slot.current = slot.current.defined();
         }
         if truth
-            && let Some(&Evaluation::Open(count, _)) = self.body.tests.standard.get(&cond.id())
+            && let Some(Evaluation::Open(count, _)) = self.standard_input(cond)
             && let Some(args) = cond.field("arguments")
         {
             for operand in args.list().into_iter().take(count) {
@@ -206,8 +203,8 @@ impl Check<'_> {
         }
         if truth {
             self.apply_guard(cond);
-            if self.body.tests.stat_tests.contains(&cond.id()) {
-                self.body.flow.facts.stat_cache = true;
+            if let Some(&key) = self.body.tests.cache_tests.get(&cond.id()) {
+                self.body.flow.facts.cache = Some(key);
             }
             if cond.get("operator") == "=~"
                 && cond
@@ -279,15 +276,14 @@ impl Check<'_> {
                 }
                 let var = lhs.field("variable").unwrap_or(lhs);
                 if var.kind() == "array"
-                    && cond.field("right").is_some_and(|r| {
-                        matches!(
-                            self.program.instruction(r).op,
-                            Op::Builtin("stat" | "lstat") | Op::Call("stat" | "lstat")
-                        )
-                    })
+                    && let Some(rhs) = cond.field("right")
+                    && let Some(list) = self.body.tests.success_lists.get(&rhs.id())
                     && let Some(s) = self.env.get_mut(&self.program.binding(var))
                 {
-                    s.current = Tuple(vec![Int; 13]);
+                    s.current = list.clone();
+                    if let Some(&key) = self.body.tests.cache_tests.get(&rhs.id()) {
+                        self.body.flow.facts.cache = Some(key);
+                    }
                 }
                 if let Some(s) = self.env.get_mut(&self.program.binding(var)) {
                     s.current = s.current.defined();
@@ -325,7 +321,7 @@ impl Check<'_> {
             slot.current = slot.current.defined();
         }
         let ir = self.program.instruction(cond);
-        let (var, present) = match (self.body.tests.standard.get(&cond.id()).copied(), ir.op) {
+        let (var, present) = match (self.standard_input(cond), ir.op) {
             (Some(Evaluation::Probe { defined }), _)
                 if ir
                     .inputs

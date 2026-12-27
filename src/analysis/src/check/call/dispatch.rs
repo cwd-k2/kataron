@@ -13,14 +13,12 @@ impl Check<'_> {
     ) -> Option<Instance> {
         let test = self.program.instruction(cond);
         let arm = self.program.instruction(yes);
-        if matches!(test.op, Op::Builtin("ref"))
-            && matches!(arm.op, Op::Builtin("ref"))
+        if self.standard_input(cond) == Some(crate::stdlib::Evaluation::ReferenceKind)
+            && self.standard_input(yes) == Some(crate::stdlib::Evaluation::ReferenceKind)
             && let [v] = test.inputs.as_slice()
             && v.text() == "$_[0]"
             && let [arg] = arm.inputs.as_slice()
             && self.body.direct_input(*arg) == Some(0)
-            && self.lookup("ref").is_none()
-            && !self.imports.contains_key("ref")
         {
             return self.instance(*arg);
         }
@@ -117,7 +115,9 @@ impl Check<'_> {
         }
     }
     pub(in crate::check) fn referent(site: Expr<'_>) -> Option<Expr<'_>> {
-        if site.get("function") != "ref" {
+        if crate::stdlib::candidate(site.get("function"))?.plan.eval
+            != crate::stdlib::Evaluation::ReferenceKind
+        {
             return None;
         }
         let arg = site.field("arguments").or_else(|| site.first())?;
@@ -196,7 +196,7 @@ impl Check<'_> {
     }
     pub(in crate::check) fn receiver(&self, site: Expr<'_>, ty: &Ty) -> Option<String> {
         if let Some(value) = Self::referent(site)
-            && self.lookup("ref").is_none()
+            && self.lookup(site.get("function")).is_none()
         {
             return self.receiver(value, &Unknown);
         }

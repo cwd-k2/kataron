@@ -158,7 +158,7 @@ impl<'a> Flow<'a> {
                 self.returns = merge(self.returns.take(), Some(s));
                 return None;
             }
-            (Op::Call("die" | "exit") | Op::Builtin("die" | "exit"), _) => return None,
+            (Op::Call(name) | Op::Builtin(name), _) if diverges(name) => return None,
             (Op::Assign("="), [target, rhs]) => return self.assign(*target, *rhs, s),
             (Op::Declare, _) => self.declare(n, Identity::Other, &mut s),
             (Op::Binary("and" | "or" | "&&" | "||" | "//"), [a, b]) => {
@@ -171,7 +171,7 @@ impl<'a> Flow<'a> {
                 }
             }
             (Op::Source, _) => match n.kind() {
-                "function" if matches!(n.text(), "die" | "exit") => return None,
+                "function" if diverges(n.text()) => return None,
                 "loopex_expression" => {
                     self.jump(n, s);
                     return None;
@@ -259,4 +259,10 @@ pub(super) fn analyze<'a>(
         *fields = merge(tail, flow.returns).map_or_else(|| declared[pkg].clone(), |s| s.fields);
     }
     present
+}
+
+fn diverges(name: &str) -> bool {
+    crate::stdlib::candidate(name).is_some_and(|b| {
+        b.sig.ret == crate::types::Ty::Never && (!b.plan.core_only || name.starts_with("CORE::"))
+    })
 }

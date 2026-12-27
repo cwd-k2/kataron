@@ -23,9 +23,7 @@ fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
 impl Check<'_> {
     pub(super) fn ref_binding(&self, test: Expr<'_>) -> Option<Binding> {
         let inst = self.program.instruction(test);
-        if self.body.tests.standard.get(&test.id())
-            != Some(&crate::stdlib::Evaluation::ReferenceKind)
-        {
+        if self.standard_input(test) != Some(crate::stdlib::Evaluation::ReferenceKind) {
             return None;
         }
         match inst.inputs.as_slice() {

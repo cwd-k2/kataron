@@ -381,10 +381,16 @@ impl Check<'_> {
         let &[cond, yes, ref rest @ ..] = branch.inputs.as_slice() else {
             return Unknown;
         };
-        if branch.op == Op::Select
-            && matches!(cond.text(), "wantarray" | "wantarray()")
-            && rest.len() == 1
-        {
+        // Context selects the evaluation of both arms before either runs.
+        let context_test =
+            crate::stdlib::candidate(cond.text().strip_suffix("()").unwrap_or(cond.text()))
+                .is_some_and(|b| {
+                    b.plan.test_context
+                        && (cond.text().starts_with("CORE::")
+                            || (!self.imports.contains_key(b.name)
+                                && self.lookup(b.name).is_none()))
+                });
+        if branch.op == Op::Select && context_test && rest.len() == 1 {
             let prior = self.env.clone();
             // Early returns inside either arm are also context-specific.
             let start = self.body.result.count();
@@ -437,7 +443,7 @@ impl Check<'_> {
         let prior_returns = self.body.result.count();
         let present = if !inverted
             && matches!(
-                self.body.tests.standard.get(&cond.id()),
+                self.standard_input(cond),
                 Some(crate::stdlib::Evaluation::Probe { defined: true })
             ) {
             self.program
@@ -468,7 +474,7 @@ impl Check<'_> {
             self.body.params.optional.remove(&id);
         }
         if inverted
-            && matches!(cond.text(), "wantarray" | "wantarray()")
+            && context_test
             && yes.kind() == "return_expression"
             && self.body.result.expected.is_none()
         {
@@ -533,7 +539,7 @@ impl Check<'_> {
         if tail
             && !inverted
             && !rest.is_empty()
-            && matches!(cond.text(), "wantarray" | "wantarray()")
+            && context_test
             && self.body.result.expected.is_none()
             && !self.body.result.has_scalar_exit()
         {

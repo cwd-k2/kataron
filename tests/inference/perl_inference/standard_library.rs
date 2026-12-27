@@ -162,3 +162,92 @@ fn context_and_buffer_contracts_share_the_standard_library() {
         );
     }
 }
+
+#[test]
+fn nonreturning_core_labels_and_weak_location_operators() {
+    // Analysis only. Executing a dump would terminate the process.
+    expect(
+        r#"
+        use v5.40;
+        sub no_label { CORE::dump; say 'unreachable' }
+        sub label { CORE::dump LABEL; }
+        sub dynamic($s: Str) { CORE::dump $s }
+        sub label_dies { CORE::dump die 'oops' }
+        sub scalar_lock { my $x=42; lock $x }
+        sub array_lock { my @xs=(1,2); lock @xs }
+        sub hash_lock { my %h=(id=>42); lock %h }
+        sub action { say 42 }
+        sub sub_lock { lock &action }
+        package Shadow;
+        sub lock[Pure]($x: Int): Int { $x }
+        sub local_lock { my $x=42; lock($x) }
+        sub forced { my $x=42; CORE::lock($x) }
+        "#,
+        &[
+            ("no_label", "[Exn | IO]() -> Never"),
+            ("label", "[Exn | IO]() -> Never"),
+            ("dynamic", "[Exn | IO](Str) -> Never"),
+            ("label_dies", "[Exn]() -> Never"),
+            ("scalar_lock", "[Exn | State]() -> Int"),
+            ("array_lock", "[Exn | State]() -> ArrayRef<Int>"),
+            ("hash_lock", "[Exn | State]() -> +{ id: Int }"),
+            ("sub_lock", "[Exn | State]() -> [IO]() -> Bool"),
+            ("local_lock", "[Pure]() -> Int"),
+            ("forced", "[Exn | State]() -> Int"),
+        ],
+    );
+    for (expr, code) in [
+        ("dump;", "Syntax"),
+        ("lock 1;", "TypeMismatch"),
+        ("lock();", "ArityMismatch"),
+        ("CORE::dump(1,2);", "ArityMismatch"),
+    ] {
+        let report = check(expr);
+        assert!(
+            report.issues().iter().any(|d| d.code == code),
+            "{expr} {:?}",
+            report.issues()
+        );
+    }
+}
+
+#[test]
+fn successful_lists_follow_the_selected_declaration_and_cache() {
+    expect(
+        r#"
+        if (my @s=CORE::stat('abc')) {
+            my $mode=$s[2];
+            my @again=stat(_); my $cached=$again[3];
+            time(); my @later=stat(_); my $maybe=$later[3];
+        }
+        if (my @l=lstat('abc')) { my $inode=$l[1]; }
+        package Custom;
+        use Exporter 'import';
+        our @EXPORT=qw(stat);
+        sub stat[Pure]($path: Str): Tuple<Str, Str> { ('ok','yes') }
+        package Client;
+        use Custom;
+        if (my @s=stat('abc')) { my $word=$s[0]; }
+        "#,
+        &[
+            ("$mode", "Int"),
+            ("$cached", "Int"),
+            ("$maybe", "Int | Undef"),
+            ("$inode", "Int"),
+            ("$word", "Str"),
+        ],
+    );
+}
+
+#[test]
+fn array_edits_observe_side_effects_in_operand_order() {
+    expect(
+        r#"
+        my @items=(1,'abc');
+        my $removed=splice(@items,0,1,shift @items);
+        my $next=shift @items;
+        my $empty=shift @items;
+        "#,
+        &[("$removed", "Str"), ("$next", "Int"), ("$empty", "Undef")],
+    );
+}

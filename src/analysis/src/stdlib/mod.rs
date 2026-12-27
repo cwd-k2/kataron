@@ -9,6 +9,8 @@ use crate::{
 };
 use std::{collections::BTreeMap, sync::LazyLock};
 
+// Exactly one input convention per call. Subsequent steps consume values
+// and evidence, never Perl expressions with unevaluated side effects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Evaluation {
     #[default]
@@ -18,14 +20,11 @@ pub(crate) enum Evaluation {
         defined: bool,
     },
     ReferenceKind,
-    StackFrame(usize),
+    MeasureText,
     AttachClass,
     EditText,
-    DecodeLayout,
-    ReverseList,
-    Keys,
-    Values,
-    Pair,
+    List,
+    Container,
     Delete,
     Insert {
         front: bool,
@@ -33,11 +32,85 @@ pub(crate) enum Evaluation {
     Remove {
         front: bool,
     },
-    ReplaceRange,
+    Array,
     Open(usize, &'static str),
     Buffer(usize),
-    Stat(usize),
-    FileTest,
+    Sentinel(&'static str),
+    Label,
+    Location,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Unit {
+    Repeat(usize),
+    Take(usize),
+}
+#[derive(Clone, Debug)]
+pub(crate) struct Field {
+    pub ty: Ty,
+    pub unit: Unit,
+    pub endian: bool,
+}
+pub(crate) type Alphabet = BTreeMap<char, Field>;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Projection {
+    First,
+    Last,
+    Declared,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Step {
+    TakeIfEmpty(usize),
+    NullableOutsideFrame,
+    Reverse,
+    Bind(&'static str, bool),
+    PreserveRecords,
+    OnPair,
+    Number(usize),
+    Rest(usize),
+    Cut(usize, usize),
+    Fill,
+    Store,
+    Bytes(usize),
+    Scan(Alphabet, usize),
+    Context(Projection),
+    Singleton,
+    TextPath,
+    Cache(&'static str, Ty),
+    DefinedOnHit,
+    SuccessFields,
+    SuccessOnHit,
+    Bound(usize, usize, usize),
+    PropagateUndef,
+    DefinedAtZero(usize),
+    Write(usize, usize, Effects),
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Partition {
+    pub pattern: usize,
+    pub source: usize,
+    pub decimal: Option<&'static str>,
+    pub exponents: Vec<&'static str>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Plan {
+    pub eval: Evaluation,
+    pub steps: Vec<Step>,
+    pub text: Option<usize>,
+    pub test_context: bool,
+    pub partition: Option<Partition>,
+    pub numeric_literal: Option<(usize, Vec<&'static str>)>,
+    pub key_sequence: bool,
+    pub local_args: bool,
+    pub local_fresh: bool,
+    pub empty_effect: Option<Effects>,
+    pub terminate: bool,
+    pub core_only: bool,
+    pub weak: bool,
 }
 
 #[derive(Clone)]
@@ -46,17 +119,7 @@ pub(crate) struct Builtin {
     pub sig: Sig,
     pub min: usize,
     pub max: Option<usize>,
-    pub eval: Evaluation,
-    pub text: Option<usize>,
-    pub write: Option<(usize, usize, Effects)>,
-    pub local_args: bool,
-    pub local_fresh: bool,
-    pub defined_at_zero: Option<usize>,
-    pub empty_effect: Option<Effects>,
-    pub propagate_undef: bool,
-    pub terminate: bool,
-    pub cache: bool,
-    pub handle: bool,
+    pub plan: Plan,
 }
 
 type Library = BTreeMap<&'static str, Builtin>;
@@ -71,6 +134,34 @@ static LIB: LazyLock<Library> = LazyLock::new(|| {
 
 pub(crate) fn lookup(name: &str) -> Option<&'static Builtin> {
     LIB.get(name)
+}
+
+pub(crate) fn candidate(name: &str) -> Option<&'static Builtin> {
+    lookup(name.strip_prefix("CORE::").unwrap_or(name))
+}
+
+impl crate::ir::Op<'_> {
+    pub(crate) fn evaluation(self) -> Option<Evaluation> {
+        let name = match self {
+            Self::Builtin(name) => name,
+            Self::Call(name) => name.strip_prefix("CORE::")?,
+            _ => return None,
+        };
+        candidate(name).map(|b| b.plan.eval)
+    }
+}
+
+// Structural passes run before name resolution. They conservatively
+// invalidate facts for potential writes and never establish a result type.
+pub(crate) fn array_write(name: &str, growth_only: bool) -> bool {
+    let Some(b) = candidate(name) else {
+        return false;
+    };
+    match b.plan.eval {
+        Evaluation::Insert { .. } | Evaluation::Array => true,
+        Evaluation::Remove { .. } => !growth_only,
+        _ => false,
+    }
 }
 
 fn load(source: &'static str, lib: &mut Library) -> Result<(), String> {
@@ -133,20 +224,11 @@ fn insert(
         sig,
         min,
         max,
-        eval: Evaluation::Arguments,
-        text: None,
-        write: None,
-        local_args: false,
-        local_fresh: false,
-        defined_at_zero: None,
-        empty_effect: None,
-        propagate_undef: false,
-        terminate: false,
-        cache: true,
-        handle: false,
+        plan: Plan::default(),
     };
-    if lib.insert(name, entry).is_some() {
+    if lib.contains_key(name) {
         return Err(format!("duplicate builtin {name}"));
     }
+    lib.insert(name, entry);
     Ok(())
 }

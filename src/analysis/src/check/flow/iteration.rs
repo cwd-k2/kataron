@@ -5,14 +5,13 @@ use super::*;
 impl Check<'_> {
     // A captured, nonempty literal delimiter is itself in the split result.
     fn captured_separator(&self, list: Expr<'_>) -> bool {
-        if list.get("function") != "split" {
-            return false;
-        }
-        let args = list.field("arguments").map_or_else(Vec::new, Expr::list);
-        let [pattern, input] = args.as_slice() else {
+        let Some((_, pattern, input)) = self
+            .partition(list)
+            .filter(|_| list.field("arguments").is_some_and(|a| a.list().len() == 2))
+        else {
             return false;
         };
-        matches!(self.env.get(&self.program.binding(*input)).and_then(|s|s.shape.as_deref()),Some(relations::Shape::Contains(lit)) if pattern.text()==format!("/({lit})/"))
+        matches!(self.env.get(&self.program.binding(input)).and_then(|s|s.shape.as_deref()),Some(relations::Shape::Contains(lit)) if pattern.text()==format!("/({lit})/"))
     }
 
     // One unconditional append into an initially empty list per input.
@@ -30,7 +29,12 @@ impl Check<'_> {
             .into_iter()
             .filter(|s| s.kind() == "expression_statement")
             .filter_map(Expr::first)
-            .find(|x| x.get("function") == "push")?;
+            .find(|x| {
+                matches!(
+                    self.standard_input(*x),
+                    Some(crate::stdlib::Evaluation::Insert { front: false })
+                )
+            })?;
         let args = append.field("arguments")?.list();
         let [dest, item] = args.as_slice() else {
             return None;

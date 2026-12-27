@@ -33,18 +33,6 @@ impl Values {
     }
 }
 
-fn scientific_split(n: Expr<'_>) -> bool {
-    if n.get("function") != "split" {
-        return false;
-    }
-    let Some(args) = n.field("arguments") else {
-        return false;
-    };
-    matches!(args.list().as_slice(), [sep, input, ..]
-        if matches!(sep.get("content"), "e" | "E" | "[eE]" | "[Ee]")
-            && crate::extension::literal(*input).is_none())
-}
-
 impl Check<'_> {
     fn destructured_values(&self, r: Option<Expr<'_>>, result: &Ty) -> Values {
         let row = r.and_then(|src| self.argument_row(src));
@@ -97,7 +85,12 @@ impl Check<'_> {
         let groups = r.and_then(captures::groups).unwrap_or_default();
         let copied = r.map_or_else(Vec::new, Expr::list);
         let mut numeric = self.numeric_slots(&copied);
-        let decimal_parts = r.is_some_and(scientific_split);
+        let decimal_parts = r
+            .and_then(|n| self.partition(n))
+            .is_some_and(|(parts, sep, input)| {
+                parts.exponents.contains(&sep.get("content"))
+                    && crate::extension::literal(input).is_none()
+            });
         for (i, site) in vars.into_iter().enumerate() {
             let var = site.field("variable").unwrap_or(site);
             if matches!(var.kind(), "array" | "hash") {

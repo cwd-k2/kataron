@@ -1,27 +1,50 @@
 //! Execute a compiled standard contract after normal name resolution.
 //! Only the selected evaluation strategy visits operands. In particular a
 //! writable location must not first be flattened as an ordinary Perl list.
+mod steps;
 use super::*;
 use crate::stdlib::{self, Builtin, Evaluation as Eval};
+use steps::Frame;
 
 impl Check<'_> {
-    pub(super) fn builtin(&mut self, site: Expr<'_>, name: &str, args: &[Expr<'_>]) -> Option<Ty> {
+    pub(in crate::check) fn standard_plan(&self, site: Expr<'_>) -> Option<&'static stdlib::Plan> {
+        self.body.tests.standard.get(&site.id()).copied()
+    }
+
+    pub(in crate::check) fn standard_input(&self, site: Expr<'_>) -> Option<Eval> {
+        self.standard_plan(site).map(|plan| plan.eval)
+    }
+
+    pub(in crate::check) fn partition<'s>(
+        &self,
+        site: Expr<'s>,
+    ) -> Option<(&'static stdlib::Partition, Expr<'s>, Expr<'s>)> {
+        let parts = self.standard_plan(site)?.partition.as_ref()?;
+        let args = site.field("arguments")?.list();
+        Some((parts, *args.get(parts.pattern)?, *args.get(parts.source)?))
+    }
+
+    pub(super) fn builtin(
+        &mut self,
+        site: Expr<'_>,
+        name: &str,
+        args: &[Expr<'_>],
+        core: bool,
+    ) -> Option<Ty> {
         let spec = stdlib::lookup(name)?;
-        if matches!(
-            spec.eval,
-            Eval::Probe { .. }
-                | Eval::Open(..)
-                | Eval::ReferenceKind
-                | Eval::Stat(_)
-                | Eval::FileTest
-        ) {
-            self.body.tests.standard.insert(site.id(), spec.eval);
+        if spec.plan.core_only && !core {
+            self.out.emit(
+                site.span(),
+                "Syntax",
+                format!("use CORE::{name} to call the Perl builtin"),
+            );
+            for &arg in args {
+                self.list_value(arg);
+            }
+            return Some(Unknown);
         }
+        self.body.tests.standard.insert(site.id(), &spec.plan);
         let result = self.standard_result(site, spec, args);
-        if result == Never && spec.sig.ret != Never {
-            return Some(Never);
-        }
-        self.standard_effects(site, spec, args);
         if !matches!(result, Context(..) | Tuple(_) | Unknown | Never | Void) {
             self.body.values.single_results.insert(site.id());
         }
@@ -36,13 +59,13 @@ impl Check<'_> {
     ) {
         // Consuming the private argument array and constructing a fresh
         // value cannot mutate caller-owned storage.
-        if spec.local_args
+        if spec.plan.local_args
             && site.inside_subroutine()
             && (args.is_empty() || args.first().is_some_and(|&v| crate::ir::is_arguments(v)))
         {
             return;
         }
-        if spec.local_fresh
+        if spec.plan.local_fresh
             && args.first().is_some_and(|&v| {
                 matches!(
                     crate::ir::ungroup(v).without_hashref_plus().kind(),
@@ -52,14 +75,14 @@ impl Check<'_> {
         {
             return;
         }
-        self.body.flow.exits |= spec.terminate;
+        self.body.flow.exits |= spec.plan.terminate;
         match &spec.sig.effects {
             None => self.unknown_effect(),
             Some(row) if !row.is_empty() => self.observe(site, spec.name, row),
             _ => {}
         }
         if args.is_empty()
-            && let Some(row) = &spec.empty_effect
+            && let Some(row) = &spec.plan.empty_effect
         {
             self.observe(site, spec.name, row);
         }
@@ -67,10 +90,10 @@ impl Check<'_> {
 
     fn standard_result(&mut self, site: Expr<'_>, spec: &Builtin, args: &[Expr<'_>]) -> Ty {
         let name = spec.name;
-        let mut result = spec.sig.ret.clone();
+        let plan = &spec.plan;
         let count = args.len();
         let expands =
-            spec.eval == Eval::Arguments && args.iter().any(|&arg| lists::spread_node(arg));
+            plan.eval == Eval::Arguments && args.iter().any(|&arg| lists::spread_node(arg));
         if !expands && (count < spec.min || spec.max.is_some_and(|m| count > m)) {
             let expected = match spec.max {
                 None => format!("at least {}", spec.min),
@@ -87,7 +110,9 @@ impl Check<'_> {
             }
             return Unknown;
         }
-        match spec.eval {
+        let mut result = spec.sig.ret.clone();
+        let mut frame = Frame::default();
+        match plan.eval {
             Eval::TextList => {
                 if let Some(handle) = site.child("indirect_object").and_then(Expr::first)
                     && handle.kind() != "filehandle"
@@ -96,62 +121,83 @@ impl Check<'_> {
                     return Never;
                 }
                 let mut values = Vec::new();
-                self.arguments(args, None, false, &mut values)
-                    .map_or(Never, |_| {
-                        let usage = index::TextUse::Builtin(name);
-                        if args.is_empty() || matches!(args,[arg] if arg.kind()=="filehandle") {
-                            let topic = self.incoming(&Binding::Named("$_".into()));
-                            self.text_operand(site, &topic, usage);
-                        }
-                        for (arg, ty) in values {
-                            self.text_operand(arg, &ty, usage);
-                        }
-                        result
-                    })
+                if self.arguments(args, None, false, &mut values).is_none() {
+                    return Never;
+                }
+                let usage = index::TextUse::Builtin(name);
+                if args.is_empty() || matches!(args, [arg] if arg.kind() == "filehandle") {
+                    let topic = self.incoming(&Binding::Named("$_".into()));
+                    self.text_operand(site, &topic, usage);
+                }
+                for (arg, ty) in values {
+                    self.text_operand(arg, &ty, usage);
+                }
             }
-            Eval::Insert { front } => {
-                self.append(site, name, front, args);
-                result
+            Eval::Label => {
+                if let Some(&arg) = args.first()
+                    && arg.kind() != "bareword"
+                    && self.scalar(arg) == Never
+                {
+                    return Never;
+                }
             }
-            Eval::Remove { front } => self.remove_item(site, args.first().copied(), front),
-            Eval::ReplaceRange => self.splice(site, args),
-            Eval::Delete => self.delete_slot(args),
-            Eval::Keys | Eval::Values | Eval::Pair => self.project_container(site, args[0], spec),
-            Eval::Stat(_) | Eval::FileTest => self.stat_call(site, spec, args),
-            Eval::Open(count, handle) => {
-                self.open_handle(count, handle, args);
-                result
+            Eval::Location => result = self.location_value(args[0], name),
+            Eval::Insert { front } => self.append(site, name, front, args),
+            Eval::Remove { front } => result = self.remove_item(site, args.first().copied(), front),
+            Eval::Array => {
+                let (ty, _) = self.array_target(args[0]);
+                frame.edit.current = Some(
+                    if matches!(ty, Tuple(_))
+                        && crate::ir::is_arguments(args[0])
+                        && self.body.params.open
+                    {
+                        Unknown.array()
+                    } else {
+                        ty
+                    },
+                );
             }
-            Eval::Buffer(dest) => {
-                self.read_buffer(dest, &spec.sig.args, args);
-                result
+            Eval::Delete => result = self.delete_slot(args),
+            Eval::Container => {
+                (frame.key, frame.value) = self.iteration_types(args[0]);
             }
-            Eval::DecodeLayout => self.binary_template(site, args),
-            Eval::AttachClass => self.attach_class(site, args),
-            Eval::EditText => {
-                self.edit_text(site, args);
-                result
+            Eval::Sentinel(token) => {
+                frame.reuse = matches!(args,[v] if v.kind()=="bareword" && v.text()==token);
+                if !frame.reuse
+                    && let Some(&v) = args.first()
+                {
+                    frame.first = Some(self.scalar(v));
+                }
             }
-            Eval::StackFrame(short) => self.stack_frame(args, result, short),
-            Eval::Probe { .. } if matches!(args, [arg] if arg.kind() == "hash_element_expression") =>
-            {
+            Eval::Open(count, handle) => self.open_handle(count, handle, args),
+            Eval::Buffer(dest) => self.read_buffer(dest, &spec.sig.args, args),
+            Eval::AttachClass => result = self.attach_class(site, args),
+            Eval::EditText => self.edit_text(site, args),
+            Eval::Probe { .. } if matches!(args,[arg] if arg.kind()=="hash_element_expression") => {
                 self.probe_element(args[0]);
-                result
             }
-            Eval::ReverseList => {
-                let values: Vec<_> = args.iter().map(|&arg| self.list_value(arg)).collect();
-                let reversed = match values.as_slice() {
-                    [Tuple(xs)] => Tuple(xs.iter().cloned().rev().collect()),
-                    [Array(t)] if lists::spread_node(args[0]) => Array(t.clone()),
-                    _ => values.into_iter().fold(Never, Ty::join).array(),
-                };
-                builtins::contexts(lists::scalar_projection(result), reversed)
+            Eval::List => {
+                let mut repeated = None;
+                let mut values = Vec::new();
+                for &arg in args {
+                    match self.list_value(arg) {
+                        Never => return Never,
+                        Tuple(items) => values.extend(items),
+                        Array(t) if lists::spread_node(arg) => {
+                            repeated = Some(repeated.take().unwrap_or(Never).join(*t));
+                        }
+                        t => values.push(t),
+                    }
+                }
+                frame.list = Some(if let Some(t) = repeated.take() {
+                    values.into_iter().fold(t, Ty::join).array()
+                } else {
+                    Tuple(values)
+                });
             }
-            Eval::Arguments | Eval::ReferenceKind | Eval::Probe { .. } => {
-                let mut bindings = Bindings::new();
-                let mut first = None;
+            Eval::Arguments | Eval::ReferenceKind | Eval::MeasureText | Eval::Probe { .. } => {
                 for (i, &arg) in args.iter().enumerate() {
-                    let actual = if spec.max.is_some() || spec.text.is_some() {
+                    let actual = if spec.max.is_some() || plan.text.is_some() {
                         self.scalar(arg)
                     } else {
                         self.list_value(arg)
@@ -159,46 +205,75 @@ impl Check<'_> {
                     if actual == Never {
                         return Never;
                     }
-                    if spec.text == Some(i) {
+                    if plan.text == Some(i) {
                         self.text_operand(arg, &actual, index::TextUse::Builtin(name));
                     }
                     if let Some(want) = spec.sig.args.get(i)
                         && !matches!(want, Unknown | Any)
                     {
-                        want.bind(&actual, &mut bindings);
-                        self.check_arg(arg, &want.subst(&bindings), &actual, name);
+                        want.bind(&actual, &mut frame.bindings);
+                        self.check_arg(arg, &want.subst(&frame.bindings), &actual, name);
                     }
                     if i == 0 {
-                        first = Some(actual);
+                        frame.first = Some(actual);
                     }
                 }
-                if !spec.sig.vars.is_empty() {
-                    result = result.subst(&bindings);
+            }
+        }
+        if frame.first == Some(Never) {
+            return Never;
+        }
+        if result == Never && spec.sig.ret != Never {
+            return Never;
+        }
+        // A diverging operand skips the call, even if the contract itself
+        // has no normal return. Observe effects only after evaluation.
+        let result = self.apply_steps(site, args, spec, result, frame);
+        if result != Never || spec.sig.ret == Never {
+            self.standard_effects(site, spec, args);
+        }
+        result
+    }
+
+    // Aggregate lvalues yield references. Taking a code reference does not
+    // call the referenced function or contribute its body effects.
+    fn location_value(&mut self, arg: Expr<'_>, name: &str) -> Ty {
+        match arg.kind() {
+            "array" | "array_deref_expression" => match self.array_type(arg) {
+                Tuple(ts) => ts.into_iter().fold(Never, Ty::join).array(),
+                t => t,
+            },
+            "hash" | "hash_deref_expression" => {
+                let base = aggregate_base(arg);
+                if base.id() == arg.id() {
+                    self.read(arg)
+                } else {
+                    self.scalar(base)
                 }
-                if spec.propagate_undef {
-                    let v = first.unwrap_or_else(|| self.incoming(&Binding::Named("$_".into())));
-                    if v == Undef {
-                        return Undef;
-                    }
-                    if v.definitely_defined() {
-                        result = result.defined();
-                    }
+            }
+            "function_call_expression"
+                if arg.get("function").starts_with('&') && arg.field("arguments").is_none() =>
+            {
+                let function = arg.get("function").trim_start_matches('&');
+                self.lookup(function)
+                    .map_or_else(Ty::open_code, |f| Fn(Box::new(f.sig.clone())))
+            }
+            "scalar"
+            | "array_element_expression"
+            | "hash_element_expression"
+            | "variable_declaration"
+            | "scalar_deref_expression" => self.scalar(arg),
+            _ => {
+                let t = self.scalar(arg);
+                if t == Never {
+                    return Never;
                 }
-                if spec
-                    .defined_at_zero
-                    .and_then(|i| args.get(i))
-                    .is_some_and(|v| v.text() == "0")
-                {
-                    result = result.defined();
-                }
-                if let Some((arity, i, row)) = &spec.write
-                    && count == *arity
-                    && let Some(&arg) = args.get(*i)
-                {
-                    self.escaped(arg, true);
-                    self.observe(site, name, row);
-                }
-                result
+                self.out.emit(
+                    arg.span(),
+                    "TypeMismatch",
+                    format!("{name} requires a variable or subroutine"),
+                );
+                Unknown
             }
         }
     }

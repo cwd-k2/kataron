@@ -1,5 +1,4 @@
-//! Perl file and stream operations. The result of a file test is distinct
-//! from evidence that a cached stat tuple is available on a successful edge.
+//! Storage operations for streams and mutable buffers.
 use super::*;
 
 impl Check<'_> {
@@ -37,49 +36,6 @@ impl Check<'_> {
         }
     }
 
-    // A bare _ is Perl's stat cache only in this operand position.
-    // A fresh pathname lookup may fail even immediately after a success.
-    pub(super) fn stat_call(
-        &mut self,
-        site: Expr<'_>,
-        spec: &crate::stdlib::Builtin,
-        args: &[Expr<'_>],
-    ) -> Ty {
-        let reuse = matches!(args, [arg] if arg.kind() == "bareword" && arg.text() == "_");
-        let mut pathname = false;
-        if !reuse {
-            for &arg in args {
-                let value = self.scalar(arg);
-                pathname = value == Str;
-                if spec.eval == crate::stdlib::Evaluation::FileTest && !spec.handle {
-                    self.text_operand(arg, &value, index::TextUse::FileTest);
-                }
-            }
-        }
-        let cacheable = spec.cache;
-        let cached = cacheable && reuse && self.body.flow.facts.stat_cache;
-        self.body.flow.facts.stat_cache = cached;
-        if cacheable && (reuse || pathname) {
-            self.body.tests.stat_tests.insert(site.id());
-        }
-
-        if let crate::stdlib::Evaluation::Stat(count) = spec.eval
-            && let Context(scalar, list) = &spec.sig.ret
-            && let Array(field) = list.as_ref()
-        {
-            let ty = if cached {
-                field.defined()
-            } else {
-                *field.clone()
-            };
-            return builtins::contexts(*scalar.clone(), Tuple(vec![ty; count]));
-        }
-        if cached {
-            spec.sig.ret.defined()
-        } else {
-            spec.sig.ret.clone()
-        }
-    }
     // The byte count can be zero at EOF or undefined on failure. Reading
     // invalidates prior content facts even if the caller ignores the count.
 

@@ -19,8 +19,8 @@ mod provider;
 mod records;
 mod removal;
 mod resolve;
+mod sequence;
 mod special;
-mod splice;
 mod standard;
 mod template;
 mod union;
@@ -103,7 +103,7 @@ impl Check<'_> {
         };
         let result = if core {
             // Explicit CORE calls bypass imports, source overrides and project providers.
-            self.builtin(n, name, nodes).unwrap_or_else(|| {
+            self.builtin(n, name, nodes, true).unwrap_or_else(|| {
                 for &arg in nodes {
                     self.list_value(arg);
                 }
@@ -117,10 +117,10 @@ impl Check<'_> {
         // Arguments still see the pre-call state. A call can subsequently
         // change ambient storage without a lexical argument alias.
         if !matches!(
-            self.body.tests.standard.get(&n.id()),
-            Some(crate::stdlib::Evaluation::Stat(_) | crate::stdlib::Evaluation::FileTest)
+            self.standard_input(n),
+            Some(crate::stdlib::Evaluation::Sentinel(_))
         ) {
-            self.body.flow.facts.stat_cache = false;
+            self.body.flow.facts.cache = None;
         }
         self.body.flow.facts.ambient.clear();
         result
@@ -162,7 +162,7 @@ impl Check<'_> {
             if kind == Kind::Function
                 && plan.interface.is_none()
                 && !self.imports.contains_key(name)
-                && let Some(t) = self.builtin(n, name, nodes)
+                && let Some(t) = self.builtin(n, name, nodes, false)
             {
                 return t;
             }

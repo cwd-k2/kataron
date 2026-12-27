@@ -89,31 +89,31 @@ impl Check<'_> {
         {
             return true;
         }
-        if matches!(self.program.instruction(n).op, Op::Builtin("shift" | "pop")) {
+        if matches!(
+            self.standard_input(n),
+            Some(crate::stdlib::Evaluation::Remove { .. })
+        ) {
             return n
                 .first()
                 .and_then(|v| self.env.get(&self.program.binding(v)))
                 .is_some_and(|s| s.numeric);
         }
-        if n.get("function") == "split" {
-            let args = n.field("arguments").map_or_else(Vec::new, Expr::list);
-            if let [delim, input, ..] = args.as_slice() {
-                let separator = delim.get("content");
-                return separator.contains('.')
-                    && (self.numeric_text(*input)
-                        || self.body.flow.facts.version_sources.contains(input.text()));
-            }
+        if let Some((parts, delim, input)) = self.partition(n) {
+            return parts
+                .decimal
+                .is_some_and(|s| delim.get("content").contains(s))
+                && (self.numeric_text(input)
+                    || self.body.flow.facts.version_sources.contains(input.text()));
         }
-        if n.get("function") == "sprintf" {
+        if let Some((i, formats)) = self
+            .standard_plan(n)
+            .and_then(|p| p.numeric_literal.as_ref())
+        {
             return n
                 .field("arguments")
-                .and_then(|a| a.list().first().copied())
-                .is_some_and(|fmt| {
-                    matches!(
-                        crate::extension::literal(fmt),
-                        Some("%d" | "%u" | "%f" | "%i")
-                    )
-                });
+                .and_then(|a| a.list().get(*i).copied())
+                .and_then(crate::extension::literal)
+                .is_some_and(|fmt| formats.contains(&fmt));
         }
         crate::extension::literal(n).is_some_and(numeric_literal)
     }

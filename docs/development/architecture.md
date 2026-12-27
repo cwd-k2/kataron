@@ -115,7 +115,7 @@ MakeMaker and Cargo each compile `src/syntax/native/scan.c` for their own target
 
 Use [external declarations](../reference/extensions.md) for public signatures and [provider rules](../rules/providers.md) for project-specific facts. See [repository layout](layout.md) for installation and fixture boundaries.
 
-The [Perl standard library](../reference/perl-builtins.md) owns builtin signatures, effect rows and rule assignments. The models crate embeds the sources. Analysis lowers them once and applies the selected operations to live argument and storage facts. The CLI and language server share this table.
+The [Perl standard library](../reference/perl-builtins.md) owns builtin signatures, effect rows, field tables and ordered programs composed with `add_rule`. The loader checks each program against its declaration before use. The analyzer records the resolved plan at the call site so branch analysis can reuse its evidence. The models crate embeds the sources. Analysis lowers them once and applies the selected operations to live argument and storage facts. The CLI and language server share this table.
 
 The optional `ext/lib/` collection follows the same discovery rules as other `.pt` files. Only `kataron-models` embeds the manifests under `ext/models/`. They describe call defaults, special behavior, callbacks, projections and literal class builders. Analysis applies these facts to concrete expressions and gives explicit source signatures precedence. Model data cannot supply runtime proofs. The CLI is the only Rust adapter that executes a trusted generator.
 

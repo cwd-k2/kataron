@@ -33,12 +33,14 @@ pub(crate) fn is_arguments(n: Expr<'_>) -> bool {
 
 fn shift(n: Expr<'_>) -> bool {
     let call = lower(ungroup(n));
-    matches!(call.op, Op::Builtin("shift") | Op::Call("CORE::shift"))
-        && match call.inputs.as_slice() {
-            [] => true,
-            [array] => is_arguments(*array),
-            _ => false,
-        }
+    matches!(
+        call.op.evaluation(),
+        Some(crate::stdlib::Evaluation::Remove { front: true })
+    ) && match call.inputs.as_slice() {
+        [] => true,
+        [array] => is_arguments(*array),
+        _ => false,
+    }
 }
 
 fn declaration(stmt: Expr<'_>) -> Option<(Expr<'_>, Expr<'_>)> {
@@ -114,7 +116,11 @@ impl<'a> ParameterSetup<'a> {
         let [var] = check.inputs.as_slice() else {
             return None;
         };
-        if check.op != Op::Builtin("defined") || var.kind() != "scalar" {
+        if !matches!(
+            check.op.evaluation(),
+            Some(crate::stdlib::Evaluation::Probe { defined: true })
+        ) || var.kind() != "scalar"
+        {
             return None;
         }
         self.vars

@@ -99,8 +99,10 @@ impl Check<'_> {
         };
         let condition = ungroup(*test);
         let op = self.program.instruction(condition);
-        let (input, defined) = match (op.op, op.inputs.as_slice()) {
-            (Op::Builtin("defined"), [value]) => (ungroup(*value), true),
+        let (input, defined) = match (op.op.evaluation(), op.inputs.as_slice()) {
+            (Some(crate::stdlib::Evaluation::Probe { defined: true }), [value]) => {
+                (ungroup(*value), true)
+            }
             _ => (condition, false),
         };
         let arm_shape = |arm: Expr<'_>| {

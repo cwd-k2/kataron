@@ -32,8 +32,14 @@ sub write[IO]($handle: Any = undef): Bool;
 sub pipe[IO]($reader: Any, $writer: Any): Bool;
 sub truncate[IO]($file: Any, $length: Any): Bool;
 
-sub stat[IO]($path: Any = undef): Context<Bool, Array<Int | Undef>>;
-sub lstat[IO]($path: Any = undef): Context<Bool, Array<Int | Undef>>;
+sub stat[IO]($path: Any = undef): Context<Bool, Tuple<
+    Int | Undef, Int | Undef, Int | Undef, Int | Undef, Int | Undef,
+    Int | Undef, Int | Undef, Int | Undef, Int | Undef, Int | Undef,
+    Int | Undef, Int | Undef, Int | Undef>>;
+sub lstat[IO]($path: Any = undef): Context<Bool, Tuple<
+    Int | Undef, Int | Undef, Int | Undef, Int | Undef, Int | Undef,
+    Int | Undef, Int | Undef, Int | Undef, Int | Undef, Int | Undef,
+    Int | Undef, Int | Undef, Int | Undef>>;
 sub readlink[IO]($path: Any = undef): Str | Undef;
 sub link[IO]($old: Any, $new: Any): Bool;
 sub symlink[IO]($old: Any, $new: Any): Bool;

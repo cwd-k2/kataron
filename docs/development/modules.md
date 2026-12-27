@@ -61,7 +61,9 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 
 | Module | Responsibility |
 | --- | --- |
-| `stdlib/` | Lower the bundled Perl declarations and literal facts to one immutable lookup table |
+| `stdlib/` | Lower the bundled Perl declarations and literal facts and rules to an immutable table |
+| `stdlib/rules/plan.rs` | Check positions, input conventions and intermediate shapes before publishing a plan |
+| `check/call/standard/steps.rs` | Apply the selected operations to per-call values, evidence and pending writes |
 | `check/call/standard.rs` | Evaluate operands under the selected builtin contract and apply its result and effects |
 | `check/cardinality.rs` | Relate list segments to argument positions and named options, then specialize the list result at calls |
 | `check/call/api.rs` | Apply external interface facts, track receiver classes and check conditions for narrowing results |
@@ -72,15 +74,15 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `check/call/dispatch.rs` | Track object class separately from structural storage |
 | `check/call/fallback.rs` | Handle remaining Perl operations and report unresolved calls |
 | `check/call/library/` | Apply model contracts to evaluated arguments. JSON and option decoders return facts and proposed writes without access to the checker |
-| `check/call/io.rs` | Model stream and file operations with IO effects |
+| `check/call/io.rs` | Track handle creation and destination buffers |
 | `check/call/mod.rs` | Schedule receiver lookup, argument evaluation, rule selection and application |
 | `check/call/named.rs` | Named arguments in function and class calls |
 | `check/call/projection.rs` | Track the origin of a result, resolve steps against already evaluated arguments and specialize the selected signature |
 | `check/call/provider.rs` | Apply project rules before and after argument typing, merge emitted effects and publish the selected function signature |
 | `check/call/resolve.rs` | Resolve methods, functions and callbacks and retain the selected declaration's call requirements |
 | `check/call/special.rs` | Handle calls with their own evaluation contexts, including validation and pattern matching |
-| `check/call/splice.rs` | Project removed values by context and update the residual array and aliases |
-| `check/call/template.rs` | Project literal unpack layouts into scalar and list types. Read minimum lengths from flow analysis and bound tuple expansion |
+| `check/call/sequence.rs` | Partition sequences, fill gaps and commit storage through aliases |
+| `check/call/template.rs` | Scan a literal layout with the selected field table. Read minimum lengths from flow analysis and bound tuple expansion |
 | `check/constants.rs` | Resolve package constants in declaration order. Check closed expressions through ordinary operator inference |
 | `check/effects.rs` | Body traces, effect propagation and call instantiation evidence |
 | `check/expected.rs` | Contextual checking of fresh literals and invariant checks for existing references |

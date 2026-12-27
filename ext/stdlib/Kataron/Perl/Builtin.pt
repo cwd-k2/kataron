@@ -17,6 +17,8 @@ sub caller[Pure]($depth: Any = undef): Context<Str | Undef,
 sub bless[State]($reference: Any, $class: Any = undef): Any;
 sub die[Exn](@message: Any): Never;
 sub exit[Exn]($status: Any = undef): Never;
+sub dump[IO | Exn]($label: Any = undef): Never;
+sub lock[State | Exn]($target: Any): Any;
 sub warn[IO](@message: Any): Bool;
 
 sub abs[Pure]($value: Any = undef): Num;
@@ -51,7 +53,7 @@ sub reverse[Pure](@values: Any): Context<Str, Array<Any>>;
 sub chomp[State](@targets: Any): Int;
 sub chop[State](@targets: Any): Str;
 sub pack[Exn]($format: Any, @values: Any): Str;
-sub unpack[Pure]($format: Any, $bytes: Any = undef): Any;
+sub unpack[Pure]($format: Any, $bytes: Any = undef): Context<Any, Array<Any>>;
 sub pos[Pure]($text: Any = undef): Int | Undef;
 sub vec[Pure]($text: Any, $offset: Any, $bits: Any): Int;
 sub crypt[Pure]($text: Any, $salt: Any): Str;

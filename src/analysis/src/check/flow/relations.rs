@@ -206,9 +206,11 @@ impl Check<'_> {
             // The original hash might have changed since the snapshot.
             return Relation::HashKey;
         }
-        if list.get("function") == "reverse"
-            && self.lookup("reverse").is_none()
-            && let Some(input) = list.field("arguments")
+        if self.standard_plan(list).is_some_and(|p| {
+            p.steps
+                .iter()
+                .any(|s| matches!(s, crate::stdlib::Step::Reverse))
+        }) && let Some(input) = list.field("arguments")
         {
             return self.iterator_relation(input);
         }
@@ -217,7 +219,7 @@ impl Check<'_> {
         {
             return self.iterator_relation(input);
         }
-        if matches!(self.program.instruction(list).op, Op::Builtin("keys")) {
+        if self.standard_plan(list).is_some_and(|p| p.key_sequence) {
             let key = list
                 .first()
                 .map(|v| v.first().and_then(Expr::first).unwrap_or(v));

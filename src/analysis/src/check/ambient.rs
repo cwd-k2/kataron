@@ -70,8 +70,10 @@ impl Check<'_> {
         // Never replay an earlier read from a compound test after the
         // right operand may have modified process state.
         let instruction = self.program.instruction(test);
-        if matches!(instruction.op, Op::Builtin("defined"))
-            && let [only] = instruction.inputs.as_slice()
+        if matches!(
+            self.standard_input(test),
+            Some(crate::stdlib::Evaluation::Probe { defined: true })
+        ) && let [only] = instruction.inputs.as_slice()
         {
             test = crate::ir::ungroup(*only);
         }

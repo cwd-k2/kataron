@@ -14,7 +14,7 @@ sub print[IO](@values: Any): Bool;
 `@values` は可変長のリストです。数値も出力できるため、引数を `Str` に限定していません。[Rules.pm](https://github.com/cwd-k2/kataron/blob/main/ext/stdlib/Kataron/Perl/Rules.pm) では両方の関数に同じ規則を指定します。
 
 ```perl
-add_fact('text_list say', [qw(text_list print say)]);
+add_rule('output', [qw(builtin print say)], [qw(text_list)]);
 ```
 
 `text_list` は出力先と出力するリストを区別し、引数を一度だけ評価します。出力する式を省略すると `$_` を参照します。配列参照やハッシュ参照を意図せず文字列化する可能性がある場合は `Unchecked` を報告します。
@@ -54,23 +54,70 @@ sub keys<K: Type>[Pure]($container: Any): Context<Int, Array<K>>;
 sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 ```
 
-| 宣言に加える規則 | 呼び出し側で使う情報 |
-| --- | --- |
-| `propagate_undef length` | 引数が定義済みなら `Int`、未定義なら `Undef`。判断できなければ両方を残します。 |
-| `project_keys keys` | 配列の添字は `Int`、ハッシュのキーは `Str` として `K` に代入します。スカラー文脈では個数を返します。 |
-| `probe_slot exists` と `probe_defined defined` | 前者はキーの存在、後者は値が定義済みであることも成功分岐で保証します。 |
-| `effect_if_empty IO gmtime localtime` | 時刻を指定しなければ現在時刻を読むため `IO` が加わります。 |
-| `write_at State 4 1 substr` | 4引数のときだけ第1引数への書き込みを追跡します。 |
-| `local_args shift pop` | サブルーチン内の引数配列を消費する操作は局所的です。トップレベルの暗黙の対象は `@ARGV` です。 |
-| `local_fresh bless` | 作成直後の無名配列・無名ハッシュを対象とする場合、外部の参照先は変更されません。 |
+規則の先頭の `builtin` に対象名を並べ、後続の項に必要な操作を順番に書きます。引数位置は1から数えます。`Context<S, L>` の第1項はスカラー文脈、第2項はリスト文脈です。`readline` と `<STDIN>` は同じ宣言を使います。
 
-`Context<S, L>` の第1項はスカラー文脈、第2項はリスト文脈です。`readline` と `<STDIN>` は同じ宣言を使います。引数や戻り値だけで表せる関数の追加には既存の `.pt` に宣言を加えます。既存の操作を適用するには `Rules.pm` の該当する事実に名前を加えます。引数位置は1から数えます。
+| 対象 | 操作 | 結果 |
+| --- | --- | --- |
+| `length` | `measure_text`, `propagate_undef` | 定義済みなら `Int`、未定義なら `Undef`。判断できなければ両方を残します。 |
+| `keys` | `container`, `bind K key`, `key_sequence` | 配列なら `Int`、ハッシュなら `Str` を `K` に代入します。スカラー文脈では個数を返します。 |
+| `exists`, `defined` | `probe present`, `probe defined` | キーの存在と値が定義済みであることを区別します。 |
+| `gmtime`, `localtime` | `effect_if_empty IO` | 時刻を指定しない場合に `IO` を加えます。 |
+| `substr` | `slice_bound 1 2 3`, `defined_at_zero 2`, `write_at State 4 1` | 部分列の最小長を引き継ぎ、4引数のときだけ書き込みを追跡します。 |
+| `shift`, `pop` | `remove front` または `remove back`, `local_args` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
+| `bless` | `attach_class`, `local_fresh` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
+
+## 操作を組み合わせる
+
+### 配列の変更と戻り値
+
+```perl
+add_rule('replace array range', [qw(builtin splice)],
+    [qw(array 1)], [qw(number 2)], [qw(number 3)], [qw(rest 4)],
+    [qw(cut 2 3)], [qw(fill)], [qw(store)], [qw(context last)]);
+```
+
+`array` は書き込み先を保持します。`number` と `rest` が引数を左から一度ずつ評価した後、`cut` が対象を取り出した列と残りに分けます。`fill` と `store` は残りに置換列を挿入し、別名からも見える更新を確定します。`context last` は取り出した列の末尾をスカラー結果に選びます。空なら `Undef` です。
+
+たとえば `my @a=(1,'s',3); my $v=splice(@a,1,1,2)` の結果は `$v` が `Str`、更新後の `@a` が `Tuple<Int, Int, Int>` です。位置や長さが確定しない場合は要素型を結合します。
+
+### バイナリの書式
+
+```perl
+add_fact('octets', [qw(field binary cC Int repeat 1)]);
+add_fact('bits', [qw(field binary bB Str take 8)]);
+add_rule('binary fields', [qw(builtin unpack)],
+    [qw(bytes 2)], [qw(scan binary 1)], [qw(context first)], [qw(singleton)]);
+```
+
+`bytes` はリテラル、長さの検査、部分列から得た入力長を渡します。`scan` は指定された表で書式を読みます。`repeat 1` は1バイトにつき1項、`take 8` は1バイトにつき8単位を消費して文字列を1項返します。`unpack('B8C','XY')` はリストで `Tuple<Str, Int>`、スカラーで `Str` です。両文脈で同じ単一値を保証できる場合は `singleton` が文脈の区別を外します。
+
+この2種類の数え方に収まる書式は表への追記で拡張できます。入力が短いと数値が欠けて後続の文字列が前に詰まることがあります。動的な書式、未対応の組み合わせ、256項を超える固定展開には `Unchecked` を報告します。
+
+### 成功時の型とキャッシュ
+
+```perl
+add_rule('file metadata', [qw(builtin stat)], [qw(sentinel _)],
+    [qw(cache file Str)], [qw(on_success defined_fields)], [qw(on_hit success)]);
+add_rule('link metadata', [qw(builtin lstat)],
+    [qw(sentinel _)], [qw(on_success defined_fields)]);
+```
+
+`IO.pt` のリスト型は失敗時に欠け得る13項です。`on_success` は `if (my @s=stat($path))` の成功分岐で各項の `Undef` を除きます。`stat(_)` の `_` は引用符なしの特別な引数です。`cache` と `on_hit` は成功が証明された経路でだけこの型を再利用します。通常の関数呼び出しや、証拠の異なる経路の合流では再利用をやめます。`lstat` は同じ成功規則を使い、通常のファイルのキャッシュからは成功を仮定しません。
+
+### 終了とロック
+
+| 呼び出し | 規則 | 推論上の扱い |
+| --- | --- | --- |
+| [CORE::dump](https://perldoc.perl.org/5.40.0/functions/dump) | `label`, `core_only`, `terminate` | ラベルは省略可能で、式なら先に評価します。通常の戻り値は `Never`、エフェクトは `Exn \| IO` です。 |
+| [lock](https://perldoc.perl.org/5.40.0/functions/lock) | `location`, `weak` | スカラーの型を保持し、配列・ハッシュ・サブルーチンからは参照型を得ます。同名の関数を優先でき、`CORE::lock` は組み込みを選びます。 |
+
+`lock` では共有状態を静的に保証できないため、スレッドの有無を問わず `Exn | State` を見込みます。ロックの保持期間や競合の有無は証明しません。
 
 ## 解析の境界
 
-`kataron-models` はソースをバイナリに同梱します。`src/analysis/src/stdlib/` は初回利用時に既存の構文解析器と型検査用のシグネチャ解析器で宣言を読み、リテラルの `Kataron::Rules::add_fact` を評価手順に変換します。解析時に Perl コードを実行したり、作業ディレクトリ内の同名ファイルを読み込んだりしません。この処理は同梱された規則専用です。任意の Perl 式やプロジェクトの規則をここで実行する仕組みはありません。
+`kataron-models` が標準ライブラリを同梱します。`src/analysis/src/stdlib/` が初回利用時に既存の構文解析器と型検査器で宣言を読み、リテラルの `add_fact` と `add_rule` を結び付けます。対象名や書式の重複、未知の操作・表、引数位置の誤り、未完の配列更新などを拒否します。作業ディレクトリの同名ファイルを読み込んだり、解析時に Perl の `BEGIN` を実行したりしません。
 
-`check/call/standard.rs` が評価手順を適用します。制御フロー、エイリアス、書き込み先、評価文脈は解析対象のプログラムに依存します。`splice` の範囲計算、`unpack` のテンプレート解釈、`stat` のキャッシュ追跡などには引き続き Rust の専用処理があります。新しい種類の評価手順を追加する場合には、この境界の変更が必要です。
+`check/call/standard.rs` が名前解決後に引数の評価方法を選び、`standard/steps.rs` がその呼び出しの値と証拠に対して操作を順に適用します。宣言、操作の選択と順序、書式表の変更には標準ライブラリを編集して再ビルドします。新しい評価方法や、既存の操作では表せない状態遷移を追加するときは Rust 側の検査器と実行部も拡張します。この操作集合は同梱された標準ライブラリ専用です。
 
 ## 監査と制約
 
@@ -78,11 +125,11 @@ sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 
 | 区分 | 項目数 | 検査範囲 |
 | --- | ---: | --- |
-| 名前付きの標準宣言 | 188 | 通常の呼び出しと `CORE::` 指定を静的に比較。最小引数数が0の91件は括弧なしの形も比較 |
+| 名前付きの標準宣言 | 190 | 189件は通常と `CORE::` 指定を静的に比較。省略可能な91件は括弧なしも比較。`dump` は修飾必須 |
 | `-X` | 1 | 27種類に展開し、戻り値と `IO` を検査 |
-| その他 | 39 | 構文・制御、引用・正規表現、`map`、`grep`、`sort`、`__CLASS__`、`import` など。全リストは [tools/t/stdlib.t](https://github.com/cwd-k2/kataron/blob/main/tools/t/stdlib.t) に記載 |
+| その他 | 37 | 構文・制御、引用・正規表現、`map`、`grep`、`sort`、`__CLASS__`、`import` など。全リストは [tools/t/stdlib.t](https://github.com/cwd-k2/kataron/blob/main/tools/t/stdlib.t) に記載 |
 
-索引には宣言や構文も含まれます。`dump` と `lock` に専用の型規則はありません。動的な `unpack`、`tie` の利用者コード、`select` の各形式、OS 固有の検索結果は精度に制約があります。特に `AnyEffect` は純粋性を保証しません。呼び出しの比較ではプロセスやネットワーク操作を実行しません。
+索引には宣言や構文も含まれます。動的な `unpack`、`tie` の利用者コード、`select` の各形式、OS 固有の検索結果は精度に制約があります。特に `AnyEffect` は純粋性を保証しません。危険な操作は実行せず、`CORE::dump` も構文検査と静的解析だけで検証します。
 
 ```sh
 kataron check --no-project-rules --strict ext/stdlib

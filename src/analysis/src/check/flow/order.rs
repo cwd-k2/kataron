@@ -5,7 +5,7 @@ pub(in crate::check) struct Facts {
     pub(in crate::check) ambient: BTreeMap<Binding, BTreeSet<String>>,
     comparisons: Vec<(String, String, bool)>,
     pub(in crate::check) fields: BTreeMap<(usize, String), Ty>,
-    pub(in crate::check) stat_cache: bool,
+    pub(in crate::check) cache: Option<&'static str>,
     pub(in crate::check) version_sources: BTreeSet<String>,
 }
 fn comparison(s: &str) -> Option<(&str, &str, &str)> {
@@ -77,7 +77,9 @@ impl Facts {
             !keys.is_empty()
         });
         self.fields.retain(|k, t| other.fields.get(k) == Some(t));
-        self.stat_cache &= other.stat_cache;
+        if self.cache != other.cache {
+            self.cache = None;
+        }
         self.version_sources
             .retain(|k| other.version_sources.contains(k));
         self.comparisons

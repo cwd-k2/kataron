@@ -35,7 +35,7 @@ impl Check<'_> {
             ) {
                 continue;
             }
-            if matches!(node.get("function"), "unshift" | "push" | "splice")
+            if crate::stdlib::array_write(node.get("function"), true)
                 && let Some(arg) = node
                     .field("arguments")
                     .and_then(|a| a.list().first().copied())

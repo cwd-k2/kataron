@@ -2,7 +2,7 @@
 
 ## Perl standard library
 
-[stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures and literal Kataron rules. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
+[stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures in `.pt` files. `Rules.pm` binds ordered operations to these declarations with `add_rule` and supplies field tables with `add_fact`. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
 
 ## Optional declarations
 

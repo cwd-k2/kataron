@@ -268,12 +268,10 @@ fn read(doc: &Document) -> Source {
                     if left.field("variable").unwrap_or(left).text() == "@ISA" {
                         add(&mut edges, package, expr.field("right").and_then(parents));
                     }
-                } else if matches!(
-                    expr.get("function"),
-                    "push" | "unshift" | "splice" | "pop" | "shift"
-                ) && expr
-                    .field("arguments")
-                    .is_some_and(|v| v.list().first().is_some_and(|n| n.text() == "@ISA"))
+                } else if crate::stdlib::array_write(expr.get("function"), false)
+                    && expr
+                        .field("arguments")
+                        .is_some_and(|v| v.list().first().is_some_and(|n| n.text() == "@ISA"))
                 {
                     add(&mut edges, package, None);
                 }

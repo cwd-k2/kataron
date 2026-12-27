@@ -14,13 +14,13 @@ for my $path (sort glob "$root/*.pt") {
 }
 # The Perl 5.40 index includes syntax as well as callable operators.
 my %separate = map { $_ => 1 } qw(
-    -X __CLASS__ break class continue do dump eval field format goto grep
-    import last local lock m// map method my next no our package q/STRING/
+    -X __CLASS__ break class continue do eval field format goto grep
+    import last local m// map method my next no our package q/STRING/
     qq/STRING/ qr/STRING/ qw/STRING/ qx/STRING/ redo require return s/// sort
     state sub tr/// undef use y///
 );
 SKIP: {
-    skip 'standard Perl baseline is 5.40', 4 if $] < 5.040;
+    skip 'standard Perl baseline is 5.40', 6 if $] < 5.040;
     my %index = %Pod::Functions::Type;
     # Later releases have additional block operators.
     delete @index{qw(any all)} if $] >= 5.041;
@@ -30,10 +30,25 @@ SKIP: {
         'all declared names are documented by Perl';
     my $json = capture($^X, '-Iperl/lib', '-Iext/stdlib', '-MKataron::Perl::Rules',
         '-e', 'print Kataron::Rules::rules_json()');
-    my $facts = decode_json($json)->{rules};
-    my @expected = map { [split] } read_file("$root/Rules.pm") =~ /\[qw\(([^)]+)\)\]/g;
-    is_deeply [sort map { join ' ', $_->{head}->@* } @$facts],
-              [sort map { join ' ', @$_ } @expected], 'native collection matches the literal rule heads';
+    my $rules = decode_json($json)->{rules};
+    my $source = read_file("$root/Rules.pm");
+    my @expected;
+    while ($source =~ /add_(?:fact|rule)\('([^']+)',([^;]+)\);/g) {
+        my ($name, $terms) = ($1, $2);
+        my ($head, @body) = map { [split] } $terms =~ /\[qw\(([^)]+)\)\]/g;
+        push @expected, +{ name => $name, head => $head, body => \@body };
+    }
+    is_deeply $rules, [sort { $a->{name} cmp $b->{name} } @expected],
+        'native collection preserves each head and its ordered premises';
+    # Never execute dump. Only compile its three valid operand forms.
+    is system($^X, '-c', '-e', 'use v5.40; sub f ($s) { CORE::dump; CORE::dump LABEL; CORE::dump $s }'), 0,
+        'qualified dump accepts an omitted, static or dynamic label';
+    my $locks = capture($^X, '-e', q{
+        use v5.40;
+        my $x=42; my @a=(1,2); my %h=(id=>1); sub f { 42 }
+        say join " ", lock($x), ref(lock(@a)), ref(lock(%h)), ref(lock(&f));
+    });
+    is $locks, "42 ARRAY HASH CODE\n", 'lock observes a value or returns an aggregate reference';
     my $out = capture($^X, '-e', 'use v5.40; local $_="topic"; say; say(); say $_; CORE::say; CORE::say();');
     is $out, "topic\n" x 5, 'Perl uses the topic for omitted output operands';
 }

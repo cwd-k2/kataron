@@ -1,8 +1,29 @@
-//! Lower a closed set of literal Kataron::Rules facts to evaluation plans.
+//! Only embedded literal heads and premises are accepted. Reading a project
+//! can never execute Perl or extend the standard library's trusted operations.
 use super::*;
+use crate::syntax::Expr;
+use std::collections::BTreeSet;
+mod plan;
 
-// Read only literal Kataron::Rules facts. A computed expression must never
-// silently change the set of rules between the CLI and the Perl adapter.
+type Words = Vec<&'static str>;
+
+fn term(source: &'static str, node: Expr<'_>) -> Result<Words, String> {
+    let list = node
+        .first()
+        .filter(|v| {
+            v.kind() == "quoted_word_list"
+                && node.kind() == "anonymous_array_expression"
+                && node.children().len() == 1
+        })
+        .ok_or("expected [qw(...)]")?;
+    let content = list.first().ok_or("empty term")?;
+    let text = &source[content.span()];
+    if text.contains('\\') {
+        return Err("escaped rule terms are not supported".into());
+    }
+    Ok(text.split_whitespace().collect())
+}
+
 pub(super) fn lower(source: &'static str, lib: &mut Library) -> Result<(), String> {
     let doc = Document::new(source.into());
     let mut errors = vec![];
@@ -10,7 +31,10 @@ pub(super) fn lower(source: &'static str, lib: &mut Library) -> Result<(), Strin
     if !errors.is_empty() {
         return Err(errors.join(", "));
     }
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut tables = BTreeMap::<&str, Alphabet>::new();
+    let mut rules = BTreeMap::new();
+    // Collect before linking, so declarations and rules can appear in any order.
     for stmt in doc.root().children() {
         match stmt.kind() {
             "package_statement" | "use_version_statement" | "use_statement" => continue,
@@ -21,146 +45,93 @@ pub(super) fn lower(source: &'static str, lib: &mut Library) -> Result<(), Strin
         for item in stmt.child("block").ok_or("missing BEGIN block")?.children() {
             let call = item
                 .first()
-                .filter(|v| v.get("function") == "add_fact")
-                .ok_or("expected add_fact")?;
-            let args = call.field("arguments").ok_or("missing fact")?.list();
-            let [id, head] = args.as_slice() else {
-                return Err("expected a fact name and head".into());
+                .filter(|v| v.kind() == "function_call_expression")
+                .ok_or("expected literal rule")?;
+            let args = call.field("arguments").ok_or("missing rule")?.list();
+            let [id, head, body @ ..] = args.as_slice() else {
+                return Err("missing head".into());
             };
             if id.kind() != "string_literal" || !seen.insert(id.text()) {
-                return Err(format!("invalid or duplicate fact {}", id.text()));
+                return Err(format!("invalid or duplicate rule {}", id.text()));
             }
-            let list = head
-                .first()
-                .filter(|v| {
-                    v.kind() == "quoted_word_list"
-                        && head.kind() == "anonymous_array_expression"
-                        && head.children().len() == 1
-                })
-                .ok_or("expected [qw(...)]")?;
-            let content = list.first().ok_or("empty fact")?;
-            let (rule, words) = source[content.span()]
-                .split_once(char::is_whitespace)
-                .ok_or("missing fact operands")?;
-            apply_rule(lib, rule, words)?;
+            let head = term(source, *head)?;
+            match (call.get("function"), head.as_slice(), body) {
+                ("add_fact", ["declare", row, ty, targets @ ..], []) if !targets.is_empty() => {
+                    let sig = Sig {
+                        implicit_args: false,
+                        requires: vec![],
+                        vars: vec![],
+                        args: vec![Ty::Any],
+                        ret: signature::value(ty, &Names::new())?.nullable(),
+                        effects: Some(effect(row)?),
+                    };
+                    for name in targets {
+                        insert(lib, name, sig.clone(), 0, Some(1))?;
+                    }
+                }
+                ("add_fact", ["field", table, codes, ty, mode, width, flags @ ..], []) => {
+                    let width = positive(width)?;
+                    let unit = match *mode {
+                        "repeat" => Unit::Repeat(width),
+                        "take" => Unit::Take(width),
+                        _ => return Err(format!("invalid unit {mode}")),
+                    };
+                    let endian = match flags {
+                        [] => false,
+                        ["endian"] => true,
+                        _ => return Err("invalid field modifier".into()),
+                    };
+                    let alphabet = tables.entry(*table).or_default();
+                    let ty = signature::value(ty, &Names::new())?;
+                    for code in codes.chars() {
+                        if !code.is_ascii_alphabetic()
+                            || alphabet
+                                .insert(
+                                    code,
+                                    Field {
+                                        ty: ty.clone(),
+                                        unit,
+                                        endian,
+                                    },
+                                )
+                                .is_some()
+                        {
+                            return Err(format!("invalid or duplicate code {table}.{code}"));
+                        }
+                    }
+                }
+                ("add_rule", ["builtin", targets @ ..], _)
+                    if !targets.is_empty() && !body.is_empty() =>
+                {
+                    let program = body
+                        .iter()
+                        .map(|&v| term(source, v))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    for &name in targets {
+                        if rules.insert(name, program.clone()).is_some() {
+                            return Err(format!("multiple plans for {name}"));
+                        }
+                    }
+                }
+                _ => return Err(format!("invalid rule {}", id.text())),
+            }
         }
+    }
+    for (name, program) in rules {
+        let spec = lib
+            .get_mut(name)
+            .ok_or_else(|| format!("unknown builtin {name}"))?;
+        plan::compile(spec, &program, &tables).map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
 }
 
+fn effect(name: &str) -> Result<Effects, String> {
+    signature::contract::effect(name, &Names::new(), &[])
+}
 fn positive(text: &str) -> Result<usize, String> {
     text.parse::<usize>()
         .ok()
-        .filter(|&i| i > 0 && i <= 256)
-        .ok_or_else(|| format!("invalid rule operand {text}"))
-}
-
-fn apply_rule(lib: &mut Library, rule: &str, words: &'static str) -> Result<(), String> {
-    use Evaluation::*;
-    let mut args = words.split_whitespace();
-    let mut next = || {
-        args.next()
-            .ok_or_else(|| format!("missing operand for {rule}"))
-    };
-    let names = Names::new();
-    let effect = |text: &str| signature::contract::effect(text, &names, &[]);
-    // Parameters precede the list of builtins to which the rule applies.
-    let mut fields = None;
-    let eval = match rule {
-        "file_tests" => {
-            let row = effect(next()?)?;
-            let ret = signature::value(next()?, &names)?.nullable();
-            fields = Some(Sig {
-                implicit_args: false,
-                requires: vec![],
-                vars: vec![],
-                args: vec![Ty::Any],
-                ret,
-                effects: Some(row),
-            });
-            FileTest
-        }
-        "stack_frame" => StackFrame(positive(next()?)?),
-        "probe_slot" | "probe_defined" => Probe {
-            defined: rule == "probe_defined",
-        },
-        "reference_kind" => ReferenceKind,
-        "attach_class" => AttachClass,
-        "text_list" => TextList,
-        "edit_text" => EditText,
-        "decode_layout" => DecodeLayout,
-        "reverse_list" => ReverseList,
-        "project_keys" => Keys,
-        "project_values" => Values,
-        "next_pair" => Pair,
-        "remove_slot" => Delete,
-        "insert_front" | "insert_back" => Insert {
-            front: rule == "insert_front",
-        },
-        "remove_front" | "remove_back" => Remove {
-            front: rule == "remove_front",
-        },
-        "replace_range" => ReplaceRange,
-        "open_handle" => Open(positive(next()?)?, next()?),
-        "write_buffer" => Buffer(positive(next()?)? - 1),
-        "stat_fields" => Stat(positive(next()?)?),
-        _ => Arguments,
-    };
-    let mut row = None;
-    let mut pos = None;
-    let mut arity = 0;
-    match rule {
-        "write_at" => {
-            row = Some(effect(next()?)?);
-            arity = positive(next()?)?;
-            pos = Some(positive(next()?)? - 1);
-        }
-        "text_at" | "defined_at_zero" => pos = Some(positive(next()?)? - 1),
-        "effect_if_empty" => row = Some(effect(next()?)?),
-        _ => {}
-    }
-    if args.clone().next().is_none() {
-        return Err(format!("empty rule {rule}"));
-    }
-    for name in args {
-        if let Some(sig) = &fields {
-            insert(lib, name, sig.clone(), 0, Some(1))?;
-        }
-        let b = lib
-            .get_mut(name)
-            .ok_or_else(|| format!("unknown builtin {name}"))?;
-        let valid = match eval {
-            Keys | Values => b.sig.vars.len() == 1,
-            Pair => b.sig.vars.len() == 2,
-            Buffer(i) => i < b.min,
-            Open(count, _) => count <= b.min,
-            Stat(_) | StackFrame(_) => matches!(b.sig.ret, Ty::Context(..)),
-            _ => true,
-        };
-        if !valid || pos.is_some_and(|i| i >= b.sig.args.len()) || arity > b.sig.args.len() {
-            return Err(format!("invalid {rule} operand for {name}"));
-        }
-        if eval != Arguments {
-            if b.eval != Arguments {
-                return Err(format!("conflicting evaluation rules for {name}"));
-            }
-            b.eval = eval;
-            continue;
-        }
-        match rule {
-            "local_args" => b.local_args = true,
-            "local_fresh" => b.local_fresh = true,
-            "maybe_code" => b.sig.ret = Ty::open_code().nullable(),
-            "no_cache" => b.cache = false,
-            "handle_operand" => b.handle = true,
-            "terminate" => b.terminate = true,
-            "propagate_undef" => b.propagate_undef = true,
-            "effect_if_empty" => b.empty_effect = row.clone(),
-            "text_at" => b.text = pos,
-            "defined_at_zero" => b.defined_at_zero = pos,
-            "write_at" => b.write = Some((arity, pos.unwrap(), row.clone().unwrap())),
-            _ => return Err(format!("unknown standard library rule {rule}")),
-        }
-    }
-    Ok(())
+        .filter(|i| (1..=256).contains(i))
+        .ok_or_else(|| format!("invalid operand {text}"))
 }

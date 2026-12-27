@@ -143,7 +143,9 @@ impl<'a> Check<'a> {
         let key = self.call_key(name);
         // A same-package method does not override a Perl unary operator.
         // Explicit imports can override builtins, CORE:: always selects Perl.
-        let builtin = n.kind() == "func1op_call_expression" && !self.imports.contains_key(name);
+        let weak = crate::stdlib::lookup(name).is_some_and(|b| b.plan.weak);
+        let builtin =
+            n.kind() == "func1op_call_expression" && !self.imports.contains_key(name) && !weak;
         let local = if builtin || n.get("function").starts_with("CORE::") {
             None
         } else {

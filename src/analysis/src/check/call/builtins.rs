@@ -7,7 +7,7 @@ pub(in crate::check) use crate::types::contexts;
 impl Check<'_> {
     // keys, values and each consume a container, not a flattened key/value
     // list. In particular, evaluate the operand of %{...} in scalar context.
-    fn iteration_types(&mut self, item: Expr<'_>) -> (Ty, Ty) {
+    pub(super) fn iteration_types(&mut self, item: Expr<'_>) -> (Ty, Ty) {
         if matches!(item.kind(), "hash" | "hash_deref_expression") {
             let base = aggregate_base(item);
             let ty = if base.id() == item.id() {
@@ -115,58 +115,6 @@ impl Check<'_> {
             }
         }
         target
-    }
-
-    pub(super) fn stack_frame(&mut self, args: &[Expr<'_>], result: Ty, short: usize) -> Ty {
-        for &arg in args {
-            self.scalar(arg);
-        }
-        let Context(scalar, list) = result else {
-            return Unknown;
-        };
-        let Tuple(mut fields) = *list else {
-            return Unknown;
-        };
-        if args.is_empty() {
-            fields.truncate(short);
-        }
-        if !args.is_empty()
-            || !(self.body.params.open || self.env.contains_key(&Binding::Named("@_".into())))
-        {
-            fields = fields.into_iter().map(Ty::nullable).collect();
-        }
-        contexts(*scalar, Tuple(fields))
-    }
-    pub(super) fn project_container(
-        &mut self,
-        n: Expr<'_>,
-        arg: Expr<'_>,
-        spec: &crate::stdlib::Builtin,
-    ) -> Ty {
-        use crate::stdlib::Evaluation::*;
-        let (key, value) = self.iteration_types(arg);
-        let mut params = Bindings::new();
-        match spec.eval {
-            Keys => {
-                params.insert(spec.sig.vars[0].clone(), key);
-            }
-            Values => {
-                if matches!(value, Record(_)) && self.contracted_container(aggregate_base(arg)) {
-                    self.body.values.record_results.insert(n.id());
-                }
-                params.insert(spec.sig.vars[0].clone(), value);
-            }
-            Pair => {
-                self.body
-                    .tests
-                    .each_value_defined
-                    .insert(n.span().start, value.definitely_defined());
-                params.insert(spec.sig.vars[0].clone(), key);
-                params.insert(spec.sig.vars[1].clone(), value);
-            }
-            _ => unreachable!(),
-        }
-        spec.sig.ret.subst(&params)
     }
 
     pub(super) fn delete_slot(&mut self, nodes: &[Expr<'_>]) -> Ty {

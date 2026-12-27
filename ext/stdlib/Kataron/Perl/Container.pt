@@ -9,7 +9,7 @@ sub push[State]($array: Any, @items: Any): Int;
 sub unshift[State]($array: Any, @items: Any): Int;
 sub pop[State]($array: Any = undef): Any;
 sub shift[State]($array: Any = undef): Any;
-sub splice[State]($array: Any, $offset: Any = undef, $length: Any = undef, @items: Any): Any;
+sub splice[State]($array: Any, $offset: Any = undef, $length: Any = undef, @items: Any): Context<Any, Array<Any>>;
 sub tie[AnyEffect]($slot: Any, $class: Any, @args: Any): Any;
 sub tied[Pure]($slot: Any): Any;
 sub untie[AnyEffect]($slot: Any): Bool;

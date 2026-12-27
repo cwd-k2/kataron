@@ -41,9 +41,9 @@ impl<'a> Sources<'a> {
             continues_if = !continues_if;
             check = self.program.instruction(value_site(*operand));
         }
-        let test = match check.op {
-            Op::Builtin("exists") => FieldTest::Exists,
-            Op::Builtin("defined") => FieldTest::Defined,
+        let test = match check.op.evaluation()? {
+            crate::stdlib::Evaluation::Probe { defined: false } => FieldTest::Exists,
+            crate::stdlib::Evaluation::Probe { defined: true } => FieldTest::Defined,
             _ => return None,
         };
         let [operand] = check.inputs.as_slice() else {
