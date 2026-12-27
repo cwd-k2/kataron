@@ -63,6 +63,9 @@ impl Check<'_> {
         let Some(plan) = crate::ir::Iteration::read(n) else {
             return Unknown;
         };
+        // A guard outside the loop does not dominate the next iteration
+        // after a possible write on the back edge.
+        self.body.flow.facts.ambient.clear();
         self.widen_loop_arrays(n);
         let mut before = self.env.clone();
         let facts = self.body.flow.facts.clone();

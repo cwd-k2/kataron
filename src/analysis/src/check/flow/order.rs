@@ -2,6 +2,7 @@
 use super::*;
 #[derive(Default, Clone)]
 pub(in crate::check) struct Facts {
+    pub(in crate::check) ambient: BTreeMap<Binding, BTreeSet<String>>,
     comparisons: Vec<(String, String, bool)>,
     pub(in crate::check) fields: BTreeMap<(usize, String), Ty>,
     pub(in crate::check) stat_cache: bool,
@@ -56,6 +57,15 @@ impl Facts {
         self.comparisons.retain(|(a, b, _)| a != name && b != name)
     }
     pub fn common(&mut self, other: &Self) {
+        self.ambient.retain(|owner, keys| {
+            keys.retain(|key| {
+                other
+                    .ambient
+                    .get(owner)
+                    .is_some_and(|rhs| rhs.contains(key))
+            });
+            !keys.is_empty()
+        });
         self.fields.retain(|k, t| other.fields.get(k) == Some(t));
         self.stat_cache &= other.stat_cache;
         self.version_sources

@@ -79,6 +79,25 @@ pub(super) fn list_projection(t: Ty) -> Ty {
     }
 }
 
+// Merge already expanded alternatives. Padding a shorter list here
+// would invent arguments and shift the suffix following the conditional.
+pub(super) fn join_rows(left: Ty, right: Ty) -> Ty {
+    fn elements(t: Ty) -> Ty {
+        match t {
+            Tuple(slots) => slots.into_iter().fold(Never, Ty::join),
+            Array(elem) => *elem,
+            t => t,
+        }
+    }
+    match (left, right) {
+        (Never, t) | (t, Never) => t,
+        (Tuple(a), Tuple(b)) if a.len() == b.len() => {
+            Tuple(a.into_iter().zip(b).map(|(x, y)| x.join(y)).collect())
+        }
+        (a, b) => elements(a).join(elements(b)).array(),
+    }
+}
+
 // Preserve heterogeneous positions, bounded independently of the literal
 // count. A dynamic or large repetition still has a known element type.
 fn repeated_list(values: Ty, times: Option<usize>) -> Ty {
@@ -205,6 +224,9 @@ impl Check<'_> {
     }
     fn list_item(&mut self, n: Expr<'_>) -> (Ty, bool) {
         let t = match n.kind() {
+            "conditional_expression" => {
+                return (list_projection(self.list_branch(n)), true);
+            }
             "array" | "array_deref_expression" => match self.array_type(n) {
                 TupleRef(xs) => Tuple(xs),
                 t @ (Tuple(_) | Array(_) | Never | Unknown) => t,
@@ -341,7 +363,15 @@ impl Check<'_> {
         }
     }
     pub(super) fn sequence(&mut self, nodes: Vec<Expr<'_>>) -> Ty {
+        self.sequence_value(nodes, false)
+    }
+
+    // The same single evaluation serves list consumers and return sites.
+    // Only a return site needs the separate scalar result of a variable list.
+    fn sequence_value(&mut self, nodes: Vec<Expr<'_>>, returning: bool) -> Ty {
         let nodes = self.expand_unary_tail(&nodes).unwrap_or(nodes);
+        let last = nodes.last().filter(|_| returning).map(|n| n.id());
+        let mut scalar = Unknown;
         let mut slots = vec![];
         let mut spread = Never;
         let single = nodes.len() == 1;
@@ -349,6 +379,13 @@ impl Check<'_> {
             let (ty, expansion) = self.list_item(n);
             if ty == Never {
                 return Never;
+            }
+            if Some(n.id()) == last {
+                scalar = match n.kind() {
+                    "array" | "array_deref_expression" => Int,
+                    _ if !expansion && !matches!(ty, Tuple(_)) => ty.clone(),
+                    _ => Unknown,
+                };
             }
             let elem = match ty {
                 Tuple(xs) => {
@@ -372,7 +409,12 @@ impl Check<'_> {
             self.array_items.insert(n.id(), elem);
         }
         if spread != Never {
-            slots.into_iter().fold(spread, Ty::join).array()
+            let items = slots.into_iter().fold(spread, Ty::join).array();
+            if returning {
+                builtins::contexts(scalar, items)
+            } else {
+                items
+            }
         } else {
             Tuple(slots)
         }
@@ -408,7 +450,7 @@ impl Check<'_> {
         }
         if matches!(n.kind(), "list_expression" | "parenthesized_expression") && n.list().len() != 1
         {
-            self.sequence(n.list())
+            self.sequence_value(n.list(), self.body.result.expected.is_none())
         } else if matches!(
             n.kind(),
             "array" | "array_deref_expression" | "slice_expression" | "map_grep_expression"

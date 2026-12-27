@@ -14,6 +14,14 @@ pub(super) mod order;
 mod reference;
 pub(super) mod relations;
 use super::*;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Arm {
+    Expression,
+    Tail,
+    List,
+}
+
 // A conditional write updates the elements of a container. Keep the
 // container outside the union so iteration still projects element types.
 // A callback may be skipped even if its potential return is unknown.
@@ -316,6 +324,15 @@ impl Check<'_> {
         }
     }
     pub(super) fn branch(&mut self, n: Expr<'_>, tail: bool) -> Ty {
+        self.evaluate_branch(n, if tail { Arm::Tail } else { Arm::Expression })
+    }
+
+    pub(super) fn list_branch(&mut self, n: Expr<'_>) -> Ty {
+        self.typed_expr(n, |c| c.evaluate_branch(n, Arm::List))
+    }
+
+    fn evaluate_branch(&mut self, n: Expr<'_>, context: Arm) -> Ty {
+        let tail = context == Arm::Tail;
         self.body.params.past_decision = true;
         let branch = self.program.instruction(n);
         let &[cond, yes, ref rest @ ..] = branch.inputs.as_slice() else {
@@ -345,6 +362,7 @@ impl Check<'_> {
         let initial = self.body.flow.facts.clone();
         self.body.flow.facts.add(cond.text(), !inverted);
         self.refine(cond, !inverted);
+        self.ambient_guard(cond, !inverted);
         let normalized = if !inverted
             && rest.is_empty()
             && yes.get("operator") == "="
@@ -370,7 +388,7 @@ impl Check<'_> {
                 None
             };
         let input = self.body.params.arguments;
-        let a = self.arm(yes, tail);
+        let a = self.arm(yes, context);
         let left_class = (branch.op == Op::Select)
             .then(|| self.selected_class(cond, yes))
             .flatten();
@@ -390,6 +408,7 @@ impl Check<'_> {
         let mut left_facts = std::mem::replace(&mut self.body.flow.facts, initial);
         self.body.flow.facts.add(cond.text(), inverted);
         self.refine(cond, inverted);
+        self.ambient_guard(cond, inverted);
         let residual = (cond.get("operator") == "isa")
             .then(|| {
                 let var = cond.field("left")?;
@@ -399,7 +418,7 @@ impl Check<'_> {
             })
             .flatten();
         let b = if let Some(no) = rest.first() {
-            self.arm(*no, tail)
+            self.arm(*no, context)
         } else if residual == Some(Never) {
             Never
         } else {
@@ -473,10 +492,18 @@ impl Check<'_> {
                 slot.shape = Some(std::sync::Arc::new(relations::Shape::Instance(class)));
             }
         }
-        a.join(b)
+        if context == Arm::List {
+            lists::join_rows(a, b)
+        } else {
+            a.join(b)
+        }
     }
 
-    fn arm(&mut self, n: Expr<'_>, tail: bool) -> Ty {
+    fn arm(&mut self, n: Expr<'_>, context: Arm) -> Ty {
+        if context == Arm::List {
+            return self.sequence(n.list());
+        }
+        let tail = context == Arm::Tail;
         match self.program.instruction(n).op {
             Op::Block => self.block(n, tail),
             Op::Branch {

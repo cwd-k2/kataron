@@ -97,10 +97,15 @@ impl Check<'_> {
             nodes,
             kind,
         };
-        if !method && let Some(t) = self.special_form(call) {
-            return t;
-        }
-        self.check_call(call, direct.is_some())
+        let result = if !method && let Some(t) = self.special_form(call) {
+            t
+        } else {
+            self.check_call(call, direct.is_some())
+        };
+        // Arguments still see the pre-call state. A call can subsequently
+        // change ambient storage without a lexical argument alias.
+        self.body.flow.facts.ambient.clear();
+        result
     }
 
     fn check_call(&mut self, call: Call<'_, '_>, direct: bool) -> Ty {

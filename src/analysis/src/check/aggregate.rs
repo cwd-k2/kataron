@@ -197,10 +197,8 @@ impl Check<'_> {
             .cloned();
         let root = self.aggregate_root(n);
         let flexible = self.binding_bound(&root).is_none() && self.env.contains_key(&root);
-        let mut container = if binding == Binding::Named("%ENV".into()) && write {
-            Hash(Box::new(Str.join(Num).join(Bool).nullable()))
-        } else if binding == Binding::Named("%ENV".into()) {
-            Hash(Box::new(Str))
+        let mut container = if let Some(ambient) = self.ambient_hash(&binding, write) {
+            ambient
         } else if direct {
             self.incoming(&binding)
         } else if write
@@ -364,6 +362,14 @@ impl Check<'_> {
             t @ (Tuple(_) | TupleRef(_) | Array(_)) => array_slot(t, n.get("index"), write),
             Hash(t) => {
                 if !write {
+                    if !self.env.contains_key(&binding)
+                        && let Some(keys) = self.body.flow.facts.ambient.get(&binding)
+                        && n.field("key")
+                            .and_then(crate::extension::literal)
+                            .is_some_and(|k| keys.contains(k))
+                    {
+                        return t.defined();
+                    }
                     if let Some(Relation::Lookup(id, defined)) =
                         self.env.get(&binding).map(|s| s.relation)
                         && n.field("key")

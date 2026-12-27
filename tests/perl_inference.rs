@@ -364,3 +364,116 @@ sub check {my $x=parse('23'); return $x < 2;}
         );
     }
 }
+
+#[test]
+fn ambient_hash_read_proofs_expire_on_writes_calls_and_joins() {
+    let report = |body: &str| {
+        check(&format!(
+            "sub take($v: Str): Str {{$v}} sub run {{ {body} }}"
+        ))
+    };
+    for body in [
+        "if ($ENV{ROOT}) {take($ENV{ROOT})}",
+        "return take($ENV{ROOT}) if $ENV{ROOT};",
+        "return unless defined $ENV{ROOT}; take($ENV{ROOT});",
+        "if (!$ENV{ROOT}) {return} take($ENV{ROOT});",
+        "if ($ENV{ROOT}) {my $n=1; take($ENV{'ROOT'})}",
+    ] {
+        let r = report(body);
+        assert!(r.issues().is_empty(), "{body} {:?}", r.issues());
+    }
+    for body in [
+        "if ($ENV{ROOT}) {take($ENV{OTHER})}",
+        "if ($ENV{ROOT}) {delete $ENV{ROOT}; take($ENV{ROOT})}",
+        "if ($ENV{ROOT}) {unset(); take($ENV{ROOT})}",
+        "if ($ENV{ROOT}) {$ENV{ROOT}=undef; take($ENV{ROOT})}",
+        "if ($ENV{ROOT}) {my $v=1} take($ENV{ROOT})",
+        "if ($ENV{ROOT} && unset()) {take($ENV{ROOT})}",
+        "if ($ENV{ROOT}) {if (rand()) {delete $ENV{ROOT}} take($ENV{ROOT})}",
+        "if ($ENV{ROOT}) {while (@ARGV) {take($ENV{ROOT}); delete $ENV{ROOT}}}",
+        "if ($ENV{ROOT}) {local $ENV{ROOT}; take($ENV{ROOT})}",
+        "if ($ENV{ROOT}) {my $v=\\$ENV{ROOT}; undef $$v; take($ENV{ROOT})}",
+    ] {
+        let r = report(body);
+        assert!(
+            r.issues()
+                .iter()
+                .any(|d| d.code == "TypeMismatch" && d.message.contains("of take")),
+            "{body} {:?}",
+            r.issues()
+        );
+    }
+}
+
+#[test]
+fn alternatives_inherit_list_context_before_joining_slots() {
+    let r = check(
+        r#"
+        my ($name,$version,$label)=@ARGV ? ('one',500,'x') : ('two',42,'y');
+        my $n: Int=$version;
+        my $s: Str=$label;
+        my $one: Str=@ARGV ? (1,'x') : (2,'y');
+        my ($ref,$k)=@ARGV ? ([1],2) : ([3],4);
+        my $last: Int=$k;
+        sub pair($key: Str,$v: Int): Int {$v}
+        my $a=pair(@ARGV ? ('a', 1) : ('b', 2));
+        my ($h,$v)=@ARGV ? (@ARGV ? ('a', 2) : ('b', 3)) : ('c', 4);
+        my $count: Int=$v;
+    "#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (var, ty) in [
+        ("$version", "Int"),
+        ("$label", "Str"),
+        ("$k", "Int"),
+        ("$a", "Int"),
+        ("$v", "Int"),
+    ] {
+        assert_eq!(
+            r.symbols()
+                .iter()
+                .find(|s| s.declaration && s.name == var)
+                .unwrap()
+                .notation(),
+            ty
+        );
+    }
+    let r = check("my ($x,$y)=@ARGV ? ('a',1) : ('b','bad'); my $i: Int=$y;");
+    assert!(r.issues().iter().any(|i| i.code == "TypeMismatch"));
+    let r = check("sub pair($x: Str,$y: Int): Int {$y} pair(@ARGV ? ('a',1) : ('b'));");
+    assert!(
+        r.issues()
+            .iter()
+            .any(|i| i.code == "Unchecked" && i.message.contains("expansion")),
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn an_expanded_return_list_is_never_an_array_reference() {
+    let report = check(
+        r#"
+        sub mixed {my @words=map {$_} @ARGV; return (@words,42)}
+        my ($first,$next)=mixed();
+        my $last: Int=mixed();
+        sub count { return ('prefix',@ARGV) }
+        my $n: Int=count();
+        sub boxed { return [@ARGV] }
+        my ($single)=boxed();
+        my $v: ArrayRef<Str> = $single;
+    "#,
+    );
+    assert!(report.issues().is_empty(), "{:?}", report.issues());
+    for name in ["$first", "$next"] {
+        let t = report
+            .symbols()
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap();
+        assert_eq!(t.notation(), "Int | Str | Undef");
+    }
+    let report =
+        check("sub mixed {return (@ARGV,42)} my ($a)=mixed(); my $wrong: ArrayRef<Str>=$a;");
+    assert!(report.issues().iter().any(|d| d.code == "TypeMismatch"));
+}

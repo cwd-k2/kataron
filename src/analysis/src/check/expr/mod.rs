@@ -14,7 +14,7 @@ impl Check<'_> {
         self.typed_expr(n, |c| c.subscript(n, false, true))
     }
 
-    fn typed_expr(&mut self, n: Expr<'_>, evaluate: impl FnOnce(&mut Self) -> Ty) -> Ty {
+    pub(super) fn typed_expr(&mut self, n: Expr<'_>, evaluate: impl FnOnce(&mut Self) -> Ty) -> Ty {
         if n.declaration() {
             return Undef;
         }
@@ -25,6 +25,7 @@ impl Check<'_> {
         }
         self.depth += 1;
         let ty = evaluate(self);
+        self.finish_ambient_access(n);
         self.depth -= 1;
         self.out.expressions.push((n.span(), ty.clone()));
         ty
