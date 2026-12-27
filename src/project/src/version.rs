@@ -1,41 +1,43 @@
 //! Extract the installed distribution version from inert source.
 pub(super) use kataron::syntax::PerlVersion as Version;
-use kataron::{Document, source::literal, syntax::Expr};
+use kataron::{Document, source::quoted_literal, syntax::Expr};
 use std::{
     fs,
     io::{self, Read},
     path::Path,
 };
 
-fn quoted(n: Expr<'_>) -> Option<&str> {
-    if n.kind() == "string_literal" {
-        for (open, close) in [("q{", '}'), ("q(", ')'), ("q[", ']'), ("q<", '>')] {
-            if let Some(v) = n.text().strip_prefix(open) {
-                return v.strip_suffix(close);
-            }
-        }
-    }
-    literal(n)
-}
-
 // A decimal string and a dotted string can denote different versions.
 // Only the standard single-string constructors have a known interpretation.
 // Numeric constructor arguments may lose trailing zeros before dispatch.
 fn expression(n: Expr<'_>) -> Option<String> {
-    match n.kind() {
-        "version" | "number" => Some(n.text().to_owned()),
-        "method_call_expression" if n.get("invocant") == "version" => {
-            let args = n.field("arguments")?.list();
-            let [arg] = args.as_slice() else { return None };
-            let raw = quoted(*arg)?;
-            match n.get("method") {
-                "declare" if !raw.starts_with('v') => Some(format!("v{raw}")),
-                "declare" | "parse" | "new" => Some(raw.to_owned()),
-                _ => None,
-            }
+    let dotted = match n.kind() {
+        "version" | "number" => return Some(n.text().to_owned()),
+        "method_call_expression" if n.get("invocant") == "version" => match n.get("method") {
+            "declare" | "qv" => true,
+            "parse" | "new" => false,
+            _ => return None,
+        },
+        "function_call_expression"
+            if matches!(n.get("function"), "version::qv" | "version::declare") =>
+        {
+            true
         }
-        _ => quoted(n).map(String::from),
+        _ => return quoted_literal(n).map(String::from),
+    };
+    let args = n.field("arguments")?.list();
+    let [arg] = args.as_slice() else { return None };
+    let raw = quoted_literal(*arg)?;
+    if !dotted || raw.starts_with('v') {
+        return Some(raw.to_owned());
     }
+    // Dotted constructors supply a missing leading zero before the
+    // version marker. The plain decimal parser groups digits differently.
+    if raw == "." {
+        return None;
+    }
+    let prefix = if raw.starts_with('.') { "v0" } else { "v" };
+    Some(format!("{prefix}{raw}"))
 }
 
 struct Reader<'a> {

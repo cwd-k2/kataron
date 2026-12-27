@@ -911,6 +911,21 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         ("package Pricing; our $VERSION='1.002_003';", "Int", "3"),
         ("package Pricing v1.3.0;", "Str", "4"),
         (
+            "package Pricing; use version; our $VERSION=version::qv('1.2');",
+            "Int",
+            "3",
+        ),
+        (
+            "package Pricing; use version; our $VERSION=version::declare('1.2');",
+            "Int",
+            "3",
+        ),
+        (
+            "package Pricing; use version; our $VERSION=version->qv(q{1.2});",
+            "Int",
+            "3",
+        ),
+        (
             "package Pricing; use version; our $VERSION=version->declare('1.2');",
             "Int",
             "3",
@@ -969,6 +984,10 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         "our $VERSION=version->declare(1.20);",
         "our $VERSION=version->declare('1.2', '2.0');",
         "our $VERSION=Fake->declare('1.2');",
+        "our $VERSION=version::parse('1.002');",
+        "our $VERSION=version::new('1.002');",
+        "our $VERSION=version::qv(compute());",
+        "our $VERSION=qv('1.2');",
         "our $VERSION=q{1.2} . '0';",
     ] {
         std::fs::write(&module, format!("package Pricing; {decl}")).unwrap();
@@ -976,6 +995,14 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         assert_eq!(w.docs.len(), 1);
         assert!(current.selection("Pricing").is_none());
     }
+    std::fs::write(
+        &module,
+        "package Pricing; our $VERSION=version->declare('.01');",
+    )
+    .unwrap();
+    std::fs::write(&lock, "Pricing Shop 3 v0.1.0 v0.2.0").unwrap();
+    refresh(&mut current, &mut w).unwrap();
+    assert_eq!(current.selection("Pricing").unwrap().release, "3");
     std::fs::write(&module, "package Pricing v1.2.3;").unwrap();
     std::fs::write(&lock, ranges.replace("v1.3.0 2", "1.002 2")).unwrap();
     assert!(

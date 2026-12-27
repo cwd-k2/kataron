@@ -47,3 +47,19 @@ pub(crate) fn providers(
         .filter(|(p, _)| !is_interface(p))
         .chain(docs.iter().filter(|(p, _)| is_interface(p)))
 }
+
+/// Literal text for static declarations. Import rewrite spans still use literal.
+pub fn quoted_literal(n: Expr<'_>) -> Option<&str> {
+    if let Some(value) = literal(n) {
+        return Some(value);
+    }
+    let s = n.text();
+    if n.kind() == "string_literal" && !s.contains('\\') {
+        for (open, close) in [("q{", '}'), ("q[", ']'), ("q(", ')'), ("q<", '>')] {
+            if let Some(value) = s.strip_prefix(open) {
+                return value.strip_suffix(close);
+            }
+        }
+    }
+    None
+}
