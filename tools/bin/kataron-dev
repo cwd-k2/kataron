@@ -28,6 +28,7 @@ my %commands = (
     scripts      => ['Corpus::Scripts', 'baseline=s'],
     libraries    => ['Corpus::Libraries', qw(baseline=s lsp survey runs=i requirements-audit=s)],
     interfaces   => ['Corpus::Interfaces'],
+    preview      => ["Preview", qw(output=s vscode)],
     bundle       => ['Bundle', qw(output=s profile=s)],
     catalog      => ['Corpus::Catalog'],
     database     => ["Database"],

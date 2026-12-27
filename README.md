@@ -2,7 +2,7 @@
 
 Kataron checks Perl programs, infers types across local modules and provides a language server. Add annotations to the boundaries that matter. The checker and editor never load the application.
 
-**Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [Plain Perl example](example/first/)
+**Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [目的別ガイドと ADT](docs/guide-ja.md) · [Plain Perl example](example/first/)
 
 Try a single function boundary without installing an XS extension. From the repository root with Rust 1.88+, Cargo, a C compiler and Perl, run
 
@@ -13,6 +13,21 @@ perl -Iexample/first/lib example/first/show.pl
 ```
 
 Change `42` to `'oops'` in [show.pl](example/first/show.pl) and repeat the last two commands. Perl prints `job-oops`. The checker reports a wrong argument using [Ticket.pt](example/first/lib/Ticket.pt). Restore `42` to clear the error.
+
+## Try the preview on your own code
+
+Start with a small script or an existing module. Use `kataron check --types file.pl` for discovery and [scope strict checking](docs/reference/tools.md#strict-checks-in-a-mixed-project) to a function you own. Dynamic dispatch can remain unchecked. Web and database profiles are experimental. The checker has not passed the whole-application milestone at 10,000 handwritten lines. See [tested configurations and limitations](docs/reviews/preview.md).
+
+[Report a problem](https://github.com/cwd-k2/kataron/issues/new/choose) in English or Japanese. A valid program rejected by the checker and an invalid program accepted by it are both useful. [Contribute a regression or library declaration](.github/CONTRIBUTING.md).
+
+To assemble a local CLI, first example and optional VS Code client in an unused directory, run the following from a Git checkout with Perl 5.36+ and the build prerequisites above. Omit `--vscode` to skip Node.js and npm.
+
+```sh
+perl tools/bin/kataron-dev preview --vscode --output ../kataron-preview
+../kataron-preview/kataron check --strict --types --root ../kataron-preview/example/first
+```
+
+The [editor instructions](editors/vscode/README.md) explain how to install the VSIX and select this binary.
 
 ## Writing contracts in Perl
 

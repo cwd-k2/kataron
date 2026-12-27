@@ -1,5 +1,7 @@
 # Getting started
 
+[日本語で試す](try-ja.md) · [型で何をしたいかから選ぶ](guide-ja.md) · [Report an issue](https://github.com/cwd-k2/kataron/issues/new/choose)
+
 Kataron infers types from ordinary Perl and accepts explicit contracts. [日本語で試す](try-ja.md)
 
 To check programs or use the language server, install the `kataron` executable with Rust 1.88+, Cargo and a C compiler.

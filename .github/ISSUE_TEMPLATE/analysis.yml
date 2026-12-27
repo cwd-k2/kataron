@@ -1,0 +1,48 @@
+name: 型推論・型検査・実行時の問題 / Analysis
+description: 誤診断、見逃し、クラッシュ、実行結果の違いを報告します。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        公開の報告です。個人情報、認証情報、業務データを除いてください。第三者のコードを実行する必要はありません。
+        Please use a small public example with no secrets or private data.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 分類 / Kind
+      options:
+        - 誤診断 / False positive
+        - 見逃し / Missed defect
+        - 不明な型 / Unchecked or imprecise inference
+        - 実行時・証明との不一致 / Runtime or proof discrepancy
+        - クラッシュ / Crash
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: 最小の再現コード / Minimal reproduction
+      description: 関係する .pt や呼び出し側があればファイル名とともに記載してください。
+      render: perl
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待する型・動作とその根拠 / Expected result and why
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: 実行コマンドと実際の結果 / Command and output
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Perl, Kataron revision
+      description: git rev-parse HEAD または BUILD.txt の先頭行。分からない項目は unknown としてください。
+    validations:
+      required: true

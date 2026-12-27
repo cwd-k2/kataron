@@ -1,0 +1,24 @@
+name: ライブラリの型定義 / Library interfaces
+description: 型定義の追加、修正、バージョン間の違いを提案します。
+body:
+  - type: input
+    id: library
+    attributes:
+      label: 配布名・モジュール名と版 / Distribution, package and version
+    validations:
+      required: true
+  - type: textarea
+    id: client
+    attributes:
+      label: 利用側の最小例 / Public client example
+      description: 個人情報や接続情報を含めず、成功時と失敗時の戻り値や呼び出し文脈を示してください。
+      render: perl
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 期待する型と根拠 / Expected contract and evidence
+      description: 上流の仕様・ソースへのリンクや検証した版を示してください。未確認の条件は区別してください。
+    validations:
+      required: true

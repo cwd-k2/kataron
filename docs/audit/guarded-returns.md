@@ -39,3 +39,23 @@ The implementation stores one sufficient position in `ResultSource::DefinedIf`. 
 Run `cargo test --locked --test daily guard` and `cargo test --locked --test workspace guard`. The generated cases compare four input values, three call paths and six guard forms with Perl. Two forms are negative controls using truthiness or the opposite polarity. Further tests cover aliasing, extra exits, list expansion and editing a guard in a different module. Those tests exercise behavior outside the proof.
 
 A2 remains open for the core language, particularly mutable stores, records, effects and dynamic boundaries. This argument does not establish that every Perl program matched by the implementation belongs to the fragment.
+
+## A mutable record fragment with caught exceptions
+
+This extends the scalar argument to a separate, finite fragment. The goal is containment of the returned value and of writes that can reach the caller. No conclusion here permits deleting a dynamic check.
+
+### Model and obligations
+
+Consider one record with one required key `value`, whose contents range over strings and undef. A local variable stores a reference to a location. The store maps locations to the contents of the key. The input location is distinguished. Operations are a direct reference copy, fresh record allocation at a unique site, a literal field store, a definedness test, a read, an explicit throw and a block eval with a continuation. A block may return early. The statements are finite and first-order. There is no alias to a lexical slot itself, computed key, deletion, rebinding across a join, unknown call, overload, tie, loop or implicit exception. At a join the incoming paths agree on the alias partition. This last restriction matters because a strong write through a possible alias is generally unsound.
+
+An environment gives each live variable an origin and an upper bound on its field contents. Concrete and abstract states agree when equal locations have equal origins, distinct locations have distinct origins and the concrete contents belong to every alias's bound. The effect set contains State whenever a reachable store touches the input location. Use separate continuations N for normal flow, R for return and X for throw. The join is pointwise union of field bounds and union of effects, with an absent continuation as bottom. A definedness test can narrow only the tested binding. Other aliases can retain wider bounds.
+
+### Preservation and progress
+
+Proceed by induction on the remaining statement tree. A copy keeps the origin and copies a valid upper bound. A fresh allocation constructs a new location with its literal contents and a distinct origin. No old location changes. A store updates every binding of the exact same origin. Membership follows from the literal's type, and all other locations retain their prior membership. State is recorded independently of whether the previous contents happened to be equal. A guard sends the concrete state to one of its two edges. Intersection with defined values on the positive edge preserves membership. A read therefore returns a member of its predicted type. Each operation is total on this well-formed fragment.
+
+Sequential composition passes only N to the next statement, retaining X and R from every prefix. A return contributes to R and a throw to X without rewriting the store. At eval exit the store reaching the continuation is contained in the join of N, R and X. Joining the entry state as well is conservative. Only the local exception label is discharged. All writes survive. By the induction hypothesis each continuation is covered, and finite sequencing and branching terminate in a value, explicit return or throw. The argument proves the stated fragment, not the equivalence of the full Perl frontend to this semantics.
+
+### Implementation checks
+
+[The flow tests](https://github.com/cwd-k2/kataron/blob/main/tests/flow_precision.rs) distinguish writes before a throw, restoration on success, a local return, rebinding and a write through an old alias. [The effect test](https://github.com/cwd-k2/kataron/blob/main/tests/effects.rs) changes a fresh record into an alias, rejects the old certificate and verifies the repaired program. [The runtime test](https://github.com/cwd-k2/kataron/blob/main/tests/ir.rs) checks direct Perl, portable checks and native checks against the same two outcomes. The implementation uses sets of possible origins outside the fragment. General heaps, partial aliasing, nested writes, arbitrary caught calls and a full language safety proof remain open.

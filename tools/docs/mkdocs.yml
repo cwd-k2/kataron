@@ -19,6 +19,7 @@ markdown_extensions:
 nav:
   - Getting started: index.md
   - 日本語で試す: try-ja.md
+  - 型で何をしたいか: guide-ja.md
   - Current support: current/status.md
   - Reference:
       - Standalone syntax: reference/syntax.md
@@ -40,6 +41,7 @@ nav:
       - Compilation phases: development/phases.md
       - Verification: development/verification.md
   - Reviews:
+      - Preview and analysis boundaries: reviews/preview.md
       - Package contracts and system diagrams: reviews/packages.md
       - Local verification and analysis boundaries: reviews/local.md
       - Loop exits and consumer evidence: reviews/exits.md

@@ -1,0 +1,38 @@
+name: 導入・エディタ・性能 / Tooling
+description: インストール、CLI、LSP、性能の問題を報告します。
+body:
+  - type: markdown
+    attributes:
+      value: 公開前にパス、環境変数、個人情報や秘密情報を取り除いてください。Please redact logs.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 分類 / Kind
+      options:
+        - 導入・ビルド / Installation
+        - CLI
+        - LSP / VS Code
+        - レイテンシ・メモリ / Performance
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Perl, Rust, editor, Kataron revision
+      description: git rev-parse HEAD または BUILD.txt の先頭行。導入に失敗した場合は試した環境のみで構いません。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順 / Steps
+      description: 初回、編集、保存、修復のどこで起きますか。性能の場合はファイル数や変更箇所も記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 期待した結果と実際の結果 / Expected and actual
+      description: CLI とエディタの診断の差や処理時間が分かれば記載してください。
+    validations:
+      required: true

@@ -2,6 +2,8 @@
 
 Kataron は開発版です。既存の Perl ファイルをそのまま解析できます。ここではモジュールの横に型定義を置き、呼び出し側の間違いを検出します。Perl の拡張やシステムへのインストールは不要です。
 
+[目的別ガイド](guide-ja.md) では、ADT、欠損値、ID の取り違え、ジェネリクス、エフェクトの使い分けを説明します。
+
 ## 手元で試す
 
 Git、Rust 1.88 以降、Cargo、C コンパイラ、Perl を用意します。初回ビルドでは依存パッケージを取得します。以下はリポジトリを新しく取得する場合の手順です。
@@ -50,6 +52,18 @@ kataron check --root . --baseline-moves --baseline before.json --strict-sub Tick
 
 動的なメソッド生成や可変長リストでは推論が不完全な場合があります。既存のテストも引き続き実行してください。実行時の契約検査やソースへの型の直接記述には別途 [Perl 拡張](index.md) が必要です。
 
-不具合を報告する際は、機密情報を取り除いた最小例、期待する型、実際の診断、実行コマンドと `git rev-parse HEAD` の結果があると再現に役立ちます。開発期間中のバージョンは 0.1.0 に固定しています。
+[Issue で不具合を報告する](https://github.com/cwd-k2/kataron/issues/new/choose)際は、機密情報を取り除いた最小例、期待する型、実際の診断、実行コマンドと `git rev-parse HEAD` の結果があると再現に役立ちます。開発期間中のバージョンは 0.1.0 に固定しています。
 
 [コマンドとエディタ設定](reference/tools.md) · [対応範囲](current/status.md) · [ロードマップ](roadmap/overview.md)
+
+## CLI と VS Code 拡張をまとめて用意する
+
+Git の作業ディレクトリで Perl 5.36 以降、Node.js、npm と上記のビルド環境を用意します。出力先にはまだ存在しないディレクトリを指定します。
+
+```sh
+perl tools/bin/kataron-dev preview --vscode --output ../kataron-preview
+code --install-extension ../kataron-preview/kataron.vsix
+code ../kataron-preview/example/first
+```
+
+コマンドパレットの「Kataron: Choose Executable」で出力先の実行ファイルを選び、上の編集と復元を試してください。CLI だけなら `--vscode` と Node.js、npm は不要です。[動作確認した環境と制限](reviews/preview.md) も参照してください。

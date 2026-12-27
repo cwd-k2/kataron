@@ -16,7 +16,7 @@ Both cases must work directly from the same `.pl` and `.pm` files that developer
 
 ### Build a medium-sized application
 
-[Depot](../current/status.md#depot) exercises a complete order lifecycle across 52 modules with strict checking, persistent state and supplier and carrier files. Its larger benchmark includes synthetic consumers. Keep the two measurements separate.
+[Depot](../current/status.md#depot) exercises a complete order lifecycle across 54 modules with strict checking, persistent state and supplier and carrier files. Its larger benchmark includes synthetic consumers. Keep the two measurements separate.
 
 Use a complete application with multiple entry points, shared modules, persistence and external calls. An initial test size is 10,000–50,000 lines of application code across 50–200 modules. Record the actual size separately from dependencies and tests.
 
@@ -47,7 +47,7 @@ Keep the three tracks and their ordering. Separate evaluation of contract enforc
 
 | Track | Evidence in hand | Remaining acceptance work |
 | --- | --- | --- |
-| A | A1 has executable checks for the reviewed subset. A2 has a [scalar fragment](../audit/guarded-returns.md) and interpreter comparisons. | Extend the argument to records, mutable locations and exceptions before generalizing to A3. Maintain runtime and proof invalidation tests throughout. |
+| A | A1 has executable checks for the reviewed subset. A2 has [scalar and restricted mutable record fragments](../audit/guarded-returns.md) and interpreter comparisons. | Cover changing alias partitions, arbitrary exceptional calls and nested stores before generalizing to A3. Maintain runtime and proof invalidation tests throughout. |
 | B | The [17 plain misses](../audit/projects.md#first-missing-premise) have paired controls. The [writer review](../audit/objects.md#generated-writers-and-mapped-elements) checks two applications with explicit provider evidence. | Preserve diagnostics across mapped outputs and test call-site evidence for numeric helpers in a fresh project. Measure unassisted inference separately. |
 | C | C1 has five reproducible client comparisons. C2 covers the reviewed list, object and database behaviors. | Retain literal role and inherited generated-method tests. Verify independently distributed updates beyond [local version ranges](../reference/extensions.md#installed-declarations). |
 

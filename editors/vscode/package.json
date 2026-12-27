@@ -21,6 +21,10 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "commands": [
+      { "command": "kataron.selectServer", "title": "Kataron: Choose Executable" },
+      { "command": "kataron.restart", "title": "Kataron: Restart Language Server" }
+    ],
     "languages": [
       { "id": "perl", "extensions": [".pt", ".psgi"] }
     ],
@@ -53,6 +57,7 @@
     }
   },
   "scripts": {
+    "test": "node --test test/*.cjs",
     "check": "tsc --noEmit",
     "build": "npm run check && npm run bundle",
     "bundle": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node",

@@ -26,6 +26,10 @@ sub checked[Pure]($n: Int): Int { twice($n) }
 
 Inference includes calls across modules and recursive calls. A bodyless declaration, an unresolved call or a callback type such as `(Int) -> Int` supplies no purity guarantee. Use `[Pure](Int) -> Int` to require one. Use `[E](Int) -> Int` with `E: Effect` to propagate the caller's effects. Creating a closure and invoking it have separate effects.
 
+## Mutable arguments and caught exits
+
+Writing an element of a record through an incoming scalar reference or a tracked alias contributes `State`. A fresh lexical record can be modified locally. Replacing a scalar with a fresh record separates that referent from old aliases. Catching a throw with block `eval` removes the caught exception from the escaping effects. Writes made before the throw can still be visible when execution resumes. See the [scope of the record argument](../audit/guarded-returns.md#a-mutable-record-fragment-with-caught-exceptions). Arbitrary indirect writes and dynamically dispatched effects remain open.
+
 ## Set operations
 
 | Expression | Meaning |
