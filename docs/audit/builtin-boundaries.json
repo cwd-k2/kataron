@@ -1,0 +1,602 @@
+{
+  "nested": {
+    "source": "use v5.40;\nmy $r=+{list=>[1,2]};\nsplice @{$r->{list}},0,1,'bad';\nmy $v=$r->{list}[0];\nmy $n: Int=$v // 0;\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:4 $r: +{ list: ArrayRef<Int> }\n<stdin>:4:4 $v: Int | Undef\n<stdin>:5:4 $n: Int\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:4 $r: +{ list: ArrayRef<Int> }\n<stdin>:4:4 $v: Int | Undef\n<stdin>:5:4 $n: Int\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:4 $r: +{ list: ArrayRef<Int> }\n<stdin>:4:4 $v: Int | Undef\n<stdin>:5:4 $n: Int\n",
+        "stderr": ""
+      }
+    }
+  },
+  "bound": {
+    "source": "use v5.40;\nsub f($r: +{ list: ArrayRef<Int> }) { splice @{$r->{list}},0,1,'bad'; my $n=$r->{list}[0] // 0; $n }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure](+{ list: ArrayRef<Int> }) -> Int\n<stdin>:2:7 $r: +{ list: ArrayRef<Int> }\n<stdin>:2:74 $n: Int\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [State](+{ list: ArrayRef<Int> }) -> Int\n<stdin>:2:7 $r: +{ list: ArrayRef<Int> }\n<stdin>:2:74 $n: Int\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [State](+{ list: ArrayRef<Int> }) -> Int\n<stdin>:2:7 $r: +{ list: ArrayRef<Int> }\n<stdin>:2:74 $n: Int\n",
+        "stderr": ""
+      }
+    }
+  },
+  "flat": {
+    "source": "use v5.40;\nsub f($r: ArrayRef<Int>) { splice @$r,0,1,'bad'; my $n=$r->[0] // 0; $n }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: [Pure](ArrayRef<Int>) -> Int\n<stdin>:2:7 $r: ArrayRef<Int>\n<stdin>:2:53 $n: Int\n<stdin>:2:28 [TypeMismatch] splice replacement: expected Int, got Str\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: [State](ArrayRef<Int>) -> Int\n<stdin>:2:7 $r: ArrayRef<Int>\n<stdin>:2:53 $n: Int\n<stdin>:2:28 [TypeMismatch] splice replacement: expected Int, got Str\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: [State](ArrayRef<Int>) -> Int\n<stdin>:2:7 $r: ArrayRef<Int>\n<stdin>:2:53 $n: Int\n<stdin>:2:28 [TypeMismatch] splice replacement: expected Int, got Str\n",
+        "stderr": ""
+      }
+    }
+  },
+  "push": {
+    "source": "use v5.40;\nsub f { my @a=(1); push @a, die 'x' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn]() -> Int\n<stdin>:2:12 @a: Tuple<Int>\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | State]() -> Int\n<stdin>:2:12 @a: Tuple<Int>\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | State]() -> Int\n<stdin>:2:12 @a: Tuple<Int>\n",
+        "stderr": ""
+      }
+    }
+  },
+  "splice": {
+    "source": "use v5.40;\nsub f { my @a=(1); splice @a,0,1,die 'x' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn]() -> Never\n<stdin>:2:12 @a: Tuple<Int>\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn]() -> Never\n<stdin>:2:12 @a: Tuple<Int>\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn]() -> Never\n<stdin>:2:12 @a: Tuple<Int>\n",
+        "stderr": ""
+      }
+    }
+  },
+  "open": {
+    "source": "use v5.40;\nsub f { open my $fh,'<',die 'x' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Bool\n<stdin>:2:17 $fh: IO::Handle | Undef\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Bool\n<stdin>:2:17 $fh: IO::Handle | Undef\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Bool\n<stdin>:2:17 $fh: IO::Handle | Undef\n",
+        "stderr": ""
+      }
+    }
+  },
+  "read": {
+    "source": "use v5.40;\nsub f { read(STDIN,my $buf,die 'x') }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Int | Undef\n<stdin>:2:23 $buf: Undef\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Int | Undef\n<stdin>:2:23 $buf: Undef\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Int | Undef\n<stdin>:2:23 $buf: Undef\n",
+        "stderr": ""
+      }
+    }
+  },
+  "say": {
+    "source": "use v5.40;\nsub f { say die 'x' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn]() -> Never\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn]() -> Never\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn]() -> Never\n",
+        "stderr": ""
+      }
+    }
+  },
+  "open-before": {
+    "source": "use v5.40;\nsub f { my $s; if(open $s,'<','file') { return $s } die }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Unchecked\n<stdin>:2:12 $s: Undef\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Unchecked\n<stdin>:2:12 $s: Undef\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Unchecked\n<stdin>:2:12 $s: Undef\n",
+        "stderr": ""
+      }
+    }
+  },
+  "open-inline": {
+    "source": "use v5.40;\nsub f { if(open my $s,'<','file') { return $s } die }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> IO::Handle\n<stdin>:2:20 $s: IO::Handle | Undef\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> IO::Handle\n<stdin>:2:20 $s: IO::Handle | Undef\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> IO::Handle\n<stdin>:2:20 $s: IO::Handle | Undef\n",
+        "stderr": ""
+      }
+    }
+  },
+  "dir": {
+    "source": "use v5.40;\nsub f($d: DirHandle) { readdir $d } if (opendir(my $dh,'.')) { my $d=$dh; }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:52 $dh: DirHandle | Undef\n<stdin>:2:67 $d: DirHandle\n<stdin>:2:5 [InvalidSignature] unknown type DirHandle\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:52 $dh: DirHandle | Undef\n<stdin>:2:67 $d: DirHandle\n<stdin>:2:5 [InvalidSignature] unknown type DirHandle\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 1,
+        "stdout": "<stdin>:2:52 $dh: DirHandle | Undef\n<stdin>:2:67 $d: DirHandle\n<stdin>:2:5 [InvalidSignature] unknown type DirHandle\n",
+        "stderr": ""
+      }
+    }
+  },
+  "bless": {
+    "source": "use v5.40;\npackage C; sub f($x) { bless(+{x=>$x},'C') } my $v=f(42)->{x};\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:16 f: <T1: Type>[Pure](T1) -> +{ x: T1 }\n<stdin>:2:18 $x: T1\n<stdin>:2:49 $v: Int\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:16 f: <T1: Type>[Pure](T1) -> +{ x: T1 }\n<stdin>:2:18 $x: T1\n<stdin>:2:49 $v: Int\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:16 f: <T1: Type>[Pure](T1) -> +{ x: T1 }\n<stdin>:2:18 $x: T1\n<stdin>:2:49 $v: Int\n",
+        "stderr": ""
+      }
+    }
+  },
+  "qualified": {
+    "source": "use v5.40;\npackage C; sub f($x) { CORE::bless(+{x=>$x},'C') } my $v=f(42)->{x};\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:16 f: [Pure](Unchecked) -> +{ x: Unchecked }\n<stdin>:2:18 $x: Unchecked\n<stdin>:2:55 $v: Unchecked\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:16 f: [Pure](Unchecked) -> +{ x: Unchecked }\n<stdin>:2:18 $x: Unchecked\n<stdin>:2:55 $v: Unchecked\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:16 f: [Pure](Unchecked) -> +{ x: Unchecked }\n<stdin>:2:18 $x: Unchecked\n<stdin>:2:55 $v: Unchecked\n",
+        "stderr": ""
+      }
+    }
+  },
+  "unary": {
+    "source": "use v5.40;\npackage C; sub f($x) { CORE::bless +{x=>$x},'C' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:16 f: (Unchecked) -> Tuple<Num, Str>\n<stdin>:2:18 $x: Unchecked\n<stdin>:2:24 [Unchecked] unresolved bareword CORE::bless\n<stdin>:2:24 [TypeMismatch] numeric operand: expected Num, got +{ x: Unchecked }\n",
+        "stderr": "1 files, 2 errors, 1 unchecked\n"
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:16 f: [State](Unchecked) -> Tuple<Num, Str>\n<stdin>:2:18 $x: Unchecked\n<stdin>:2:24 [ArityMismatch] bless expects 1..2 arguments, got 0\n<stdin>:2:24 [TypeMismatch] numeric operand: expected Num, got +{ x: Unchecked }\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 1,
+        "stdout": "<stdin>:2:16 f: [Pure](Unchecked) -> Tuple<Num, Str>\n<stdin>:2:18 $x: Unchecked\n<stdin>:2:24 [ArityMismatch] bless expects 1..2 arguments, got 0\n<stdin>:2:24 [TypeMismatch] numeric operand: expected Num, got +{ x: Unchecked }\n",
+        "stderr": ""
+      }
+    }
+  },
+  "lookup": {
+    "source": "use v5.40;\nif (-e 'file') { my @st=stat(_); my $v=$st[2] }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:21 @st: Tuple<Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int>\n<stdin>:2:37 $v: Int\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:21 @st: Tuple<Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int>\n<stdin>:2:37 $v: Int\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:21 @st: Tuple<Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int>\n<stdin>:2:37 $v: Int\n",
+        "stderr": ""
+      }
+    }
+  },
+  "new": {
+    "source": "use v5.40;\nmy ($v,$n)=unpack('B8C','XY');\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 $v: Unchecked\n<stdin>:2:8 $n: Unchecked\n<stdin>:2:12 [Unchecked] unpack depends on a dynamic or unsupported layout\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 $v: Unchecked\n<stdin>:2:8 $n: Unchecked\n<stdin>:2:12 [Unchecked] unpack depends on a dynamic or unsupported layout\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 $v: Str\n<stdin>:2:8 $n: Int\n",
+        "stderr": ""
+      }
+    }
+  },
+  "lock": {
+    "source": "use v5.40;\nsub f { my $x=1; lock $x }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: () -> Unchecked\n<stdin>:2:12 $x: Int\n<stdin>:2:18 [Unchecked] unresolved call to lock\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: () -> Unchecked\n<stdin>:2:12 $x: Int\n<stdin>:2:18 [Unchecked] unresolved call to lock\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | State]() -> Int\n<stdin>:2:12 $x: Int\n",
+        "stderr": ""
+      }
+    }
+  },
+  "shift": {
+    "source": "use v5.40;\nsub f { my @a=(1,'x'); my $v=splice(@a,0,1,shift @a); $v }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int\n<stdin>:2:12 @a: Tuple<Int, Str>\n<stdin>:2:27 $v: Int\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [State]() -> Int\n<stdin>:2:12 @a: Tuple<Int, Str>\n<stdin>:2:27 $v: Int\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [State]() -> Str\n<stdin>:2:12 @a: Tuple<Int, Str>\n<stdin>:2:27 $v: Str\n",
+        "stderr": ""
+      }
+    }
+  },
+  "gettime": {
+    "source": "use v5.40;\nsub f { Time::HiRes::gettimeofday() }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> scalar Num / list Tuple<Int, Int>\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> scalar Num / list Tuple<Int, Int>\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> scalar Num / list Tuple<Int, Int>\n",
+        "stderr": ""
+      }
+    }
+  },
+  "underflow": {
+    "source": "use v5.40;\nmy @empty=(); my $v=unpack(@empty);\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:4 @empty: Tuple<>\n<stdin>:2:18 $v: Unchecked\n<stdin>:2:21 [Unchecked] unpack depends on a dynamic or unsupported layout\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:4 @empty: Tuple<>\n<stdin>:2:18 $v: Unchecked\n<stdin>:2:21 [Unchecked] unpack depends on a dynamic or unsupported layout\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "4597410": {
+        "exit": 1,
+        "stdout": "<stdin>:2:4 @empty: Tuple<>\n<stdin>:2:18 $v: Unchecked\n<stdin>:2:21 [Unchecked] unpack depends on a dynamic or unsupported layout\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      }
+    }
+  },
+  "stat-shadow": {
+    "source": "use v5.40;\npackage Custom; use Exporter 'import'; our @EXPORT=qw(stat);\nsub stat[Pure]($path: Str): Tuple<Str, Str> { ('ok','yes') }\npackage Client; use Custom; if(my @s=stat('abc')) { my $v=$s[0] }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:44 @EXPORT: Tuple<Str>\n<stdin>:3:5 stat: [Pure](Str) -> Tuple<Str, Str>\n<stdin>:3:16 $path: Str\n<stdin>:4:35 @s: Tuple<Str, Str>\n<stdin>:4:56 $v: Int\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:44 @EXPORT: Tuple<Str>\n<stdin>:3:5 stat: [Pure](Str) -> Tuple<Str, Str>\n<stdin>:3:16 $path: Str\n<stdin>:4:35 @s: Tuple<Str, Str>\n<stdin>:4:56 $v: Int\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:44 @EXPORT: Tuple<Str>\n<stdin>:3:5 stat: [Pure](Str) -> Tuple<Str, Str>\n<stdin>:3:16 $path: Str\n<stdin>:4:35 @s: Tuple<Str, Str>\n<stdin>:4:56 $v: Str\n",
+        "stderr": ""
+      }
+    }
+  },
+  "no-argv": {
+    "source": "use v5.40;\nsub f { my @a=(1,2); return scalar @a }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int\n<stdin>:2:12 @a: Tuple<Int, Int>\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int\n<stdin>:2:12 @a: Tuple<Int, Int>\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int\n<stdin>:2:12 @a: Tuple<Int, Int>\n",
+        "stderr": ""
+      }
+    }
+  },
+  "lock-ref": {
+    "source": "use v5.40;\nsub f { my $r=+{id=>1}; lock $r }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: () -> Unchecked\n<stdin>:2:12 $r: +{ id: Int }\n<stdin>:2:25 [Unchecked] unresolved call to lock\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: () -> Unchecked\n<stdin>:2:12 $r: +{ id: Int }\n<stdin>:2:25 [Unchecked] unresolved call to lock\n",
+        "stderr": "1 files, 1 errors, 1 unchecked\n"
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | State]() -> +{ id: Int }\n<stdin>:2:12 $r: +{ id: Int }\n",
+        "stderr": ""
+      }
+    }
+  },
+  "context": {
+    "source": "use v5.40;\nsub f { wantarray() ? (1,2) : 's' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> scalar Str / list Tuple<Int, Int>\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> scalar Str / list Tuple<Int, Int>\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> scalar Str / list Tuple<Int, Int>\n",
+        "stderr": ""
+      }
+    }
+  },
+  "context-space": {
+    "source": "use v5.40;\nsub f { wantarray( ) ? (1,2) : 's' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      }
+    }
+  },
+  "context-group": {
+    "source": "use v5.40;\nsub f { (wantarray) ? (1,2) : 's' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      }
+    }
+  },
+  "context-core": {
+    "source": "use v5.40;\nsub f { CORE::wantarray() ? (1,2) : 's' }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> Int | Str\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Pure]() -> scalar Str / list Tuple<Int, Int>\n",
+        "stderr": ""
+      }
+    }
+  },
+  "readline": {
+    "source": "use v5.40;\nsub f { my $s=readline(STDIN); $s }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> Str | Undef\n<stdin>:2:12 $s: Str | Undef\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> Str | Undef\n<stdin>:2:12 $s: Str | Undef\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> Str | Undef\n<stdin>:2:12 $s: Str | Undef\n",
+        "stderr": ""
+      }
+    }
+  },
+  "diamond": {
+    "source": "use v5.40;\nsub f { my $s=<STDIN>; $s }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> Str | Undef\n<stdin>:2:12 $s: Str | Undef\n",
+        "stderr": ""
+      },
+      "698c15d": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> Str | Undef\n<stdin>:2:12 $s: Str | Undef\n",
+        "stderr": ""
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [IO]() -> Str | Undef\n<stdin>:2:12 $s: Str | Undef\n",
+        "stderr": ""
+      }
+    }
+  },
+  "dump-label": {
+    "source": "use v5.40;\nsub f { CORE::dump LABEL; }\n",
+    "observations": {
+      "a7ffb41": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: () -> Unchecked\n<stdin>:2:9 [Unchecked] unresolved call to dump\n<stdin>:2:20 [Unchecked] unresolved bareword LABEL\n",
+        "stderr": "1 files, 2 errors, 2 unchecked\n"
+      },
+      "698c15d": {
+        "exit": 1,
+        "stdout": "<stdin>:2:5 f: () -> Unchecked\n<stdin>:2:9 [Unchecked] unresolved call to CORE::dump\n<stdin>:2:20 [Unchecked] unresolved bareword LABEL\n",
+        "stderr": "1 files, 2 errors, 2 unchecked\n"
+      },
+      "4597410": {
+        "exit": 0,
+        "stdout": "<stdin>:2:5 f: [Exn | IO]() -> Never\n",
+        "stderr": ""
+      }
+    }
+  }
+}
