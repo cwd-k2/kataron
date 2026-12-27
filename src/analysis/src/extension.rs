@@ -356,7 +356,7 @@ pub fn import_arguments(n: Expr<'_>) -> Option<ImportArguments<'_>> {
         return opaque();
     }
     let values = import_values(n);
-    if kataron_models::providers::PROVIDERS
+    if crate::stdlib::providers::PROVIDERS
         .configured_defaults
         .contains(n.get("module"))
     {

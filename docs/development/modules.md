@@ -38,7 +38,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `index/annotations.rs` | Resolve annotations in package and lexical binder scope, preserving implicit slots |
 | `report.rs` | Provide read-only queries over diagnostics, symbols, storage and proofs |
 | `index/` | Package and function indexing. `contract.rs` collects aliases, `classes.rs` binds package identities, `classes/layouts.rs` owns private representations, `classes/attributes.rs` reads fields and `classes/members.rs` merges member projections with provider results |
-| `index/generated.rs` | Index static builder declarations from `ext/models/providers.json` separately from ordinary package functions |
+| `index/generated.rs` | Index static builder declarations from `ext/stdlib/Kataron/Provider/Declarations.pt` separately from ordinary package functions |
 | `index/hierarchy.rs` | Collect literal parents and MRO preferences, select an order and record reads of inherited and missing methods |
 | `index/hierarchy/order.rs` | Compute depth-first and C3 linearizations independently and reject cycles or inconsistent precedence |
 | `index/interfaces.rs` | Pair signatures with implementations by qualified name before the shared solver runs. Changes to either side trigger a fresh snapshot |
@@ -142,9 +142,12 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `lsp/src/session/diagnostics.rs` | Encode reports and publish or clear project errors independently of watcher registration |
 | `lsp/src/session/watches.rs` | Translate provider dependencies into client file registrations and release obsolete registrations |
 | `analysis/src/stdlib/catalog/lookup.rs` | Expose read-only queries over private manifest tables |
+| `analysis/src/stdlib/providers.rs` | Link class conventions, option vocabularies and generated members |
+| `analysis/src/stdlib/environment.rs` | Link ambient variable and expression contracts |
+| `analysis/src/ir/adapter.rs` | Validate the shared OP/PAD reader and evidence writer vocabulary |
 | `analysis/src/stdlib/api.rs` | Link bundled API signatures to function, prototype, method and fallback names |
 | `analysis/src/stdlib/projection.rs` | Check static functions against the classification of each available observation |
-| `analysis/src/stdlib/catalog.rs` and `models/src/providers.rs` | Decode bundled call and provider facts once |
+| `analysis/src/stdlib/catalog.rs` and `models/src/providers.rs` | Keep linked API contracts separate from class declaration shapes |
 | `editor/src/inspect.rs` and `editor/src/completion.rs` | Select signatures, explanations, hints and completion candidates |
 | `editor/src/navigation.rs` | Resolve bindings and validate all rename targets before returning edits |
 | `editor/src/fields.rs` | Resolve owner and field identities across declarations and uses |

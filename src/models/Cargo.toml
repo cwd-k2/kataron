@@ -9,7 +9,3 @@ description = "Bundled API facts and declaration providers"
 
 [lints]
 workspace = true
-
-[dependencies]
-serde.workspace = true
-serde_json.workspace = true

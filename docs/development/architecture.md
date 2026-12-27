@@ -47,7 +47,7 @@ flowchart TD
 | `kataron-editor` | `src/editor/` | Byte-based hover, signatures, hints, completion, references, rename and highlighting |
 | `kataron-emit` | `src/emit/` | Portable and native Perl lowering, generator templates and runtime proof encoding |
 | `kataron` | `src/analysis/` | In-memory indexing, inference, checking, proof obligations and incremental invalidation |
-| `kataron-models` | `src/models/` | Bundled static library sources and class provider data |
+| `kataron-models` | `src/models/` | Embedded static library sources and literal class projections, with no Cargo dependencies |
 | `kataron-syntax` | `src/syntax/` | Documents, parser recovery, lexical captures, formatting and byte ranges |
 | `kataron-types` | `src/types/` | Type algebra, structural inclusion and effect evidence |
 | `kataron-logic` | `src/logic/` | Terms, clause evaluation and certificate replay |
@@ -232,7 +232,7 @@ The source declaration owns parameter names and structural requirements througho
 
 ## Call identity and control flow
 
-- `src/analysis/src/index/objects.rs` projects literal imports and generated accessor locations from `ext/models/providers.json`. The bundled provider models a single Mojo::Base parent and literal `has` declarations. Computed names stay unresolved. `src/analysis/src/index/hierarchy.rs` searches each class in order, preferring a source method over a generated binding at the same level. A default value alone cannot justify a getter type.
+- `src/analysis/src/index/objects.rs` projects literal imports and generated accessor locations from `ext/stdlib/Kataron/Provider/Declarations.pt`. The bundled provider models a single Mojo::Base parent and literal `has` declarations. Computed names stay unresolved. `src/analysis/src/index/hierarchy.rs` searches each class in order, preferring a source method over a generated binding at the same level. A default value alone cannot justify a getter type.
 - `src/analysis/src/check/call/dispatch.rs` tracks fixed classes and the symbolic invocant independently of record storage. It instantiates a self return at the method caller. Ordinary calls propagate fixed results. This models the first argument convention within a Perl package. It cannot prove that every unannotated subroutine is used as a method.
 - `src/analysis/src/check/call/arguments.rs` collects value evidence before contextual typing of callback bodies. `src/analysis/src/check/flow/callback.rs` records captured writes at closure creation and joins them at invocation or handoff. A callback may never execute. A concrete incompatible path survives an unknown return on another path. The model does not schedule asynchronous callbacks.
 - `src/analysis/src/check/flow/relations.rs` keys facts by declaration identity. The branch merge shares the set of bindings initialized on one edge. Definedness of one of these bindings can establish initialization of a companion only if that companion is definitely defined on the same edge. A later store invalidates dependent facts.

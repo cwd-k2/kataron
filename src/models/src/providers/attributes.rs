@@ -34,7 +34,53 @@ pub struct Projection<'a, T> {
     pub initializer: Option<Initializer<T>>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum Role {
+    Mode,
+    Constraint,
+    Reader,
+    Writer,
+    Input,
+    Required,
+    Lazy,
+    Builder,
+    Default,
+    OpaqueMethod,
+    Opaque,
+}
+
+#[derive(Clone, Copy)]
+pub enum Access {
+    None,
+    Read,
+    Both,
+}
+
+#[derive(Default)]
+pub struct Vocabulary {
+    pub options: BTreeMap<&'static str, Role>,
+    pub access: BTreeMap<&'static str, Access>,
+}
+
 impl Attributes {
+    // Both levels of evidence use the same keys, modes and duplicate checks.
+    fn classify<'a, T>(
+        &self,
+        options: impl IntoIterator<Item = Option<OptionValue<'a, T>>>,
+    ) -> Option<Vec<(Role, OptionValue<'a, T>)>> {
+        let mut seen = BTreeSet::new();
+        options
+            .into_iter()
+            .map(|v| {
+                let v = v?;
+                if !seen.insert(v.key) {
+                    return None;
+                }
+                Some((*self.vocabulary.options.get(v.key)?, v))
+            })
+            .collect()
+    }
+
     pub fn project<'a, T>(
         &self,
         name: &'a str,
@@ -49,59 +95,54 @@ impl Attributes {
             lazy: false,
             initializer: None,
         };
-        let mut seen = BTreeSet::new();
-        for option in options {
+        for (role, v) in self.classify(options)? {
             let OptionValue {
-                key,
+                site,
                 text,
                 literal,
-                site,
-            } = option?;
-            if !seen.insert(key) {
-                return None;
-            }
-            match key {
-                "is" => match literal? {
-                    "ro" => {
+                ..
+            } = v;
+            match role {
+                Role::Mode => match self.vocabulary.access.get(literal?)? {
+                    Access::Read => {
                         a.reader.get_or_insert(name);
                     }
-                    "rw" => {
+                    Access::Both => {
                         a.reader.get_or_insert(name);
                         a.writer.get_or_insert(name);
                     }
-                    "bare" => {}
-                    _ => return None,
+                    Access::None => {}
                 },
-                "isa" if self.named_constraints => {
+                Role::Constraint if self.named_constraints => {
                     a.constraint = Some(if text == "__PACKAGE__" {
                         text
                     } else {
                         literal?
                     });
                 }
-                "reader" => a.reader = Some(literal?),
-                "writer" => a.writer = Some(literal?),
-                "init_arg" => {
+                Role::Reader => a.reader = Some(literal?),
+                Role::Writer => a.writer = Some(literal?),
+                Role::Input => {
                     a.input = if text == "undef" {
                         None
                     } else {
                         Some(literal?)
                     }
                 }
-                "required" => {
+                Role::Required => {
                     a.required = match text {
                         "1" => true,
                         "0" => false,
                         _ => return None,
                     }
                 }
-                "builder" if a.initializer.is_none() => {
+                Role::Builder if a.initializer.is_none() => {
                     a.initializer = Some(Initializer::Builder(site))
                 }
-                "default" if a.initializer.is_none() => {
+                Role::Default if a.initializer.is_none() => {
                     a.initializer = Some(Initializer::Default(site))
                 }
-                "lazy" if matches!(text, "0" | "1") => a.lazy = text == "1",
+                Role::Lazy if matches!(text, "0" | "1") => a.lazy = text == "1",
                 _ => return None,
             }
         }
@@ -117,29 +158,21 @@ impl Attributes {
         name: &'a str,
         options: impl IntoIterator<Item = Option<OptionValue<'a, T>>>,
     ) -> Option<BTreeMap<&'a str, MemberShape>> {
-        let mut seen = BTreeSet::new();
         let mut methods = BTreeMap::new();
         let mut reader = None;
-        for option in options {
-            let option = option?;
-            if !seen.insert(option.key) {
-                return None;
-            }
-            match option.key {
-                "is" => match option.literal? {
-                    "ro" | "rw" => {
+        for (role, option) in self.classify(options)? {
+            match role {
+                Role::Mode => match self.vocabulary.access.get(option.literal?)? {
+                    Access::Read | Access::Both => {
                         reader.get_or_insert(name);
                     }
-                    "bare" => (),
-                    _ => return None,
+                    Access::None => {}
                 },
-                "reader" => reader = Some(option.literal?),
-                "writer" | "predicate" | "clearer" => {
+                Role::Reader => reader = Some(option.literal?),
+                Role::Writer | Role::OpaqueMethod => {
                     methods.insert(option.literal?, MemberShape::Opaque);
                 }
-                "isa" | "default" | "builder" | "required" | "lazy" | "init_arg" | "weak_ref"
-                | "handles" | "trigger" | "coerce" => (),
-                _ => return None,
+                _ => {}
             }
         }
         if let Some(name) = reader {

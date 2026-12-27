@@ -12,7 +12,6 @@ Start with the consumer of a file. A new language feature belongs in its owning 
 | `editors/<client>/` | Client source, dependency lockfile, packaging and editor-specific documentation |
 | `ext/syntax/` | Literal bootstrap policy embedded only by the syntax frontend |
 | `ext/stdlib/` | Embedded [Perl builtin contracts](../reference/perl-builtins.md), module interfaces, type operator sources and literal Kataron rules |
-| `ext/models/` | Class declaration conventions. API contracts are in `ext/stdlib/Kataron/Provider/` |
 | `ext/lib/` | Optional external Perl declarations. Follow the module path, for example `Mojo/URL.pt`. Implementation files stay with their upstream project |
 | `example/` | Runnable applications with their own input modules, contracts and project rules |
 | `tests/` | [Rust integration suites](https://github.com/cwd-k2/kataron/tree/main/tests) grouped by behavior, shared drivers, inputs, expected outputs and Lean proofs. Package-specific tests live with their Rust package |

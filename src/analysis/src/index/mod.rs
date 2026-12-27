@@ -9,7 +9,7 @@ pub(crate) mod interfaces;
 pub(crate) mod lookup;
 pub(crate) mod objects;
 mod scopes;
-use kataron_models::providers;
+use crate::stdlib::providers;
 
 pub(crate) mod dictionary;
 pub(crate) mod imports;

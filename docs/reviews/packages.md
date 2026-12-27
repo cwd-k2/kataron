@@ -208,7 +208,7 @@ flowchart TD
     I --> J
 ```
 
-`src/analysis/src/index/classes/attributes.rs` · `src/analysis/src/index/classes/members.rs` · `src/analysis/src/rules/project.rs` · `ext/models/providers.json` · `perl/lib/Kataron/Provider/Objects.pm`
+`src/analysis/src/index/classes/attributes.rs` · `src/analysis/src/index/classes/members.rs` · `src/analysis/src/rules/project.rs` · `ext/stdlib/Kataron/Provider/Declarations.pt` · `perl/lib/Kataron/Provider/Objects.pm`
 
 ## 07 · Type algebra and substitution
 
@@ -881,7 +881,7 @@ flowchart TD
     B --> I["isa refinement"]
 ```
 
-`ext/models/providers.json` · `src/analysis/src/index/hierarchy/roles.rs` · `src/analysis/src/check/call/named.rs`
+`ext/stdlib/Kataron/Provider/Declarations.pt` · `src/analysis/src/index/hierarchy/roles.rs` · `src/analysis/src/check/call/named.rs`
 
 ## 29 · Offline interface selection
 

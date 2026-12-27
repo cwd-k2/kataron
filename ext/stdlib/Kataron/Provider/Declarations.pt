@@ -1,0 +1,30 @@
+package Kataron::Provider::Declarations;
+
+def locale: Rule = rule(['configured_defaults', 'Locale::TextDomain']);
+def hash_accessors: Rule = rule(['hash_base', 'Object::HashBase', 'Test2::Util::HashBase']);
+def plack_accessors: Rule = rule(['accessors', 'Plack::Util::Accessor']);
+
+def mojo: Rule = rule(['object', 'Mojo::Base', '-base', 'has'],
+    ['options', '-strict', '-async_await', '-signatures']);
+def type_library: Rule = rule(['object', 'Type::Library', '-base', ''],
+    ['options', '-utils'], ['payload', '-declare']);
+def grouped: Rule = rule(['builder', 'Class::Accessor::Grouped', 'after_group',
+    'mk_group_accessors', 'mk_group_ro_accessors', 'mk_group_wo_accessors']);
+def class_data: Rule = rule(['builder', 'DBIx::Class', 'first', 'mk_classdata', 'mk_classaccessor']);
+
+# Method discovery can retain names when an option prevents type projection.
+def attributes: Rule = rule(['vocabulary', 'attributes'],
+    ['mode', 'is'], ['access', 'ro', 'read'], ['access', 'rw', 'both'], ['access', 'bare', 'none'],
+    ['constraint', 'isa'], ['reader', 'reader'], ['writer', 'writer'], ['input', 'init_arg'],
+    ['required', 'required'], ['lazy', 'lazy'], ['builder', 'builder'], ['default', 'default'],
+    ['opaque_method', 'predicate', 'clearer'], ['opaque', 'weak_ref', 'handles', 'trigger', 'coerce']);
+
+def mouse: Rule = rule(['attributes', 'Mouse', 'Mouse::Role', 'attributes'],
+    ['declarations', 'has', 'extends', 'with', 'requires'],
+    ['construction', 'BUILD', 'BUILDARGS'],
+    ['observe', 'before', 'after'], ['replace', 'around'],
+    ['role_options', '-alias', '-excludes'], ['named_constraints']);
+def moo: Rule = rule(['attributes', 'Moo', 'Moo::Role', 'attributes'],
+    ['declarations', 'has', 'extends', 'with', 'requires'],
+    ['construction', 'BUILD', 'BUILDARGS'],
+    ['observe', 'before', 'after'], ['replace', 'around']);

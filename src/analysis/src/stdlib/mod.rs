@@ -6,6 +6,7 @@ pub(crate) mod environment;
 mod json;
 pub(crate) mod layout;
 mod projection;
+pub(crate) mod providers;
 pub(crate) use projection::Change;
 mod rules;
 #[cfg(test)]

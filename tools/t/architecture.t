@@ -4,12 +4,12 @@ use File::Spec;
 use Kataron::Dev::Layout;
 use Kataron::Dev::Architecture;
 
-for my $file (qw(.github/workflows/docs.yml Cargo.toml ext/profiles.json ext/models/web.json src/syntax/native/scan.c perl/t/integration/applications/orders.t tools/hooks/pre-commit tools/hooks/pre-push
+for my $file (qw(.github/workflows/docs.yml Cargo.toml ext/profiles.json ext/stdlib/Kataron/Provider/Web.pt src/syntax/native/scan.c perl/t/integration/applications/orders.t tools/hooks/pre-commit tools/hooks/pre-push
         tests/fixtures/rules/example.json ext/lib/Net/Client.pt tools/bench/workspace.rs
         tests/inference/daily/main.rs tests/inference/daily/records.rs tests/fixtures/daily/cost.pl tools/lib/Kataron/Dev/IO.pm tools/t/archive.t)) {
     ok !Kataron::Dev::Layout::problem($file), $file;
 }
-for my $file (qw(.github/workflows/tests.yaml kataron.rules.json ext/lib/core.json ext/models/X.pt src/analysis/web.json
+for my $file (qw(.github/workflows/tests.yaml kataron.rules.json ext/lib/core.json ext/models/X.pt ext/models/web.json src/analysis/web.json
         new-root/model.json src/measure.py editors/vscode/out/kataron.vsix src/demo/kataron.rules.json
         tests/daily.rs perl/t/integration/orders.t tools/archive.pl tools/hooks/post-checkout tools/lib/Kataron/Runtime.pm)) {
     ok Kataron::Dev::Layout::problem($file), "reject $file";
@@ -22,11 +22,11 @@ ok Kataron::Dev::Layout::suite_errors([], \%files), 'unregistered suite';
 ok Kataron::Dev::Layout::suite_errors($targets, +{}), 'untracked target';
 ok Kataron::Dev::Layout::suite_errors($targets, +{%files, $suite => 'mod other;'}), 'unreferenced test module';
 ok Kataron::Dev::Layout::suite_errors($targets, +{%files, 'tests/inference/extra.rs' => ''}), 'missing single-file target';
-my @inputs = Kataron::Dev::Layout::inputs('src/models/src/catalog.rs', 'include_str!(
-    "../../../ext/./models/core.json"
+my @inputs = Kataron::Dev::Layout::inputs('src/models/src/lib.rs', 'include_str!(
+    "../../../ext/./stdlib/Kataron/Provider/Core.pt"
 )');
-is_deeply \@inputs, ['ext/models/core.json'], 'multiline relative include';
-for my $edge (qw(kataron:emit editor:project emit:editor lsp:emit models:kataron logic:types)) {
+is_deeply \@inputs, ['ext/stdlib/Kataron/Provider/Core.pt'], 'multiline relative include';
+for my $edge (qw(kataron:emit editor:project emit:editor lsp:emit models:kataron models:types logic:types)) {
     my ($owner, $dep) = map { $_ eq 'kataron' ? $_ : "kataron-$_" } split /:/, $edge;
     my $pkg = +{name => $owner, dependencies => [+{name => $dep, rename => 'helper', optional => 1, path => '.'}]};
     ok Kataron::Dev::Architecture::violations($pkg), "reject renamed dependency $edge";

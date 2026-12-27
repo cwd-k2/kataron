@@ -21,6 +21,7 @@ pub const ENVIRONMENT: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Env
 pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pt");
 pub const API_SIGNATURES: &str = include_str!("../../../ext/stdlib/Kataron/Provider/Signatures.pt");
 pub const API_BINDINGS: &str = include_str!("../../../ext/stdlib/Kataron/Provider/Bindings.pt");
+pub const DECLARATIONS: &str = include_str!("../../../ext/stdlib/Kataron/Provider/Declarations.pt");
 pub const CATALOG: &[&str] = &[
     include_str!("../../../ext/stdlib/Kataron/Provider/Core.pt"),
     include_str!("../../../ext/stdlib/Kataron/Provider/Database.pt"),

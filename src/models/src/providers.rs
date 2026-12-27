@@ -1,25 +1,23 @@
 //! Class declarations and generated-method conventions used by the index.
 pub mod attributes;
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{collections::BTreeMap, sync::Arc};
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Provider {
     pub base: String,
     pub options: Vec<String>,
-    #[serde(default)]
     pub payload_options: Vec<String>,
     pub accessor: String,
 }
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+
+#[derive(Clone)]
 pub struct RoleOptions {
     pub alias: String,
     pub excludes: String,
 }
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+
+#[derive(Clone)]
 pub struct Attributes {
+    pub vocabulary: Arc<attributes::Vocabulary>,
     pub role_options: Option<RoleOptions>,
     // Whether the modifier replaces the result.
     pub modifiers: BTreeMap<String, bool>,
@@ -32,8 +30,8 @@ pub struct Attributes {
     pub require: String,
     pub role: bool,
 }
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+
+#[derive(Default)]
 pub struct Providers {
     /// Literal arguments configure these providers without naming exports.
     pub configured_defaults: std::collections::BTreeSet<String>,
@@ -43,24 +41,17 @@ pub struct Providers {
     pub accessors: Vec<String>,
     pub builders: Vec<Builder>,
 }
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
+
 pub struct Builder {
     pub provider: String,
     pub methods: Vec<String>,
     pub names: Names,
 }
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+
 pub enum Names {
     First,
     AfterGroup,
 }
-pub static PROVIDERS: LazyLock<Providers> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../ext/models/providers.json"))
-        .expect("bundled class providers")
-});
-
 pub fn class_name(name: &str) -> bool {
     name.split("::").all(|part| {
         part.starts_with(|c: char| c.is_alphabetic() || c == '_')
