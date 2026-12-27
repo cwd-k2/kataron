@@ -2,6 +2,12 @@
 //! Only the indexed declaration may publish an update for a given function.
 use super::*;
 
+#[derive(Default)]
+pub(crate) struct Reads {
+    pub shared: BTreeSet<String>,
+    pub local: BTreeMap<String, BTreeSet<String>>,
+}
+
 pub(crate) fn file(
     path: &str,
     root: Expr<'_>,
@@ -9,7 +15,8 @@ pub(crate) fn file(
     program: &Program<'_>,
     idx: &Index,
     out: &mut Report,
-) -> (Index, BTreeSet<String>) {
+) -> (Index, Reads) {
+    let mut reads = Reads::default();
     let mut updates = Index::new();
     let mut c = Check {
         field_sites: Default::default(),
@@ -95,8 +102,14 @@ pub(crate) fn file(
                     let Some(mut f) = idx.get(&id).cloned() else {
                         continue;
                     };
+                    let owns = f.def.file == path && f.def.span == name.span();
+                    // A public interface can own the indexed signature.
+                    // The implementation consumes it even without a call.
+                    if !owns {
+                        reads.shared.insert(id.clone());
+                    }
                     let Some(block) = n.field("body") else {
-                        if f.def.file != path || f.def.span != name.span() {
+                        if !owns {
                             continue;
                         }
                         c.symbol(name, Fn(Box::new(f.sig)), f.def, true);
@@ -105,10 +118,19 @@ pub(crate) fn file(
                     if saved.is_some() {
                         entries.get_or_insert_with(|| c.sibling_entries(&stmts[i..]));
                     }
+                    // A top-level routine restores its environment. A nested
+                    // sibling group can instead share mutable captures.
+                    let isolated = entries.is_none() && owns;
+                    if isolated {
+                        reads.shared.extend(c.idx.take());
+                    }
                     c.routine(n, name, block, &id, &mut f, entries.as_ref());
+                    if isolated {
+                        reads.local.insert(id.clone(), c.idx.take());
+                    }
                     // A duplicate declaration already has a diagnostic. Only the
                     // indexed body may publish a result for this name.
-                    if f.def.file == path && f.def.span == name.span() {
+                    if owns {
                         if f.widened {
                             c.out.emit(
                                 name.span(),
@@ -148,7 +170,8 @@ pub(crate) fn file(
         }
     }
     c.finish_collections();
-    (updates, c.idx.finish())
+    reads.shared.extend(c.idx.finish());
+    (updates, reads)
 }
 
 impl Check<'_> {

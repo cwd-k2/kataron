@@ -64,7 +64,7 @@ impl Check<'_> {
         );
     }
 
-    pub(super) fn input_position(&self, site: Expr<'_>) -> Option<usize> {
+    pub(in crate::check) fn input_position(&self, site: Expr<'_>) -> Option<usize> {
         if self.body.routine.is_empty() {
             return None;
         }

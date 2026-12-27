@@ -157,7 +157,8 @@ impl Check<'_> {
                 "__CLASS__ return must preserve the receiver class",
             );
         }
-        self.body.result.record(ty, path, class, numeric);
+        let list = reachable.and_then(|v| self.list_result(v, ty));
+        self.body.result.record(ty, path, list, class, numeric);
         let Some(expected) = self.body.result.expected.clone() else {
             return;
         };

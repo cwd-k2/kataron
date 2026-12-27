@@ -221,8 +221,16 @@ impl Definition {
 }
 
 impl Ty {
+    /// Check a virtual tuple before allocating copies of repeated elements.
+    pub fn tuple_fits<'a>(mut items: impl Iterator<Item = &'a Ty>) -> bool {
+        let mut remaining = Self::BUDGET - 1;
+        let map = Bindings::new();
+        items.all(|item| item.fits(&map, 1, &mut remaining))
+    }
+    const BUDGET: usize = 16384;
     pub fn within_budget(&self) -> bool {
-        self.fits(&Bindings::new(), 0, &mut 16384)
+        let mut remaining = Self::BUDGET;
+        self.fits(&Bindings::new(), 0, &mut remaining)
     }
     fn fits(&self, map: &Bindings, depth: u8, remaining: &mut usize) -> bool {
         if *remaining == 0 || depth >= 96 {

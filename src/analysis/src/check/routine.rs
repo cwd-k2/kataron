@@ -71,6 +71,13 @@ impl Check<'_> {
         } else if infer_result
             && !f.annotated
             && !self.body.recursive
+            && matches!(f.sig.ret, Context(..))
+            && !self.body.result.has_scalar_exit()
+        {
+            f.result_source = self.body.result.list.take().map(index::ResultSource::List);
+        } else if infer_result
+            && !f.annotated
+            && !self.body.recursive
             && matches!(&f.sig.ret, Union(xs) if xs.contains(&Undef))
             && !self.body.result.has_scalar_exit()
         {
@@ -178,7 +185,9 @@ impl Check<'_> {
         if n.child("signature").is_none() && !f.annotated {
             self.body.params.classes = self.input_classes(name.text());
             self.body.params.open = true;
-            let vars = index::implicit_parameters(n);
+            let setup = crate::ir::ParameterSetup::read(n);
+            let vars = setup.vars;
+            self.body.params.tail = setup.tail.map(|var| (var.span().start, vars.len()));
             self.body.params.invocant = vars.first().map(|v| v.span().start);
             for (i, v) in vars.iter().enumerate() {
                 self.body.params.positions.insert(v.span().start, i);

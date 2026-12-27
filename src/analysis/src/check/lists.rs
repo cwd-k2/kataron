@@ -684,18 +684,22 @@ fn map_block(callback: Expr<'_>) -> Option<(Vec<Expr<'_>>, Expr<'_>)> {
     Some((statements, value))
 }
 
-// Match the lists evaluated by produced_element. The per-expression cache
-// keeps alternatives that would be lost when joined with an unknown item.
-pub(super) fn map_outputs(n: Expr<'_>) -> Option<Vec<Expr<'_>>> {
+pub(super) fn map_result(n: Expr<'_>) -> Option<Expr<'_>> {
     if n.kind() != "map_grep_expression" || !n.text().starts_with("map") {
         return None;
     }
     let callback = n.field("callback")?;
-    let output = if callback.kind() == "block" {
+    Some(if callback.kind() == "block" {
         map_block(callback)?.1
     } else {
         callback
-    };
+    })
+}
+
+// Match the lists evaluated by produced_element. The per-expression cache
+// keeps alternatives that would be lost when joined with an unknown item.
+pub(super) fn map_outputs(n: Expr<'_>) -> Option<Vec<Expr<'_>>> {
+    let output = map_result(n)?;
     if output.kind() == "conditional_expression" {
         let mut items = output.field("consequent")?.list();
         items.extend(output.field("alternative")?.list());

@@ -15,7 +15,6 @@ impl Snapshot {
         // Fresh filesystem reads can also produce new trees for unchanged text.
         let previous = &self.inputs.docs;
         let mut roots = BTreeSet::new();
-        let mut identities = crate::types::Names::new();
         for path in previous
             .keys()
             .chain(docs.keys().filter(|p| !previous.contains_key(*p)))
@@ -29,7 +28,6 @@ impl Snapshot {
             }
             roots.insert(path.clone());
             for doc in [old, new].into_iter().flatten() {
-                index::classes::declare(path, doc.root(), &mut identities);
                 if let Some(module) = extension::library(doc.root()) {
                     roots.extend(
                         self.dependencies
@@ -38,16 +36,6 @@ impl Snapshot {
                     );
                 }
             }
-        }
-        for key in keys {
-            roots.extend(self.dependencies.readers(key).cloned());
-        }
-        for name in identities.keys() {
-            roots.extend(
-                self.dependencies
-                    .readers(&index::classes::dependency(name))
-                    .cloned(),
-            );
         }
         // Attaching an interface can change a declaration owned by another
         // file. Include both owners of a replaced or removed definition.
@@ -70,6 +58,7 @@ impl Snapshot {
         }
         self.dependencies.affected(
             roots.iter().map(String::as_str),
+            keys.iter().map(String::as_str),
             &self.declared,
             next,
             &self.library_files,

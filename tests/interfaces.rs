@@ -169,10 +169,7 @@ fn removing_or_repairing_a_contract_does_not_leave_a_stale_binding() {
         }
         snapshot.update(&w, path);
         inferred(&snapshot.reports()["app.pl"], "$n", want);
-        for (p, r) in w.analyze() {
-            assert_eq!(r.issues(), snapshot.reports()[&p].issues());
-            assert_eq!(r.symbols(), snapshot.reports()[&p].symbols());
-        }
+        assert_eq!(&w.analyze(), snapshot.reports(), "{path} {text:?}");
     }
 }
 
@@ -907,6 +904,7 @@ fn select_interfaces_from_literal_versions_without_running_code() {
     let refresh = |c: &mut Installed, w: &mut Workspace| c.refresh(w, &inc, &root, |_| false);
     assert!(refresh(&mut current, &mut w).is_err());
     assert!(current.affected(&module));
+    let mut snapshot = w.snapshot();
     for (decl, ty, release) in [
         ("package Pricing; our $VERSION='1.002_003';", "Int", "3"),
         ("package Pricing v1.3.0;", "Str", "4"),
@@ -964,7 +962,9 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         assert!(!flag.exists());
         assert_eq!(current.selection("Pricing").unwrap().release, release);
         assert_eq!(w.docs.len(), 2);
-        inferred(&w.analyze()["main.pl"], "$n", ty);
+        snapshot.refresh(&w);
+        assert_eq!(snapshot.reports(), &w.analyze(), "{decl}");
+        inferred(&snapshot.reports()["main.pl"], "$n", ty);
     }
     for decl in [
         "{ last if rand(); $Pricing::VERSION='1.002'; }",
@@ -994,6 +994,8 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         assert!(refresh(&mut current, &mut w).is_err(), "{decl}");
         assert_eq!(w.docs.len(), 1);
         assert!(current.selection("Pricing").is_none());
+        snapshot.refresh(&w);
+        assert_eq!(snapshot.reports(), &w.analyze(), "{decl}");
     }
     std::fs::write(
         &module,
@@ -1013,7 +1015,9 @@ fn select_interfaces_from_literal_versions_without_running_code() {
     );
     std::fs::write(&lock, ranges).unwrap();
     refresh(&mut current, &mut w).unwrap();
-    inferred(&w.analyze()["main.pl"], "$n", "Int");
+    snapshot.refresh(&w);
+    assert_eq!(snapshot.reports(), &w.analyze());
+    inferred(&snapshot.reports()["main.pl"], "$n", "Int");
     std::fs::remove_dir_all(root).unwrap();
 }
 

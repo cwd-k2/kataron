@@ -477,3 +477,142 @@ fn an_expanded_return_list_is_never_an_array_reference() {
         check("sub mixed {return (@ARGV,42)} my ($a)=mixed(); my $wrong: ArrayRef<Str>=$a;");
     assert!(report.issues().iter().any(|d| d.code == "TypeMismatch"));
 }
+
+#[test]
+fn list_slots_follow_argument_cardinality_without_retyping_the_scalar_result() {
+    let r = check(
+        r#"
+        sub collect {
+            my ($head,%p)=@_;
+            my @keys=map {$_ || shift @ARGV} @{$p{items} || []};
+            my @out=@ARGV;
+            @out=('only') if $head;
+            return ('start',@keys,\@out,42);
+        }
+        my ($prefix,$empty,$last)=collect(1);
+        my (undef,undef,$one,$n)=collect(2,items=>[undef]);
+        my (undef,undef,undef,$pair,$k)=collect(3,items=>[],items=>['a','b']);
+        my $i: Int=collect(1,items=>[1,2,3]);
+        sub tail {my ($id,@args)=@_;return (@args,'end')}
+        my ($zero)=tail(42);
+        my (undef,undef,$two)=tail(42,1,2);
+        sub project {my ($xs)=@_;my @out=map {$_} @$xs;return (@out,3)}
+        my (undef,$result)=project([1]);
+        sub named {my $head=shift;my %p=@_;my @out=map {$_ ? 1 : 0} @{$p{items}//[]};return (@out,'done')}
+        my (undef,$done)=named('id',items=>[0]);
+        sub passthrough {my @words=@_;return (@words,10)}
+        my (undef,$last_slot)=passthrough('x');
+    "#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, want) in [
+        ("$prefix", "Str"),
+        ("$empty", "ArrayRef<Str>"),
+        ("$one", "ArrayRef<Str>"),
+        ("$pair", "ArrayRef<Str>"),
+        ("$last", "Int"),
+        ("$n", "Int"),
+        ("$k", "Int"),
+        ("$zero", "Str"),
+        ("$two", "Str"),
+        ("$result", "Int"),
+        ("$done", "Str"),
+        ("$last_slot", "Int"),
+    ] {
+        let got = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == name && s.declaration)
+            .unwrap();
+        assert_eq!(got.notation(), want, "{name}");
+    }
+    let bad = check(
+        "sub f {my ($x,@values)=@_;return (@values,42)} my (undef,$t)=f(1,'a'); my $bad: Str=$t;",
+    );
+    assert!(bad.issues().iter().any(|i| i.code == "TypeMismatch"));
+}
+
+#[test]
+fn cardinality_evidence_expires_on_alias_writes_and_unknown_emission_counts() {
+    for body in [
+        "my ($x,@a)=@_; push @a,1; return (@a,42)",
+        "my ($x,@a)=@_; my @b=map {$_} @a; pop @b if $x;return (@b,42)",
+        "my ($x,@a)=@_; my @b=map {$_} @a;my $p=\\@b;push @$p,2;return (@b,42)",
+        "my ($x)=@_;my $p=$x;push @$p,1;my @b=@$x;return (@b,42)",
+        "my (%p)=@_;$p{k}=[1];my @b=@{$p{k}||[]};return (@b,42)",
+        "my ($x,@a)=@_;my @b=grep {$_} @a;return (@b,42)",
+        "my ($x,@a)=@_;my @b=map {$_ ? (1,2) : ()} @a;return (@b,42)",
+        "my ($x,@a)=@_; return (@a,42) if $x;return (@a,'bad')",
+    ] {
+        let r = check(&format!("sub f {{ {body} }}"));
+        assert!(
+            r.result_path_at(4).is_none(),
+            "{body} {:?}",
+            r.result_path_at(4)
+        );
+    }
+    for args in [
+        "$key=>[1]",
+        "items=>[@ARGV]",
+        "items=>[missing()]",
+        "items=>missing()",
+        "other=>missing()",
+        "items=>[1],'odd'",
+        "@ARGV",
+    ] {
+        let r = check(&format!(
+            "sub f {{my (%p)=@_;my @v=@{{$p{{items}} || []}};return (@v,42)}} my ($x,$y)=f({args});"
+        ));
+        assert!(r.result_path_at(4).is_some());
+        assert!(
+            r.symbols()
+                .iter()
+                .filter(|s| s.declaration && matches!(s.name.as_str(), "$x" | "$y"))
+                .all(|s| s.notation() != "Int"),
+            "{args} {:?}",
+            r.symbols()
+        );
+    }
+}
+
+#[test]
+fn list_width_distinguishes_truth_from_definedness_and_missing_options() {
+    let report = check(
+        r#"
+        sub prefix {my ($flag)=@_;my @v=$flag ? ('x','y') : ();return (@v,42)}
+        sub opts {my (%p)=@_;my @v=defined($p{key}) ? ('x') : ();return (@v,42)}
+        my ($zero)=prefix('0');
+        my (undef,undef,$yes)=prefix(1);
+        my (undef,$defined)=opts(key=>0);
+        my (undef,$empty)=opts(key=>'');
+        my ($missing)=opts();
+        my ($undef)=opts(key=>undef);
+        my ($unknown)=prefix($ARGV[0]);
+        my ($wrong)=prefix(1); my $bad: Int=$wrong;
+    "#,
+    );
+    for name in ["$zero", "$yes", "$defined", "$empty", "$missing", "$undef"] {
+        let item = report
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap();
+        assert_eq!(item.notation(), "Int", "{name}");
+    }
+    assert!(
+        report
+            .symbols()
+            .iter()
+            .any(|s| s.declaration && s.name == "$unknown" && s.notation() == "Int | Str | Undef")
+    );
+    assert_eq!(
+        report
+            .issues()
+            .iter()
+            .filter(|d| d.code == "TypeMismatch")
+            .count(),
+        1,
+        "{:?}",
+        report.issues()
+    );
+}

@@ -3,6 +3,7 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ResultSource {
     Path(Projection),
+    List(Box<ListResult>),
     NamedFields,
     DefinedIf(usize),
 }
@@ -10,6 +11,7 @@ impl ResultSource {
     pub(crate) fn label(&self) -> String {
         match self {
             Self::Path(path) => path.label(),
+            Self::List(list) => list.label(),
             Self::DefinedIf(i) => format!("defined if arg {} is defined", i + 1),
             Self::NamedFields => "key/value pairs from arg 2".into(),
         }
@@ -105,5 +107,79 @@ impl Demand {
             .chain([self.call.label()])
             .collect::<Vec<_>>()
             .join(" -> ")
+    }
+}
+
+/// Width in coordinates of the original call. Empty fallback is distinct
+/// from a missing required array. A named tail starts after the invocant
+/// and any other positional arguments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Input {
+    Positional(usize),
+    Named { start: usize, key: String },
+}
+impl Input {
+    fn label(&self) -> String {
+        match self {
+            Self::Positional(i) => format!("arg {}", i + 1),
+            Self::Named { start, key } => format!("{key} in pairs from arg {}", start + 1),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Width {
+    Remaining(usize),
+    Array {
+        input: Input,
+        or_empty: bool,
+    },
+    Choice {
+        input: Input,
+        defined: bool,
+        yes: usize,
+        no: usize,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ListResult {
+    pub before: Vec<crate::types::Ty>,
+    pub width: Width,
+    pub element: crate::types::Ty,
+    pub after: Vec<crate::types::Ty>,
+}
+
+impl ListResult {
+    pub(crate) fn items(&self, n: usize) -> impl Iterator<Item = &crate::types::Ty> {
+        self.before
+            .iter()
+            .chain(std::iter::repeat_n(&self.element, n))
+            .chain(&self.after)
+    }
+    fn label(&self) -> String {
+        let width = match &self.width {
+            Width::Remaining(start) => format!("args from {}", start + 1),
+            Width::Array { input, or_empty } => format!(
+                "length of {}{}",
+                input.label(),
+                if *or_empty { " or zero" } else { "" }
+            ),
+            Width::Choice {
+                input,
+                defined,
+                yes,
+                no,
+            } => format!(
+                "({} {} ? {yes} : {no})",
+                if *defined { "defined" } else { "truth of" },
+                input.label()
+            ),
+        };
+        format!(
+            "list width {} + {width} + {}",
+            self.before.len(),
+            self.after.len()
+        )
     }
 }

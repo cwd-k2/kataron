@@ -71,19 +71,7 @@ impl<'a> Flow<'a> {
             .iter()
             .copied()
             .map(ungroup)
-            .take_while(|input| {
-                matches!(
-                    input.kind(),
-                    "scalar"
-                        | "refgen_expression"
-                        | "number"
-                        | "string_literal"
-                        | "interpolated_string_literal"
-                        | "undef_expression"
-                        | "boolean"
-                        | "boolean_literal"
-                )
-            })
+            .take_while(|input| crate::ir::single_value(*input, |_| false))
             .map(|input| s.copied(input))
             .collect();
         let mut exact = values.len() == inputs.len();

@@ -191,6 +191,7 @@ pub(crate) fn check_cycles(
     scopes: &BTreeMap<&str, Scope<'_>>,
     idx: &Index,
     reports: &mut crate::Reports,
+    mut cycle: impl FnMut(&str),
 ) {
     let unknown = idx
         .iter()
@@ -229,6 +230,7 @@ pub(crate) fn check_cycles(
         while let Some(next) = pending.pop() {
             if next == id {
                 let site = &idx[id].def;
+                cycle(&site.file);
                 let r = reports.get_mut(&site.file).unwrap();
                 r.emit(
                     site.span.clone(),

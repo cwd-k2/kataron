@@ -288,7 +288,11 @@ impl<'a> Check<'a> {
         plan.key = pkg.as_ref().map(|pkg| qualify(pkg, name));
         plan.owner = pkg;
         args.push((receiver, recv));
-        let dispatch = self.method_declaration(plan.owner.as_deref(), name)?;
+        let method = self.method_declaration(plan.owner.as_deref(), name)?;
+        if nodes.is_empty() && method.reader() {
+            self.body.values.readers.insert(n.id());
+        }
+        let dispatch = method.dispatch()?;
         let f = dispatch.function;
         if f.annotated {
             plan.interface = None;
@@ -327,7 +331,11 @@ impl<'a> Check<'a> {
         None
     }
 
-    fn method_declaration(&self, owner: Option<&str>, name: &str) -> Option<Dispatch<'a>> {
+    fn method_declaration(
+        &self,
+        owner: Option<&str>,
+        name: &str,
+    ) -> Option<index::hierarchy::Method<'a>> {
         let class = if name.starts_with("SUPER::") {
             &self.pkg
         } else {
@@ -336,6 +344,6 @@ impl<'a> Check<'a> {
         if name == "next::method" && !self.body.routine.is_empty() && class == self.pkg {
             return self.hierarchy.next(&self.idx, class, &self.body.routine);
         }
-        self.hierarchy.dispatch(&self.idx, class, name)
+        self.hierarchy.lookup(&self.idx, class, name)
     }
 }

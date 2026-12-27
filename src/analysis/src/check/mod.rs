@@ -15,10 +15,11 @@ mod field;
 mod file;
 mod initialization;
 mod modifiers;
-pub(crate) use file::file;
+pub(crate) use file::{Reads, file};
 mod flow;
 mod routine;
 
+mod cardinality;
 mod lists;
 mod slices;
 

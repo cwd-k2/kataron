@@ -93,19 +93,7 @@ impl Check<'_> {
         };
         let available = self.env.get(&key).map_or(0, Slot::minimum_length);
         let numeric = self.env.get(&key).is_some_and(|s| s.numeric);
-        // Removing through an alias invalidates all previous size proofs.
-        if let Some(slot) = self.env.get(&key) {
-            let ids = slot.origins.clone();
-            self.body.flow.writes.extend(&ids);
-            for other in self
-                .env
-                .values_mut()
-                .filter(|s| !s.origins.is_disjoint(&ids))
-            {
-                other.relation = Relation::None;
-            }
-        }
-        self.forget(&key);
+        self.resize_array(&key);
         if let Some(s) = self.env.get_mut(&key) {
             s.numeric = numeric;
         }

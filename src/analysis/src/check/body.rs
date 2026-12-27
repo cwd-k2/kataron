@@ -41,6 +41,8 @@ pub(super) struct Parameters {
     pub(super) invocant: Option<usize>,
     pub(super) classes: &'static [String],
     pub(super) named: BTreeSet<usize>,
+    // Declaration and first unconsumed input from the parameter prologue.
+    pub(super) tail: Option<(usize, usize)>,
     pub(super) demands: index::Demands,
 }
 
@@ -76,6 +78,8 @@ pub(super) struct Predicates {
 
 #[derive(Default, Clone)]
 pub(super) struct Values {
+    // A generated reader returns one slot even if its value type is open.
+    pub(super) readers: BTreeSet<usize>,
     pub(super) record_results: BTreeSet<usize>,
     // Only the direct return of this exact call can forward its condition.
     pub(super) defined_calls: BTreeMap<usize, usize>,

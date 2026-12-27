@@ -942,3 +942,137 @@ fn role_applications_keep_their_own_transformations_across_sources() {
         }
     }
 }
+
+#[test]
+fn caller_tracks_list_dependencies_even_when_fallback_types_are_identical() {
+    let mut w = Workspace::default();
+    w.insert(
+        "consumer",
+        "my (undef,$n)=columns(items=>[1]); my $check: Int=$n;".into(),
+    );
+    w.insert("unrelated", "sub other {1}".into());
+    let mut s = w.snapshot();
+    for (key, ok) in [("items", true), ("other", false), ("items", true)] {
+        w.insert(
+            "provider",
+            format!("sub columns {{my (%p)=@_;my @v=@{{$p{{{key}}}||[]}};return (@v,7,'bad')}}"),
+        );
+        s.update(&w, "provider");
+        compare(&w, &s, &["provider", "consumer"]);
+        assert_eq!(s.reports()["consumer"].issues().is_empty(), ok, "{key}");
+    }
+}
+
+#[test]
+fn body_reads_propagate_only_through_the_export_that_used_them() {
+    let mut w = Workspace::default();
+    w.insert(
+        "bridge",
+        "package Bridge; sub first { A::read() } sub second { first() } sub other { 2 }".into(),
+    );
+    w.insert("used", "my $x: Int=Bridge::second();".into());
+    w.insert("unrelated", "my $y=Bridge::other();".into());
+    let mut s = w.snapshot();
+    for value in ["1", "'oops'", "1", "", "1"] {
+        if value.is_empty() {
+            w.docs.remove("input");
+        } else {
+            w.insert("input", format!("package A; sub read {{ {value} }}"));
+        }
+        s.refresh(&w);
+        assert_eq!(s.reports(), &w.analyze());
+        assert!(!s.rechecked().contains("unrelated"), "{:?}", s.rechecked());
+        assert!(s.rechecked().contains("used"));
+    }
+    w.insert(
+        "bridge",
+        "package Bridge; my $x=A::read(); sub first {$x} sub second {first()} sub other {$x}"
+            .into(),
+    );
+    s.refresh(&w);
+    w.insert("input", "package A; sub read { 'a' }".into());
+    s.update(&w, "input");
+    assert_eq!(s.reports(), &w.analyze());
+    assert!(s.rechecked().contains("unrelated"));
+}
+
+#[test]
+fn unresolved_cycle_survives_an_edit_to_an_independent_input_of_one_participant() {
+    let mut w = Workspace::default();
+    w.insert(
+        "a",
+        "package A; sub one { B::two() } sub value { C::input() }".into(),
+    );
+    w.insert("b", "package B; sub two { A::one() }".into());
+    w.insert("z", "my $z=A::value();".into());
+    let mut s = w.snapshot();
+    assert!(
+        s.reports()["a"]
+            .issues()
+            .iter()
+            .any(|i| i.message.contains("recursive inference"))
+    );
+    for expr in ["1", "'abc'", "1"] {
+        w.insert("c", format!("package C; sub input {{ {expr} }}"));
+        s.update(&w, "c");
+        assert_eq!(s.reports(), &w.analyze());
+    }
+}
+
+#[test]
+fn a_shadowing_constant_only_invalidates_readers_of_its_name() {
+    let mut w = Workspace::default();
+    w.insert(
+        "base",
+        "package Base; sub one($s: Any): Int {1} sub two($s: Any): Int {2}".into(),
+    );
+    w.insert("child", "package Child; use parent 'Base';".into());
+    w.insert("x", "my $x=Child->one;".into());
+    w.insert("y", "my $y=Child->two;".into());
+    let mut s = w.snapshot();
+    for extra in ["use constant one=>1;", "", "use constant one=>1;"] {
+        w.insert(
+            "child",
+            format!("package Child; use parent 'Base'; {extra}"),
+        );
+        s.update(&w, "child");
+        compare(&w, &s, &["child", "x"]);
+    }
+}
+
+#[test]
+fn opaque_reader_shape_is_independent_of_the_value_contract() {
+    let mut w = Workspace::default();
+    w.insert(
+        "use",
+        r#"
+    package Item;
+    sub pack_it {my ($x,@tail)=@_;return (@tail,42)}
+    sub read_it {my $self=shift;my ($end)=pack_it($self->items);return $end}
+    sub unrelated {1}
+    "#
+        .into(),
+    );
+    w.insert("other", "my $v=Item::unrelated()".into());
+    let mut s = w.snapshot();
+    for (decl, known) in [
+        ("has items=>(is=>'ro');", true),
+        ("has attr=>(is=>'bare',clearer=>'items');", false),
+        ("has items=>(is=>'ro');around items=>sub {()};", false),
+        ("has items=>(is=>'ro');", true),
+    ] {
+        w.insert("class", format!("package Item; use Moo; {decl}"));
+        s.update(&w, "class");
+        assert_eq!(s.reports(), &w.analyze());
+        if decl.contains("clearer") {
+            assert!(!s.rechecked().contains("other"), "{:?}", s.rechecked());
+        }
+        let r = &s.reports()["use"];
+        let end = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == "$end" && s.declaration)
+            .unwrap();
+        assert_eq!(end.notation() == "Int", known, "{decl} {}", end.notation());
+    }
+}

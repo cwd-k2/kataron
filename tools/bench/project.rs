@@ -36,30 +36,35 @@ fn main() {
     let good = ws.docs[&file].text.clone();
     assert_eq!(good.matches(old).count(), 1, "edit anchor must be unique");
     let broken = good.replacen(old, new, 1);
+    // Opt in to paired comparisons. Both paths include the same edit
+    // parse and build a snapshot. The other documents are already parsed.
+    let paired = std::env::var_os("KATARON_BENCH_PAIRED").is_some();
+    let mut full_times = Vec::new();
     let mut times = Vec::new();
     let mut files = Vec::new();
     for step in 0..20 {
+        let replacement = if step % 2 == 0 { &broken } else { &good };
         let edit = Instant::now();
-        ws.insert(
-            &file,
-            if step % 2 == 0 {
-                broken.clone()
-            } else {
-                good.clone()
-            },
-        );
+        ws.insert(&file, replacement.clone());
         state.update(&ws, &file);
         times.push(edit.elapsed());
         files.push(state.rechecked().len());
-        if step < 2 {
-            let fresh = ws.analyze();
-            assert_eq!(state.reports().len(), fresh.len());
-            for (name, report) in fresh {
+        if paired || step < 2 {
+            let start = Instant::now();
+            if paired {
+                ws.insert(&file, replacement.clone());
+            }
+            let fresh = ws.snapshot();
+            full_times.push(start.elapsed());
+            assert_eq!(state.reports().len(), fresh.reports().len());
+            for (name, report) in fresh.reports() {
                 assert!(
-                    state.reports().get(&name) == Some(&report),
-                    "stale report for {name}"
+                    state.reports().get(name) == Some(report),
+                    "stale report for {name} at edit {step}"
                 );
             }
+        }
+        if step < 2 {
             let mut changed = BTreeMap::new();
             for issue in state.reports().values().flat_map(|r| r.issues()) {
                 *changed.entry(issue.code).or_insert(0) += 1;
@@ -71,6 +76,13 @@ fn main() {
         }
     }
     times.sort();
+    if paired {
+        full_times.sort();
+        println!(
+            "edit_median={:?} full_median={:?} full_p95={:?}",
+            times[9], full_times[9], full_times[18]
+        );
+    }
     println!(
         "p95={:?} rechecked={}..{}",
         times[18],

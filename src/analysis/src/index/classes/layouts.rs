@@ -10,6 +10,7 @@ pub(crate) struct Layouts {
     native: BTreeSet<String>,
 }
 
+#[derive(PartialEq)]
 pub(crate) struct Layout {
     owner: Definition,
     paired: bool,
@@ -42,6 +43,10 @@ impl Layout {
 }
 
 impl Layouts {
+    pub(crate) fn changed(&self, next: &Self, name: &str) -> bool {
+        self.is_native(name) != next.is_native(name)
+            || self.declarations.get(name) != next.declarations.get(name)
+    }
     pub fn is_native(&self, pkg: &str) -> bool {
         self.native.contains(pkg)
     }

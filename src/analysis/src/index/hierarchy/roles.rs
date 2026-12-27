@@ -112,7 +112,9 @@ impl Hierarchy {
     }
 
     pub(super) fn declares(&self, class: &str, name: &str) -> bool {
-        self.symbols.get(class).is_some_and(|s| s.contains(name))
+        self.symbols
+            .get(class)
+            .is_some_and(|s| s.contains_key(name))
     }
 
     pub(crate) fn validate_roles(
@@ -171,9 +173,9 @@ impl Hierarchy {
         }
         for (name, origins) in self.exports.get(owner).into_iter().flatten() {
             if origins.len() > 1
-                && !self.declares(owner, name)
                 && !idx.contains_key(&qualify(owner, name))
                 && !idx.contains_key(&MemberKey::Method(owner, name).key())
+                && !self.declares(owner, name)
             {
                 out.emit(
                     at.clone(),
@@ -193,7 +195,7 @@ impl Hierarchy {
         for (class, names) in &self.symbols {
             if self.is_role(class) {
                 let methods = own.entry(class.clone()).or_default();
-                for name in names {
+                for name in names.keys() {
                     methods
                         .entry(name.clone())
                         .or_default()

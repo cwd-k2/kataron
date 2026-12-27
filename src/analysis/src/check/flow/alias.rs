@@ -20,7 +20,11 @@ impl Check<'_> {
         };
         let optional_array = matches!(&slot.current, Union(arms)
             if arms.iter().all(|arm| matches!(arm, Array(_) | TupleRef(_) | Undef)));
-        if !optional_array
+        // An open scalar can carry a mutable reference. Keep origins on
+        // plain copies even before a dereference reveals the storage kind.
+        let open_copy = slot.current == Unknown && rhs.kind() == "scalar" && to.kind() == "scalar";
+        if !open_copy
+            && !optional_array
             && !matches!(
                 slot.current,
                 ScalarRef(_) | Record(_) | Open(..) | Array(_) | Hash(_) | TupleRef(_)

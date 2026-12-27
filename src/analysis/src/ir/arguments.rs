@@ -42,6 +42,7 @@ fn declaration(stmt: Expr<'_>) -> Option<(Expr<'_>, Expr<'_>)> {
 #[derive(Default)]
 pub(crate) struct ParameterSetup<'a> {
     pub vars: Vec<Expr<'a>>,
+    pub tail: Option<Expr<'a>>,
     pub statements: usize,
 }
 
@@ -121,15 +122,29 @@ impl<'a> ParameterSetup<'a> {
                 setup.statements += 1;
                 continue;
             }
+            if is_arguments(right)
+                && let Some(tail) = left.field("variable")
+                && matches!(tail.kind(), "array" | "hash")
+            {
+                setup.tail = Some(tail);
+                setup.statements += 1;
+                break;
+            }
             if left.field("variable").is_none()
                 && (is_arguments(right)
                     || matches!(right.list().as_slice(), [head,tail] if shift(*head) && is_arguments(*tail)))
             {
-                setup.vars.extend(
-                    left.children()
-                        .into_iter()
-                        .take_while(|v| matches!(v.kind(), "scalar" | "undef_expression")),
-                );
+                let vars = left.children();
+                let fixed = vars
+                    .iter()
+                    .take_while(|v| matches!(v.kind(), "scalar" | "undef_expression"))
+                    .count();
+                setup.vars.extend_from_slice(&vars[..fixed]);
+                if let [last] = &vars[fixed..]
+                    && matches!(last.kind(), "array" | "hash")
+                {
+                    setup.tail = Some(*last);
+                }
                 setup.statements += 1;
             }
             break;
@@ -155,5 +170,62 @@ impl super::Program<'_> {
             (Op::Call(name), [value]) if is_arguments(*value) => Some(name),
             _ => None,
         }
+    }
+}
+
+/// Exactly one value in list context. A logical operator takes its
+/// left operand in scalar context and passes list context to the right.
+pub(crate) fn single_value<'a>(mut n: Expr<'a>, known: impl Fn(Expr<'a>) -> bool) -> bool {
+    let mut pending = Vec::new();
+    loop {
+        n = ungroup(n);
+        let single = match n.kind() {
+            "scalar"
+            | "number"
+            | "undef_expression"
+            | "boolean"
+            | "boolean_literal"
+            | "string_literal"
+            | "interpolated_string_literal"
+            | "autoquoted_bareword"
+            | "anonymous_array_expression"
+            | "anonymous_hash_expression"
+            | "hash_element_expression"
+            | "array_element_expression" => true,
+            "refgen_expression" => n.first().is_some_and(|v| {
+                matches!(
+                    v.kind(),
+                    "array"
+                        | "scalar"
+                        | "hash"
+                        | "hash_element_expression"
+                        | "array_element_expression"
+                )
+            }),
+            "func1op_call_expression" => matches!(n.get("function"), "shift" | "pop" | "scalar"),
+            "binary_expression" if matches!(n.get("operator"), "||" | "//" | "&&") => {
+                let Some(rhs) = n.field("right") else {
+                    return false;
+                };
+                n = rhs;
+                continue;
+            }
+            "conditional_expression" => {
+                let (Some(yes), Some(no)) = (n.field("consequent"), n.field("alternative")) else {
+                    return false;
+                };
+                pending.push(no);
+                n = yes;
+                continue;
+            }
+            _ => known(n),
+        };
+        if !single {
+            return false;
+        }
+        let Some(next) = pending.pop() else {
+            return true;
+        };
+        n = next;
     }
 }

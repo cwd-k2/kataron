@@ -79,7 +79,7 @@ fn options(call: Expr<'_>) -> Option<(&str, Options<'_>)> {
 pub(crate) fn method_names<'a>(
     call: Expr<'a>,
     model: &providers::Attributes,
-) -> Option<std::collections::BTreeSet<&'a str>> {
+) -> Option<std::collections::BTreeMap<&'a str, providers::attributes::MemberShape>> {
     let (name, args) = options(call)?;
     model.method_names(name, args)
 }

@@ -4,7 +4,7 @@ impl Check<'_> {
     pub(super) fn append(&mut self, n: Expr<'_>, name: &str, nodes: &[Expr<'_>]) {
         let base = aggregate_base(nodes[0]);
         let (target, flexible) = self.array_target(nodes[0]);
-        self.forget(&self.program.binding(base));
+        self.resize_array(&self.program.binding(base));
         let mut added = vec![];
         for x in &nodes[1..] {
             if x.kind() == "conditional_expression" && matches!(target, Array(_)) {

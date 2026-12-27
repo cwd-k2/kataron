@@ -879,6 +879,8 @@ fn parallel_copies_preserve_receiver_and_reference_identity() {
     for body in [
         "my ($s)=($self); $s->{n}=1",
         "my (undef,$s)=($args,$self); $s->{n}=1",
+        "my (undef,$s)=([],$self); $s->{n}=1",
+        "my (undef,$s)=({a=>1},$self); $s->{n}=1",
         "my $s=(($self)); $s->{n}=1",
         "my ($a,$b)=($self,$args); ($a,$b)=($b,$a); $b->{n}=1",
         "my ($other,$self)=($self,$args); $other->{n}=1",

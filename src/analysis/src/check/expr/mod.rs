@@ -382,6 +382,9 @@ impl Check<'_> {
                     matches!(self.out.storage.get(&slot.def.start), Some(Tuple(_)))
                 });
                 match self.array_type(v) {
+                    // A lexical array can lose every element fact at a
+                    // branch or escape. Its reference is still an array.
+                    Unknown if aggregate_base(v).id() == v.id() => Unknown.array(),
                     Tuple(ts) if fixed => TupleRef(ts),
                     Tuple(ts) => ts.into_iter().fold(Never, Ty::join).array(),
                     t => t,

@@ -258,6 +258,20 @@ impl Check<'_> {
             return;
         }
         let path = match source {
+            index::ResultSource::List(list) => {
+                let actual = call.explicit(args);
+                if actual.len() == call.nodes.len()
+                    && actual.iter().zip(call.nodes).all(|((arg, _), node)| {
+                        arg.id() == node.id() && !lists::spread_node(*node) && node.kind() != "hash"
+                    })
+                    && let Some(slots) =
+                        self.instantiate_list(list, args, usize::from(call.kind == Kind::Method))
+                    && let Context(_, many) = &mut target.sig.ret
+                {
+                    **many = slots;
+                }
+                return;
+            }
             index::ResultSource::DefinedIf(i) => {
                 if let Some((arg, input)) = arguments::stable_argument(call, args, *i) {
                     if input.definitely_defined() {

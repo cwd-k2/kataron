@@ -36,6 +36,9 @@ impl<'a> Lookup<'a> {
             .borrow_mut()
             .insert(super::classes::dependency(name));
     }
+    pub fn take(&mut self) -> BTreeSet<String> {
+        std::mem::take(self.reads.get_mut())
+    }
     pub fn finish(self) -> BTreeSet<String> {
         self.reads.into_inner()
     }

@@ -56,14 +56,10 @@ impl Snapshot {
             *self = ws.snapshot();
             return false;
         }
-        let old: Index = self
-            .declared
-            .iter()
-            .filter(|(_, v)| v.def.file == changed)
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let old = self.declared.iter().filter(|(_, v)| v.def.file == changed);
+        let same = old.clone().eq(next.iter());
         let provider = self.library_files.contains_key(changed);
-        if (provider || !old.keys().eq(next.keys()))
+        if (provider || !old.map(|(key, _)| key).eq(next.keys()))
             && (!self.defaults.is_empty()
                 || ws
                     .docs
@@ -71,10 +67,13 @@ impl Snapshot {
                     .is_some_and(|doc| doc.text.contains("Exporter")))
         {
             // A new function can make a previously empty default import live.
-            let mut declared = self.declared.clone();
-            declared.retain(|_, f| f.def.file != changed);
-            declared.extend(next.clone());
-            let exports = index::imports::workspace_defaults(&ws.docs, &declared);
+            let exports = index::imports::workspace_defaults(&ws.docs, |name| {
+                next.contains_key(name)
+                    || self
+                        .declared
+                        .get(name)
+                        .is_some_and(|f| f.def.file != changed)
+            });
             if exports != *self.defaults {
                 self.relink(ws);
                 return false;
@@ -82,7 +81,7 @@ impl Snapshot {
         }
         let affected =
             self.dependencies
-                .affected([changed], &self.declared, &next, &self.library_files);
+                .affected([changed], [], &self.declared, &next, &self.library_files);
         // An indirect dependency can bring a paired source or its .pt
         // back into the batch. Relink both sides before checking the body.
         if affected
@@ -121,17 +120,18 @@ impl Snapshot {
                 functions: next,
             });
         if !provider
-            && prepared.as_ref().is_some_and(|p| old == p.functions)
-            && ws.docs.contains_key(changed)
+            && same
+            && let Some(candidate) = &prepared
         {
-            let before: Index = old
-                .keys()
-                .map(|k| (k.clone(), self.resolved[k].clone()))
-                .collect();
             if affected.len() == 1 {
                 self.recheck(ws, affected, prepared);
                 return true;
             }
+            let before: Index = candidate
+                .functions
+                .keys()
+                .map(|k| (k.clone(), self.resolved[k].clone()))
+                .collect();
             self.recheck(ws, BTreeSet::from([changed.to_owned()]), prepared.clone());
             // An edge to a downstream file can close a cycle. In that case
             // the local result is provisional even when its type looks stable.
@@ -161,7 +161,9 @@ impl Snapshot {
 
     fn relink(&mut self, ws: &Workspace) {
         let mut state = Snapshot::default();
-        state.reports = ws.solve(None, Some(&mut state), Some(self), |_| ()).0;
+        state.reports = ws
+            .solve(None, Some(&mut state), Some(std::mem::take(self)), |_| ())
+            .0;
         *self = state;
     }
 

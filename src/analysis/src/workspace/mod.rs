@@ -56,7 +56,7 @@ impl Workspace {
         &self,
         supplied: Option<&crate::Certificates>,
         mut incremental: Option<&mut Snapshot>,
-        previous: Option<&Snapshot>,
+        previous: Option<Snapshot>,
         inspect: impl FnOnce(&Checked<'_>) -> T,
     ) -> (Reports, T) {
         let mut reports = Reports::new();
@@ -88,7 +88,9 @@ impl Workspace {
             );
         }
         let paired = index::interfaces::attach(&mut idx, contracts, &mut reports);
-        let defaults = Arc::new(index::imports::workspace_defaults(docs, &idx));
+        let defaults = Arc::new(index::imports::workspace_defaults(docs, |name| {
+            idx.contains_key(name)
+        }));
         let hierarchy = Arc::new(index::hierarchy::Hierarchy::collect(docs, &idx));
         for scope in types.values_mut() {
             scope.hierarchy = hierarchy.clone();
@@ -98,7 +100,7 @@ impl Workspace {
             state.declared = idx.clone();
         }
         let mut dependencies = dependencies::Graph::default();
-        let reuse = previous.and_then(|prev| {
+        let mut reuse = previous.and_then(|prev| {
             let prior = prev.source_rules.as_deref().unwrap_or(&prev.inputs.rules);
             let mut keys = prior.changed_predicates(rules)?;
             for name in prev
@@ -110,25 +112,33 @@ impl Workspace {
                     keys.insert(index::imports::default_dependency(name));
                 }
             }
-            keys.extend(
-                prev.hierarchy
-                    .changed_classes(&hierarchy)
-                    .into_iter()
-                    .map(|s| index::classes::dependency(&s)),
-            );
+            prev.hierarchy.changed_keys(&hierarchy, &mut keys);
+            let prior = &prev.libraries;
+            for name in prior.classes.keys().chain(
+                libraries
+                    .classes
+                    .keys()
+                    .filter(|k| !prior.classes.contains_key(*k)),
+            ) {
+                if prior.classes.get(name) != libraries.classes.get(name)
+                    || prior.layouts.changed(&libraries.layouts, name)
+                {
+                    keys.insert(index::classes::dependency(name));
+                }
+            }
             Some((prev, keys))
         });
-        if let Some((prev, keys)) = &reuse {
+        if let Some((prev, keys)) = &mut reuse {
             let dirty = prev.shared_changes(&self.docs, &idx, &reports, keys);
             types.retain(|path, _| dirty.contains(*path));
             reports.retain(|path, _| dirty.contains(path));
-            dependencies = prev.dependencies.clone();
+            dependencies = std::mem::take(&mut prev.dependencies);
             for path in &dirty {
                 dependencies.remove(path);
             }
             for (key, f) in &mut idx {
                 if !dirty.contains(&f.def.file) {
-                    *f = prev.resolved[key].clone();
+                    *f = prev.resolved.remove(key).unwrap();
                 }
             }
         }
@@ -148,12 +158,9 @@ impl Workspace {
         };
         batch.solve(&mut idx, &mut dependencies, &mut reports, supplied);
         if let Some((prev, _)) = reuse {
-            for path in docs
-                .keys()
-                .filter(|p| !batch.scopes.contains_key(p.as_str()))
-            {
-                reports.insert(path.clone(), prev.reports[path].clone());
-            }
+            reports.extend(prev.reports.into_iter().filter(|(path, _)| {
+                docs.contains_key(path) && !batch.scopes.contains_key(path.as_str())
+            }));
         }
         let result = inspect(&Checked {
             layouts: &libraries.layouts,

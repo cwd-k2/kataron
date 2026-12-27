@@ -8,6 +8,7 @@ pub(super) struct Results {
     pub(super) numeric: NumericUse,
     pub(super) contextual: bool,
     pub(super) expected: Option<Ty>,
+    pub(super) list: Option<Box<index::results::ListResult>>,
     pub(super) path: Option<index::Projection>,
     pub(super) class: Option<index::Instance>,
 }
@@ -18,6 +19,7 @@ impl Results {
         &mut self,
         ty: &Ty,
         path: Option<index::Projection>,
+        list: Option<Box<index::results::ListResult>>,
         class: Option<index::Instance>,
         numeric: NumericUse,
     ) {
@@ -32,9 +34,13 @@ impl Results {
             self.numeric.min(numeric)
         };
         if first {
+            self.list = list;
             self.path = path;
             self.class = class;
         } else {
+            if self.list != list {
+                self.list = None;
+            }
             if self.path != path {
                 self.path = None;
             }
@@ -68,6 +74,7 @@ impl Results {
     pub(super) fn push_contextual(&mut self, result: Ty) {
         self.returns.push(result);
         self.class = None;
+        self.list = None;
         self.path = None;
     }
 

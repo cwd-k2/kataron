@@ -1,7 +1,15 @@
 //! Declarative attribute conventions. The caller owns syntax and type resolution.
 //! Opaque site handles let the provider refer to expressions without evaluating them.
 use super::Attributes;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Shape evidence survives an unknown validator. It supplies no type,
+/// initialization, or effect contract.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MemberShape {
+    Reader,
+    Opaque,
+}
 
 pub struct OptionValue<'a, T> {
     pub key: &'a str,
@@ -108,9 +116,9 @@ impl Attributes {
         &self,
         name: &'a str,
         options: impl IntoIterator<Item = Option<OptionValue<'a, T>>>,
-    ) -> Option<BTreeSet<&'a str>> {
+    ) -> Option<BTreeMap<&'a str, MemberShape>> {
         let mut seen = BTreeSet::new();
-        let mut methods = BTreeSet::new();
+        let mut methods = BTreeMap::new();
         let mut reader = None;
         for option in options {
             let option = option?;
@@ -127,14 +135,16 @@ impl Attributes {
                 },
                 "reader" => reader = Some(option.literal?),
                 "writer" | "predicate" | "clearer" => {
-                    methods.insert(option.literal?);
+                    methods.insert(option.literal?, MemberShape::Opaque);
                 }
                 "isa" | "default" | "builder" | "required" | "lazy" | "init_arg" | "weak_ref"
                 | "handles" | "trigger" | "coerce" => (),
                 _ => return None,
             }
         }
-        methods.extend(reader);
+        if let Some(name) = reader {
+            methods.entry(name).or_insert(MemberShape::Reader);
+        }
         Some(methods)
     }
 }

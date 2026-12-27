@@ -11,19 +11,23 @@ pub(crate) fn default_dependency(module: &str) -> String {
 
 pub(crate) fn workspace_defaults(
     docs: &BTreeMap<String, crate::Document>,
-    index: &Index,
+    defined: impl std::ops::Fn(&str) -> bool,
 ) -> BTreeMap<String, Vec<String>> {
     let mut exports = BTreeMap::new();
     for (path, doc) in crate::source::providers(docs) {
         exports.extend(defaults(
             doc.root(),
-            index,
+            &defined,
             crate::source::is_interface(path),
         ));
     }
     exports
 }
-fn defaults(root: Expr<'_>, index: &Index, interface: bool) -> BTreeMap<String, Vec<String>> {
+fn defaults(
+    root: Expr<'_>,
+    defined: &impl std::ops::Fn(&str) -> bool,
+    interface: bool,
+) -> BTreeMap<String, Vec<String>> {
     let mut package = "main";
     let mut exports = BTreeMap::new();
     let mut exporter = false;
@@ -47,7 +51,7 @@ fn defaults(root: Expr<'_>, index: &Index, interface: bool) -> BTreeMap<String, 
                     let names = words
                         .text()
                         .split_whitespace()
-                        .filter(|s| index.contains_key(&qualify(package, s)))
+                        .filter(|s| defined(&qualify(package, s)))
                         .map(String::from)
                         .collect();
                     exports.insert(package.into(), names);

@@ -7,13 +7,24 @@ mod order;
 pub(crate) mod overload;
 mod roles;
 use order::Algorithm;
+use providers::attributes::MemberShape;
+type Symbols = BTreeMap<String, BTreeMap<String, MemberShape>>;
+
+fn declare(symbols: &mut Symbols, pkg: &str, name: &str, shape: MemberShape) {
+    symbols
+        .entry(pkg.into())
+        .or_default()
+        .entry(name.into())
+        .and_modify(|prior| *prior = MemberShape::Opaque)
+        .or_insert(shape);
+}
 use std::collections::BTreeSet;
 
 #[derive(Default, PartialEq)]
 struct Source {
     overloads: overload::Overloads,
     roles: BTreeMap<String, roles::Role>,
-    symbols: BTreeMap<String, BTreeSet<String>>,
+    symbols: Symbols,
     edges: Edges,
     policies: BTreeMap<String, Algorithm>,
 }
@@ -53,12 +64,38 @@ pub(crate) struct Dispatch<'a> {
     pub modifier: Modifier,
 }
 
+pub(crate) enum Method<'a> {
+    Typed(Dispatch<'a>),
+    Reader,
+}
+impl<'a> Method<'a> {
+    pub(crate) fn dispatch(self) -> Option<Dispatch<'a>> {
+        match self {
+            Self::Typed(d) => Some(d),
+            Self::Reader => None,
+        }
+    }
+
+    pub(crate) fn reader(&self) -> bool {
+        match self {
+            Self::Reader => true,
+            Self::Typed(d) => {
+                !d.modifier.replaces()
+                    && matches!(
+                        d.function.generated,
+                        Some(Accessor::Property | Accessor::Read)
+                    )
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Hierarchy {
     overloads: overload::Overloads,
     sources: BTreeMap<String, Source>,
     roles: BTreeSet<String>,
-    symbols: BTreeMap<String, BTreeSet<String>>,
+    symbols: Symbols,
     requirements: BTreeMap<String, BTreeSet<String>>,
     composed: BTreeMap<String, Vec<String>>,
     exports: BTreeMap<String, roles::Exports>,
@@ -100,7 +137,7 @@ fn read(doc: &Document) -> Source {
     let mut edges = Edges::new();
     let mut policies = BTreeMap::new();
     let mut frameworks = BTreeMap::new();
-    let mut symbols = BTreeMap::<String, BTreeSet<String>>::new();
+    let mut symbols = Symbols::new();
     for (pkg, node) in doc.root().module_items() {
         if node.kind() == "use_statement" && node.get("module") == "overload" {
             overloads.read(pkg, node);
@@ -111,7 +148,7 @@ fn read(doc: &Document) -> Source {
             && let Some(name) = arg.list().first().copied().and_then(extension::literal)
             && crate::source::identifier(name)
         {
-            symbols.entry(pkg.into()).or_default().insert(name.into());
+            declare(&mut symbols, pkg, name, MemberShape::Opaque);
         }
         if node.native_class()
             && let Some(attrs) = node.child("attrlist")
@@ -141,10 +178,9 @@ fn read(doc: &Document) -> Source {
             let name = call.get("function");
             if name == model.declaration {
                 if let Some(methods) = classes::method_names(call, model) {
-                    symbols
-                        .entry(pkg.into())
-                        .or_default()
-                        .extend(methods.into_iter().map(String::from));
+                    for (name, shape) in methods {
+                        declare(&mut symbols, pkg, name, shape);
+                    }
                 }
             } else if name == model.parent {
                 add(&mut edges, pkg, call.field("arguments").and_then(parents));
@@ -263,10 +299,9 @@ impl Hierarchy {
             let source = read(doc);
             h.overloads.merge(&source.overloads);
             for (pkg, methods) in &source.symbols {
-                h.symbols
-                    .entry(pkg.clone())
-                    .or_default()
-                    .extend(methods.iter().cloned());
+                for (name, &shape) in methods {
+                    declare(&mut h.symbols, pkg, name, shape);
+                }
             }
             for (class, base) in &source.edges {
                 add(&mut all, class, base.clone());
@@ -350,13 +385,23 @@ impl Hierarchy {
         package: &str,
         name: &str,
     ) -> Option<Dispatch<'a>> {
+        self.lookup(idx, package, name)?.dispatch()
+    }
+    pub(crate) fn lookup<'a>(
+        &self,
+        idx: &lookup::Lookup<'a>,
+        package: &str,
+        name: &str,
+    ) -> Option<Method<'a>> {
         idx.read_class(package);
         let parent = name.strip_prefix("SUPER::");
         let method = parent.unwrap_or(name);
         if method.contains("::") {
-            return idx.get(method).map(|function| Dispatch {
-                function,
-                modifier: Modifier::Plain,
+            return idx.get(method).map(|function| {
+                Method::Typed(Dispatch {
+                    function,
+                    modifier: Modifier::Plain,
+                })
             });
         }
         self.search(
@@ -372,7 +417,7 @@ impl Hierarchy {
         idx: &lookup::Lookup<'a>,
         package: &str,
         method: &str,
-    ) -> Option<Dispatch<'a>> {
+    ) -> Option<Method<'a>> {
         idx.read_class(package);
         self.search(
             idx,
@@ -385,7 +430,7 @@ impl Hierarchy {
         idx: &lookup::Lookup<'a>,
         order: impl Iterator<Item = &'b str>,
         method: &str,
-    ) -> Option<Dispatch<'a>> {
+    ) -> Option<Method<'a>> {
         let mut fallback = None;
         let mut modifier = Modifier::Plain;
         for owner in order {
@@ -400,10 +445,10 @@ impl Hierarchy {
             let inherited = origin.map(|(class, name)| (class.as_str(), name.as_str()));
             for (class, method) in std::iter::once((owner, method)).chain(inherited) {
                 if let Some(f) = idx.get(&qualify(class, method)) {
-                    return Some(Dispatch {
+                    return Some(Method::Typed(Dispatch {
                         function: f,
                         modifier,
-                    });
+                    }));
                 }
                 if let Some(f) = idx.get(&crate::index::MemberKey::Method(class, method).key()) {
                     // HashBase installs its constructor only if can('new')
@@ -420,25 +465,26 @@ impl Hierarchy {
                     {
                         continue;
                     }
-                    return Some(Dispatch {
+                    return Some(Method::Typed(Dispatch {
                         function: f,
                         modifier,
-                    });
+                    }));
                 }
                 // An opaque override shadows the inherited contract too.
-                if self.declares(class, method) {
-                    return None;
+                if let Some(shape) = self.symbols.get(class).and_then(|s| s.get(method)) {
+                    return (*shape == MemberShape::Reader && !modifier.replaces())
+                        .then_some(Method::Reader);
                 }
             }
         }
-        fallback
+        fallback.map(Method::Typed)
     }
 }
 
 impl Hierarchy {
     /// Compare observable dispatch and validation facts. Include missing
     /// nodes and old and new descendants, including previously cyclic paths.
-    pub(crate) fn changed_classes(&self, next: &Self) -> BTreeSet<String> {
+    pub(crate) fn changed_keys(&self, next: &Self, keys: &mut BTreeSet<String>) {
         let candidates = [self, next]
             .into_iter()
             .flat_map(|h| {
@@ -454,8 +500,18 @@ impl Hierarchy {
             .collect::<BTreeSet<_>>();
         let mut changed = BTreeSet::new();
         for name in candidates {
+            // A shadowing declaration matters only to lookups of that
+            // name. This includes misses and opaque, unindexed methods.
+            let empty = BTreeMap::new();
+            let old = self.symbols.get(name).unwrap_or(&empty);
+            let new = next.symbols.get(name).unwrap_or(&empty);
+            keys.extend(
+                old.keys()
+                    .chain(new.keys())
+                    .filter(|k| old.get(*k) != new.get(*k))
+                    .map(|method| MemberKey::Method(name, method).key()),
+            );
             if self.overloads.changed(&next.overloads, name)
-                || self.symbols.get(name) != next.symbols.get(name)
                 || self.order.get(name) != next.order.get(name)
                 || self.c3.get(name) != next.c3.get(name)
                 || self.composed.get(name) != next.composed.get(name)
@@ -478,6 +534,6 @@ impl Hierarchy {
                 }
             }
         }
-        changed
+        keys.extend(changed.iter().map(|name| classes::dependency(name)));
     }
 }

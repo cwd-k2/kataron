@@ -20,18 +20,23 @@ impl Batch<'_> {
         // to reach their element bound and for callers to consume it.
         let limit = idx.len().clamp(index::infer::LIST_PREFIX + 4, 256);
         let mut dirty: BTreeSet<_> = self.programs.keys().map(|s| (*s).to_owned()).collect();
+        // A body pass already builds the report. Keep the last pass that
+        // saw stable inputs. A later change to any read queues it again.
+        let mut stable = Reports::new();
         // Never drop a read made during an earlier inference round. Even
         // provisional types can affect which call targets a body consults.
         for pass in 0..=2 * limit {
             let mut next = BTreeSet::new();
             for path in &dirty {
+                stable.remove(path);
+                let mut out = reports[path].clone();
                 let (updates, reads) = check::file(
                     path,
                     self.docs[path].root(),
                     &self.scopes[path.as_str()],
                     &self.programs[path.as_str()],
                     idx,
-                    &mut Default::default(),
+                    &mut out,
                 );
                 graph.extend(path, reads);
                 for (name, mut value) in updates {
@@ -45,17 +50,27 @@ impl Batch<'_> {
                         next.extend(
                             graph
                                 .readers(&name)
-                                .filter(|p| self.programs.contains_key(p.as_str()))
+                                // A later reader still pending in this pass will
+                                // observe the new value on its first visit.
+                                .filter(|p| {
+                                    self.programs.contains_key(p.as_str())
+                                        && (*p <= path || !dirty.contains(*p))
+                                })
                                 .cloned(),
                         );
                         idx.insert(name, value);
                     }
+                }
+                if !next.contains(path) {
+                    stable.insert(path.clone(), out);
                 }
             }
             if next.is_empty() {
                 break;
             }
             if pass == 2 * limit {
+                // Widening changes the input index outside the worklist.
+                stable.clear();
                 for f in idx.values_mut().filter(|f| {
                     !f.explicit_effects && self.programs.contains_key(f.def.file.as_str())
                 }) {
@@ -72,8 +87,13 @@ impl Batch<'_> {
             let doc = &self.docs[path];
             let out = reports.get_mut(path).unwrap();
             let scope = &self.scopes[path];
-            let (_, reads) = check::file(path, doc.root(), scope, program, idx, out);
-            graph.extend(path, reads);
+            if let Some(checked) = stable.remove(path) {
+                *out = checked;
+            } else {
+                debug_assert!(out.incomplete);
+                let (_, reads) = check::file(path, doc.root(), scope, program, idx, out);
+                graph.extend(path, reads);
+            }
             let links = index::lookup::Lookup::new(idx);
             index::imports::links(path, doc, &links, out);
             let mut names = links.finish();
@@ -87,12 +107,12 @@ impl Batch<'_> {
             for request in &out.pending {
                 request.dependencies(&mut names);
             }
-            graph.extend(path, names);
+            graph.shared(path, names);
             out.compiled = program.compiled.clone();
             out.finish(scope.rules, supplied.map(|files| files[path].as_slice()));
             out.issues.sort_by_key(|d| d.span.start);
             out.issues.dedup();
         }
-        index::infer::check_cycles(&self.scopes, idx, reports);
+        index::infer::check_cycles(&self.scopes, idx, reports, |path| graph.cyclic(path));
     }
 }
