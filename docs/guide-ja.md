@@ -12,11 +12,12 @@
 | 操作の途中で要素型を失う | 型引数とコールバック | [generics.pl](https://github.com/cwd-k2/kataron/blob/main/example/generics.pl) |
 | 再帰データを深さごとに分岐する | 再帰的な和型と畳み込み | [fold.pl](https://github.com/cwd-k2/kataron/blob/main/example/fold.pl) |
 | 計算処理に I/O が混ざる | `[Pure]` とエフェクト多相 | [効果の伝播](reference/effects.md) |
+| バイナリの読み取り不足 | 長さの絞り込み、`unpack`、`ref` | [PNG の画素数検査](https://github.com/cwd-k2/kataron/tree/main/example/tools/png) |
 | 外部から壊れた値が入る | 検証・絞り込み・実行時契約 | [制約と証明](reference/constraints.md) |
 
 ## 試し方
 
-[手元のデータで試す](https://github.com/cwd-k2/kataron/tree/main/example/tools) には Git の差分、Plack のアクセスログ、請求と入金の TSV を使う手順があります。実際にコードを壊して、どの診断が出るか確認できます。
+[手元のデータで試す](https://github.com/cwd-k2/kataron/tree/main/example/tools) には Git の差分、Plack のアクセスログ、PNG、請求と入金の TSV を使う手順があります。実際にコードを壊して、どの診断が出るか確認できます。
 
 静的検査には CLI だけを使えます。以下のコードはそれぞれ独立した例です。既存コードへの導入は [日本語の導入手順](try-ja.md) から始められます。型注釈付きの例を通常の Perl で動かす場合は、Perl 5.40 以降で同じインタープリター向けに拡張をビルドします。
 
@@ -78,6 +79,8 @@ say render(availability(0));
 出力は `ready 2` と `empty` です。各パッケージが持つフィールドの組が直積、どのパッケージかという選択が直和です。`__PACKAGE__` は定義中のパッケージを指します。実行時の値は通常の Perl のオブジェクトです。
 
 **試す変更**　`'Stock::Blocked' => sub ...` の行を消して strict 検査を繰り返してください。`NonExhaustive` が出ます。復元してから、最初の分岐で `reason` を呼んでみてください。そこで使えるメソッドは `Stock::Ready` のものです。
+
+分岐には通常の Perl の [`isa`](https://github.com/cwd-k2/kataron/blob/main/example/result.pl) も使えます。`isa` は継承関係も考慮します。[`match`](https://github.com/cwd-k2/kataron/blob/main/example/generics.pl) はパッケージ名の完全一致で分岐し、ハンドラーにオブジェクト全体を渡します。
 
 未知の外部オブジェクトを受け付ける箇所では、和型の前提を先に確認します。Perl 自体は他のコードによる `bless` やハッシュの直接変更を禁止しません。`use Kataron;` の有効な範囲では `match(...)` と `decide(...)` は組み込み操作です。既存の同名関数は `MyApp::decide(...)` のように修飾します。
 

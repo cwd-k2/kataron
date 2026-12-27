@@ -27,7 +27,7 @@ Static checking is separate from execution. The three scripts use ordinary Perl 
 
 ## Post a batch
 
-Send one newline-terminated record per command to `post.pl DIR [commands|receipts|scanner] [expected-revision]`. The commands format uses a unique request ID followed by a verb and its fields, separated by single spaces. Names and IDs are case sensitive and contain 1–40 ASCII letters, digits, hyphens or underscores, starting with a letter or digit. Numeric inputs use unsigned decimal notation without leading zeros. A flag is 0 or 1. Use `local`, `domestic` or `island` for delivery zones.
+Send one newline-terminated record per command to `post.pl DIR [commands|receipts|scanner|payments] [expected-revision]`. The commands format uses a unique request ID followed by a verb and its fields, separated by single spaces. Names and IDs are case sensitive and contain 1–40 ASCII letters, digits, hyphens or underscores, starting with a letter or digit. Numeric inputs use unsigned decimal notation without leading zeros. A flag is 0 or 1. Use `local`, `domestic` or `island` for delivery zones.
 
 | Verb and arguments after the request ID | Area |
 | --- | --- |
@@ -65,7 +65,7 @@ Send one newline-terminated record per command to `post.pl DIR [commands|receipt
 
 Order lines reserve stock immediately. `RESIZE` with zero removes a line. A line retains the unit price, cost and weight at reservation time. `COUNT` replaces the physical count of sellable goods, including reserved goods. `INSPECT` takes `release` or `scrap`. Confirming invoices the order and reserves customer credit. `UNPACK` returns the order to confirmed status. Cancel a draft or confirmed order to release its inventory. Shipping consumes the reservation. A refused delivery reverses freight and goods. A delivered order accepts partial returns as `sealed` or `damaged`. Record cash refunds separately.
 
-The optional revision prevents submitting a stale batch. Without it, retries with identical normalized commands return their original receipts. Reusing an ID for different data rejects the batch. Keep IDs starting with `slip-` and `scan-` for external feeds.
+For commands, receipts and scanner events, the optional revision prevents submitting a stale batch. Without it, retries with identical normalized commands return their original receipts. Reusing an ID for different data rejects the batch. Keep IDs starting with `slip-`, `scan-` and `bank-` for external feeds.
 
 ### External feeds
 
@@ -86,9 +86,33 @@ The scanner accepts unquoted CSV with numeric sequence, uppercase carrier code, 
 
 `OD` starts one of at most three delivery attempts. `NA` records a failed attempt. `OK` completes delivery. `RT` receives a refused parcel after a failed attempt.
 
+## Review and post incoming transfers
+
+This workflow uses a fresh warehouse and the existing [reconciliation tool](../tools/reconcile/check.pl). Run it from `example/depot` with the Perl extension installed. The first eight demo commands stop after confirmation. The transfer file pays the 5,280 yen balance in two parts.
+
+```sh
+set -eu
+dir=$(mktemp -d)
+perl -Ilib bin/init.pl "$dir"
+head -n 8 demo/order.txt | perl -Ilib bin/post.pl "$dir" commands 0
+rev=$(perl -Ilib bin/report.pl "$dir" revision)
+perl -Ilib bin/report.pl "$dir" receivables "$rev" > "$dir/due.tsv"
+cp demo/payments.tsv "$dir/incoming.tsv"
+perl ../tools/reconcile/check.pl "$dir/due.tsv" "$dir/incoming.tsv"
+perl -Ilib bin/post.pl "$dir" payments "$rev" < "$dir/incoming.tsv"
+perl -Ilib bin/report.pl "$dir" receipt bank-wire2
+perl -Ilib bin/report.pl "$dir" audit
+```
+
+The export uses two tab-separated fields, order ID and current positive balance. It omits the header, settled invoices and refunds. The reconciliation program lists exceptions and exits 1 if any remain. Keep the input copy unchanged between review and import. The revision protects the journal only. The importer does not require a successful review and permits partial collection.
+
+The incoming format is a subset of the standalone tool's TSV. It has no header. Each newline-terminated row has a transfer ID, an order ID and a positive amount in whole yen. Use Depot identifiers of at most 35 characters for transfers and 40 for orders. Amounts use at most 12 digits with no leading zeros. Both export and posting require a revision. Re-export and review again after a stale revision failure.
+
+The importer reserves `bank-` for transfer receipts. It maps each row to an ordinary PAY command, rejects duplicate IDs within or across batches and aborts the whole batch on a problem. If the result of a previous attempt is uncertain, check `receipt bank-TRANSFER` before retrying. A replay with a new ID is a new payment. The existing command, scanner and receipt formats retain their original retry behavior.
+
 ## Read reports
 
-Run `report.pl DIR NAME [ID]`. Reports use a single consistent journal revision. Tables have a header and tab-separated columns sorted by identifier.
+Run `report.pl DIR NAME [ID]`. Reports use a single consistent journal revision. Except for the headerless receivables export, tables have a header and tab-separated columns sorted by identifier.
 
 | Question | Reports |
 | --- | --- |

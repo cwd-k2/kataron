@@ -11,7 +11,7 @@ Kataron checks Perl programs, infers types across local modules and provides a l
 - [x] Model [distinct outcomes with an ADT](docs/guide-ja.md) using packages and a union. Check that `match` handles every case.
 - [x] Check records, generics and callback effects. Opt into runtime contracts with `use Kataron ':runtime';`.
 - [x] Check calls to selected Plack and DBI APIs with [experimental profiles](docs/reviews/library-profiles.md).
-- [x] Check an entire application in strict mode, as in [Depot](docs/current/status.md#depot) (54 modules).
+- [x] Check an entire application in strict mode, as in [Depot](docs/current/status.md#depot) (55 modules).
 
 **Still open**
 
@@ -105,7 +105,7 @@ For [gradual adoption](docs/reference/tools.md#strict-checks-in-a-mixed-project)
 - [External type declarations](docs/reference/extensions.md) can live beside Perl files or on Perl's search path. The [optional collection](ext/) is available with `-Iext/lib`.
 - The [inventory example](docs/reference/extensions.md#object-systems) follows a Moo constructor through validation, conversion and generated readers in plain Perl.
 - [Depot](example/depot/) handles purchasing, stock reservations, shipping and refunds with strict checking across the entire application.
-- [Command-line examples](example/tools/) measure Git changes, summarize Plack logs and reconcile payments. [More examples](example/) cover language features and complete applications.
+- [Command-line examples](example/tools/) measure Git changes, inspect PNG dimensions, summarize Plack logs and reconcile payments. [More examples](example/) cover language features and complete applications.
 - [Current support](docs/current/status.md) and the [roadmap](docs/roadmap/overview.md) describe scope and limitations.
 
 ## Development

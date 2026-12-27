@@ -1,0 +1,2 @@
+package PNGHeader;
+sub inspect[IO]($path: Str): +{ width: Int, height: Int } | Str;

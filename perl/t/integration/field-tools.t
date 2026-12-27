@@ -22,6 +22,48 @@ for my $bad ("-\t1\tbad", "1\t0\tname\0", "malformed") {
     ok $rc && !length($out) && $error =~ /line 2/, 'reject broken input before publishing';
 }
 
+# Deliberately only a header. This tool checks dimensions, not pixel data or CRC.
+sub png_prefix ($name, $bytes) {
+    my $path = "$dir/$name.png";
+    open my $out, '>:raw', $path or die $!;
+    print {$out} $bytes or die $!;
+    close $out or die $!;
+    return $path;
+}
+sub png_budget (@args) {
+    KataronTest::Process::run('', $^X, "$tools/png/budget.pl", @args);
+}
+my $sig = "\x89PNG\r\n\x1a\n";
+my $prefix = pack 'a8Na4N2C5N', $sig, 13, 'IHDR', 30, 20, 8, 6, 0, 0, 0, 0;
+my $image = png_prefix('with spaces', $prefix);
+my $heading = "status\twidth\theight\tpixels\tpath\n";
+is_deeply png_budget(600, $image), [0, $heading . "ok\t30\t20\t600\t$image\n", ''],
+    'inclusive pixel budget';
+is_deeply png_budget(599, $image), [256, $heading . "over\t30\t20\t600\t$image\n", ''],
+    'excess pixels signal failure';
+my @broken = ("$dir/missing.png");
+my $output = $heading . "not-file\t-\t-\t-\t$broken[0]\n";
+for my $n (0..32) {
+    my $path = png_prefix("short$n", substr($prefix, 0, $n));
+    push @broken, $path;
+    $output .= "short\t-\t-\t-\t$path\n";
+}
+for my $case (
+    ['signature', 0, 'X'], ['ihdr', 11, "\x00"], ['ihdr', 12, 'X'],
+    ['dimensions', 19, "\0"], ['dimensions', 20, "\x80"],
+    ['method', 28, "\x02"], ['color', 25, "\x05"], ['depth', 24, "\x04"],
+) {
+    my ($problem, $offset, $value) = @$case;
+    my $bytes = $prefix;
+    substr($bytes, $offset, 1) = $value;
+    my $path = png_prefix("$problem$offset", $bytes);
+    push @broken, $path;
+    $output .= "$problem\t-\t-\t-\t$path\n";
+}
+is_deeply png_budget(600, @broken, $image), [256, $output . "ok\t30\t20\t600\t$image\n", ''],
+    'every short prefix and malformed metadata rejected, next file still inspected';
+like png_budget('1e6', $image)->[2], qr/usage/, 'reject non-decimal limit';
+
 sub summarize ($data) {
     KataronTest::Process::run($data, $^X, "-I$tools/access/lib", "$tools/access/summary.pl");
 }

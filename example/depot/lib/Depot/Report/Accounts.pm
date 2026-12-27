@@ -26,4 +26,13 @@ sub outstanding($s: State): Str {
     return Depot::Report::Table::render("order\taccount\taction\tbalance", $s->{orders}, \&overdue);
 }
 
+sub collectible[Pure]($id: Str, $order: Order): Str {
+    my $due = Depot::Finance::Receivable::balance($order);
+    return $due > 0 ? "$id\t$due" : '';
+}
+
+sub receivables($s: State): Str {
+    return Depot::Report::Table::render('', $s->{orders}, \&collectible);
+}
+
 1;

@@ -3,7 +3,7 @@ mod application;
 
 #[test]
 fn check_all_sources_without_overrides() {
-    application::strict("example/depot", 53, 701);
+    application::strict("example/depot", 58, 830);
 }
 
 #[test]
@@ -11,6 +11,18 @@ fn shared_contract_and_body_edits_agree_with_a_fresh_solve() {
     application::edits(
         "example/depot",
         &[
+            (
+                "lib/Depot/Input/Payment.pm",
+                "@fields == 3",
+                "@fields == 2",
+                "TypeMismatch",
+            ),
+            (
+                "lib/Depot/Journal.pm",
+                "expected: Int | Undef",
+                "expected: Str | Undef",
+                "TypeMismatch",
+            ),
             (
                 "lib/Depot/Stock/Allocation.pm",
                 "'Depot::Stock::Deferred' => sub",

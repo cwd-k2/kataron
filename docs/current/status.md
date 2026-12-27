@@ -40,24 +40,26 @@ The unmodified host suite passed 12,072 tests in 58 files before addition, after
 
 ## Depot
 
-[Depot](https://github.com/cwd-k2/kataron/tree/main/example/depot) handles purchasing, reservations, invoicing, shipment scans, returns and settlements. Three Perl entry points share 54 modules. All 57 files pass `kataron check --strict --types --no-project-rules example/depot` with complete inference, no diagnostics and no declaration containing `Unchecked` or `Any`. No baseline or scoped checks are used.
+[Depot](https://github.com/cwd-k2/kataron/tree/main/example/depot) handles purchasing, reservations, invoicing, shipment scans, returns and settlements. Three Perl entry points share 55 modules. All 58 files pass `kataron check --strict --types --no-project-rules example/depot` with complete inference, no diagnostics and no declaration containing `Unchecked` or `Any`. No baseline or scoped checks are used.
 
 The [integration suite](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/depot.t) posts real batches with the checker unavailable. It covers concurrent writers, malformed feeds, rejected stock movements, partial returns and replay after restart. [Static tests](https://github.com/cwd-k2/kataron/blob/main/tests/depot.rs) inject a changed shared type, a misspelled field inside an interpolated string, a fractional write, an effect in a pure function and a missing field. Each edit and repair compares diagnostics and symbols against fresh analysis.
 
-The budget report allocates whole units in SKU order and records unfunded demand. An exhaustive match projects a purchase offer or a deferred line into a table row. The report is read-only. Tests exercise zero funds, partial and exact funding, invalid inputs, incoming goods, suspended items and a missing match arm. The current strict run includes 812 declarations.
+The budget report allocates whole units in SKU order and records unfunded demand. An exhaustive match projects a purchase offer or a deferred line into a table row. The report is read-only. Tests exercise zero funds, partial and exact funding, invalid inputs, incoming goods, suspended items and a missing match arm. The current strict run includes 836 declarations.
 
-The warehouse sources contain 1,874 lines including blank lines and comments. Tests, libraries outside the application and demonstration input are excluded. The optional scale test adds 120 synthetic tariff modules in memory. These consume the real item and order contracts with different threshold schedules. They are not part of the shipped application.
+The [incoming payment workflow](../reviews/binary-settlement.md) exports open receivables at a journal revision. Posting checks the revision again under the writer lock and rejects duplicate transfer IDs, invalid orders and overpayments before publication.
+
+The warehouse sources contain 1,926 lines including blank lines and comments. Tests, libraries outside the application and demonstration input are excluded. The optional scale test adds 120 synthetic tariff modules in memory. These consume the real item and order contracts with different threshold schedules. They are not part of the shipped application.
 
 | Release build, one local run | Application | Application plus synthetic consumers |
 | --- | ---: | ---: |
-| Source files | 57 | 177 |
-| Source lines | 1,874 | 11,534 |
-| Cold load and solve | 406 ms | 501 ms |
+| Source files | 58 | 178 |
+| Source lines | 1,926 | 11,586 |
+| Cold load and solve | 151 ms | 524 ms |
 | Shared model edit, files checked | 50 | 170 |
-| Shared model edit, p95 | 185 ms | 505 ms |
+| Shared model edit, p95 | 148 ms | 663 ms |
 | Invoice report edit, files checked | 3 | 3 |
-| Invoice report edit, p95 | 8 ms | 12 ms |
-| Process peak RSS | 61 MiB | 145 MiB |
+| Invoice report edit, p95 | 14 ms | 13 ms |
+| Process peak RSS | 63 MiB | 147 MiB |
 
 Run `cargo run --release --locked --example bench_depot` and repeat with `-- 120`. Each edit series alternates a break and a repair twenty times in total. Timings include parsing and updating the snapshot. The process peak includes the separate fresh checks. These are observations on one Linux host, not latency guarantees. The larger workload tests dependency fan-out. A fully handwritten application of 10,000 lines remains an open [scale criterion](../roadmap/overview.md#build-a-medium-sized-application).
 

@@ -18,6 +18,11 @@ use Depot::Journal qw(Journal);
 
 sub show($journal: Journal, $name: Str, $key: Str): Str {
     my $state = $journal->{state};
+    if ($name eq 'receivables') {
+        my $revision = Depot::Input::Field::number($key, 0, 10000);
+        Depot::Journal::at_revision($journal, $revision);
+        return Depot::Report::Accounts::receivables($state);
+    }
     if ($name eq 'budget') {
         my $yen = Depot::Input::Field::number($key, 0, 999999999999);
         return Depot::Report::Budget::preview($state, $yen);

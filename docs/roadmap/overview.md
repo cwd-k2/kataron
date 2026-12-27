@@ -16,7 +16,7 @@ Both cases must work directly from the same `.pl` and `.pm` files that developer
 
 ### Build a medium-sized application
 
-[Depot](../current/status.md#depot) exercises a complete order lifecycle across 54 modules with strict checking, persistent state and supplier and carrier files. Its larger benchmark includes synthetic consumers. Keep the two measurements separate.
+[Depot](../current/status.md#depot) exercises a complete order lifecycle across 55 modules with strict checking, persistent state and supplier and carrier files. Its larger benchmark includes synthetic consumers. Keep the two measurements separate.
 
 Use a complete application with multiple entry points, shared modules, persistence and external calls. An initial test size is 10,000–50,000 lines of application code across 50–200 modules. Record the actual size separately from dependencies and tests.
 

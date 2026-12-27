@@ -123,7 +123,7 @@ The stock PSGI app, its companion and all twelve Web and Database interfaces for
 | Shared signature | Prior | 11.22 | 4.81 | 5.02 | 6.83 | 7.50 | 2 | 11,888 |
 | Shared signature | Revised | 11.82 | 4.02 | 5.03 | 6.31 | 7.62 | 2 | 12,340 |
 
-The cache retains more memory. In one revised shared run the edit p95 reached 10.91 ms versus 9.01 ms fresh. The tail criterion is still open. [Depot](../current/status.md#depot) also has a high fan-out model. Its 1,874 handwritten lines remain below the application milestone.
+The cache retains more memory. In one revised shared run the edit p95 reached 10.91 ms versus 9.01 ms fresh. The tail criterion is still open. [Depot](../current/status.md#depot) also has a high fan-out model. At the time of this review its 1,874 handwritten lines were below the application milestone.
 
 The 22 unmodified distributions retain 69 errors and 8,583 unchecked sites. In 219 type strings State appears where it was previously absent. Three additional strings already contained State in a nested type. Three diagnostic origins change with the signatures and one diagnostic span moves inside grouping parentheses. The frozen Mojolicious last-index hint at DOM/CSS.pm line 308 and CGI completion floor (420 against 421) still fail. Do not infer an array from an unknown cache entry just to meet those thresholds. The 11 projects pass 223 edit states with 17 errors and 488 unchecked on ordinary input. The 21 scripts retain 136 errors and 1,307 unchecked. The Sqitch boundary recovers with 2,219 unchecked overall. The same experimental Plack and DBI provider findings as in the [library review](library-profiles.md#unresolved-provider-findings) remain visible.
 

@@ -13,9 +13,10 @@ perl -Iexample/tools/access/lib example/tools/access/summary.pl < example/tools/
 | --- | --- | --- |
 | Measure a Git diff and enforce a line budget | Adding a path to a line count | [Plain Perl](tools/review.pl) |
 | Count responses by status, keeping unknown sizes separate | A [contract](tools/access/lib/AccessLog.pt) that incorrectly promises a byte count | [Access log summary](tools/access/summary.pl) |
+| Check PNG dimensions against a pixel budget | A header too short to contain the width and height | [PNG inspection](tools/png/budget.pl) |
 | Match split payments to invoices and list discrepancies | Reading a third column after checking for only two | [Typed reconciliation](tools/reconcile/check.pl) |
 
-[入力形式・出力例・壊して試す手順](tools/) · [What we verified](../docs/reviews/field-tools.md)
+[入力形式・出力例・壊して試す手順](tools/) · [First three tools](../docs/reviews/field-tools.md) · [PNG checks and Depot settlement](../docs/reviews/binary-settlement.md)
 
 ## Learn one feature at a time
 
@@ -35,10 +36,10 @@ The [daily scripts](daily/) isolate TSV input, command-line options, JSON and co
 | [angles.pl](ext/angles.pl) | External Math::Trig signatures | 90 |
 | [ports.pl](ports.pl) | Defaults and `Undef` | 0 and 8080 |
 | [types.pl](types.pl) | Structural types and callbacks | 3 |
-| [generics.pl](generics.pl) | Type parameters and results | 42 and 0 |
+| [generics.pl](generics.pl) | Type parameters and exhaustive `match` | 42 and 0 |
 | [fold.pl](fold.pl) | Effect-polymorphic traversal of a recursive tree | 42, 12 and `2:3:7` |
 | [logic.pl](proofs/logic.pl) | Higher-order proofs, recursive rules and scoped assumptions | Five source certificates with `kataron prove` |
-| [result.pl](result.pl) | Nested matching | user 42 and no user |
+| [result.pl](result.pl) | Narrowing a package union with `isa` | user 42 and no user |
 | [magic.pl](magic.pl) | Checked projections and nominal data | 42 |
 | [server.pl](extension/server.pl) | Imported refinements | 443 and 8080 |
 | [constraints.pl](extension/constraints.pl) | Recursive evidence | value: 42 and 42 |

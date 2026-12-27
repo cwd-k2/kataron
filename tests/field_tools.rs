@@ -4,6 +4,7 @@ mod application;
 #[test]
 fn independently_check_each_adoption_level() {
     application::strict("example/tools/review.pl", 1, 10);
+    application::strict("example/tools/png", 3, 20);
     application::strict("example/tools/access", 3, 10);
     application::strict("example/tools/reconcile", 1, 30);
 }
@@ -13,6 +14,13 @@ fn break_and_repair_real_tool_boundaries() {
     application::edits(
         "example/tools",
         &[
+            ("png/PNGHeader.pm", "== 33", "== 16", "TypeMismatch"),
+            (
+                "png/budget.pl",
+                "!ref $result",
+                "ref $result",
+                "TypeMismatch",
+            ),
             (
                 "review.pl",
                 "$plus + $minus",

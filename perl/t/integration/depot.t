@@ -73,6 +73,55 @@ PLAN
     $dir = $saved;
 }
 
+# The export and import use the same reviewed revision. The existing
+# reconciliation program must accept this export without preprocessing.
+{
+    my $saved = $dir;
+    $dir = tempdir(CLEANUP => 1);
+    good('', 'init');
+    open my $demo, '<', "$app/demo/order.txt" or die $!;
+    my $commands = '';
+    while (my $command = <$demo>) {
+        last if $command =~ / PAY /;
+        $commands .= $command;
+    }
+    close $demo or die $!;
+    good($commands, 'post');
+    my $before = ledger();
+    my $export = report('receivables', 8);
+    is $export, "o1\t5280\n", 'headerless input for reconciliation';
+    open my $file, '>', "$dir/due.tsv" or die $!;
+    print {$file} $export or die $!;
+    close $file or die $!;
+    my $transfers = "$app/demo/payments.tsv";
+    my $review = KataronTest::Process::run('', $^X, '-Mblib',
+        '../example/tools/reconcile/check.pl', "$dir/due.tsv", $transfers);
+    is_deeply $review, [0, "invoice\tissue\tdue\tpaid\tpaid_minus_due\n", ''], 'two transfers match';
+    is ledger(), $before, 'review leaves the journal intact';
+
+    open my $payments, '<', $transfers or die $!;
+    my $input = do { local $/; <$payments> };
+    close $payments or die $!;
+    my $first = "wire1\to1\t3000\n";
+    refused(qr/stale revision/, '', 'report', 'receivables', 7);
+    refused(qr/require the reviewed revision/, $input, 'post', 'payments');
+    refused(qr/stale revision/, $input, 'post', 'payments', 7);
+    refused(qr/duplicate journal entry/, $first . $first, 'post', 'payments', 8);
+    refused(qr/payment exceeds/, $first . "wire2\to1\t2281\n", 'post', 'payments', 8);
+    refused(qr/missing: absent/, $first . "wire2\tabsent\t1\n", 'post', 'payments', 8);
+    refused(qr/invalid identifier/, ('x' x 36) . "\to1\t1\n", 'post', 'payments', 8);
+    refused(qr/expected transfer/, "wire1\to1\t2\t\n", 'post', 'payments', 8);
+    refused(qr/number outside/, "wire1\to1\t0\n", 'post', 'payments', 8);
+    my $posted = good($input, 'post', 'payments', 8);
+    is $posted, "9 bank-wire1 o1 paid=3000\n10 bank-wire2 o1 paid=2280\n", 'stable bank receipts';
+    is report('receivables', 10), '', 'paid orders disappear from export';
+    refused(qr/stale revision/, $input, 'post', 'payments', 8);
+    refused(qr/duplicate journal entry/, $input, 'post', 'payments', 10);
+    is report('receipt', 'bank-wire2'), "10 bank-wire2 o1 paid=2280\n", 'recover receipt after restart';
+    like report('audit'), qr/^ok /, 'settlement replays under ordinary PAY semantics';
+    $dir = $saved;
+}
+
 my $initial = <<'DATA';
 a ITEM tea 1000 500 250 10
 b ITEM cup 400 200 300 5
@@ -116,6 +165,7 @@ refused(qr/below reservations/, "x COUNT cup 1\n", 'post');
 refused(qr/expected release/, "x DAMAGE cup 1\ny INSPECT cup 1 sell\n", 'post');
 refused(qr/hold/, "x BLOCK shop 1\ny PACK one\n", 'post');
 refused(qr/must be packed/, "x SHIP one JP track\n", 'post');
+is report('receivables', 15), "one\t4460\n", 'net billed amount';
 good("p PAY one 4460\nq PACK one\nr UNPACK one\ns PACK one\nt SHIP one JP track\n", 'post');
 refused(qr/not out/, "01,JP,track,OK\n", 'post', 'scanner');
 refused(qr/carrier mismatch/, "01,XX,track,OD\n", 'post', 'scanner');
@@ -126,6 +176,7 @@ good("03,JP,track,OD\n04,JP,track,OK\n", 'post', 'scanner');
 refused(qr/return exceeds/, "x RETURN first one tea 4 sealed\n", 'post');
 good("u RETURN first one tea 2 sealed\nv RETURN second one cup 1 damaged\n", 'post');
 like report('balances'), qr/refund\t-2160/, 'credit based on original unit prices';
+is report('receivables', int(report('revision'))), '', 'a refund is never an incoming payment';
 refused(qr/refund exceeds/, "x REFUND one 2161\n", 'post');
 good("w REFUND one 2160\n", 'post');
 like report('invoice', 'one'), qr/paid=4460 refunded=2160 balance=0/, 'settled invoice';

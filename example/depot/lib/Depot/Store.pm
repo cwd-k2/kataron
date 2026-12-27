@@ -3,7 +3,7 @@ use v5.40;
 use Kataron;
 use Depot::Audit;
 
-use Depot::Journal qw(Journal);
+use Depot::Journal qw(Journal Batch);
 
 sub initialize($dir: Str): Str {
     open my $lock, '>>', "$dir/write.lock" or die "open lock: $!\n";
@@ -44,17 +44,12 @@ sub publish($path: Str, $history: Str): Str {
     return $path;
 }
 
-sub commit($dir: Str, $lines: ArrayRef<Str>, $expect: Int): Str {
+sub commit($dir: Str, $batch: Batch): Str {
     open my $lock, '>>', "$dir/write.lock" or die "open lock: $!\n";
     flock($lock, 2) or die "lock: $!\n";
     my $journal = load($dir);
     my $revision = $journal->{revision};
-    die "stale revision\n" if $expect >= 0 && $revision != $expect;
-    my $receipts = '';
-    for my $command (@$lines) {
-        my $reply = Depot::Journal::apply($journal, $command, 0);
-        $receipts .= "$reply\n";
-    }
+    my $receipts = Depot::Journal::apply_batch($journal, $batch);
     Depot::Audit::verify($journal->{state});
     publish("$dir/ledger", $journal->{history}) if $journal->{revision} != $revision;
     return $receipts;

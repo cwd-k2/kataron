@@ -229,7 +229,7 @@ The checker uses the import defaults and qualified call models in [the call cata
 
 The checker tracks top-level `use constant` declarations by package in source order. Numeric masks and other supported expressions can refer to earlier constants. A list constant supplies its elements in list context and its count in scalar context when it has multiple values. Arbitrary compile-time code is never executed.
 
-For `unpack`, a literal layout can give a scalar first field, a list of fixed fields or a repeated element type. Numeric fields may be missing unless the input proves enough bytes, for example through a length guard. The checker tracks bounded `substr` slices. Dynamic layouts, unsupported combinations and expansions above 256 fields remain `Unchecked`.
+For `unpack`, a literal layout can give a scalar first field, a list of fixed fields or a repeated element type. Numeric fields may be missing unless the input proves enough bytes, for example through a length guard. The checker tracks bounded `substr` slices. In mixed fixed layouts, a truncated text field still emits a string. A missing integer can shift later fields left. For example, the scalar result of `unpack("Na4", $data)` may be a string on short input or an integer with four bytes available. An input length guard can disambiguate the result. See the [binary input review](../reviews/binary-settlement.md). Dynamic layouts, unsupported combinations and expansions above 256 fields remain `Unchecked`.
 
 A capture in a supported literal pattern is a string. A successful match can establish a numeric use of a digit group. Optional captures can still be undefined. Global matches and interpolated patterns can produce an unknown number of results.
 
