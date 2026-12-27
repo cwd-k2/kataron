@@ -67,9 +67,9 @@ impl Check<'_> {
                         if !self.numeric_text(arg) {
                             self.expect(arg, &Num, &actual, &format!("{name} argument {}", i + 1));
                         }
-                        values.push(Value::Index(aggregate::decimal_offset(arg.text())));
+                        values.push(Value::Int(aggregate::decimal_offset(arg.text())));
                     } else {
-                        values.push(Value::Index(Some(default)));
+                        values.push(Value::Int(Some(default)));
                     }
                 }
                 Step::Rest(i) => {

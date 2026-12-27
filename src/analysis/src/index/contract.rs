@@ -129,6 +129,10 @@ pub(super) fn collect(
         && h.body.is_none()
     {
         predicate(param, rhs, names)?
+    } else if params.is_empty()
+        && let Some(term) = reduction(rest, rhs, names, h.body.is_some())?
+    {
+        term
     } else if kind == "Type" || arity(kind).is_some() {
         let (rhs, suffix) = if h.body.is_some() {
             (rhs, None)

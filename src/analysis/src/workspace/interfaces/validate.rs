@@ -33,18 +33,46 @@ fn declaration(n: Expr<'_>) -> bool {
             .and_then(|c| c.terms.get(&n.span().start))
             .is_some_and(|(_, text, h)| {
                 index::classes::is_contract(text)
+                    || text.strip_prefix("impl").is_some_and(|s| {
+                        s.split_once('=').is_some_and(|(_, rhs)| {
+                            let rhs = rhs.trim();
+                            rhs == "auto_prove()"
+                                || rhs == "axiom()"
+                                || rhs.starts_with("axiom() where ")
+                                || crate::source::identifier(rhs)
+                        })
+                    })
                     || text.strip_prefix("def").is_some_and(|s| {
                         let lhs = h
                             .body
                             .map(|at| &text[3..at])
                             .or_else(|| s.split_once('=').map(|(lhs, _)| lhs));
                         lhs.and_then(|raw| index::contract::head(raw.trim(), h).ok())
-                            .is_some_and(|(name, _, tail)| {
+                            .is_some_and(|(name, params, tail)| {
                                 crate::source::identifier(name)
                                     && (tail.is_empty()
                                         || tail.starts_with('(')
                                         || tail.strip_prefix(':').is_some_and(|k| {
-                                            k.trim() == "Type"
+                                            matches!(
+                                                k.trim(),
+                                                "Type"
+                                                    | "Int"
+                                                    | "Bool"
+                                                    | "Str"
+                                                    | "Seq<Type>"
+                                                    | "Prop"
+                                                    | "Kind"
+                                                    | "Effect"
+                                                    | "Effect -> Effect"
+                                            ) || k.ends_with("-> Prop")
+                                                || (!params.is_empty()
+                                                    && params.iter().all(|s| s.starts_with('?')))
+                                                || s.split_once('=').is_some_and(|(_, rhs)| {
+                                                    matches!(rhs.trim(), "axiom()" | "auto_prove()")
+                                                        || rhs
+                                                            .trim()
+                                                            .starts_with("subtype_transitive(")
+                                                })
                                                 || crate::signature::contract::arity(k.trim())
                                                     .is_some()
                                         }))
@@ -78,7 +106,7 @@ pub(super) fn validate(doc: &Document, out: &mut Report) {
             _ => out.emit(
                 n.span(),
                 "InvalidInterface",
-                "expected one package, literal imports/exports, static type definitions or fully typed bodyless subs in .pt",
+                "expected one package, literal imports/exports, static definitions and implementations or fully typed bodyless subs in .pt",
             ),
         }
     }

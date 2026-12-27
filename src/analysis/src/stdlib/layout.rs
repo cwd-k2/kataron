@@ -27,12 +27,12 @@ pub(crate) fn parse<'a>(alphabet: &Alphabet, text: &'a str) -> Option<Layout<'a>
 
 impl Field {
     pub(crate) fn end(&self, position: usize, count: usize) -> Option<usize> {
-        use crate::typeops::Value::Index;
+        use crate::typeops::Value::Int;
         let input = [position, self.width, count]
             .into_iter()
-            .map(|n| Index(isize::try_from(n).ok()))
+            .map(|n| Int(isize::try_from(n).ok()))
             .collect();
-        let Index(Some(n)) = self.advance.run(input).ok()? else {
+        let Int(Some(n)) = self.advance.run(input).ok()? else {
             return None;
         };
         usize::try_from(n).ok().filter(|&end| end >= position)

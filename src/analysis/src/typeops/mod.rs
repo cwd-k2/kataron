@@ -1,91 +1,9 @@
 //! Pure type transformations. No source sites, effects, storage, or proof
 //! authority. Names and intermediate variables are resolved before use.
-mod primitive;
-use crate::{source, types::Ty};
-use primitive::Primitive;
-pub(crate) use primitive::elements;
+use crate::source;
+pub(crate) use crate::types::reduction::*;
 use std::{collections::BTreeMap, sync::Arc};
-
 type Result<T> = std::result::Result<T, String>;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Kind {
-    Type,
-    Seq,
-    Index,
-    Key,
-}
-#[derive(Clone, Debug)]
-pub(crate) enum Value {
-    Type(Ty),
-    Seq(Ty),
-    Index(Option<isize>),
-    Key(String),
-}
-impl Value {
-    pub fn kind(&self) -> Kind {
-        match self {
-            Self::Type(_) => Kind::Type,
-            Self::Seq(_) => Kind::Seq,
-            Self::Index(_) => Kind::Index,
-            Self::Key(_) => Kind::Key,
-        }
-    }
-    pub fn ty(self) -> Result<Ty> {
-        match self {
-            Self::Type(t) | Self::Seq(t) => Ok(t),
-            _ => Err("expected a type or sequence result".into()),
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-enum Action {
-    Literal(Value),
-    Primitive(Primitive),
-    Call(Arc<Function>),
-}
-
-#[derive(Debug)]
-struct Instruction {
-    action: Action,
-    operands: Vec<usize>,
-}
-#[derive(Debug)]
-pub(crate) struct Function {
-    pub inputs: Vec<Kind>,
-    pub output: Kind,
-    code: Vec<Instruction>,
-    result: usize,
-    cost: usize,
-}
-
-impl Function {
-    pub fn run(&self, mut values: Vec<Value>) -> Result<Value> {
-        if !values
-            .iter()
-            .map(Value::kind)
-            .eq(self.inputs.iter().copied())
-        {
-            return Err(format!("expected operands {:?}", self.inputs));
-        }
-        for instruction in &self.code {
-            let args = instruction
-                .operands
-                .iter()
-                .map(|&i| values[i].clone())
-                .collect();
-            let value = match &instruction.action {
-                Action::Literal(v) => v.clone(),
-                Action::Primitive(op) => op.eval(args)?,
-                Action::Call(f) => f.run(args)?,
-            };
-            values.push(value);
-        }
-        Ok(values.swap_remove(self.result))
-    }
-}
-
 pub(crate) type Operators = BTreeMap<String, Arc<Function>>;
 pub(crate) struct Definition<'a> {
     pub head: Vec<&'a str>,
@@ -143,8 +61,8 @@ fn compile(def: &Definition<'_>, scope: &Operators) -> Result<Function> {
         let kind = match kind {
             "Seq" => Kind::Seq,
             "Type" => Kind::Type,
-            "Index" => Kind::Index,
-            "Key" => Kind::Key,
+            "Index" => Kind::Int,
+            "Key" => Kind::Str,
             _ => return Err(format!("unknown kind {kind}")),
         };
         if !source::identifier(name) || slots.insert(name, (slots.len(), kind)).is_some() {
@@ -158,10 +76,8 @@ fn compile(def: &Definition<'_>, scope: &Operators) -> Result<Function> {
     for line in body {
         if let ["const", var, kind, literal] = line.as_slice() {
             let value = match *kind {
-                "Index" => {
-                    Value::Index(Some(literal.parse().map_err(|_| "invalid index literal")?))
-                }
-                "Key" => Value::Key(literal.to_string()),
+                "Index" => Value::Int(Some(literal.parse().map_err(|_| "invalid index literal")?)),
+                "Key" => Value::Str(literal.to_string()),
                 _ => return Err("unsupported constant kind".into()),
             };
             if !source::identifier(var) || slots.insert(*var, (slots.len(), value.kind())).is_some()
@@ -192,7 +108,7 @@ fn compile(def: &Definition<'_>, scope: &Operators) -> Result<Function> {
             )
         };
         let (kinds, output) = match &action {
-            Action::Literal(_) => unreachable!(),
+            Action::Literal(_) | Action::Branch(..) => unreachable!(),
             Action::Primitive(op) => {
                 cost += 1;
                 op.signature()
@@ -234,25 +150,4 @@ fn compile(def: &Definition<'_>, scope: &Operators) -> Result<Function> {
         result,
         cost,
     })
-}
-
-// Preserve iterator evidence only if the output is a permutation of
-// the original sequence. Never infer this from a library operator name.
-impl Function {
-    pub fn permutes_input(&self) -> bool {
-        if self.inputs != [Kind::Seq] {
-            return false;
-        }
-        let mut reg = self.result;
-        while reg > 0 {
-            let instruction = &self.code[reg - 1];
-            match &instruction.action {
-                Action::Primitive(Primitive::Reverse) => (),
-                Action::Call(f) if f.permutes_input() => (),
-                _ => return false,
-            }
-            reg = instruction.operands[0];
-        }
-        true
-    }
 }

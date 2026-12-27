@@ -298,3 +298,26 @@ fn static_type_bodies_work_inline_and_in_interfaces() {
         );
     }
 }
+
+#[test]
+fn static_modules_export_computations_and_check_proofs_without_perl() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Calc.pt",
+        r#"package Calc;
+our @EXPORT_OK = qw(double);
+def double($n: Int): Int { $n * 2 }
+def Answer: Int = double(21);
+def Identity<P: Prop>: (P) -> P = def ($p) { $p };
+impl Printable<Int> = axiom();
+def checked: Printable<Int> = auto_prove();
+"#
+        .into(),
+    );
+    w.insert("app.pl", "use Calc qw(double); def N = double(21);".into());
+    let reports = w.analyze();
+    for r in reports.values() {
+        assert!(r.issues().is_empty(), "{:?}", r.issues())
+    }
+    inferred(&reports["app.pl"], "N", "42");
+}

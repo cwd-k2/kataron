@@ -628,4 +628,26 @@ Type functions support typed parameters, immutable `my` bindings, a final
 expression or a final `return`. Higher-order arguments accept unconstrained
 type functions of the expected arity. A function can discard its input.
 Its classification supplies no inverse. Static evaluation never calls Perl
-subroutines. General value computations and branching are outside this subset.
+subroutines. See also [static values](#static-values).
+
+## Static values
+
+Static modules and inline definitions share a bounded reducer. An `Int`
+parameter requires an integer. Arithmetic checks overflow, division by zero
+and out-of-range literals. Division truncates towards zero. Comparisons
+return `Bool`. Both branches must type-check with the same classification.
+Only the selected branch runs.
+
+```kataron
+def Double = def ($n: Int) { $n * 2 };
+def select_type($n: Int): Type {
+    if ($n == 42) { Int } else { Str }
+}
+def N = Double<21>;
+def Answer = select_type(N);
+```
+
+A static module may also contain proof functions, checked evidence, effect
+declarations and static implementations. A Perl routine in a `.pt` file
+still needs a complete signature and must omit its body. Use an inline
+declaration when the implementation and its contract belong together.

@@ -192,7 +192,7 @@ impl Parser<'_> {
         })
     }
 
-    fn keyword(&mut self, word: &str) -> bool {
+    pub(super) fn keyword(&mut self, word: &str) -> bool {
         if let Some(tail) = self.s.trim_start().strip_prefix(word)
             && tail.starts_with(char::is_whitespace)
         {

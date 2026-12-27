@@ -3,6 +3,7 @@ mod display;
 mod effects;
 mod lattice;
 mod notation;
+pub mod reduction;
 pub mod subtype;
 pub use effects::Effects;
 mod instantiate;
@@ -92,6 +93,8 @@ pub enum Ty {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Static {
+    Function(std::sync::Arc<reduction::Function>),
+    Constant(reduction::Value),
     Predicate(Ty, String),
     Proposition(Vec<Judgment>),
     Kind(String, String),

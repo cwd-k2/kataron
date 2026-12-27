@@ -87,8 +87,8 @@ pub(super) fn validate_results(scope: &Operators, program: &Program) -> Result<(
                     && matches!(
                         (mode.as_str(), kind),
                         ("literal", Kind::Type | Kind::Seq)
-                            | ("integer", Kind::Key | Kind::Type | Kind::Seq)
-                            | ("type", Kind::Key | Kind::Index)
+                            | ("integer", Kind::Str | Kind::Type | Kind::Seq)
+                            | ("type", Kind::Str | Kind::Int)
                     )
                 {
                     return Err(format!("{}: {mode} cannot supply {kind:?}", clause.name));
@@ -106,11 +106,12 @@ pub(super) fn result(scope: &Operators, t: &Term, names: &Names) -> Result<Ty> {
     let mut values = vec![];
     for (arg, kind) in args.iter().zip(&f.inputs) {
         values.push(match kind {
+            Kind::Bool => return Err("expected a static boolean".into()),
             Kind::Type => Value::Type(decode(arg, names)?),
-            Kind::Index => Value::Index(Some(
+            Kind::Int => Value::Int(Some(
                 arg.text()?.parse().map_err(|_| "expected integer index")?,
             )),
-            Kind::Key => Value::Key(arg.text()?.to_owned()),
+            Kind::Str => Value::Str(arg.text()?.to_owned()),
             Kind::Seq => match decode(arg, names)? {
                 Ty::TupleRef(items) => Value::Seq(Ty::Tuple(items)),
                 seq @ (Ty::Tuple(_) | Ty::Array(_)) => Value::Seq(seq),

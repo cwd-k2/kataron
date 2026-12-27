@@ -422,3 +422,56 @@ sub go<T: Type>($x: T): T {
         assert_eq!(symbol.notation(), "+{ x: T, y: +{ x: T, y: Int } }");
     }
 }
+
+#[test]
+fn static_integers_branch_lazily_and_preserve_classifications() {
+    let src = r#"use v5.40;
+use Kataron;
+def Double = def ($n: Int) { $n * 2 };
+def Div($n: Int): Int {
+    my $a = $n - 1;
+    if ($a == 0) { return Double<21>; } else { 84 / $a }
+}
+def X = Div(1);
+def Y = Div(3);
+def Z = -2 + 5 * 9 - 7 % 3;
+def choose($n: Int): Type { if ($n < 0) { Str } else { Int } }
+def Selected = choose(X);
+my $x: Selected = 42;
+say $x;
+"#;
+    let mut w = Workspace::default();
+    w.insert("static.pl", src.into());
+    let r = &w.analyze()["static.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for name in ["X", "Y", "Z"] {
+        assert_eq!(
+            r.symbols()
+                .iter()
+                .find(|s| s.declaration && s.name == name)
+                .unwrap()
+                .notation(),
+            "42"
+        );
+    }
+    assert_eq!(command::ok("run --strict", src), "42\n");
+    for bad in [
+        "def X = 1 / 0;",
+        "def X = 1 % 0;",
+        "def X = 9223372036854775807 + 1;",
+        "def X = if (1 == 1) { 2 } else { Str };",
+        "def X = if (1 == 1) { 2 } else { die() };",
+        "def X($n: Int): Int { $n = 2; $n }",
+        "def X($n: Int): Type { $n + 1 }",
+        "def X($n: Int) { X($n) }",
+    ] {
+        w.insert("bad.pl", bad.into());
+        assert!(
+            w.analyze()["bad.pl"]
+                .issues()
+                .iter()
+                .any(|d| d.code == "InvalidType"),
+            "{bad}"
+        );
+    }
+}

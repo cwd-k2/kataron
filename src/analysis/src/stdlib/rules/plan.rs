@@ -294,7 +294,7 @@ pub(super) fn compile(
                 } else {
                     default.parse().map_err(|_| "invalid index default")?
                 };
-                bind(&mut registers, var, Kind::Index)?;
+                bind(&mut registers, var, Kind::Int)?;
                 next += 1;
                 Number(next - 1, default)
             }

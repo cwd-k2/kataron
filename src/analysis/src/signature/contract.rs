@@ -4,10 +4,12 @@ mod effects;
 mod functions;
 mod goals;
 mod proof;
+mod reduction;
 pub(crate) use effects::effect;
 pub(crate) use functions::type_definition;
 pub(crate) use goals::goals;
 pub(crate) use proof::{named_proof, proof};
+pub(crate) use reduction::reduction;
 
 use super::*;
 use crate::syntax::Header;

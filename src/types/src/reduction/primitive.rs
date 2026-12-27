@@ -1,42 +1,53 @@
 //! Finite sequences retain position information. A homogeneous sequence
 //! describes an unknown length. Slicing it cannot establish a minimum size.
 use super::{Kind, Result, Value};
-use crate::types::Ty::{self, *};
+use crate::Ty::{self, *};
 
 macro_rules! primitives {
     ($($tag:ident $name:literal ($($arg:ident),*) -> $ret:ident),+ $(,)?) => {
-        #[derive(Debug,Clone,Copy)]
-        pub(super) enum Primitive {$($tag),+}
+        #[derive(Debug,Clone,Copy,PartialEq,Eq)]
+        pub enum Primitive {$($tag),+}
         impl Primitive {
-            pub(super) fn parse(name:&str)->Option<Self>{
+            pub fn parse(name:&str)->Option<Self>{
                 match name {$($name=>Some(Self::$tag),)+ _=>None}
             }
-            pub(super) fn signature(self)->(&'static [Kind],Kind){
+            pub fn signature(self)->(&'static [Kind],Kind){
                 match self {$(Self::$tag=>(&[$(Kind::$arg),*],Kind::$ret)),+}
             }
         }
     }
 }
 primitives! {
-    Take "take" (Seq,Index) -> Seq,
-    Drop "drop" (Seq,Index) -> Seq,
+    Take "take" (Seq,Int) -> Seq,
+    Drop "drop" (Seq,Int) -> Seq,
     Concat "concat" (Seq,Seq) -> Seq,
     Reverse "reverse" (Seq) -> Seq,
-    At "at" (Seq,Index) -> Type,
+    At "at" (Seq,Int) -> Type,
     Elements "elements" (Seq) -> Type,
     Defined "defined" (Type) -> Type,
     Nullable "nullable" (Type) -> Type,
     Join "join" (Type,Type) -> Type,
-    Field "field" (Type,Key) -> Type,
+    Field "field" (Type,Str) -> Type,
     MapDefined "map_defined" (Seq) -> Seq,
     MapNullable "map_nullable" (Seq) -> Seq,
-    Length "length" (Seq) -> Index,
-    Add "add" (Index,Index) -> Index,
-    Min "min" (Index,Index) -> Index,
-    Max "max" (Index,Index) -> Index,
-    DivideUp "ceil_div" (Index,Index) -> Index,
+    Length "length" (Seq) -> Int,
+    Neg "neg" (Int) -> Int,
+    Sub "sub" (Int,Int) -> Int,
+    Mul "mul" (Int,Int) -> Int,
+    Div "div" (Int,Int) -> Int,
+    Rem "rem" (Int,Int) -> Int,
+    Eq "eq" (Int,Int) -> Bool,
+    Ne "ne" (Int,Int) -> Bool,
+    Lt "lt" (Int,Int) -> Bool,
+    Le "le" (Int,Int) -> Bool,
+    Gt "gt" (Int,Int) -> Bool,
+    Ge "ge" (Int,Int) -> Bool,
+    Add "add" (Int,Int) -> Int,
+    Min "min" (Int,Int) -> Int,
+    Max "max" (Int,Int) -> Int,
+    DivideUp "ceil_div" (Int,Int) -> Int,
 }
-pub(crate) fn elements(t: Ty) -> Ty {
+pub fn elements(t: Ty) -> Ty {
     match t {
         Tuple(xs) => xs.into_iter().fold(Never, Ty::join),
         Array(t) => *t,
@@ -52,14 +63,14 @@ fn position(i: isize, len: usize) -> Option<usize> {
 }
 
 impl Primitive {
-    pub(super) fn eval(self, args: Vec<Value>) -> Result<Value> {
+    pub fn eval(self, args: Vec<Value>) -> Result<Value> {
         use Primitive::*;
-        use Value::{Index, Key, Seq, Type};
+        use Value::{Int, Seq, Str, Type};
         let mut args = args.into_iter();
-        let a = args.next().unwrap();
+        let a = args.next().ok_or("missing operand")?;
         let b = args.next();
         Ok(match (self, a, b) {
-            (Take | Drop, Seq(Tuple(mut xs)), Some(Index(i))) => {
+            (Take | Drop, Seq(Tuple(mut xs)), Some(Int(i))) => {
                 let Some(i) = i else {
                     return Ok(Seq(elements(Tuple(xs)).array()));
                 };
@@ -81,7 +92,7 @@ impl Primitive {
                 }
                 Seq(seq)
             }
-            (At, Seq(Tuple(xs)), Some(Index(Some(i)))) => Type(
+            (At, Seq(Tuple(xs)), Some(Int(Some(i)))) => Type(
                 position(i, xs.len())
                     .and_then(|n| xs.get(n))
                     .cloned()
@@ -92,7 +103,7 @@ impl Primitive {
             (Defined, Type(t), _) => Type(t.defined()),
             (Nullable, Type(t), _) => Type(t.nullable()),
             (Join, Type(a), Some(Type(b))) => Type(a.join(b)),
-            (Field, Type(t), Some(Key(k))) => Type(match t {
+            (Field, Type(t), Some(Str(k))) => Type(match t {
                 Record(fs) | Open(fs, _) => {
                     let (ty, optional) = fs.get(&k).ok_or_else(|| format!("unknown field {k}"))?;
                     if *optional {
@@ -118,15 +129,41 @@ impl Primitive {
                     _ => return Err("expected sequence".into()),
                 })
             }
-            (Length, Seq(Tuple(xs)), _) => Index(Some(xs.len() as isize)),
-            (Length, Seq(_), _) => Index(None),
-            (_, Index(a), Some(Index(b))) => Index(a.zip(b).and_then(|(a, b)| match self {
-                Add => a.checked_add(b),
-                Min => Some(a.min(b)),
-                Max => Some(a.max(b)),
-                DivideUp if a >= 0 && b > 0 => Some((a as usize).div_ceil(b as usize) as isize),
-                _ => None,
-            })),
+            (Length, Seq(Tuple(xs)), _) => Int(Some(xs.len() as isize)),
+            (Length, Seq(_), _) => Int(None),
+            (Neg, Int(n), _) => Int(n
+                .map(|i| i.checked_neg().ok_or("integer overflow"))
+                .transpose()?),
+            (Eq | Ne | Lt | Le | Gt | Ge, Int(a), Some(Int(b))) => {
+                let (a, b) = a.zip(b).ok_or("unknown comparison")?;
+                Value::Bool(match self {
+                    Eq => a == b,
+                    Ne => a != b,
+                    Lt => a < b,
+                    Le => a <= b,
+                    Gt => a > b,
+                    _ => a >= b,
+                })
+            }
+            (_, Int(a), Some(Int(b))) => Int(a
+                .zip(b)
+                .map(|(a, b)| {
+                    match self {
+                        Add => a.checked_add(b),
+                        Sub => a.checked_sub(b),
+                        Mul => a.checked_mul(b),
+                        Div => a.checked_div(b),
+                        Rem => a.checked_rem(b),
+                        Min => Some(a.min(b)),
+                        Max => Some(a.max(b)),
+                        DivideUp if a >= 0 && b > 0 => {
+                            Some((a as usize).div_ceil(b as usize) as isize)
+                        }
+                        _ => None,
+                    }
+                    .ok_or("integer overflow or undefined operation")
+                })
+                .transpose()?),
             _ => return Err("invalid operand kinds".into()),
         })
     }
