@@ -374,13 +374,7 @@ impl Parser<'_> {
                     self.obligations.extend(def.requires.clone());
                     def.body.clone()
                 } else {
-                    // A local alias may close over a surrounding signature.
-                    // Only its own formal parameters consume arguments.
-                    let mut bindings: Bindings = self
-                        .vars
-                        .iter()
-                        .map(|v| (v.clone(), Ty::rigid(v)))
-                        .collect();
+                    let mut bindings = def.lexical_bindings();
                     for group in def.groups() {
                         let close = self.arguments()?;
                         if group.is_empty() && close != ")" {

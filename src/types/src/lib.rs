@@ -16,6 +16,8 @@ pub type Bindings = BTreeMap<String, Ty>;
 pub type Names = BTreeMap<String, Definition>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Definition {
+    /// Binders in scope at the definition site, distinct from formal arguments.
+    pub captures: Vec<String>,
     /// Cumulative parameter counts. [] is a value, [0] a nullary function.
     pub group_ends: Vec<usize>,
     pub requires: Vec<Judgment>,
@@ -29,6 +31,7 @@ impl Definition {
             .into_iter()
             .collect();
         Self {
+            captures: vec![],
             group_ends,
             params,
             body,

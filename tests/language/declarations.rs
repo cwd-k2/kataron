@@ -378,3 +378,47 @@ fn static_type_functions_reject_wrong_groups_and_runtime_code() {
         );
     }
 }
+
+#[test]
+fn package_type_dependencies_resolve_without_making_locals_forward_visible() {
+    let mut w = Workspace::default();
+    let source = "package Model; def A = B; def B = wrap(Id); def wrap($t: Type) { ArrayRef<$t> } def Id = Int; my $list: A = [1];";
+    w.insert("Model.pm", source.into());
+    let r = &w.analyze()["Model.pm"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    let cyclic = source.replace("def Id = Int;", "def Id = A;");
+    w.insert("Model.pm", cyclic);
+    let r = &w.analyze()["Model.pm"];
+    assert!(r.issues().iter().any(|i| i.code == "InvalidType"));
+    assert!(!r.symbols().iter().any(|s| s.declaration && s.name == "A"));
+}
+
+#[test]
+fn higher_order_application_keeps_the_constructors_lexical_environment() {
+    let mut w = Workspace::default();
+    w.insert(
+        "capture.pl",
+        r#"
+def Twice<F: Type -> Type, T: Type> = F<F<T>>;
+sub go<T: Type>($x: T): T {
+    def With<U: Type> = +{ x: T, y: U };
+    def Alias = With;
+    def A = Twice<Alias, Int>;
+    def B = Twice(def ($u: Type) { +{ x: T, y: $u } }, Int);
+    my $pair: A = +{ x => $x, y => +{ x => $x, y => 2 } };
+    $x
+}
+"#
+        .into(),
+    );
+    let r = &w.analyze()["capture.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for name in ["A", "B"] {
+        let symbol = r
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap();
+        assert_eq!(symbol.notation(), "+{ x: T, y: +{ x: T, y: Int } }");
+    }
+}

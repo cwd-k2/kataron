@@ -109,7 +109,7 @@ pub(super) fn collect(
     for premise in &h.premises {
         requires.extend(goals(premise, names, &scope)?);
     }
-    let mut groups = None;
+    let mut abstraction = None;
     let kind = rest.strip_prefix(':').map_or("Type", str::trim);
     let proof_vars = || {
         params
@@ -137,7 +137,7 @@ pub(super) fn collect(
                 .map_or((rhs, None), |(a, b)| (a, Some(b)))
         };
         let fun = type_definition(params, rest, rhs, names, outer, h.body.is_some())?;
-        groups = Some(fun.group_ends);
+        abstraction = Some((fun.group_ends, fun.captures));
         params = fun.params;
         if let Some(p) = suffix {
             scope.truncate(outer.len());
@@ -213,7 +213,8 @@ pub(super) fn collect(
         }
     };
     let mut def = Definition::new(params, body.clone(), requires);
-    if let Some(ends) = groups {
+    if let Some((ends, captures)) = abstraction {
+        def.captures = captures;
         def.group_ends = ends;
     }
     let previous = names.insert(name.into(), def);

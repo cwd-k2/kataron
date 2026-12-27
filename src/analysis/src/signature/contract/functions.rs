@@ -174,6 +174,9 @@ impl Parser<'_> {
             self.keyword("return");
         }
         let body = self.contract()?;
+        if !body.within_budget() {
+            return Err("type expansion limit".into());
+        }
         if block {
             self.eat(";");
             self.need("}")?;
@@ -181,6 +184,7 @@ impl Parser<'_> {
         self.vars.truncate(outer);
         self.locals.truncate(mark);
         Ok(Definition {
+            captures: self.vars.clone(),
             group_ends,
             params,
             body,

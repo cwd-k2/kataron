@@ -61,8 +61,8 @@ pub(crate) fn bind<'a>(
         classes::import(pkg, libs, &referenced, &mut names);
         packages.insert(pkg.to_owned(), names);
     }
+    let mut pending = BTreeMap::<_, Vec<_>>::new();
     for &(pkg, n) in &items {
-        let names = packages.entry(pkg.into()).or_default();
         if let Some((span, text, h)) = n.contracts().and_then(|t| t.terms.get(&n.span().start)) {
             if classes::is_contract(text) {
                 continue;
@@ -82,15 +82,55 @@ pub(crate) fn bind<'a>(
             if text.starts_with("def") && n.lexical_block().is_some() {
                 continue;
             }
-            if let Err(e) = contract::collect((path, None), span, text, h, names, out) {
-                out.emit(span.clone(), "InvalidType", e)
-            }
+            pending
+                .entry(pkg)
+                .or_default()
+                .push((span, text.as_str(), h));
         }
+    }
+    for (pkg, terms) in pending {
+        let names = packages.entry(pkg.into()).or_default();
+        bind_package(path, terms, names, out);
     }
 
     Bindings {
         packages,
         items,
         statements,
+    }
+}
+
+// A type in a package can mention a later definition. Retry only failed
+// declarations, and only while another declaration made progress. Never
+// retry local definitions or let a declaration assume its own conclusion.
+type Declaration<'a> = (&'a crate::Span, &'a str, &'a crate::syntax::Header);
+
+fn bind_package(path: &str, mut terms: Vec<Declaration<'_>>, names: &mut Names, out: &mut Report) {
+    // Bound repeated work on malformed editor input. Reversing the pending
+    // list resolves a chain written in reverse order in one additional pass.
+    let mut budget = terms.len().saturating_mul(32);
+    loop {
+        let before = names.len();
+        budget = budget.saturating_sub(terms.len());
+        let mut deferred = Vec::new();
+        for (span, text, h) in terms {
+            if let Err(reason) = contract::collect((path, None), span, text, h, names, out) {
+                deferred.push(((span, text, h), reason));
+            }
+        }
+        if deferred.is_empty() {
+            return;
+        }
+        if names.len() == before || deferred.len() > budget {
+            for ((span, _, _), reason) in deferred {
+                if names.len() == before {
+                    out.emit(span.clone(), "InvalidType", reason);
+                } else {
+                    out.emit(span.clone(), "Unchecked", "package resolution limit");
+                }
+            }
+            return;
+        }
+        terms = deferred.into_iter().rev().map(|(term, _)| term).collect();
     }
 }

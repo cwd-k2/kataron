@@ -116,12 +116,13 @@ impl Ty {
                 if args.len() != f.params.len() {
                     return Unknown;
                 }
-                let bindings = f
-                    .params
-                    .iter()
-                    .cloned()
-                    .zip(args.iter().map(|t| t.subst(map)))
-                    .collect();
+                let mut bindings = f.lexical_bindings();
+                bindings.extend(
+                    f.params
+                        .iter()
+                        .cloned()
+                        .zip(args.iter().map(|t| t.subst(map))),
+                );
                 f.instantiate(&bindings).unwrap_or(Unknown)
             }
             EffectSet(es) => es.subst(map).map_or(Unknown, EffectSet),
@@ -211,6 +212,15 @@ impl Ty {
 // Bound expansion before cloning actual arguments. A short chain of aliases
 // that repeats a parameter twice at each step can otherwise grow exponentially.
 impl Definition {
+    /// Start each application in its defining environment, including when
+    /// the function is passed through another abstraction.
+    pub fn lexical_bindings(&self) -> Bindings {
+        self.captures
+            .iter()
+            .map(|v| (v.clone(), Ty::rigid(v)))
+            .collect()
+    }
+
     pub fn instantiate(&self, map: &Bindings) -> Result<Ty, String> {
         let mut remaining = 16_384;
         if !self.body.fits(map, 0, &mut remaining) {
