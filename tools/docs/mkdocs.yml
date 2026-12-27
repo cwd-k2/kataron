@@ -44,6 +44,7 @@ nav:
       - Local verification and analysis boundaries: reviews/local.md
       - Loop exits and consumer evidence: reviews/exits.md
       - Text conversion and call evidence: reviews/interpolation.md
+      - Gradual adoption on Sqitch: reviews/gradual.md
       - Adoption and result segments: reviews/adoption.md
       - List cardinality and incremental work: reviews/cardinality.md
       - Construction and revisions: reviews/construction.md

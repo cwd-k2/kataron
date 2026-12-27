@@ -74,6 +74,8 @@ The optional `ext/lib/results.pt` and `ext/lib/Result/*.pt` describe the single-
 
 In a declaration such as `sub get($self: __PACKAGE__, $url: Str, $options: HashRef<Any> = undef): Response;`, the trailing `= undef` marks an argument that the caller may omit. A supplied argument is checked against its own type. To accept an explicit `undef`, include `Undef` in that type. No default expression runs. Required positional arguments precede optional ones.
 
+In a paired plain Perl body, `sub collect($tag: Str, @items: Int): Int;` guarantees one tag and zero or more integers. After consuming the tag with `shift`, another `shift` can yield `Undef`. Destructuring `my ($tag, @items) = @_` gives an array of integers. Missing positions do not insert undefined elements into that array. A scalar read of an optional positional parameter also includes `Undef` until there is evidence of its presence. After an unknown write, positional information may be lost.
+
 ### Context-dependent results
 
 For a named sub, `@items: Str` in the final parameter position checks each remaining argument. In its body `@items` has type `Array<Str>`. Access to an arbitrary index can also return `Undef`. With `:runtime`, even later elements are checked on entry.

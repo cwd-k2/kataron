@@ -137,3 +137,33 @@ The [paired results](../reviews/cardinality.md#local-verification) compare 60 up
 The [adoption review](../reviews/adoption.md#editing-measurements) repeats the paired trial after adding per-arm list slots, iterator writes and direct forwarding. All four strict profiles reproduced the counts in the table above. All 15 plain mismatches were numeric operands with a possible undef. Thirteen also included strings. The additional declarations still expose two more mismatches. The new examples improve positional precision but do not move this application's acceptance counts.
 
 With the SQLite command on PATH the application suite passed 7,896 tests in 52 files before the final per-arm refinement. Both subsequent runs on pristine archives terminated in t/sqlite.t at DBIEngineTest.pm line 1780. Running `LIVE_SQLITE_REQUIRED=true prove -lv t/sqlite.t` directly in the pinned checkout without Kataron reproduced the unique key failure on events.change_id and events.committed_at. The schema defaults committed_at to CURRENT_TIMESTAMP and the test reverts and redeploys the same changes. No delay or change to the upstream code was introduced. These failures and the strict failure are independent. Neither gate is counted as passing.
+
+## Typing one application module
+
+With the same pinned checkout and dependencies as above, run the following from Kataron. The command exports a private copy, builds the release checker locally and runs the application tests explicitly. Run it only with trusted application code. The checker reads the sources without executing them.
+
+```sh
+perl tools/bin/kataron-dev sqitch-adoption --source ../sqitch
+```
+
+The [design review](../reviews/gradual.md) explains the general checker changes. The application contract is in `tools/bench/sqitch/LineList.pt`. Every stage includes all 53 library modules and the executable, with a 55th input when the interface is present. The initial run had 15 type mismatches and 2,224 unchecked findings. This is eight more unchecked findings on balance than the previous plain run. Last-index reads through unresolved references now create an explicit obligation.
+
+| Edit | Blocking findings under the selected policy | Unchecked across the project |
+|---|---:|---:|
+| Only count, original Perl | 0 | 2,224 |
+| Full interface, original Perl | 1 | 2,221 |
+| Guard alone, exact positions | 110 | 2,224 |
+| Guard alone, moved statements | 3 | 2,224 |
+| Reviewed guard, new and count | 0 | 2,224 |
+| Add items, item_at and index_of | 0 | 2,223 |
+| Add append and insert_at, check both files strictly | 0 | 2,220 |
+
+The original untyped Plan.pm reader passed a dynamic list to the constructor. The trial checks that this fails, then validates every element with the native isa operator before passing it on. The lazy reader also rejects a bad entry at runtime. Adding seven lines shifted later diagnostics. The new comparison recognized 107 unchanged occurrences. The three findings inside the edited declaration concerned has, the LineList bareword and the _plan method. The runner checks those against the original before capturing the reviewed reference. The three subsequent contract stages all use that same reference.
+
+The selected module and interface have no diagnostics. The seven public method types contain no Any or unknown components. Full inference converged. Outside the selection, 15 type mismatches and 2,220 unchecked findings remain. A deliberate string in the caller added one mismatch and reopened the three diagnostics in the edited declaration. A broken count return produced one mismatch. Repair reproduced the entire JSON report.
+
+The two original test files t/linelist.t and t/plan.t passed 837 tests at each of five checkpoints, including after repair. The full application run on the guarded export failed in t/sqlite.t after 7,896 tests across 52 files. Running the SQLite test alone in the untouched upstream checkout reproduced the same unique constraint failure at DBIEngineTest.pm line 1780. This remains a failed whole-application trial.
+
+For the paired benchmark, the same guarded reader and complete interface were present on disk. Change the count body from `scalar @{ shift->{list} }` to a string and back. In a local release run the cold snapshot took 610.3 ms. All 20 alternating edits and repairs rechecked one of 55 files and matched each file's independent fresh report. Incremental median and p95 were 44.0 and 61.1 ms. Fresh median and p95 were 509.0 and 802.2 ms. Peak RSS was 67,512 KiB including the comparisons. The interface kept the public result stable. This measurement does not cover a public signature or shared dependency change.
+
+Changing the public count result in the interface between Int and Str instead reached seven files on each of 20 edits. Every report matched the corresponding fresh snapshot. The mismatch count rose from 15 to 16 and returned to 15. Cold time was 566.3 ms, incremental median and p95 were 112.3 and 236.9 ms, fresh median and p95 were 497.3 and 739.8 ms, and peak RSS was 67,648 KiB. Both runs used `KATARON_BENCH_PAIRED=1`. Timed fresh comparisons reparse the changed document and reuse the other parsed inputs.

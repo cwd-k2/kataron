@@ -11,6 +11,7 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 | `contract` | Generate the Rust, Perl and XS bindings from `perl/contract.json`. Use `--check` for a read-only comparison. |
 | `test-deps` | Prepare the Magic interpreter and build the verified archives in `tools/deps/perl.lock`. Use `--archives DIR` for offline input. |
 | `test-portable` | Clean MakeMaker products and run the portable suite with the invoking Perl. |
+| `sqitch-adoption` | Add application contracts in stages in a private export from `--source DIR`, check callers and run the original line list and plan tests. Requires a Perl with `isa` and the Sqitch test dependencies. |
 | `sqitch` | Export the pinned commit from `--source DIR`, compare shared edits, preserve the strict report and execute the upstream suite with SQLite. |
 | `test-native` | Build XS and run all native tests with the locked test libraries. Requires the local interpreter and debug CLI. Accepts `--archives DIR`. |
 | `rules` | Generate example rules in a fresh Perl compilation phase. Use `--output PATH` for a disposable copy. |
