@@ -1,5 +1,7 @@
 # List cardinality and incremental work
 
+See the [adoption review](adoption.md) for subsequent work on multiple segments, branch types, loop aliases and solver scheduling.
+
 ## Before
 
 ```mermaid

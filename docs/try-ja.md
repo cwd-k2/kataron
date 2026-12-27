@@ -1,0 +1,41 @@
+# 既存の Perl に関数1つから型を付ける
+
+Kataron は開発版です。既存の Perl ファイルをそのまま解析できます。ここではモジュールの横に型定義を置き、呼び出し側の間違いを検出します。Perl の拡張やシステムへのインストールは不要です。
+
+## 手元で試す
+
+Git、Rust 1.88 以降、Cargo、C コンパイラ、Perl を用意します。初回ビルドでは依存パッケージを取得します。以下はリポジトリを新しく取得する場合の手順です。
+
+```sh
+git clone https://github.com/cwd-k2/kataron.git
+cd kataron
+cargo build --release --locked --bin kataron
+perl -Iexample/first/lib example/first/show.pl
+./target/release/kataron check --strict --types --root example/first
+```
+
+Perl は `job-42` を表示します。最後のコマンドはアプリケーションを実行せずに3ファイルを調べます。`Ticket::label` の引数は文字列と整数、戻り値は文字列です。
+
+## 間違いを検出する
+
+`example/first/show.pl` の `Ticket::label("job", 42)` を `Ticket::label("job", 'oops')` に変更し、最後の2つのコマンドを再実行してください。Perl は `job-oops` を表示します。Kataron は呼び出し側の第2引数に `TypeMismatch` を報告し、終了コード1を返します。`42` に戻すと診断が消えます。
+
+契約は `example/first/lib/Ticket.pt` にあります。
+
+```kataron
+package Ticket;
+
+sub label($project: Str, $id: Int): Str;
+```
+
+このファイルを一時的に対象ディレクトリの外へ移すと、戻り値は文字列と推論されますが、引数は `Unchecked` になります。文字列に埋め込むだけの処理から「ID は整数に限る」という仕様は分かりません。確認後はファイルを戻してください。診断が0件でも、公開型に未知の部分が残ることがあります。
+
+## 自分のプロジェクトで使う
+
+まず `kataron check --types --root .` で現在の推論結果を確認します。既存の呼び出し元を含めたまま、`--strict-sub Ticket::label` で関数単位、`--strict-path lib/Billing` でディレクトリ単位の厳格な検査を試せます。コマンド名はインストール済みの場合の表記です。
+
+動的なメソッド生成や可変長リストでは推論が不完全な場合があります。既存のテストも引き続き実行してください。実行時の契約検査やソースへの型の直接記述には別途 [Perl 拡張](index.md) が必要です。
+
+不具合を報告する際は、機密情報を取り除いた最小例、期待する型、実際の診断、実行コマンドと `git rev-parse HEAD` の結果があると再現に役立ちます。開発期間中のバージョンは 0.1.0 に固定しています。
+
+[コマンドとエディタ設定](reference/tools.md) · [対応範囲](current/status.md) · [ロードマップ](roadmap/overview.md)

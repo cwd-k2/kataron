@@ -341,7 +341,7 @@ The architecture check compares generated sources and checks explicit package re
 
 ## Reanalysis
 
-The workspace collects declarations once. The solver checks all selected bodies, then schedules a changed definition and the files that read it. It retains lookups from intermediate rounds, including misses. A stable pass already contains the body symbols, diagnostics and obligations. Later changes revoke that report. Finalization resolves navigation links, finishes obligations and checks cycles. See the [list and incremental review](../reviews/cardinality.md) for dependencies by routine and the widening fallback. CLI analysis, proof replay and editor updates use this same solver.
+The workspace collects declarations once. The solver checks all selected bodies, then schedules readers of changed definitions, including recursive readers. A producer also runs again when a change affects parameter binding, widening or receiver classification. See the [adoption review](../reviews/adoption.md). It retains lookups from intermediate rounds, including misses. A stable pass already contains the body symbols, diagnostics and obligations. Later changes revoke that report. Finalization resolves navigation links, finishes obligations and checks cycles. See the [list and incremental review](../reviews/cardinality.md) for dependencies by routine and the widening fallback. CLI analysis, proof replay and editor updates use this same solver.
 
 A field owner can be a return type declared in a bodyless interface. Navigation follows that declaration. A rename touching any installed declaration fails before edits are returned.
 

@@ -1,10 +1,6 @@
 # Getting started
 
-Kataron infers types from ordinary Perl and accepts explicit contracts. To run annotated files directly, build the XS extension with Perl 5.40+, development headers, a C compiler and Make.
-
-```sh
-(cd perl && perl Makefile.PL && make && make test && make install)
-```
+Kataron infers types from ordinary Perl and accepts explicit contracts. [日本語で試す](try-ja.md)
 
 To check programs or use the language server, install the `kataron` executable with Rust 1.88+, Cargo and a C compiler.
 
@@ -14,6 +10,12 @@ kataron check --strict --types --root tests/fixtures/standalone
 ```
 
 The fixture contains two ordinary Perl modules and a test. The checker reads their source without importing them. Changing a field access in the test from `->{stock}` to `->{missing}` produces an unknown-field diagnostic.
+
+To run annotated files directly, build the XS extension with Perl 5.40+, development headers, a C compiler and Make.
+
+```sh
+(cd perl && perl Makefile.PL && make && make test && make install)
+```
 
 ## A first contract
 

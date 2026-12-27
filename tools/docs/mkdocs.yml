@@ -18,6 +18,7 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
 nav:
   - Getting started: index.md
+  - 日本語で試す: try-ja.md
   - Current support: current/status.md
   - Reference:
       - Standalone syntax: reference/syntax.md
@@ -43,6 +44,7 @@ nav:
       - Local verification and analysis boundaries: reviews/local.md
       - Loop exits and consumer evidence: reviews/exits.md
       - Text conversion and call evidence: reviews/interpolation.md
+      - Adoption and result segments: reviews/adoption.md
       - List cardinality and incremental work: reviews/cardinality.md
       - Construction and revisions: reviews/construction.md
       - Editor: reviews/editor.md

@@ -2,6 +2,20 @@
 
 Kataron checks Perl programs, infers types across local modules and provides a language server. Add annotations to the boundaries that matter. The checker and editor never load the application.
 
+**Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [Plain Perl example](example/first/)
+
+Try a single function boundary without installing an XS extension. From the repository root with Rust 1.88+, Cargo, a C compiler and Perl, run
+
+```sh
+cargo build --release --locked --bin kataron
+perl -Iexample/first/lib example/first/show.pl
+./target/release/kataron check --strict --types --root example/first
+```
+
+Change `42` to `'oops'` in [show.pl](example/first/show.pl) and repeat the last two commands. Perl prints `job-oops`. The checker reports a wrong argument using [Ticket.pt](example/first/lib/Ticket.pt). Restore `42` to clear the error.
+
+## Writing contracts in Perl
+
 ```perl
 use Kataron;
 
@@ -66,6 +80,6 @@ Kataron is a work in progress. The Rust workspace, Perl distribution and VS Code
 
 Follow the [architecture review guide](docs/development/architecture-review.md) for changes to component responsibilities and for whole-system reviews at milestones.
 
-After cloning, run `perl tools/bin/kataron-dev hooks` once to enable the [local checks](docs/development/verification.md#git-hooks). Commits check the staged layout and architecture. Pushes also test the proposed revisions with stock Perl and Magic v2. Run `perl tools/bin/kataron-dev test-deps` before the first push to prepare the isolated interpreter and pinned Moo, Mouse and Type::Tiny test dependencies. These dependencies are confined to development tests.
+After cloning, run `perl tools/bin/kataron-dev hooks` once to enable the [local checks](docs/development/verification.md#git-hooks). Commit and push hooks check the proposed tree layout and Rust formatting. Run the test suites separately. Use `perl tools/bin/kataron-dev test-deps` to prepare the isolated interpreter and pinned Moo, Mouse and Type::Tiny test dependencies. These dependencies are confined to development tests.
 
 Run `cargo test --locked --workspace` to include library tests after building XS. For development-only commands, run `perl tools/bin/kataron-dev help` and see the [tooling guide](tools/README.md). Start with the [repository layout](docs/development/layout.md), [architecture](docs/development/architecture.md) and [build and verification guide](docs/development/verification.md).

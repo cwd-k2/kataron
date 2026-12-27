@@ -1,5 +1,7 @@
 # Examples
 
+Start with [first](first/) and the [walkthrough](../docs/try-ja.md) to try an external contract without changing Perl source.
+
 Run these commands from the repository root after [installing Kataron](../README.md#install-and-run).
 
 ```sh
