@@ -17,6 +17,7 @@ pub const MODULE_INTERFACES: &[&str] = &[
     include_str!("../../../ext/stdlib/Getopt/Long.pt"),
 ];
 pub const OPS: &str = include_str!("../../../ext/stdlib/Kataron/Adapter/Ops.pt");
+pub const DISPATCH: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Dispatch.pt");
 pub const ENVIRONMENT: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Environment.pt");
 pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pt");
 pub const API_SIGNATURES: &str = include_str!("../../../ext/stdlib/Kataron/Provider/Signatures.pt");

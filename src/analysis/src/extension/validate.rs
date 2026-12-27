@@ -1,4 +1,5 @@
 //! Validate the restricted .pt surface using the same nodes and headers as .pm.
+use crate::stdlib::dispatch::{DISPATCH, Directive};
 use crate::syntax::{Document, Expr};
 use crate::{Report, extension, index};
 
@@ -87,7 +88,10 @@ fn declaration(n: Expr<'_>) -> bool {
 }
 
 fn literal_use(n: Expr<'_>) -> bool {
-    if n.get("module") == "overload" {
+    if matches!(
+        DISPATCH.directive(n.get("module")),
+        Some(Directive::StringOverload(_))
+    ) {
         return index::hierarchy::overload::declaration(n);
     }
     extension::import_values(n).iter().all(|v| {

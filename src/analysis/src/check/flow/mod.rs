@@ -230,10 +230,11 @@ impl Check<'_> {
                 "expected exactly one result in list context",
             ),
             Some(n)
-                if matches!(
-                    n.kind(),
-                    "array" | "hash" | "array_deref_expression" | "map_grep_expression"
-                ) =>
+                if matches!(n.kind(), "array" | "hash" | "array_deref_expression")
+                    || matches!(
+                        crate::stdlib::environment::iteration(n),
+                        Some(crate::stdlib::environment::Iteration::Topic { .. })
+                    ) =>
             {
                 self.out.emit(
                     n.span(),

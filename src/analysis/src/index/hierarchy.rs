@@ -6,7 +6,7 @@ mod application;
 mod order;
 pub(crate) mod overload;
 mod roles;
-use order::Algorithm;
+use crate::stdlib::dispatch::{Algorithm, DISPATCH, Directive};
 use providers::attributes::MemberShape;
 type Symbols = BTreeMap<String, BTreeMap<String, MemberShape>>;
 
@@ -110,13 +110,16 @@ type Edges = BTreeMap<String, Option<Vec<String>>>;
 pub(crate) use super::providers::class_name;
 
 pub(super) fn parents(list: Expr<'_>) -> Option<Vec<String>> {
+    parent_list(list, None)
+}
+fn parent_list(list: Expr<'_>, skip: Option<&str>) -> Option<Vec<String>> {
     let mut names = vec![];
     for item in list.list() {
         if item.kind() == "quoted_word_list" {
             names.extend(item.get("content").split_whitespace());
         } else {
             let value = extension::literal(item)?;
-            if value != "-norequire" {
+            if Some(value) != skip {
                 names.push(value)
             }
         }
@@ -139,11 +142,16 @@ fn read(doc: &Document) -> Source {
     let mut frameworks = BTreeMap::new();
     let mut symbols = Symbols::new();
     for (pkg, node) in doc.root().module_items() {
-        if node.kind() == "use_statement" && node.get("module") == "overload" {
+        if node.kind() == "use_statement"
+            && matches!(
+                DISPATCH.directive(node.get("module")),
+                Some(Directive::StringOverload(_))
+            )
+        {
             overloads.read(pkg, node);
         }
         if node.kind() == "use_statement"
-            && node.get("module") == "constant"
+            && DISPATCH.directive(node.get("module")) == Some(Directive::Constants)
             && let Some(arg) = node.children().get(1)
             && let Some(name) = arg.list().first().copied().and_then(extension::literal)
             && crate::source::identifier(name)
@@ -154,7 +162,7 @@ fn read(doc: &Document) -> Source {
             && let Some(attrs) = node.child("attrlist")
         {
             for attr in attrs.children() {
-                if attr.get("name") == "isa" {
+                if attr.get("name") == DISPATCH.attribute {
                     add(
                         &mut edges,
                         pkg,
@@ -236,42 +244,46 @@ fn read(doc: &Document) -> Source {
     }) {
         match stmt.kind() {
             "package_statement" if stmt.child("block").is_none() => package = stmt.get("name"),
-            "use_statement" if matches!(stmt.get("module"), "parent" | "base") => {
-                add(
+            "use_statement" => match DISPATCH.directive(stmt.get("module")) {
+                Some(Directive::Parents(flag)) => add(
                     &mut edges,
                     package,
-                    stmt.children().get(1).copied().and_then(parents),
-                );
-            }
-            "use_statement" if stmt.get("module") == "mro" => {
-                if let Some(arg) = stmt.children().get(1) {
-                    let policy = match extension::literal(*arg) {
-                        Some("c3") => Algorithm::C3,
-                        Some("dfs") => Algorithm::Dfs,
-                        _ => Algorithm::Unknown,
-                    };
-                    policies.insert(package.to_owned(), policy);
-                }
-            }
-            "use_statement" => {
-                if let Some(p) = objects::provider(stmt) {
-                    match objects::parent(p, stmt) {
-                        Ok(Some(name)) => add(&mut edges, package, Some(vec![name.into()])),
-                        Err(()) => add(&mut edges, package, None),
-                        Ok(None) => {}
+                    stmt.children()
+                        .get(1)
+                        .copied()
+                        .and_then(|list| parent_list(list, Some(flag))),
+                ),
+                Some(Directive::Order) => {
+                    if let Some(arg) = stmt.children().get(1) {
+                        policies.insert(
+                            package.to_owned(),
+                            extension::literal(*arg)
+                                .map_or(Algorithm::Unknown, |s| DISPATCH.order(s)),
+                        );
                     }
                 }
-            }
+                _ => {
+                    if let Some(p) = objects::provider(stmt) {
+                        match objects::parent(p, stmt) {
+                            Ok(Some(name)) => add(&mut edges, package, Some(vec![name.into()])),
+                            Err(()) => add(&mut edges, package, None),
+                            Ok(None) => {}
+                        }
+                    }
+                }
+            },
             "expression_statement" => {
                 let Some(expr) = stmt.first() else { continue };
                 if let Some(left) = expr.field("left") {
-                    if left.field("variable").unwrap_or(left).text() == "@ISA" {
+                    if left.field("variable").unwrap_or(left).text() == DISPATCH.parents {
                         add(&mut edges, package, expr.field("right").and_then(parents));
                     }
                 } else if crate::stdlib::array_write(expr.get("function"), false)
-                    && expr
-                        .field("arguments")
-                        .is_some_and(|v| v.list().first().is_some_and(|n| n.text() == "@ISA"))
+                    && expr.field("arguments").is_some_and(|v| {
+                        v.list()
+                            .first()
+                            .is_some_and(|n| n.text() == DISPATCH.parents)
+                    })
                 {
                     add(&mut edges, package, None);
                 }
@@ -392,7 +404,7 @@ impl Hierarchy {
         name: &str,
     ) -> Option<Method<'a>> {
         idx.read_class(package);
-        let parent = name.strip_prefix("SUPER::");
+        let parent = DISPATCH.parent_method(name);
         let method = parent.unwrap_or(name);
         if method.contains("::") {
             return idx.get(method).map(|function| {

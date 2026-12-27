@@ -214,8 +214,10 @@ impl Check<'_> {
         {
             return self.iterator_relation(input);
         }
-        if list.kind() == "sort_expression"
-            && let Some(input) = list.field("list")
+        if matches!(
+            crate::stdlib::environment::iteration(list),
+            Some(crate::stdlib::environment::Iteration::Permutation(_))
+        ) && let Some(input) = list.field("list")
         {
             return self.iterator_relation(input);
         }

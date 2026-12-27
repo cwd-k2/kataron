@@ -334,9 +334,8 @@ impl Check<'_> {
                 .map(|x| self.expr(x))
                 .last()
                 .unwrap_or(Undef),
-            "map_grep_expression" => {
-                self.map_list(n);
-                Int
+            _ if crate::stdlib::environment::iteration(n).is_some() => {
+                self.iteration_value(n, true)
             }
             "slice_expression" => self.list_value(n),
             "transliteration_expression" => self.transliterate(n, None),
@@ -467,7 +466,6 @@ impl Check<'_> {
             "do_expression" if n.child("block").is_some() => {
                 self.block(n.child("block").unwrap(), false)
             }
-            "sort_expression" => self.sorted(n),
             "anonymous_slice_expression" => self.list_slice(n),
             "comment" | "pod" | "version" | "use_statement" => Void,
             _ => {

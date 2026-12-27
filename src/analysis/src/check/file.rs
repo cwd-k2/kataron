@@ -1,6 +1,7 @@
 //! Walk source statements in order. Package blocks restore lexical state.
 //! Only the indexed declaration may publish an update for a given function.
 use super::*;
+use crate::stdlib::dispatch::{DISPATCH, Directive};
 
 #[derive(Default)]
 pub(crate) struct Reads {
@@ -92,7 +93,11 @@ pub(crate) fn file(
                     c.names = &scope.explicit.packages[&c.pkg];
                     c.imports.clear();
                 }
-                "use_statement" if n.get("module") == "constant" => c.constants(n),
+                "use_statement"
+                    if DISPATCH.directive(n.get("module")) == Some(Directive::Constants) =>
+                {
+                    c.constants(n)
+                }
                 "use_statement" => c.imports_from(n, scope),
                 "subroutine_declaration_statement" => {
                     let Some(name) = n.field("name") else {

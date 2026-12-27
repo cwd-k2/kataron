@@ -8,6 +8,9 @@ pub(super) struct Overloads(BTreeMap<String, Option<String>>);
 use crate::source::quoted_literal;
 
 fn method(stmt: Expr<'_>) -> Option<&str> {
+    let Directive::StringOverload(operator) = DISPATCH.directive(stmt.get("module"))? else {
+        return None;
+    };
     if stmt.text().starts_with("no") {
         return None;
     }
@@ -21,7 +24,7 @@ fn method(stmt: Expr<'_>) -> Option<&str> {
     }
     let mut method = None;
     for &[key, value] in pairs {
-        if quoted_literal(key)? == "\"\"" {
+        if quoted_literal(key)? == operator {
             let name = quoted_literal(value)?;
             if !crate::source::identifier(name) || method.replace(name).is_some() {
                 return None;
@@ -33,11 +36,9 @@ fn method(stmt: Expr<'_>) -> Option<&str> {
 
 // The interface language accepts only the single modeled literal mapping.
 pub(crate) fn declaration(stmt: Expr<'_>) -> bool {
-    stmt.get("module") == "overload"
-        && stmt
-            .children()
-            .get(1)
-            .is_some_and(|args| args.list().len() == 2)
+    stmt.children()
+        .get(1)
+        .is_some_and(|args| args.list().len() == 2)
         && method(stmt).is_some()
 }
 

@@ -1,6 +1,7 @@
 //! Perl list context. A list of slots flattens at its use site, an
 //! array reference occupies exactly one slot. Do not repeat evaluation.
 use super::*;
+use crate::stdlib::environment::{Iteration, iteration};
 
 // A variable-length spread makes positional claims about the whole
 // result unsafe. An array reference in scalar position stays one slot.
@@ -165,14 +166,13 @@ pub(super) fn spread_node(n: Expr<'_>) -> bool {
     {
         return lhs.field("variable").unwrap_or(lhs).kind() == "array";
     }
-    matches!(
-        n.kind(),
-        "array" | "array_deref_expression" | "map_grep_expression" | "sort_expression"
-    ) || n.kind() == "binary_expression"
-        && (matches!(n.get("operator"), ".." | "..." | "=~")
-            || n.get("operator") == "x"
-                && n.field("left")
-                    .is_some_and(|e| e.kind() == "parenthesized_expression"))
+    matches!(n.kind(), "array" | "array_deref_expression")
+        || iteration(n).is_some()
+        || n.kind() == "binary_expression"
+            && (matches!(n.get("operator"), ".." | "..." | "=~")
+                || n.get("operator") == "x"
+                    && n.field("left")
+                        .is_some_and(|e| e.kind() == "parenthesized_expression"))
 }
 
 impl Check<'_> {
@@ -288,8 +288,7 @@ impl Check<'_> {
                 t => t,
             },
             "slice_expression" => return (self.slice(n), true),
-            "map_grep_expression" => self.map_list(n),
-            "sort_expression" => self.sorted(n),
+            _ if iteration(n).is_some() => return (self.iteration_value(n, false), true),
             "parenthesized_expression" | "list_expression" => {
                 return (self.sequence(n.list()), true);
             }
@@ -336,7 +335,17 @@ impl Check<'_> {
             || matches!(t, Context(..));
         (list_projection(t), expands)
     }
-    pub(super) fn sorted(&mut self, n: Expr<'_>) -> Ty {
+    pub(super) fn iteration_value(&mut self, n: Expr<'_>, scalar_context: bool) -> Ty {
+        match iteration(n) {
+            Some(Iteration::Topic { outputs, scalar }) => {
+                let list = self.topic_list(n, *outputs);
+                if scalar_context { scalar.clone() } else { list }
+            }
+            Some(Iteration::Permutation(keys)) => self.permutation(n, keys),
+            None => Unknown,
+        }
+    }
+    fn permutation(&mut self, n: Expr<'_>, keys: &[&str]) -> Ty {
         let elem = self.elements(n.field("list"));
         if let Some(cb) = n.field("callback") {
             if cb.kind() == "block" {
@@ -344,7 +353,7 @@ impl Check<'_> {
                     .field("list")
                     .map_or(Relation::None, |v| self.iterator_relation(v));
                 let mut saved = vec![];
-                for name in ["$a", "$b"] {
+                for &name in keys {
                     let key = Binding::Named(name.into());
                     let mut slot = Slot::implicit(elem.clone());
                     slot.relation = relation;
@@ -519,8 +528,9 @@ impl Check<'_> {
             self.sequence_value(n.list(), self.body.result.expected.is_none())
         } else if matches!(
             n.kind(),
-            "array" | "array_deref_expression" | "slice_expression" | "map_grep_expression"
-        ) {
+            "array" | "array_deref_expression" | "slice_expression"
+        ) || matches!(iteration(n), Some(Iteration::Topic { .. }))
+        {
             match self.list_value(n) {
                 Tuple(ts) => Tuple(ts),
                 _ => Unknown,
@@ -529,13 +539,12 @@ impl Check<'_> {
             self.expr(n)
         }
     }
-    pub(super) fn map_list(&mut self, n: Expr<'_>) -> Ty {
+    fn topic_list(&mut self, n: Expr<'_>, outputs: bool) -> Ty {
         let (Some(input), Some(cb)) = (n.field("list"), n.field("callback")) else {
             return Unknown;
         };
-        let is_map = n.text().starts_with("map");
         let (element, t) = self.with_topic(cb, &input.list(), |checker| {
-            if !is_map {
+            if !outputs {
                 return checker.expr(cb);
             }
             if cb.kind() != "block" {
@@ -552,7 +561,7 @@ impl Check<'_> {
             checker.restore_locals(saved);
             result
         });
-        if is_map { t.array() } else { element.array() }
+        if outputs { t.array() } else { element.array() }
     }
 }
 
@@ -569,7 +578,7 @@ fn map_block(callback: Expr<'_>) -> Option<(Vec<Expr<'_>>, Expr<'_>)> {
 }
 
 pub(super) fn map_result(n: Expr<'_>) -> Option<Expr<'_>> {
-    if n.kind() != "map_grep_expression" || !n.text().starts_with("map") {
+    if !matches!(iteration(n), Some(Iteration::Topic { outputs: true, .. })) {
         return None;
     }
     let callback = n.field("callback")?;

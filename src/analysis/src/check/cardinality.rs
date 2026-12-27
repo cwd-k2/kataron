@@ -24,7 +24,10 @@ impl Check<'_> {
 
     pub(super) fn list_shape(&self, rhs: Expr<'_>) -> Option<ListShape> {
         let mut source = ungroup(rhs);
-        while source.kind() == "map_grep_expression" {
+        while matches!(
+            crate::stdlib::environment::iteration(source),
+            Some(crate::stdlib::environment::Iteration::Topic { .. })
+        ) {
             if !self.single(lists::map_result(source)?) {
                 return None;
             }

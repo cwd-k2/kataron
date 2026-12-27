@@ -2,6 +2,7 @@
 //! no assumed purity. An object result describes dispatch, independently
 //! of the concrete storage hidden by the implementation.
 use super::*;
+use crate::stdlib::dispatch::DISPATCH;
 use index::Instance;
 mod callbacks;
 use crate::stdlib::catalog;
@@ -41,7 +42,7 @@ impl Check<'_> {
             )
     }
     pub(super) fn api_method(&self, class: &str, method: &str) -> Option<&'static Contract> {
-        let parent = method.strip_prefix("SUPER::");
+        let parent = DISPATCH.parent_method(method);
         self.lineage(class)
             .skip(usize::from(parent.is_some()))
             .find_map(|pkg| self.catalog.method(pkg, parent.unwrap_or(method)))

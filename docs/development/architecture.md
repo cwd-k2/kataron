@@ -43,7 +43,7 @@ flowchart TD
 | --- | --- | --- |
 | `kataron-tools` | Root package, `src/cli/` | Command routing, static diagnostics, trusted generator and Perl process execution |
 | `kataron-lsp` | `src/lsp/` | Stdio protocol, URI and UTF-16 conversion, buffer versions, project sessions and published edits |
-| `kataron-project` | `src/project/` | Input files, sibling declarations, Perl search paths and bounded rule manifest reads |
+| `kataron-project` | `src/project/` | Input files, sibling declarations, Perl search paths and bounded static rule reads |
 | `kataron-editor` | `src/editor/` | Byte-based hover, signatures, hints, completion, references, rename and highlighting |
 | `kataron-emit` | `src/emit/` | Portable and native Perl lowering, generator templates and runtime proof encoding |
 | `kataron` | `src/analysis/` | In-memory indexing, inference, checking, proof obligations and incremental invalidation |
@@ -253,6 +253,8 @@ The source declaration owns parameter names and structural requirements througho
 | Pinned external declarations | `project/src/pins.rs` validates intervals and release selections shared by editor and CLI. `project/src/version.rs` extracts inert literals. `syntax/src/version.rs` compares their numeric components for release bounds and language features |
 
 ### Linked API contracts
+
+See the [standard rule data flow](data-flow-ja.md#標準規則と呼び出しの境界) for the declaration boundaries. The API catalog uses literal rules in `Core.pt`, `Database.pt`, `Testing.pt`, `Types.pt` and `Web.pt`. The signature parser checks their result contracts. The compiler validates each projection against the available input positions and their classifications. The catalog and the call checker use the same static function application code.
 
 The provider signatures in `ext/stdlib/Kataron/Provider/Signatures.pt`
 use the ordinary signature parser. `Bindings.pt` maps a qualified function,

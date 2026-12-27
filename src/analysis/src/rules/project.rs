@@ -211,7 +211,11 @@ pub(crate) fn project(
     }
     for (id, (def, fields, ret)) in params {
         let mut binding = function(def, vec![Record(fields)], ret, 1);
-        if id.ends_with("::new") && binding.sig.ret.class_name().is_some() {
+        if id
+            .rsplit_once("::")
+            .is_some_and(|(_, method)| method == crate::stdlib::dispatch::DISPATCH.constructor)
+            && binding.sig.ret.class_name().is_some()
+        {
             binding.generated = Some(crate::index::Accessor::Constructor);
         }
         idx.insert(crate::index::MemberKey::Named(&id).key(), binding);

@@ -66,7 +66,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | --- | --- |
 | `prelude.rs` | Collect semantic clauses and provide nominal names before linking signatures |
 | `signature/contract/reduction.rs` | Compile typed static expressions and check both branches |
-| `rules/operators.rs` | Decode manifest operators and apply them to call evidence |
+| `rules/operators.rs` | Check static operator applications against call evidence |
 | `stdlib/layout.rs` | Parse counts, repeated groups and modifiers against the supplied alphabet |
 | `stdlib/` | Lower the bundled Perl declarations and literal facts and rules to an immutable table |
 | `stdlib/rules/plan.rs` | Check positions, input conventions and intermediate shapes before publishing a plan |
@@ -81,7 +81,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `check/call/demands.rs` | Collect member and callback requirements, remap argument positions through wrappers and report validation failures |
 | `check/call/dispatch.rs` | Track object class separately from structural storage |
 | `check/call/fallback.rs` | Handle remaining Perl operations and report unresolved calls |
-| `check/call/library/` | Apply model contracts to evaluated arguments. JSON decoders return facts without access to the checker |
+| `check/call/library.rs` | Apply linked contracts to evaluated arguments. Literal JSON projection lives in `stdlib/json.rs` |
 | `check/call/locations.rs` | Capture locations, apply output writes and record success evidence |
 | `check/call/mod.rs` | Schedule receiver lookup, argument evaluation, rule selection and application |
 | `check/call/named.rs` | Named arguments in function and class calls |
@@ -125,7 +125,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `rules/mod.rs` | Manifest validation, project closure, aliases and proof obligations |
 | `rules/modules.rs` | Link static rules, goals and explicitly selected providers |
 | `rules/project.rs` | Source observations and projection of generated bindings |
-| `rules/source.rs` | Compile inline clauses into the same theory as provider manifests |
+| `rules/source.rs` | Compile inline and provider clauses into the same theory |
 
 ## Input and output packages in `src/`
 
@@ -141,7 +141,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `lsp/src/session/mod.rs` | Select the analysis update and coordinate publication |
 | `lsp/src/session/diagnostics.rs` | Encode reports and publish or clear project errors independently of watcher registration |
 | `lsp/src/session/watches.rs` | Translate provider dependencies into client file registrations and release obsolete registrations |
-| `analysis/src/stdlib/catalog/lookup.rs` | Expose read-only queries over private manifest tables |
+| `analysis/src/stdlib/catalog/lookup.rs` | Expose read-only queries over linked provider tables |
 | `analysis/src/stdlib/providers.rs` | Link class conventions, option vocabularies and generated members |
 | `analysis/src/stdlib/environment.rs` | Link ambient variable and expression contracts |
 | `analysis/src/ir/adapter.rs` | Validate the shared OP/PAD reader and evidence writer vocabulary |

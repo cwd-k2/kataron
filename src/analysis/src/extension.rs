@@ -347,12 +347,7 @@ pub fn import_arguments(n: Expr<'_>) -> Option<ImportArguments<'_>> {
         })
     };
     // An unimport request must never introduce new bindings.
-    if n.text().starts_with("no")
-        || matches!(
-            n.get("module"),
-            "parent" | "base" | "feature" | "warnings" | "strict" | "lib" | "mro"
-        )
-    {
+    if n.text().starts_with("no") || crate::stdlib::dispatch::DISPATCH.no_imports(n.get("module")) {
         return opaque();
     }
     let values = import_values(n);

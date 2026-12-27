@@ -5,6 +5,7 @@ use crate::syntax::literal_rules::{self, Clause};
 
 #[derive(Default)]
 struct Environment {
+    iterations: BTreeMap<&'static str, BTreeMap<&'static str, Iteration>>,
     names: BTreeMap<&'static str, Ambient>,
     forms: BTreeMap<&'static str, Arc<Form>>,
 }
@@ -22,6 +23,22 @@ pub(crate) struct Form {
     pub result: Ty,
     pub binding: Option<&'static str>,
     pub zero: Option<&'static str>,
+}
+
+pub(crate) enum Iteration {
+    Topic { outputs: bool, scalar: Ty },
+    Permutation(Vec<&'static str>),
+}
+
+pub(crate) fn iteration(n: crate::syntax::Expr<'_>) -> Option<&'static Iteration> {
+    let operators = ENVIRONMENT.iterations.get(n.kind())?;
+    let text = n.text();
+    let op = text
+        .strip_prefix("CORE::")
+        .unwrap_or(text)
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .next()?;
+    operators.get(op)
 }
 
 static ENVIRONMENT: LazyLock<Environment> =
@@ -83,6 +100,29 @@ fn link(source: &'static str) -> Result<Environment, String> {
                     }
                 }
                 declare(key, spec)?;
+            }
+            ["iteration", kind, name, args @ ..] if body.is_empty() => {
+                let op = match args {
+                    [mode @ ("outputs" | "selected"), ty] => Iteration::Topic {
+                        outputs: *mode == "outputs",
+                        scalar: value(ty)?,
+                    },
+                    ["permutation", keys @ ..]
+                        if !keys.is_empty() && keys.iter().all(|k| k.starts_with('$')) =>
+                    {
+                        Iteration::Permutation(keys.to_vec())
+                    }
+                    _ => return Err(format!("invalid iteration {name}")),
+                };
+                if env
+                    .iterations
+                    .entry(kind)
+                    .or_default()
+                    .insert(name, op)
+                    .is_some()
+                {
+                    return Err(format!("duplicate iteration {name}"));
+                }
             }
             ["expression", kinds @ ..] if !kinds.is_empty() => {
                 let (first, rest) = body.split_first().ok_or("missing expression contract")?;

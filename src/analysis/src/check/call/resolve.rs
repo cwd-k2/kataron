@@ -1,6 +1,7 @@
 //! Select a source declaration, external contract or provider model.
 //! Only an open target may fall through to Perl's default semantics.
 use super::*;
+use crate::stdlib::dispatch::DISPATCH;
 
 #[derive(Default)]
 pub(super) enum Target {
@@ -335,7 +336,7 @@ impl<'a> Check<'a> {
         // dispatch can establish that control never returns.
         if member.sig.ret == Never
             && !f.annotated
-            && !name.starts_with("SUPER::")
+            && DISPATCH.parent_method(name).is_none()
             && !plan.interface.is_some_and(api::Contract::throws)
             && (factory
                 || receiver.kind() != "bareword" && crate::extension::literal(receiver).is_none())
@@ -368,12 +369,12 @@ impl<'a> Check<'a> {
         owner: Option<&str>,
         name: &str,
     ) -> Option<index::hierarchy::Method<'a>> {
-        let class = if name.starts_with("SUPER::") {
+        let class = if DISPATCH.parent_method(name).is_some() {
             &self.pkg
         } else {
             owner?
         };
-        if name == "next::method" && !self.body.routine.is_empty() && class == self.pkg {
+        if name == DISPATCH.next && !self.body.routine.is_empty() && class == self.pkg {
             return self.hierarchy.next(&self.idx, class, &self.body.routine);
         }
         self.hierarchy.lookup(&self.idx, class, name)

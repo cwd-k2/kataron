@@ -2,6 +2,7 @@
 //! Preserve the provider's constructor inputs when a conversion is involved.
 use super::attributes::{field, literal_attr};
 use super::*;
+use crate::stdlib::dispatch::DISPATCH;
 use crate::types::Fields;
 use std::collections::BTreeSet;
 #[derive(Default)]
@@ -151,7 +152,10 @@ impl Members<'_> {
                 continue;
             };
             let binding = idx
-                .entry(crate::index::MemberKey::Named(&format!("{pkg}::new")).key())
+                .entry(
+                    crate::index::MemberKey::Named(&format!("{pkg}::{}", DISPATCH.constructor))
+                        .key(),
+                )
                 .or_insert_with(|| {
                     let mut f = objects::binding(path, 0..0);
                     f.generated = Some(Accessor::Constructor);

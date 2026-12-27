@@ -1,5 +1,6 @@
 use super::*;
 use crate::extension::literal;
+use crate::stdlib::dispatch::DISPATCH;
 
 impl Check<'_> {
     pub(in crate::check) fn named_arguments(
@@ -13,7 +14,7 @@ impl Check<'_> {
         }
         let (owner, name) = target.rsplit_once("::")?;
         self.idx.read_class(owner);
-        if name == "new" && self.hierarchy.is_role(owner) {
+        if name == DISPATCH.constructor && self.hierarchy.is_role(owner) {
             return None;
         }
         let mut signatures = self.hierarchy.members(owner).filter_map(|class| {
@@ -78,7 +79,7 @@ impl Check<'_> {
             }
         }
         let mut result = binding.sig.ret.subst(&bindings);
-        if name == "new" && binding.generated == Some(index::Accessor::Constructor) {
+        if name == DISPATCH.constructor && binding.generated == Some(index::Accessor::Constructor) {
             match &mut result {
                 Object(c) | Generic(c, _) => *c = owner.into(),
                 _ => {}

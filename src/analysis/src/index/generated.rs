@@ -2,6 +2,7 @@
 //! Private keys distinguish generated methods from ordinary Perl functions.
 use super::providers::{Names, PROVIDERS};
 use super::*;
+use crate::stdlib::dispatch::{DISPATCH, Directive};
 
 fn names(arg: Expr<'_>) -> Vec<(&str, crate::Span)> {
     if arg.kind() == "quoted_word_list" {
@@ -61,7 +62,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
         };
         if n.kind() == "use_statement" {
             let module = n.get("module");
-            if module == "constant" {
+            if DISPATCH.directive(module) == Some(Directive::Constants) {
                 if n.text().starts_with("use")
                     && let Some((name, f)) = literal_constant(path, n)
                 {
@@ -75,7 +76,7 @@ pub(super) fn collect(path: &str, root: Expr<'_>, idx: &mut Index) {
             }
             if hash {
                 insert(
-                    crate::index::MemberKey::Method(pkg, "new").key(),
+                    crate::index::MemberKey::Method(pkg, DISPATCH.constructor).key(),
                     n.span(),
                     Unknown,
                     1,

@@ -1,0 +1,11 @@
+package Kataron::Perl::Dispatch;
+
+def pragmas: Rule = rule(['no_imports', 'feature', 'warnings', 'strict', 'lib']);
+def constants: Rule = rule(['constants', 'constant']);
+def stringify: Rule = rule(['string_overload', 'overload', '""']);
+def inherit: Rule = rule(['parents', 'parent', 'base'], ['ignore', '-norequire']);
+def order: Rule = rule(['linearization', 'mro'], ['depth_first', 'dfs'], ['monotonic', 'c3']);
+def hierarchy: Rule = rule(['hierarchy', '@ISA', 'isa']);
+def constructor: Rule = rule(['constructor', 'new']);
+def superclass: Rule = rule(['super_prefix', 'SUPER::']);
+def continuation: Rule = rule(['next_method', 'next::method']);

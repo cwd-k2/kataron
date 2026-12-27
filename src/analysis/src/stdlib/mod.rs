@@ -2,6 +2,7 @@
 //! as project interfaces. No Perl interpreter, filesystem or project scope.
 pub(crate) mod api;
 pub(crate) mod catalog;
+pub(crate) mod dispatch;
 pub(crate) mod environment;
 mod json;
 pub(crate) mod layout;

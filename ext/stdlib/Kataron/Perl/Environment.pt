@@ -13,3 +13,8 @@ def input: Rule = rule(['expression', 'readline_expression'],
 def command: Rule = rule(['expression', 'command_string', 'command_heredoc_token'],
     ['result', 'command output', 'IO', 'Context<Str | Undef, Array<Str>>'], ['defined_when_zero', '$?']);
 def literal: Rule = rule(['expression', 'heredoc_token'], ['result', 'literal text', 'Pure', 'Str']);
+
+# Topic callbacks and comparison callbacks use different bindings.
+def transform: Rule = rule(['iteration', 'map_grep_expression', 'map', 'outputs', 'Int']);
+def select: Rule = rule(['iteration', 'map_grep_expression', 'grep', 'selected', 'Int']);
+def reorder: Rule = rule(['iteration', 'sort_expression', 'sort', 'permutation', '$a', '$b']);

@@ -2,13 +2,6 @@
 //! preferred MRO does not change the algorithm halfway through the walk.
 use super::Edges;
 use std::collections::{BTreeMap, BTreeSet};
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Algorithm {
-    Dfs,
-    C3,
-    Unknown,
-}
-
 pub(super) fn dfs(root: &str, edges: &Edges) -> Option<Vec<String>> {
     // Distinguish a repeated diamond ancestor from an active cycle.
     let mut seen = BTreeSet::new();
