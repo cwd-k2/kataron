@@ -6,7 +6,7 @@ pub(in crate::check) enum Shape {
     Text(String),
     Callback(BTreeMap<usize, Ty>),
     KeyList,
-    Width(index::results::Width),
+    List(index::results::ListShape),
     Words(Vec<String>),
     // A homogeneous hash can also have definitely written literal keys.
     Fields(BTreeMap<String, Ty>),
@@ -133,9 +133,9 @@ impl Check<'_> {
         let shape = if let Some(writes) = self.callback_changes(rhs) {
             Some(Shape::Callback(writes.clone()))
         } else if var.kind() == "array"
-            && let Some(width) = self.list_width(rhs)
+            && let Some(width) = self.list_shape(rhs)
         {
-            Some(Shape::Width(width))
+            Some(Shape::List(width))
         } else {
             match rhs.kind() {
                 _ if var.kind() == "array"

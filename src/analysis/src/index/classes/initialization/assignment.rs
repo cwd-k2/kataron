@@ -8,7 +8,7 @@ impl<'a> State<'a> {
         let value = ungroup(rhs);
         match value.kind() {
             "scalar" => match self.identity(value.text()) {
-                Identity::Field => Identity::Other,
+                Identity::Field(_) => Identity::Other,
                 other => other,
             },
             "refgen_expression" => value

@@ -1076,3 +1076,24 @@ fn opaque_reader_shape_is_independent_of_the_value_contract() {
         assert_eq!(end.notation() == "Int", known, "{decl} {}", end.notation());
     }
 }
+
+#[test]
+fn forwarded_list_segments_follow_source_changes_and_restore() {
+    let mut w = Workspace::default();
+    w.insert("wrapper", "sub relay { Producer::pack(@_) }".into());
+    w.insert(
+        "app",
+        "my (undef,$second)=relay('tag'); my $check: Int=$second;".into(),
+    );
+    w.insert("unrelated", "sub other {1}".into());
+    let mut s = w.snapshot();
+    for (expr, ok) in [("@a,42,@a", true), ("@a,@a,42", false), ("@a,42,@a", true)] {
+        w.insert(
+            "lib",
+            format!("package Producer; sub pack {{ my @a=@_;return ({expr}) }}"),
+        );
+        s.update(&w, "lib");
+        compare(&w, &s, &["lib", "wrapper", "app"]);
+        assert_eq!(s.reports()["app"].issues().is_empty(), ok);
+    }
+}

@@ -71,7 +71,7 @@ impl Check<'_> {
                 .filter(|s| !s.origins.is_disjoint(&ids))
             {
                 other.relation = Relation::None;
-                if matches!(other.shape.as_deref(), Some(relations::Shape::Width(_))) {
+                if matches!(other.shape.as_deref(), Some(relations::Shape::List(_))) {
                     other.shape = None;
                 }
             }

@@ -51,12 +51,19 @@ package DemoPROVIDER::List;
 use PROVIDER;
 has n => (is => 'ro', init_arg => undef);
 sub BUILD { my ($obj, $args) = @_; $obj->{n} = 42 }
-[DemoPROVIDER::Shift->new->n, DemoPROVIDER::List->new->n]
+package DemoPROVIDER::FromRole;
+use PROVIDER::Role;
+has number => (is => 'ro', init_arg => undef);
+package DemoPROVIDER::ViaLoop;
+use PROVIDER;
+with 'DemoPROVIDER::FromRole';
+sub BUILD { my ($self) = @_; for my $slot ($self->{number}) { $slot = 42 } }
+[DemoPROVIDER::Shift->new->n, DemoPROVIDER::List->new->n, DemoPROVIDER::ViaLoop->new->number]
 PERL
     $build =~ s/PROVIDER/$provider/g;
     my $values = eval $build;
     is $@, '', "$provider runs BUILD for both argument forms";
-    is_deeply $values, [42, 42], "$provider passes the instance first";
+    is_deeply $values, [42, 42, 42], "$provider passes the instance first and allows alias writes to role storage";
 
     my $override = <<'PERL';
 package DemoPROVIDER::Prices;

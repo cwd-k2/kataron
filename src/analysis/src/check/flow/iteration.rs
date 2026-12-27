@@ -98,7 +98,7 @@ impl Check<'_> {
                 || plan.nonempty()
                 || self.captured_separator(list)
                 || matches!(shape.as_deref(),Some(relations::Shape::Words(keys)) if !keys.is_empty());
-            localized = Some(key.clone());
+
             if let Some(v) = var {
                 self.define(v, None, element);
             } else {
@@ -110,7 +110,7 @@ impl Check<'_> {
                         shape: None,
                         relation: Relation::None,
                         numeric: false,
-                        origins: Default::default(),
+                        origins: BTreeSet::from([n.span().start]),
                         def: n.span(),
                         current: element,
                     },
@@ -125,6 +125,11 @@ impl Check<'_> {
             }
             slot.relation = relation;
             slot.shape = shape;
+            // The iterator has its own binding but aliases input storage.
+            // Keep branch writes until every exit has been merged.
+            let id = slot.def.start;
+            self.body.flow.callback_stores.insert(id, Never);
+            localized = Some((key, id, list, slot.current.clone()));
         }
         self.body.params.past_decision = true;
         self.body.flow.loop_exits.push((plan.site, vec![]));
@@ -171,8 +176,8 @@ impl Check<'_> {
         if let Some(step) = plan.step {
             self.expr(step);
         }
-        if let Some(key) = localized {
-            self.env.remove(&key);
+        if let Some((key, ..)) = &localized {
+            self.env.remove(key);
         }
         let parallel = self.parallel_array(n, &before);
         self.body.flow.facts.common(&facts);
@@ -201,6 +206,10 @@ impl Check<'_> {
                 exit.remove(&self.program.binding(var));
             }
             self.merge(before.clone(), self.env.clone(), exit, &Void, &Void);
+        }
+        if let Some((_, id, list, element)) = localized {
+            let writes = self.body.flow.callback_stores.remove(&id).unwrap_or(Never);
+            self.list_writes(n, &list.list(), &writes, &element);
         }
         Unknown
     }

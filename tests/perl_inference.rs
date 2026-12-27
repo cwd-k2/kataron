@@ -616,3 +616,143 @@ fn list_width_distinguishes_truth_from_definedness_and_missing_options() {
         report.issues()
     );
 }
+
+#[test]
+fn ordered_segments_preserve_each_actual_value_across_relays() {
+    let r = check(
+        r#"
+    sub combine {
+        my ($flag,@rest)=@_;
+        my @extra=$flag ? ('enabled') : ();
+        return ('start',@extra,12,@rest,'done')
+    }
+    sub pass {return combine(@_)}
+    sub relay {pass(@_)}
+    my (undef,$b,$c,$d,$e,$f)=relay(1,2,'tag');
+    my (undef,$v,$w,$x,$y)=combine(0,'item',8);
+    sub mirror {my @x=@_; return (@x,42,@x)}
+    my ($left,$middle,$right)=mirror('key');
+    sub text {my @x=@_;my @s=map {'str'} @x;return (@s,42)}
+    my ($mapped)=text(1);
+    sub values_of {my @x=@_;return @x}
+    my ($one,$two)=values_of(1,'a');
+    my $size=values_of(1,'a');
+    sub conditional {
+        my ($flag,@rest)=@_;
+        my @pair=$flag ? ('key',1) : (2,'number');
+        my @opt=defined($flag) ? ('defined',2) : ();
+        my @mapped=map { 3 } @opt;
+        return (@pair,@opt,@mapped,@rest)
+    }
+    my ($k,$n,$def,$d1,$m1,$m2,$tail)=conditional(1,'end');
+    my ($z,$txt,$zero)=conditional(0);
+    my (undef,undef,$last)=conditional(undef,4);
+    my $bad: Int=$e;
+    "#,
+    );
+    for (var, ty) in [
+        ("$b", "Str"),
+        ("$c", "Int"),
+        ("$d", "Int"),
+        ("$e", "Str"),
+        ("$f", "Str"),
+        ("$v", "Int"),
+        ("$w", "Str"),
+        ("$x", "Int"),
+        ("$y", "Str"),
+        ("$left", "Str"),
+        ("$middle", "Int"),
+        ("$right", "Str"),
+        ("$mapped", "Str"),
+        ("$one", "Int"),
+        ("$two", "Str"),
+        ("$size", "Int"),
+        ("$k", "Str"),
+        ("$n", "Int"),
+        ("$def", "Str"),
+        ("$d1", "Int"),
+        ("$m1", "Int"),
+        ("$m2", "Int"),
+        ("$tail", "Str"),
+        ("$z", "Int"),
+        ("$txt", "Str"),
+        ("$zero", "Str"),
+        ("$last", "Int"),
+    ] {
+        let value = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == var && s.declaration)
+            .unwrap();
+        assert_eq!(value.notation(), ty, "{var}");
+    }
+    assert_eq!(
+        r.issues()
+            .iter()
+            .filter(|d| d.code == "TypeMismatch")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn iterator_writes_revoke_argument_identity_and_check_element_storage() {
+    for body in [
+        r#"for (@x) { $_="bad" }"#,
+        r#"for my $item (@x) { $item="bad"; last }"#,
+        r#"$_="bad" for @x"#,
+        r#"for my $item (@x) { $item="bad" if rand() }"#,
+        r#"for (@x) { $_="bad"; return (@x,42) }"#,
+        r#"my $p=\@x;for (@$p) { $_="bad" }"#,
+    ] {
+        let r = check(&format!(
+            "sub f {{ my @x=@_;{body} return (@x,42) }} my ($result)=f(1);"
+        ));
+        let slot = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == "$result" && s.declaration)
+            .unwrap();
+        assert_ne!(slot.notation(), "Int", "{body}");
+    }
+    let r = check(r#"my @xs: Array<Int>=(1,2); for my $x (@xs) { $x='bad' }"#);
+    assert!(
+        r.issues().iter().any(|d| d.code == "TypeMismatch"),
+        "{:?}",
+        r.issues()
+    );
+}
+
+#[test]
+fn unresolved_spreads_and_non_identity_relays_do_not_supply_exact_positions() {
+    for expr in ["f(missing())", "f(@ARGV)", "shuffle(1)"] {
+        let r = check(&format!(
+            "sub f {{my @x=@_;return (@x,42)}} sub shuffle {{shift; f(@_)}} my ($x,$y)={expr};"
+        ));
+        assert!(
+            !r.symbols()
+                .iter()
+                .any(|s| s.declaration && s.name == "$y" && s.notation() == "Int"),
+            "{expr}"
+        );
+    }
+}
+
+#[test]
+fn writes_invalidate_the_selected_branch_values() {
+    for change in [
+        r"$x[0]=3",
+        r"my $ptr=\@x; $ptr->[0]=3",
+        r"for (@x) { $_=3 }",
+    ] {
+        let r = check(&format!(
+            "sub f {{my ($flag,@rest)=@_; my @x=$flag ? ('a',1) : (); {change}; return (@x,@rest)}} my ($result)=f(1,'tag');"
+        ));
+        let result = r
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == "$result")
+            .unwrap();
+        assert_ne!(result.notation(), "Str", "{change}");
+    }
+}

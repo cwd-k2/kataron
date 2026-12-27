@@ -909,6 +909,21 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         ("package Pricing; our $VERSION='1.002_003';", "Int", "3"),
         ("package Pricing v1.3.0;", "Str", "4"),
         (
+            "package Pricing; use version; our $VERSION=qv('1.2');",
+            "Int",
+            "3",
+        ),
+        (
+            "package Pricing; use version 0.77 qw(declare); our $VERSION=declare('1.3');",
+            "Str",
+            "4",
+        ),
+        (
+            "package Pricing; use version 'qv'; our $VERSION=qv(q{1.2});",
+            "Int",
+            "3",
+        ),
+        (
             "package Pricing; use version; our $VERSION=version::qv('1.2');",
             "Int",
             "3",
@@ -988,6 +1003,14 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         "our $VERSION=version::new('1.002');",
         "our $VERSION=version::qv(compute());",
         "our $VERSION=qv('1.2');",
+        "use version (); our $VERSION=qv('1.2');",
+        "use version; our $VERSION=declare('1.2');",
+        "use version qw(declare); our $VERSION=qv('1.2');",
+        "use version; our $VERSION=qv('1.2'); sub qv { '1.003' }",
+        "use version; use Other qw(qv); our $VERSION=qv('1.2');",
+        "use version; our $VERSION=qv(compute());",
+        "package Other; use version; package Pricing; our $VERSION=qv('1.2');",
+        "our $VERSION=qv('1.2'); use version;",
         "our $VERSION=q{1.2} . '0';",
     ] {
         std::fs::write(&module, format!("package Pricing; {decl}")).unwrap();

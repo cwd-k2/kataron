@@ -626,6 +626,10 @@ fn construction_tracks_aliases_and_returns() {
     };
     for body in [
         "my $s=$self; $s->{n}=1",
+        "for my $slot ($self->{n}) { $slot=1 }",
+        "for ($self->{n}) { $_=1 }",
+        "$_=1 for $self->{n}",
+        "$self->{n}=1; for my $slot ($self->{n}) {my $slot=0}",
         "if (rand()) {$self->{n}=2; return} $self->{n}=1",
         "die 'x' if rand(); $self->{n}=1",
         "my $s=$self; $self=$args; $s->{n}=2",
@@ -640,6 +644,10 @@ fn construction_tracks_aliases_and_returns() {
     }
     for body in [
         "return if rand(); $self->{n}=1",
+        "for my $slot ($self->{n}) { next if rand(); $slot=1 }",
+        "for my $slot ($self->{n}) { my $slot=1 }",
+        "$self->{n}=1; for ($self->{n}) {undef $_}",
+        "for my $slot ($self->{n}) { return if rand(); $slot=1 }",
         "{ $self=$args; my $self=1 } $self->{n}=1",
         "while(rand()) {return} $self->{n}=1",
         "my $s=$self; $s=$args if rand(); $s->{n}=1",
@@ -652,6 +660,10 @@ fn construction_tracks_aliases_and_returns() {
         has_issue(&build(body), "UninitializedField");
     }
     has_issue(&build("my $s=$self; $s->{n}='bad'"), "TypeMismatch");
+    has_issue(
+        &build("for my $slot ($self->{n}) { $slot='bad' }"),
+        "TypeMismatch",
+    );
 }
 
 #[test]
@@ -808,6 +820,7 @@ fn role_construction_requires_the_consumer_to_supply_methods() {
 fn construction_intersects_only_reachable_loop_exits() {
     let native = |body: &str| format!("class Meter; field $n: Int :reader; ADJUST {{ {body} }}");
     for body in [
+        "for my $slot ($n) { $slot=1 }",
         "do { $n=1 } while 0",
         "while (1) {$n=1; last}",
         "for (;;) { if (rand()) {die 'no'} $n=1; last }",
@@ -828,6 +841,8 @@ fn construction_intersects_only_reachable_loop_exits() {
         );
     }
     for body in [
+        "for my $slot ($n) { next; $slot=1 }",
+        "$n=1; for my $slot ($n) { undef $slot }",
         "{ last; $n=1 }",
         "do { undef $n } until 1",
         "while (rand()) { $n=1; last }",
@@ -840,6 +855,7 @@ fn construction_intersects_only_reachable_loop_exits() {
     ] {
         has_issue(&native(body), "UninitializedField");
     }
+    has_issue(&native("for my $slot ($n) { $slot='bad' }"), "TypeMismatch");
     has_issue(
         &native("for (1) {next} continue {$n='bad'}"),
         "TypeMismatch",

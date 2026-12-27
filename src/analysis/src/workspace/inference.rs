@@ -46,7 +46,12 @@ impl Batch<'_> {
                         value.sig.ret = crate::types::Ty::Unknown;
                     }
                     if prev != Some(&value) {
-                        next.insert(path.clone());
+                        // The report already describes the published result.
+                        // Only changed binding inputs need another producer
+                        // pass. Self calls are ordinary tracked reads.
+                        if prev.is_none_or(|old| value.changes_body_input(old)) {
+                            next.insert(path.clone());
+                        }
                         next.extend(
                             graph
                                 .readers(&name)

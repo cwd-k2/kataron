@@ -1,0 +1,3 @@
+package Ticket;
+
+sub label($project: Str, $id: Int): Str;

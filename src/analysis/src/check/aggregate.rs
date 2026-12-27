@@ -180,6 +180,18 @@ impl Check<'_> {
         }
         t
     }
+    pub(super) fn receiver_layout(&self, container: &Ty) -> Option<Ty> {
+        if container.class_name() != Some(self.pkg.as_str()) {
+            return None;
+        }
+        self.layouts
+            .hash_layout(&self.pkg)?
+            .specialize(match container {
+                Generic(_, args) => args,
+                _ => &[],
+            })
+    }
+
     fn slot_type(&mut self, n: Expr<'_>, write: bool, probe: bool) -> Ty {
         let Some(base) = n.first() else {
             return Unknown;
@@ -227,13 +239,7 @@ impl Check<'_> {
         } else {
             self.scalar(base)
         };
-        if container.class_name() == Some(self.pkg.as_str())
-            && let Some(layout) = self.layouts.hash_layout(&self.pkg)
-            && let Some(fields) = layout.specialize(match &container {
-                Generic(_, args) => args,
-                _ => &[],
-            })
-        {
+        if let Some(fields) = self.receiver_layout(&container) {
             container = fields;
         }
         if (flexible || base.kind() == "array_element_expression" && !self.env.contains_key(&root))

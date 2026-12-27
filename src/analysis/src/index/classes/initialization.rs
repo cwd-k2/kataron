@@ -18,7 +18,7 @@ struct State<'a> {
 enum Identity<'a> {
     SlotRef(&'a str),
     Receiver,
-    Field,
+    Field(&'a str),
     Other,
     Maybe,
 }
@@ -58,9 +58,10 @@ impl<'a> State<'a> {
     }
     fn slot(&self, lhs: Expr<'a>) -> Option<&'a str> {
         match lhs.kind() {
-            "scalar" if self.identity(lhs.text()) == Identity::Field => {
-                lhs.text().strip_prefix('$')
-            }
+            "scalar" => match self.identity(lhs.text()) {
+                Identity::Field(key) => Some(key),
+                _ => None,
+            },
             "hash_element_expression"
                 if lhs.first()?.kind() == "scalar"
                     && self.identity(lhs.first()?.text()) == Identity::Receiver =>
@@ -235,7 +236,9 @@ pub(super) fn analyze<'a>(
                 continue;
             }
             for &name in scope.iter() {
-                input.bind(name, Identity::Field);
+                if let Some(key) = name.strip_prefix('$') {
+                    input.bind(name, Identity::Field(key));
+                }
             }
             stmt.child("block")
         } else if let Some(hook) = hooks.get(&stmt.id()) {

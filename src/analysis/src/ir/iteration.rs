@@ -49,9 +49,8 @@ impl<'a> Iteration<'a> {
     pub fn nonempty(&self) -> bool {
         self.list.is_some_and(|list| {
             list.list().iter().any(|item| match item.kind() {
-                "number" | "string_literal" | "undef_expression" => true,
                 "quoted_word_list" => !item.get("content").trim().is_empty(),
-                _ => false,
+                _ => super::single_value(*item, |_| false),
             })
         })
     }

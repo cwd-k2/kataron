@@ -100,14 +100,24 @@ impl Check<'_> {
                 self.body.flow.record_store(slot.def.start, value);
             }
         }
-        if writes == Never {
-            return (elem, result);
-        }
-        self.observe(block, "aliased list write", &Effects::label("State"));
-        for input in inputs {
-            self.apply_topic_write(*input, &writes, &elem);
-        }
+        self.list_writes(block, inputs, &writes, &elem);
         (elem.join(writes), result)
+    }
+
+    pub(super) fn list_writes(
+        &mut self,
+        site: Expr<'_>,
+        inputs: &[Expr<'_>],
+        writes: &Ty,
+        elem: &Ty,
+    ) {
+        if *writes == Never || *elem == Never {
+            return;
+        }
+        self.observe(site, "aliased list write", &Effects::label("State"));
+        for &input in inputs {
+            self.apply_topic_write(input, writes, elem);
+        }
     }
 
     fn apply_topic_write(&mut self, input: Expr<'_>, written: &Ty, prior: &Ty) {
@@ -162,7 +172,11 @@ impl Check<'_> {
                 // or the receiver a second time to recover its input type.
                 if let Some(base) = input.first() {
                     let key = self.element_binding(input, base);
-                    if let Some(bound) = self.binding_bound(&key).cloned() {
+                    let layout = self
+                        .env
+                        .get(&key)
+                        .and_then(|slot| self.receiver_layout(&slot.current));
+                    if let Some(bound) = layout.or_else(|| self.binding_bound(&key).cloned()) {
                         let index = input
                             .field("key")
                             .or_else(|| input.field("index"))

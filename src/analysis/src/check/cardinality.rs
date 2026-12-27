@@ -1,8 +1,8 @@
-//! Preserve an input-dependent list segment without changing the meaning
+//! Preserve input-dependent list segments without changing the meaning
 //! of Array (a reference) or executing a producer a second time.
 use super::*;
 use crate::{
-    index::results::{Input, ListResult, Width},
+    index::results::{Arm, Input, ListResult, ListShape, Segment},
     ir::ungroup,
 };
 
@@ -22,7 +22,7 @@ impl Check<'_> {
         .then_some(start)
     }
 
-    pub(super) fn list_width(&self, rhs: Expr<'_>) -> Option<Width> {
+    pub(super) fn list_shape(&self, rhs: Expr<'_>) -> Option<ListShape> {
         let mut source = ungroup(rhs);
         while source.kind() == "map_grep_expression" {
             if !self.single(lists::map_result(source)?) {
@@ -30,8 +30,20 @@ impl Check<'_> {
             }
             source = ungroup(source.field("list")?);
         }
+        let mut shape = self.source_shape(source)?;
+        if source.id() != ungroup(rhs).id()
+            && let ListShape::Choice { yes, no, .. } = &mut shape
+        {
+            // map has one result per input, but can change each value.
+            *yes = Arm::Count(yes.len());
+            *no = Arm::Count(no.len());
+        }
+        Some(shape)
+    }
+
+    fn source_shape(&self, source: Expr<'_>) -> Option<ListShape> {
         if source.kind() == "conditional_expression" {
-            return self.conditional_width(source);
+            return self.conditional_shape(source);
         }
         if !matches!(source.kind(), "array" | "array_deref_expression") {
             return None;
@@ -40,10 +52,10 @@ impl Check<'_> {
         if base.id() == source.id() {
             let key = self.program.binding(source);
             if let Some(start) = self.original_tail(&key) {
-                return Some(Width::Remaining(start));
+                return Some(ListShape::Remaining(start));
             }
             let slot = self.env.get(&key)?;
-            if let Some(relations::Shape::Width(w)) = slot.shape.as_deref() {
+            if let Some(relations::Shape::List(w)) = slot.shape.as_deref() {
                 return Some(w.clone());
             }
             return None;
@@ -56,7 +68,7 @@ impl Check<'_> {
         if or_empty {
             value = ungroup(value.field("left")?);
         }
-        Some(Width::Array {
+        Some(ListShape::Array {
             input: self.width_input(value)?,
             or_empty,
         })
@@ -80,7 +92,7 @@ impl Check<'_> {
         self.input_position(value).map(Input::Positional)
     }
 
-    fn conditional_width(&self, node: Expr<'_>) -> Option<Width> {
+    fn conditional_shape(&self, node: Expr<'_>) -> Option<ListShape> {
         let branch = self.program.instruction(node);
         let [test, left, right] = branch.inputs.as_slice() else {
             return None;
@@ -91,57 +103,74 @@ impl Check<'_> {
             (Op::Builtin("defined"), [value]) => (ungroup(*value), true),
             _ => (condition, false),
         };
-        let count = |arm: Expr<'_>| {
+        let arm_shape = |arm: Expr<'_>| {
             if arm.kind() == "stub_expression" && arm.text() == "()" {
-                return Some(0);
+                return Some(Arm::Count(0));
             }
             let items = arm.list();
-            items.iter().all(|n| self.single(*n)).then_some(items.len())
+            if !items.iter().all(|n| self.single(*n)) {
+                return None;
+            }
+            // sequence_value recorded the two arms before the branch join.
+            if items.len() <= index::infer::LIST_PREFIX
+                && let Some(slots) = items
+                    .iter()
+                    .map(|v| self.array_items.get(&v.id()))
+                    .collect::<Option<Vec<_>>>()
+                && Ty::tuple_fits(slots.iter().copied())
+            {
+                return Some(Arm::Values(slots.into_iter().cloned().collect()));
+            }
+            Some(Arm::Count(items.len()))
         };
-        Some(Width::Choice {
+        Some(ListShape::Choice {
             input: self.width_input(input)?,
             defined,
-            yes: count(*left)?,
-            no: count(*right)?,
+            yes: arm_shape(*left)?,
+            no: arm_shape(*right)?,
         })
     }
 
-    pub(super) fn list_result(&self, expr: Expr<'_>, ty: &Ty) -> Option<Box<ListResult>> {
-        if !matches!(ty,Context(_,many) if matches!(many.as_ref(),Array(_))) {
+    pub(super) fn list_result(&self, expr: Expr<'_>, ty: &Ty) -> Option<ListResult> {
+        if !self.body.flow.loop_exits.is_empty() || !self.body.flow.callback_stores.is_empty() {
             return None;
         }
-        let nodes = expr.list();
-        if nodes.len() < 2 || nodes.len() > index::infer::LIST_PREFIX {
+        let Context(_, many) = ty else { return None };
+        let Array(bound) = many.as_ref() else {
             return None;
-        }
-        let mut before = Vec::new();
-        let mut after = Vec::new();
-        let mut segment = None;
-        for node in nodes {
-            let item = self.array_items.get(&node.id())?.clone();
-            if self.single(node) {
-                if segment.is_none() {
-                    before.push(item)
-                } else {
-                    after.push(item)
-                }
-            } else if segment.is_none() {
-                segment = Some((self.list_width(node)?, item));
-            } else {
-                return None;
-            }
-        }
-        let (width, element) = segment?;
-        let result = ListResult {
-            before,
-            width,
-            element,
-            after,
         };
-        if !Ty::tuple_fits(result.items(1)) {
+        let nodes = expr.list();
+        if nodes.is_empty() || nodes.len() > index::infer::LIST_PREFIX {
             return None;
         }
-        Some(Box::new(result))
+        let single = nodes.len() == 1;
+        let mut parts = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            let item = if single {
+                bound.as_ref()
+            } else {
+                self.array_items.get(&node.id())?
+            };
+            parts.push(if self.single(node) {
+                Segment::Value(item.clone())
+            } else if node.kind() == "array"
+                && aggregate_base(node).id() == node.id()
+                && let Some(start) = self.original_tail(&self.program.binding(node))
+            {
+                Segment::Tail(start)
+            } else {
+                Segment::Spread(self.list_shape(node)?, item.clone())
+            });
+        }
+        if parts.iter().all(|s| matches!(s, Segment::Value(_)))
+            || !Ty::tuple_fits(parts.iter().filter_map(|s| match s {
+                Segment::Value(t) | Segment::Spread(_, t) => Some(t),
+                Segment::Tail(_) => None,
+            }))
+        {
+            return None;
+        }
+        Some(ListResult(parts.into()))
     }
 
     pub(super) fn instantiate_list(
@@ -157,9 +186,45 @@ impl Check<'_> {
         }) {
             return None;
         }
-        let count = match &list.width {
-            Width::Remaining(i) => args.len().saturating_sub(*i),
-            Width::Choice {
+        // Bound the entire expansion before cloning any element types.
+        // A tail can occur more than once in the same list.
+        const LIMIT: usize = 256;
+        let mut items = Vec::new();
+        for part in list.0.iter() {
+            let remaining = LIMIT - items.len();
+            match part {
+                Segment::Value(t) if remaining > 0 => items.push(t),
+                Segment::Value(_) => return None,
+                Segment::Tail(i) => {
+                    let tail = args.get(*i..).unwrap_or_default();
+                    if tail.len() > remaining {
+                        return None;
+                    }
+                    items.extend(tail.iter().map(|(_, t)| t));
+                }
+                Segment::Spread(width, t) => {
+                    let arm = self.select_arm(width, args)?;
+                    if arm.len() > remaining {
+                        return None;
+                    }
+                    match arm {
+                        Arm::Count(count) => items.extend(std::iter::repeat_n(t, count)),
+                        Arm::Values(xs) => items.extend(xs.iter()),
+                    }
+                }
+            }
+        }
+        Ty::tuple_fits(items.iter().copied()).then(|| Tuple(items.into_iter().cloned().collect()))
+    }
+
+    fn select_arm<'a>(
+        &self,
+        width: &'a ListShape,
+        args: &[(Expr<'_>, Ty)],
+    ) -> Option<Arm<&'a [Ty]>> {
+        let count = match width {
+            ListShape::Remaining(i) => args.len().saturating_sub(*i),
+            ListShape::Choice {
                 input,
                 defined,
                 yes,
@@ -184,9 +249,12 @@ impl Check<'_> {
                         *defined || !matches!(text, "" | "0")
                     }
                 };
-                if flag { *yes } else { *no }
+                match if flag { yes } else { no } {
+                    Arm::Count(n) => *n,
+                    Arm::Values(xs) => return Some(Arm::Values(xs)),
+                }
             }
-            Width::Array { input, or_empty } => match input.actual(args)? {
+            ListShape::Array { input, or_empty } => match input.actual(args)? {
                 None if *or_empty => 0,
                 Some(site) if *or_empty && site.kind() == "undef_expression" => 0,
                 Some(site) if site.kind() == "anonymous_array_expression" => {
@@ -199,10 +267,7 @@ impl Check<'_> {
                 _ => return None,
             },
         };
-        if count > 256 || !Ty::tuple_fits(list.items(count)) {
-            return None;
-        }
-        Some(Tuple(list.items(count).cloned().collect()))
+        Some(Arm::Count(count))
     }
 }
 

@@ -237,3 +237,61 @@ fn prove_plugin_checks_without_a_baseline_and_detects_new_caller_errors() {
     p.write(file, module);
     p.check(&["--strict-path", file, "--baseline", "before.json"], 0);
 }
+
+#[test]
+fn first_example_keeps_plain_perl_running_when_a_contract_is_added_or_removed() {
+    let project = Project::new("first");
+    let client = include_str!("../example/first/show.pl");
+    let contract = include_str!("../example/first/lib/Ticket.pt");
+    project.write(
+        "lib/Ticket.pm",
+        include_str!("../example/first/lib/Ticket.pm"),
+    );
+    let run = |expected: &[u8]| {
+        let output = Command::new("perl")
+            .current_dir(&project.0)
+            .args(["-Ilib", "show.pl"])
+            .env_remove("PERL5OPT")
+            .env_remove("PERL5LIB")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, expected);
+    };
+    let args = ["--root", ".", "--types", "--strict"];
+    project.write("show.pl", client);
+    run(b"job-42\n");
+    let plain = project.check(&args, 0);
+    assert!(
+        plain["types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["name"] == "label" && s["type"].as_str().unwrap().contains("Unchecked"))
+    );
+    project.write("lib/Ticket.pt", contract);
+    run(b"job-42\n");
+    let typed = project.check(&args, 0);
+    assert_eq!(typed["files"], 3);
+    assert!(
+        typed["types"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| !s["type"].as_str().unwrap().contains("Unchecked"))
+    );
+    project.write("show.pl", &client.replace("42", "'oops'"));
+    let broken = project.check(&args, 1);
+    assert_eq!(broken["diagnostics"][0]["code"], "TypeMismatch");
+    assert!(
+        broken["diagnostics"][0]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("show.pl")
+    );
+    run(b"job-oops\n");
+    project.write("show.pl", client);
+    assert_eq!(project.check(&args, 0), typed);
+    fs::remove_file(project.0.join("lib/Ticket.pt")).unwrap();
+    assert_eq!(project.check(&args, 0), plain);
+}

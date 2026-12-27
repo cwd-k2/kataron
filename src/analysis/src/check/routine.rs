@@ -3,6 +3,20 @@
 use super::*;
 use crate::index::Function;
 
+impl Function {
+    /// Inferred arguments are used to bind the next pass. Result metadata
+    /// is output only, except for widening and receiver classification.
+    pub(crate) fn changes_body_input(&self, old: &Self) -> bool {
+        self.sig.args != old.sig.args
+            || self.minimum != old.minimum
+            || self.variadic != old.variadic
+            || self.demands.forwards_contract != old.demands.forwards_contract
+            || self.widened != old.widened
+            || matches!(self.sig.ret, Object(_) | Generic(..))
+                != matches!(old.sig.ret, Object(_) | Generic(..))
+    }
+}
+
 impl Check<'_> {
     pub(super) fn routine(
         &mut self,
@@ -33,9 +47,19 @@ impl Check<'_> {
         }
 
         let params = index::params(n);
-        if !f.annotated && n.child("signature").is_none() {
-            self.forward_inputs(block, f);
-        }
+        // Only an entire body forwarding untouched @_ preserves input
+        // coordinates. Never append or recursively embed a second summary.
+        let relay = if !f.annotated && n.child("signature").is_none() {
+            let target = self
+                .program
+                .forwarding_call(block)
+                .and_then(|name| self.lookup(name))
+                .filter(|t| t.def != f.def);
+            self.forward_inputs(target, f);
+            target
+        } else {
+            None
+        };
         self.bind_parameters(n, name, f, &params);
         // A partial signature still has open inputs. Keep the provenance
         // and call requirements of those slots when others are annotated.
@@ -74,7 +98,20 @@ impl Check<'_> {
             && matches!(f.sig.ret, Context(..))
             && !self.body.result.has_scalar_exit()
         {
-            f.result_source = self.body.result.list.take().map(index::ResultSource::List);
+            f.result_source = self
+                .body
+                .result
+                .list
+                .take()
+                .map(index::ResultSource::List)
+                .or_else(|| {
+                    relay
+                        .filter(|t| t.sig.ret == f.sig.ret)?
+                        .result_source
+                        .as_ref()
+                        .filter(|s| matches!(s, index::ResultSource::List(_)))
+                        .cloned()
+                });
         } else if infer_result
             && !f.annotated
             && !self.body.recursive
@@ -111,20 +148,16 @@ impl Check<'_> {
 
     // A single direct call with the untouched @_ has exactly the callee's
     // input obligations. Keep its effects, return and evidence independent.
-    fn forward_inputs(&mut self, block: Expr<'_>, f: &mut Function) {
+    fn forward_inputs(&mut self, target: Option<&Function>, f: &mut Function) {
         if f.demands.forwards_contract {
             f.sig.args.clear();
             f.variadic = true;
             f.minimum = 0;
         }
-        let Some(name) = self.program.forwarding_call(block) else {
-            return;
-        };
-        let Some(target) = self.lookup(name) else {
+        let Some(target) = target else {
             return;
         };
         if (!target.annotated && !target.demands.forwards_contract)
-            || target.def == f.def
             || target.variadic
             || target.minimum != target.sig.args.len()
             || target.sig.args.is_empty()

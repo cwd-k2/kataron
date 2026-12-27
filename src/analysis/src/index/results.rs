@@ -3,7 +3,7 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ResultSource {
     Path(Projection),
-    List(Box<ListResult>),
+    List(ListResult),
     NamedFields,
     DefinedIf(usize),
 }
@@ -110,7 +110,7 @@ impl Demand {
     }
 }
 
-/// Width in coordinates of the original call. Empty fallback is distinct
+/// Input in coordinates of the original call. Empty fallback is distinct
 /// from a missing required array. A named tail starts after the invocant
 /// and any other positional arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,7 +128,22 @@ impl Input {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Width {
+pub(crate) enum Arm<T = std::sync::Arc<[crate::types::Ty]>> {
+    Count(usize),
+    Values(T),
+}
+
+impl<T: AsRef<[crate::types::Ty]>> Arm<T> {
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::Count(n) => *n,
+            Self::Values(xs) => xs.as_ref().len(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ListShape {
     Remaining(usize),
     Array {
         input: Input,
@@ -137,49 +152,59 @@ pub(crate) enum Width {
     Choice {
         input: Input,
         defined: bool,
-        yes: usize,
-        no: usize,
+        yes: Arm,
+        no: Arm,
     },
 }
 
+/// Length and value provenance are independent. A map can preserve
+/// the input length while changing every element.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ListResult {
-    pub before: Vec<crate::types::Ty>,
-    pub width: Width,
-    pub element: crate::types::Ty,
-    pub after: Vec<crate::types::Ty>,
+pub(crate) enum Segment {
+    Value(crate::types::Ty),
+    Tail(usize),
+    Spread(ListShape, crate::types::Ty),
 }
 
-impl ListResult {
-    pub(crate) fn items(&self, n: usize) -> impl Iterator<Item = &crate::types::Ty> {
-        self.before
-            .iter()
-            .chain(std::iter::repeat_n(&self.element, n))
-            .chain(&self.after)
-    }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ListResult(pub std::sync::Arc<[Segment]>);
+
+impl ListShape {
     fn label(&self) -> String {
-        let width = match &self.width {
-            Width::Remaining(start) => format!("args from {}", start + 1),
-            Width::Array { input, or_empty } => format!(
+        match self {
+            ListShape::Remaining(start) => format!("args from {}", start + 1),
+            ListShape::Array { input, or_empty } => format!(
                 "length of {}{}",
                 input.label(),
                 if *or_empty { " or zero" } else { "" }
             ),
-            Width::Choice {
+            ListShape::Choice {
                 input,
                 defined,
                 yes,
                 no,
             } => format!(
-                "({} {} ? {yes} : {no})",
+                "({} {} ? {} : {})",
                 if *defined { "defined" } else { "truth of" },
-                input.label()
+                input.label(),
+                yes.len(),
+                no.len()
             ),
-        };
-        format!(
-            "list width {} + {width} + {}",
-            self.before.len(),
-            self.after.len()
-        )
+        }
+    }
+}
+
+impl ListResult {
+    fn label(&self) -> String {
+        let parts = self
+            .0
+            .iter()
+            .map(|part| match part {
+                Segment::Value(_) => "1".into(),
+                Segment::Tail(i) => format!("values from arg {}", i + 1),
+                Segment::Spread(width, _) => width.label(),
+            })
+            .collect::<Vec<_>>();
+        format!("list width {}", parts.join(" + "))
     }
 }

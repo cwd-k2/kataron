@@ -1,16 +1,60 @@
 //! Extract the installed distribution version from inert source.
 pub(super) use kataron::syntax::PerlVersion as Version;
-use kataron::{Document, source::quoted_literal, syntax::Expr};
+use kataron::{
+    Document,
+    source::{import_arguments, quoted_literal},
+    syntax::Expr,
+};
 use std::{
     fs,
     io::{self, Read},
     path::Path,
 };
 
+// Resolve only the two short names exported by version. Package symbols
+// can be declared later in the file, so check the entire module for
+// competing definitions. Do this extra walk only for a short call.
+fn imported_constructor(doc: &Document, package: &str, call: Expr<'_>) -> bool {
+    let name = call.get("function");
+    if !matches!(name, "qv" | "declare") {
+        return false;
+    }
+    let qualified = format!("{package}::{name}");
+    let mut imported = false;
+    for (pkg, item) in doc.root().module_items() {
+        if item.kind() == "subroutine_declaration_statement"
+            && (item.get("name") == qualified || pkg == package && item.get("name") == name)
+        {
+            return false;
+        }
+        if pkg != package || item.kind() != "use_statement" {
+            continue;
+        }
+        let version = item.get("module") == "version";
+        let requested = match import_arguments(item) {
+            None => version && name == "qv",
+            Some(args) => {
+                let selected = args.names.iter().any(|(word, _)| *word == name);
+                if args.replaceable.is_none() && (selected || version) {
+                    return false;
+                }
+                selected
+            }
+        };
+        if requested {
+            if !version || item.span().start >= call.span().start {
+                return false;
+            }
+            imported = true;
+        }
+    }
+    imported
+}
+
 // A decimal string and a dotted string can denote different versions.
 // Only the standard single-string constructors have a known interpretation.
 // Numeric constructor arguments may lose trailing zeros before dispatch.
-fn expression(n: Expr<'_>) -> Option<String> {
+fn expression(doc: &Document, pkg: &str, n: Expr<'_>) -> Option<String> {
     let dotted = match n.kind() {
         "version" | "number" => return Some(n.text().to_owned()),
         "method_call_expression" if n.get("invocant") == "version" => match n.get("method") {
@@ -19,7 +63,8 @@ fn expression(n: Expr<'_>) -> Option<String> {
             _ => return None,
         },
         "function_call_expression"
-            if matches!(n.get("function"), "version::qv" | "version::declare") =>
+            if matches!(n.get("function"), "version::qv" | "version::declare")
+                || imported_constructor(doc, pkg, n) =>
         {
             true
         }
@@ -41,6 +86,7 @@ fn expression(n: Expr<'_>) -> Option<String> {
 }
 
 struct Reader<'a> {
+    doc: &'a Document,
     module: &'a str,
     qualified: String,
     value: Option<String>,
@@ -107,7 +153,7 @@ impl Reader<'_> {
                 if Some(n.id()) != direct || n.get("operator") != "=" || !single {
                     return None;
                 }
-                self.record(expression(n.field("right")?)?)?;
+                self.record(expression(self.doc, pkg, n.field("right")?)?)?;
             }
             pending.extend(n.children());
         }
@@ -117,6 +163,7 @@ impl Reader<'_> {
 
 fn extract(doc: &Document, module: &str) -> Option<String> {
     let mut reader = Reader {
+        doc,
         module,
         qualified: format!("${module}::VERSION"),
         value: None,

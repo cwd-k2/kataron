@@ -8,7 +8,7 @@ pub(super) struct Results {
     pub(super) numeric: NumericUse,
     pub(super) contextual: bool,
     pub(super) expected: Option<Ty>,
-    pub(super) list: Option<Box<index::results::ListResult>>,
+    pub(super) list: Option<index::results::ListResult>,
     pub(super) path: Option<index::Projection>,
     pub(super) class: Option<index::Instance>,
 }
@@ -19,7 +19,7 @@ impl Results {
         &mut self,
         ty: &Ty,
         path: Option<index::Projection>,
-        list: Option<Box<index::results::ListResult>>,
+        list: Option<index::results::ListResult>,
         class: Option<index::Instance>,
         numeric: NumericUse,
     ) {

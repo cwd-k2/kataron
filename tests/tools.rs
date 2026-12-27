@@ -1464,6 +1464,9 @@ fn watched_providers_follow_misses_precedence_and_recreation() {
         (147, "version::qv(q[1.2])", "Int"),
         (148, "version::parse('1.002')", "Unchecked"),
         (149, "version->qv(q{1.2})", "Int"),
+        (150, "qv('1.2')", "Int"),
+        (151, "declare('1.2')", "Unchecked"),
+        (152, "qv('1.2')", "Int"),
     ] {
         fs::write(
             &module,

@@ -37,10 +37,14 @@ impl<'a> Flow<'a> {
         }
         if let Some(list) = plan.list {
             // Foreach aliases list elements and localizes the loop variable.
-            s.invalidate(list);
-            if let Some(var) = plan.variable {
-                s.bind(var.text(), Identity::Other);
-            }
+            let iterator = plan.variable.map_or("$_", Expr::text);
+            let binding = if let Some(key) = s.slot(crate::ir::ungroup(list)) {
+                Identity::Field(key)
+            } else {
+                s.invalidate(list);
+                Identity::Other
+            };
+            s.bind(iterator, binding);
         }
         let before_test = s.clone();
         if !plan.post_test
