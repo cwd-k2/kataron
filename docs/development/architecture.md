@@ -194,6 +194,7 @@ Paths in each table are relative to the indicated directory.
 | `check/flow/` | Scope, branch refinements, joins, return count and reachability |
 | `check/flow/mutation.rs` | Invalidate scalar evidence, distinguish rebinding from mutation and publish writes to captured slots |
 | `check/flow/backedge.rs` | Preview resizing loops and widen changing element types at loop entry |
+| `ir/iteration.rs` and `index/classes/initialization/loops.rs` | Share lexical loop structure and separate normal, next, redo and last paths for construction |
 | `check/flow/caught.rs` | Give eval blocks and sort comparators independent returns while sharing lexical storage |
 | `check/flow/length.rs` and `check/flow/reference.rs` | Refine array bounds, string lengths and reference kinds on conditional paths |
 | `check/flow/relations.rs` and `check/flow/order.rs` | Track lexical dependencies and path-specific comparisons |

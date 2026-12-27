@@ -49,6 +49,10 @@ impl Check<'_> {
     }
     pub(super) fn block(&mut self, n: Expr<'_>, tail: bool) -> Ty {
         let saved = self.env.clone();
+        let bare = n.kind() == "block_statement";
+        if bare {
+            self.body.flow.loop_exits.push((n.id(), vec![]));
+        }
         let block = self.program.instruction(n);
         let stmts = &block.inputs;
         let mut entries = None;
@@ -90,6 +94,12 @@ impl Check<'_> {
         }
         if tail && stmts.is_empty() {
             self.check_result(None, n, &Undef, false)
+        }
+        if bare {
+            for exit in self.body.flow.loop_exits.pop().unwrap().1 {
+                self.merge(saved.clone(), self.env.clone(), exit, &ty, &Void);
+                ty = ty.join(Undef);
+            }
         }
         self.restore_locals(saved);
         ty

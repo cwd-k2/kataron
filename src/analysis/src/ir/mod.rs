@@ -2,6 +2,8 @@
 //! The source frontend keeps exact sites for diagnostics and rule providers.
 //! The Perl frontend uses indices in a postorder stream until linking.
 mod arguments;
+mod iteration;
+pub(crate) use iteration::Iteration;
 mod perl;
 pub(crate) use arguments::{ParameterSetup, is_arguments};
 mod source;

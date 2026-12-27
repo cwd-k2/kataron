@@ -51,7 +51,7 @@ pub(super) struct ControlFlow {
     pub(super) stores: BTreeSet<usize>,
     pub(super) writes: BTreeSet<usize>,
     pub(super) facts: order::Facts,
-    pub(super) loop_exits: Vec<Vec<Env>>,
+    pub(super) loop_exits: Vec<(usize, Vec<Env>)>,
 }
 
 #[derive(Default, Clone)]

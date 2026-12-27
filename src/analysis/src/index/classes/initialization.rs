@@ -1,5 +1,6 @@
 //! Must analysis of normal construction exits. Types belong to the expression
 //! checker. Presence and receiver identity are independent data-flow facts.
+mod loops;
 use super::*;
 use crate::ir::Op;
 use std::collections::BTreeSet;
@@ -103,11 +104,32 @@ fn merge<'a>(a: Option<State<'a>>, b: Option<State<'a>>) -> Option<State<'a>> {
 struct Flow<'a> {
     receiver_site: Option<usize>,
     returns: Option<State<'a>>,
-    loops: Vec<Option<State<'a>>>,
+    loops: Vec<loops::Transfers<'a>>,
 }
 
 impl<'a> Flow<'a> {
+    fn sequence(&mut self, n: Expr<'a>, mut state: State<'a>) -> Option<State<'a>> {
+        let outer = state.clone();
+        for stmt in crate::ir::source_instruction(n).inputs {
+            state = self.step(stmt, state)?;
+        }
+        state.leave(&outer);
+        Some(state)
+    }
+
     fn step(&mut self, n: Expr<'a>, mut s: State<'a>) -> Option<State<'a>> {
+        if n.kind() == "statement_label" {
+            if let Some(stmt) = n.children().last() {
+                return self.step(*stmt, s);
+            }
+            return Some(s);
+        }
+        if let Some(plan) = crate::ir::Iteration::read(n) {
+            return self.iterate(plan, s);
+        }
+        if n.kind() == "block" {
+            return self.sequence(n, s);
+        }
         let inst = crate::ir::source_instruction(n);
         let args = inst.inputs.as_slice();
         match (inst.op, args) {
@@ -115,13 +137,6 @@ impl<'a> Flow<'a> {
                 for child in n.children() {
                     s.invalidate(child);
                 }
-            }
-            (Op::Block, _) => {
-                let outer = s.clone();
-                for &stmt in args {
-                    s = self.step(stmt, s)?;
-                }
-                s.leave(&outer);
             }
             (Op::Branch { .. } | Op::Select, [test, yes, rest @ ..]) => {
                 let outer = s.clone();
@@ -176,16 +191,13 @@ impl<'a> Flow<'a> {
             }
             (Op::Source, _) => match n.kind() {
                 "function" if matches!(n.text(), "die" | "exit") => return None,
-                "loopex_expression" if !self.loops.is_empty() => {
-                    let exits = self.loops.last_mut().unwrap();
-                    *exits = merge(exits.take(), Some(s));
+                "loopex_expression" => {
+                    self.jump(n, s);
                     return None;
                 }
-                "loop_statement"
-                | "for_statement"
-                | "cstyle_for_statement"
-                | "postfix_loop_expression"
-                | "postfix_for_expression" => return self.iterate(n, s),
+                "do_expression" if !n.text().starts_with("try") && n.child("block").is_some() => {
+                    return self.step(n.child("block").unwrap(), s);
+                }
                 "parenthesized_expression" | "expression_statement" => {
                     for child in n.children() {
                         s = self.step(child, s)?;
@@ -221,34 +233,6 @@ impl<'a> Flow<'a> {
             };
             state.bind(var.text(), id);
         }
-    }
-
-    fn iterate(&mut self, n: Expr<'a>, mut head: State<'a>) -> Option<State<'a>> {
-        let Some(body) = n.field("block").or_else(|| n.first()) else {
-            return Some(head);
-        };
-        for child in n.children() {
-            if child.id() != body.id() {
-                head.invalidate(child);
-            }
-        }
-        // Descending chain: a field can disappear once and a binding can
-        // become uncertain once. Include zero trips and conservatively treat
-        // loop transfers as both possible exits and back edges.
-        loop {
-            self.loops.push(None);
-            let tail = self.step(body, head.clone());
-            let Some(mut back) = merge(tail, self.loops.pop().unwrap()) else {
-                break;
-            };
-            back.leave(&head);
-            back.meet(&head);
-            if back == head {
-                break;
-            }
-            head = back;
-        }
-        Some(head)
     }
 }
 

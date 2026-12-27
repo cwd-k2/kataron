@@ -803,3 +803,45 @@ fn role_construction_requires_the_consumer_to_supply_methods() {
         }
     }
 }
+
+#[test]
+fn construction_intersects_only_reachable_loop_exits() {
+    let native = |body: &str| format!("class Meter; field $n: Int :reader; ADJUST {{ {body} }}");
+    for body in [
+        "do { $n=1 } while 0",
+        "while (1) {$n=1; last}",
+        "for (;;) { if (rand()) {die 'no'} $n=1; last }",
+        "for (1) {next} continue {$n=1}",
+        "for (1) {$n=2; last} continue {undef $n}",
+        "for (qw(a b)) { $n=1; redo if rand(); last }",
+        "$n=1; for my $n (1) {undef $n}",
+        "$n=1; while (0) { undef $n }",
+        "$n=1; for (my $n=0; $n<2; ++$n) {undef $n}",
+        "OUT: while (1) {while (1) { $n=1; last OUT }}",
+        "for ($n=1; 0; ) { undef $n }",
+    ] {
+        let r = analyze(&native(body));
+        assert!(
+            !r.issues().iter().any(|i| i.code == "UninitializedField"),
+            "{body}: {:?}",
+            r.issues()
+        );
+    }
+    for body in [
+        "{ last; $n=1 }",
+        "do { undef $n } until 1",
+        "while (rand()) { $n=1; last }",
+        "while (1) {last if rand(); $n=1; last}",
+        "for (1) {next if rand(); $n=1}",
+        "for (1) { $n=1 } continue { undef $n }",
+        "for my $x (@unknown) {$n=1}",
+        "OUT: while (1) { while (1) { last OUT } $n=1 }",
+        "for (1) { my $n=1 }",
+    ] {
+        has_issue(&native(body), "UninitializedField");
+    }
+    has_issue(
+        &native("for (1) {next} continue {$n='bad'}"),
+        "TypeMismatch",
+    );
+}

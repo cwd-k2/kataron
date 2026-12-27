@@ -408,17 +408,24 @@ impl Check<'_> {
             | "cstyle_for_statement"
             | "postfix_for_expression"
             | "postfix_loop_expression" => self.iteration(n),
-            "loopex_expression"
-                if matches!(n.text(), "last" | "next" | "redo")
-                    && !self.body.flow.loop_exits.is_empty() =>
-            {
-                self.body
-                    .flow
-                    .loop_exits
-                    .last_mut()
-                    .unwrap()
-                    .push(self.env.clone());
-                Never
+            "loopex_expression" => {
+                if let Some(site) = n.loop_target()
+                    && let Some((_, exits)) = self
+                        .body
+                        .flow
+                        .loop_exits
+                        .iter_mut()
+                        .rev()
+                        .find(|(id, _)| *id == site)
+                {
+                    exits.push(self.env.clone());
+                    Never
+                } else {
+                    self.body.effects.mark_unknown();
+                    self.out
+                        .emit(n.span(), "Unchecked", "cannot resolve loop target");
+                    Unknown
+                }
             }
             "preinc_expression" | "postinc_expression" => self.increment(n),
             "eval_expression" if n.child("block").is_some() => {

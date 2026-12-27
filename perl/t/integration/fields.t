@@ -53,4 +53,24 @@ class Branch {
 say Branch->new(which => 1)->n;
 say Branch->new(which => 2)->n;
 SOURCE
+runs(<<'SOURCE', "1\n2\n3\n", 'loop exits agree with final storage checks');
+use v5.40;
+use feature 'class';
+no warnings 'experimental::class';
+use Kataron ':runtime';
+class Loops {
+    field $post: Int :reader;
+    field $continued: Int :reader;
+    field $escaped: Int :reader;
+    ADJUST {
+        do { $post = 1 } while 0;
+        for (1) { next } continue { $continued = 2 }
+        OUT: while (1) { while (1) { $escaped = 3; last OUT } }
+    }
+}
+my $obj = Loops->new;
+say $obj->post;
+say $obj->continued;
+say $obj->escaped;
+SOURCE
 done_testing;

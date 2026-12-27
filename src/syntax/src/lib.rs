@@ -355,6 +355,44 @@ impl<'a> Expr<'a> {
         }
         out
     }
+    /// Resolve a lexical last/next/redo. Statement modifiers, including
+    /// do-while, are not targets. Never cross a routine boundary or guess
+    /// a computed label.
+    pub fn loop_target(self) -> Option<usize> {
+        let label = match self.first() {
+            Some(n) if n.kind() == "label" => Some(n.text()),
+            None => None,
+            _ => return None,
+        };
+        for node in std::iter::successors(self.node.parent(), |n| n.parent()) {
+            match node.kind() {
+                "subroutine_declaration_statement"
+                | "method_declaration_statement"
+                | "anonymous_subroutine_expression" => break,
+                "loop_statement" | "for_statement" | "cstyle_for_statement" | "block_statement" => {
+                    if let Some(name) = label {
+                        let Some(parent) = node.parent().filter(|p| p.kind() == "statement_label")
+                        else {
+                            continue;
+                        };
+                        if (Self {
+                            node: parent,
+                            ..self
+                        })
+                        .get("label")
+                            != name
+                        {
+                            continue;
+                        }
+                    }
+                    return Some(node.id());
+                }
+                _ => (),
+            }
+        }
+        None
+    }
+
     pub fn top_level(self) -> bool {
         self.node.parent().is_some_and(|n| n.parent().is_none())
     }

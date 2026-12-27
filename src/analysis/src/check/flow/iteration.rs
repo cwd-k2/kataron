@@ -22,7 +22,7 @@ impl Check<'_> {
         let input = n.field("list").filter(|v| v.kind() == "array")?;
         let block = n.field("block")?;
         let source = before.get(&self.program.binding(input))?;
-        if !self.body.flow.loop_exits.last()?.is_empty() {
+        if !self.body.flow.loop_exits.last()?.1.is_empty() {
             return None;
         }
         let append = block
@@ -51,10 +51,7 @@ impl Check<'_> {
             {
                 return None;
             }
-            if matches!(
-                x.kind(),
-                "next_expression" | "last_expression" | "redo_expression" | "goto_expression"
-            ) {
+            if matches!(x.kind(), "loopex_expression" | "goto_expression") {
                 return None;
             }
             pending.extend(x.children());
@@ -63,10 +60,13 @@ impl Check<'_> {
     }
 
     pub(in crate::check) fn iteration(&mut self, n: Expr<'_>) -> Ty {
+        let Some(plan) = crate::ir::Iteration::read(n) else {
+            return Unknown;
+        };
         self.widen_loop_arrays(n);
         let mut before = self.env.clone();
         let facts = self.body.flow.facts.clone();
-        if let Some(init) = n.field("initialiser") {
+        if let Some(init) = plan.init {
             self.expr(init);
             // The initializer runs even if the first test fails. Retain writes
             // to outer lexicals and exclude loop-local declarations at exit.
@@ -76,12 +76,12 @@ impl Check<'_> {
                 }
             }
         }
-        let list = n.field("list");
+        let list = plan.list;
         let mut localized = None;
         let mut known_nonempty = false;
         if let Some(list) = list {
             let element = self.elements(Some(list));
-            let var = n.field("variable");
+            let var = plan.variable;
             let key = var.map_or_else(|| Binding::Named("$_".into()), |v| self.program.binding(v));
             let shape = self
                 .env
@@ -92,9 +92,7 @@ impl Check<'_> {
                     matches!(&s.current, Tuple(items) if !items.is_empty())
                         || s.minimum_length() > 0
                 }))
-                || list.list().iter().any(|item| {
-                    item.kind() == "quoted_word_list" && !item.get("content").trim().is_empty()
-                })
+                || plan.nonempty()
                 || self.captured_separator(list)
                 || matches!(shape.as_deref(),Some(relations::Shape::Words(keys)) if !keys.is_empty());
             localized = Some(key.clone());
@@ -126,13 +124,12 @@ impl Check<'_> {
             slot.shape = shape;
         }
         self.body.params.past_decision = true;
-        self.body.flow.loop_exits.push(vec![]);
-        let post_test = n.kind() == "postfix_loop_expression"
-            && n.first().is_some_and(|x| x.kind() == "do_expression");
+        self.body.flow.loop_exits.push((plan.site, vec![]));
+        let post_test = plan.post_test;
         if post_test {
-            self.expr(n.first().unwrap());
+            self.expr(plan.body);
         }
-        if let Some(cond) = n.field("condition") {
+        if let Some(cond) = plan.test {
             self.expr(cond);
             // A pre-test condition executes even for a zero-trip loop.
             // Its assignments belong to both the entry and the exit.
@@ -145,12 +142,7 @@ impl Check<'_> {
             }
             // A do block runs before its test. The normal continuation
             // therefore sees the exit condition, not the loop body guard.
-            let until = n
-                .first()
-                .and_then(|body| n.text().strip_prefix(body.text()))
-                .unwrap_or(n.text())
-                .trim_start()
-                .starts_with("until");
+            let until = plan.until;
             self.refine(cond, until == post_test);
             // The loop condition implicitly assigns a bare readline to $_.
             if cond.kind() == "readline_expression" {
@@ -173,7 +165,7 @@ impl Check<'_> {
         } else if let Some(expr) = n.first().filter(|_| !post_test) {
             self.expr(expr);
         }
-        if let Some(step) = n.field("iterator") {
+        if let Some(step) = plan.step {
             self.expr(step);
         }
         if let Some(key) = localized {
@@ -201,7 +193,7 @@ impl Check<'_> {
             slot.current = ty;
             slot.relation = Relation::Repeated(id);
         }
-        for mut exit in self.body.flow.loop_exits.pop().unwrap() {
+        for mut exit in self.body.flow.loop_exits.pop().unwrap().1 {
             if let Some(var) = n.field("variable") {
                 exit.remove(&self.program.binding(var));
             }
