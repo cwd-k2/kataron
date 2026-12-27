@@ -5,7 +5,7 @@ use super::*;
 use crate::types::reduction::Value;
 use crate::{
     extension::literal,
-    stdlib::{Condition, Projection, Step},
+    stdlib::{Projection, Step},
 };
 
 pub(super) struct Frame {
@@ -222,17 +222,10 @@ impl Check<'_> {
                         .each_value_defined
                         .insert(site.span().start, frame.value.definitely_defined());
                 }
-                Step::TransformList(condition, ref op) => {
-                    let applies = match condition {
-                        Condition::Empty => args.is_empty(),
-                        Condition::UnlessLocal => {
-                            !args.is_empty()
-                                || !(self.body.params.open
-                                    || self.env.contains_key(&Binding::Named("@_".into())))
-                        }
-                    };
-                    if applies && let Context(_, list) = &mut result {
-                        **list = self.transform(site, op, *list.clone());
+                Step::ListResult(ref op) => {
+                    let value = self.site_value(site, args, op, &result, frame.first.as_ref());
+                    if let (Context(_, list), Some(Value::Seq(ty))) = (&mut result, value) {
+                        **list = ty;
                     }
                 }
                 Step::TextPath => {
@@ -262,44 +255,26 @@ impl Check<'_> {
                         **list = self.body.tests.success_lists[&site.id()].clone();
                     }
                 }
-                Step::Bound(src, start, size) => {
-                    if args.len() == size + 1
-                        && let Some(&source) = args.get(src)
-                        && let Some(start) = args
-                            .get(start)
-                            .and_then(|v| aggregate::decimal_offset(v.text()))
-                        && let Some(size) = args
-                            .get(size)
-                            .and_then(|v| aggregate::decimal_offset(v.text()))
-                        && start >= 0
-                        && size >= 0
+                Step::Minimum(ref op) => {
+                    if let Some(Value::Int(Some(n))) =
+                        self.site_value(site, args, op, &result, frame.first.as_ref())
+                        && let Ok(n) = usize::try_from(n)
                     {
-                        let n = self
-                            .minimum_bytes(source)
-                            .saturating_sub(start as usize)
-                            .min(size as usize);
                         self.body.tests.byte_bounds.insert(site.id(), n);
                     }
                 }
-                Step::PropagateUndef => {
-                    let v = frame
-                        .first
-                        .clone()
-                        .unwrap_or_else(|| self.incoming(&Binding::Named("$_".into())));
-                    if v == Undef {
-                        result = Undef;
-                    } else if v.definitely_defined() {
-                        result = result.defined();
+                Step::Project(ref op) => {
+                    if let Some(Value::Type(ty)) =
+                        self.site_value(site, args, op, &result, frame.first.as_ref())
+                    {
+                        result = ty;
                     }
                 }
-                Step::DefinedAtZero(i) => {
-                    if args.get(i).is_some_and(|v| v.text() == "0") {
-                        result = result.defined();
-                    }
-                }
-                Step::Write(arity, i, ref row) => {
-                    if args.len() == arity {
-                        self.escaped(args[i], true);
+                Step::EffectWhen(ref op, ref row, escape) => {
+                    if self.effect_applies(site, args, op) {
+                        if let Some(i) = escape {
+                            self.escaped(args[i], true);
+                        }
                         self.observe(site, name, row);
                     }
                 }

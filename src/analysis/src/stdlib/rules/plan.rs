@@ -1,100 +1,13 @@
 //! Validate operand positions and intermediate shapes before publishing a plan.
 //! The sequence state enforces ordered reads and one publication.
+use super::inputs::{argument, input};
 use super::*;
 use crate::{prelude::OPERATORS, types::reduction::Kind};
 use Evaluation as E;
 use Step::*;
 use std::collections::BTreeSet;
 fn transform(name: &str) -> Result<Arc<Function>, String> {
-    let f = OPERATORS
-        .get(name)
-        .ok_or_else(|| format!("unknown operator {name}"))?;
-    if f.inputs != [Kind::Seq] || f.output != Kind::Seq {
-        return Err("expected Seq -> Seq".into());
-    }
-    Ok(f.clone())
-}
-
-fn input(words: &[&'static str], min: usize) -> Result<Option<E>, String> {
-    Ok(Some(match words {
-        ["text_list"] => E::TextList,
-        ["probe", "defined" | "present"] => E::Probe {
-            defined: words[1] == "defined",
-        },
-        ["reference_kind"] => E::ReferenceKind,
-        ["measure_text"] => E::MeasureText,
-        ["edit_text"] => E::EditText,
-        ["label"] => E::Label,
-        ["list"] => E::List,
-        ["sentinel", key] => E::Sentinel(key),
-        ["remove", "front" | "back"] => E::Remove {
-            front: words[1] == "front",
-        },
-        _ if min == 0 => return Ok(None),
-        ["insert", "front" | "back"] => E::Insert {
-            front: words[1] == "front",
-        },
-        ["location"] => E::Location,
-        ["array", "1"] => E::Array,
-        ["container"] => E::Container,
-        ["delete_slot"] => E::Delete,
-        ["inputs", mode @ ("scalar" | "list")] => E::Inputs {
-            list: *mode == "list",
-        },
-        _ => return Ok(None),
-    }))
-}
-
-// A position may have one input role. All destinations must exist on
-// every valid call. A refinement requires a preceding definite write.
-fn argument(inputs: &mut Inputs, words: &Words, min: usize, arity: usize) -> Result<bool, String> {
-    let [op, index, rest @ ..] = words.as_slice() else {
-        return Ok(false);
-    };
-    if !matches!(
-        *op,
-        "bare" | "reference" | "class" | "tag" | "instance" | "output" | "when_true"
-    ) {
-        return Ok(false);
-    }
-    let i = positive(index)? - 1;
-    if i >= arity || i >= min && *op != "class" {
-        return Err("unavailable input position".into());
-    }
-    let free = !inputs.outputs.contains_key(&i)
-        && ![inputs.reference, inputs.bare, inputs.class].contains(&Some(i));
-    match (*op, rest) {
-        ("bare", []) if free && inputs.bare.is_none() => inputs.bare = Some(i),
-        ("reference", []) if free && inputs.reference.is_none() => inputs.reference = Some(i),
-        ("class", ["current"]) if free && inputs.class.is_none() => inputs.class = Some(i),
-        ("tag", [])
-            if inputs.reference == Some(i) && inputs.class.is_some() && inputs.tag.is_none() =>
-        {
-            inputs.tag = Some(i)
-        }
-        ("instance", []) if inputs.tag == Some(i) && inputs.instance.is_none() => {
-            inputs.instance = Some(i)
-        }
-        ("output", [mode @ ("replace" | "possible"), ty]) if free => {
-            inputs.outputs.insert(
-                i,
-                Output {
-                    possible: *mode == "possible",
-                    ty: signature::value(ty, &Names::new())?,
-                    defined_on_true: false,
-                },
-            );
-        }
-        ("when_true", ["defined"]) => {
-            let out = inputs.outputs.get_mut(&i).ok_or("no preceding write")?;
-            if out.possible || out.defined_on_true {
-                return Err("missing definite write or duplicate refinement".into());
-            }
-            out.defined_on_true = true;
-        }
-        _ => return Err(format!("invalid input role {words:?}")),
-    }
-    Ok(true)
+    projection::operator(name, &[Kind::Seq], Kind::Seq)
 }
 
 #[derive(PartialEq, Eq)]
@@ -148,6 +61,31 @@ pub(super) fn compile(
         },
         _ => None,
     };
+    let eval = p.eval;
+    let application = |op: &str, args: &[&str], output, guard: bool| {
+        use SiteInput as I;
+        SiteFunction::bind(op, args, output, |s| {
+            let (key, index) = s.split_once(':').map_or((s, None), |(k, i)| (k, Some(i)));
+            Ok(match (key, index) {
+                ("arity", None) => (Kind::Int, I::Arity),
+                ("inside", None) => (Kind::Bool, I::Inside),
+                ("local_frame", None) => (Kind::Bool, I::LocalFrame),
+                ("fresh", Some(i)) => (Kind::Bool, I::Fresh(pos(i)?)),
+                ("arguments", Some(i)) => (Kind::Bool, I::Arguments(pos(i)?)),
+                _ if guard => return Err(format!("unavailable guard observation {s}")),
+                ("integer", Some(i)) => (Kind::Int, I::Integer(pos(i)?)),
+                ("minimum", Some(i)) => (Kind::Int, I::Minimum(pos(i)?)),
+                ("result", None) => (Kind::Type, I::Result),
+                ("list", None) if fields.is_some() => (Kind::Seq, I::List),
+                ("first_or_topic", None)
+                    if matches!(eval, E::Arguments | E::MeasureText) && spec.max == Some(1) =>
+                {
+                    (Kind::Type, I::FirstOrTopic)
+                }
+                _ => return Err(format!("unavailable observation {s}")),
+            })
+        })
+    };
     let mut measured = false;
     let mut cached = false;
     let mut seen = BTreeSet::new();
@@ -159,7 +97,7 @@ pub(super) fn compile(
         {
             continue;
         }
-        if !matches!(*op, "bind" | "number" | "compute" | "transform_list") && !seen.insert(op) {
+        if !matches!(*op, "bind" | "number" | "compute") && !seen.insert(op) {
             return Err(format!("duplicate operation {op}"));
         }
         let step = match words.as_slice() {
@@ -179,21 +117,25 @@ pub(super) fn compile(
                 p.core_only = true;
                 continue;
             }
-            ["local_args"] => {
-                p.local_args = true;
+            ["declared_when", op, args @ ..] if spec.sig.effects.is_some() => {
+                p.declared_when = Some(application(op, args, Kind::Bool, true)?);
                 continue;
             }
-            ["local_fresh"] => {
-                p.local_fresh = true;
-                continue;
-            }
-            ["effect_if_empty", row] => {
-                p.empty_effect = Some(effect(row)?);
-                continue;
-            }
-            ["maybe_code"] => {
-                spec.sig.ret = Ty::open_code().nullable();
-                continue;
+            ["effect_when", row, target, op, args @ ..] => {
+                let escape = match *target {
+                    "none" => None,
+                    s => Some(pos(s
+                        .strip_prefix("escape:")
+                        .ok_or("invalid effect destination")?)?),
+                };
+                if escape.is_some_and(|i| i >= spec.min) {
+                    return Err("effect destination is optional".into());
+                }
+                EffectWhen(
+                    application(op, args, Kind::Bool, true)?,
+                    effect(row)?,
+                    escape,
+                )
             }
             ["write_pairs", separators, punctuation, default, rest @ ..]
                 if p.eval == E::Arguments && spec.max.is_none() && spec.min == 0 =>
@@ -251,20 +193,13 @@ pub(super) fn compile(
                 p.text = Some(pos(i)?);
                 continue;
             }
-            ["transform_list", cond, op] if fields.is_some() => {
-                let condition = match *cond {
-                    "empty" => Condition::Empty,
-                    "unless_local_frame" => Condition::UnlessLocal,
-                    _ => return Err("unknown input condition".into()),
-                };
-                TransformList(condition, transform(op)?)
+            ["result", op, args @ ..] if shape == Shape::Value => {
+                Step::Project(application(op, args, Kind::Type, false)?)
             }
-            ["propagate_undef"] => PropagateUndef,
-            ["slice_bound", a, b, c] => Bound(pos(a)?, pos(b)?, pos(c)?),
-            ["defined_at_zero", n] => DefinedAtZero(pos(n)?),
-            ["write_at", row, n, i] if pos(i)? <= pos(n)? => {
-                Write(positive(n)?, pos(i)?, effect(row)?)
+            ["list_result", op, args @ ..] if fields.is_some() => {
+                ListResult(application(op, args, Kind::Seq, false)?)
             }
+            ["minimum", op, args @ ..] => Minimum(application(op, args, Kind::Int, false)?),
             ["bind", var, "key" | "value"]
                 if p.eval == E::Container
                     && spec.sig.vars.iter().any(|v| v == var)

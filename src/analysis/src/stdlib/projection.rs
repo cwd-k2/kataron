@@ -21,9 +21,9 @@ pub(crate) enum Observation {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Application {
+pub(crate) struct Application<I = Observation> {
     function: Arc<Function>,
-    inputs: Vec<Observation>,
+    inputs: Vec<I>,
 }
 impl Application {
     pub(super) fn link(
@@ -32,10 +32,8 @@ impl Application {
         min: usize,
         output: Kind,
     ) -> Result<Self, String> {
-        let mut kinds = vec![];
-        let mut inputs = vec![];
-        for arg in args {
-            let (kind, obs) = match *arg {
+        Self::bind(name, args, output, |arg| {
+            let (kind, obs) = match arg {
                 "arity" => (Kind::Int, Observation::Arity),
                 "result" => (Kind::Type, Observation::Result),
                 _ => {
@@ -47,15 +45,41 @@ impl Application {
                     (Kind::Type, Observation::Argument(index - 1))
                 }
             };
-            kinds.push(kind);
-            inputs.push(obs);
-        }
+            Ok((kind, obs))
+        })
+    }
+}
+impl<I: Copy> Application<I> {
+    pub(super) fn bind(
+        name: &str,
+        args: &[&str],
+        output: Kind,
+        mut classify: impl FnMut(&str) -> Result<(Kind, I), String>,
+    ) -> Result<Self, String> {
+        let (kinds, inputs): (Vec<_>, Vec<_>) = args
+            .iter()
+            .map(|arg| classify(arg))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .unzip();
         Ok(Self {
             function: operator(name, &kinds, output)?,
             inputs,
         })
     }
-    pub(crate) fn run(&self, observe: impl FnMut(Observation) -> Value) -> Result<Value, String> {
+    pub(crate) fn try_run(
+        &self,
+        observe: impl FnMut(I) -> Option<Value>,
+    ) -> Option<Result<Value, String>> {
+        let args = self
+            .inputs
+            .iter()
+            .copied()
+            .map(observe)
+            .collect::<Option<_>>()?;
+        Some(self.function.run(args))
+    }
+    pub(crate) fn run(&self, observe: impl FnMut(I) -> Value) -> Result<Value, String> {
         self.function
             .run(self.inputs.iter().copied().map(observe).collect())
     }

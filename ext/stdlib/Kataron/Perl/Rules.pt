@@ -9,24 +9,26 @@ def option_destinations: Rule = rule(['library', 'Getopt::Long::GetOptions'],
 def defined_value: Rule = rule(['builtin', 'defined'], ['probe', 'defined']);
 def present_slot: Rule = rule(['builtin', 'exists'], ['probe', 'present']);
 def reference_kind: Rule = rule(['builtin', 'ref'], ['reference_kind']);
-def caller_frame: Rule = rule(['builtin', 'caller'], ['transform_list', 'empty', 'Kataron::Operations::short_frame'], ['transform_list', 'unless_local_frame', 'Kataron::Operations::optional']);
+def caller_frame: Rule = rule(['builtin', 'caller'], ['list_result', 'Kataron::Perl::Sequence::caller_fields', 'list', 'arity', 'local_frame']);
 def object_creation: Rule = rule(['builtin', 'bless'], ['inputs', 'scalar'],
-    ['reference', '1'], ['class', '2', 'current'], ['tag', '1'], ['instance', '1'], ['local_fresh']);
+    ['reference', '1'], ['class', '2', 'current'], ['tag', '1'], ['instance', '1'], ['declared_when', 'Kataron::Perl::Scalar::shared_input', 'fresh:1']);
 def process_exit: Rule = rule(['builtin', 'exit'], ['terminate']);
 def core_dump: Rule = rule(['builtin', 'dump'], ['label'], ['core_only'], ['terminate']);
 def shared_value: Rule = rule(['builtin', 'lock'], ['location'], ['weak']);
-def text_length: Rule = rule(['builtin', 'length'], ['measure_text'], ['propagate_undef']);
+def text_length: Rule = rule(['builtin', 'length'], ['measure_text'], ['result', 'Kataron::Perl::Scalar::length_result', 'first_or_topic', 'result']);
 def force_scalar_context: Rule = rule(['builtin', 'scalar'], ['single_value']);
 def context_test: Rule = rule(['builtin', 'wantarray'], ['test_context']);
 def decimal_format: Rule = rule(['builtin', 'sprintf'], ['numeric_literal', '1', '%d', '%u', '%f', '%i']);
 def separator: Rule = rule(['builtin', 'split'], ['text_at', '2'], ['partition', '1', '2'],
     ['decimal_separator', '.'], ['exponent_separator', 'e', 'E', '[eE]', '[Ee]']);
 def substring: Rule = rule(['builtin', 'substr'],
-    ['slice_bound', '1', '2', '3'], ['defined_at_zero', '2'], ['write_at', 'State', '4', '1']);
+    ['minimum', 'Kataron::Perl::Scalar::slice_minimum', 'arity', 'minimum:1', 'integer:2', 'integer:3'],
+    ['result', 'Kataron::Perl::Scalar::slice_result', 'integer:2', 'result'],
+    ['effect_when', 'State', 'escape:1', 'Kataron::Perl::Scalar::replaces_text', 'arity']);
 def reverse_sequence: Rule = rule(['builtin', 'reverse'], ['list'], ['transform', 'Kataron::Operations::reversed'], ['context', 'declared']);
 def edit_strings: Rule = rule(['builtin', 'chomp', 'chop'], ['edit_text']);
-def clock: Rule = rule(['builtin', 'gmtime', 'localtime'], ['effect_if_empty', 'IO']);
-def current_code: Rule = rule(['builtin', '__SUB__'], ['maybe_code']);
+def clock: Rule = rule(['builtin', 'gmtime', 'localtime'], ['effect_when', 'IO', 'none', 'Kataron::Perl::Scalar::reads_clock', 'arity']);
+def current_code: Rule = rule(['builtin', '__SUB__'], ['result', 'Kataron::Perl::Scalar::current_code']);
 
 # Each fixed field consumes the given number of bytes per emitted item.
 # A counted string emits once, even on short input. H/h count half bytes.
@@ -50,8 +52,8 @@ def iterator: Rule = rule(['builtin', 'each'], ['container'],
 def remove_slot: Rule = rule(['builtin', 'delete'], ['delete_slot']);
 def append: Rule = rule(['builtin', 'push'], ['insert', 'back']);
 def prepend: Rule = rule(['builtin', 'unshift'], ['insert', 'front']);
-def pop: Rule = rule(['builtin', 'pop'], ['remove', 'back'], ['local_args']);
-def shift: Rule = rule(['builtin', 'shift'], ['remove', 'front'], ['local_args']);
+def pop: Rule = rule(['builtin', 'pop'], ['remove', 'back'], ['declared_when', 'Kataron::Perl::Scalar::shared_array', 'inside', 'arity', 'arguments:1']);
+def shift: Rule = rule(['builtin', 'shift'], ['remove', 'front'], ['declared_when', 'Kataron::Perl::Scalar::shared_array', 'inside', 'arity', 'arguments:1']);
 
 # Only the destination is captured before the remaining inputs.
 # Pure operations read the same snapshot after argument evaluation.
@@ -77,9 +79,9 @@ def receive_buffers: Rule = rule(['builtin', 'read', 'sysread', 'recv', 'msgrcv'
 def file_metadata: Rule = rule(['builtin', 'stat'], ['sentinel', '_'],
     ['cache', 'file', 'Str'], ['on_success', 'Kataron::Operations::present'], ['on_hit', 'success']);
 def link_metadata: Rule = rule(['builtin', 'lstat'], ['sentinel', '_'], ['on_success', 'Kataron::Operations::present']);
-def boolean_tests: Rule = rule(['declare', 'IO', 'Bool', '-r', '-w', '-x', '-o', '-R', '-W', '-X', '-O', '-e', '-z', '-f', '-d', '-p', '-S', '-b', '-c', '-t', '-u', '-g', '-k', '-T', '-B', '-l']);
-def size_test: Rule = rule(['declare', 'IO', 'Int', '-s']);
-def age_tests: Rule = rule(['declare', 'IO', 'Num', '-M', '-A', '-C']);
+def boolean_tests: Rule = rule(['declare', 'IO', 'Bool | Undef', '-r', '-w', '-x', '-o', '-R', '-W', '-X', '-O', '-e', '-z', '-f', '-d', '-p', '-S', '-b', '-c', '-t', '-u', '-g', '-k', '-T', '-B', '-l']);
+def size_test: Rule = rule(['declare', 'IO', 'Int | Undef', '-s']);
+def age_tests: Rule = rule(['declare', 'IO', 'Num | Undef', '-M', '-A', '-C']);
 def cached_tests: Rule = rule(['builtin', '-r', '-w', '-x', '-o', '-R', '-W', '-X', '-O', '-e', '-z', '-f', '-d', '-p', '-S', '-b', '-c', '-u', '-g', '-k', '-s', '-M', '-A', '-C'],
     ['sentinel', '_'], ['text_path'], ['cache', 'file', 'Str'], ['on_hit', 'defined']);
 def uncached_tests: Rule = rule(['builtin', '-T', '-B', '-l'], ['sentinel', '_'], ['text_path']);

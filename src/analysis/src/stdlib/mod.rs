@@ -75,14 +75,25 @@ pub(crate) enum Projection {
     Declared,
 }
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Condition {
-    Empty,
-    UnlessLocal,
+pub(crate) enum SiteInput {
+    Arity,
+    Inside,
+    LocalFrame,
+    Fresh(usize),
+    Arguments(usize),
+    FirstOrTopic,
+    Result,
+    List,
+    Integer(usize),
+    Minimum(usize),
 }
-
+pub(crate) type SiteFunction = projection::Application<SiteInput>;
 #[derive(Clone, Debug)]
 pub(crate) enum Step {
-    TransformList(Condition, Arc<Function>),
+    Project(SiteFunction),
+    ListResult(SiteFunction),
+    Minimum(SiteFunction),
+    EffectWhen(SiteFunction, Effects, Option<usize>),
     Transform(Arc<Function>),
     Bind(&'static str, bool),
     PreserveRecords,
@@ -101,10 +112,6 @@ pub(crate) enum Step {
     DefinedOnHit,
     SuccessFields(Arc<Function>),
     SuccessOnHit,
-    Bound(usize, usize, usize),
-    PropagateUndef,
-    DefinedAtZero(usize),
-    Write(usize, usize, Effects),
 }
 
 #[derive(Clone, Default)]
@@ -152,9 +159,7 @@ pub(crate) struct Plan {
     pub partition: Option<Partition>,
     pub numeric_literal: Option<(usize, Vec<&'static str>)>,
     pub key_sequence: bool,
-    pub local_args: bool,
-    pub local_fresh: bool,
-    pub empty_effect: Option<Effects>,
+    pub declared_when: Option<SiteFunction>,
     pub terminate: bool,
     pub core_only: bool,
     pub weak: bool,

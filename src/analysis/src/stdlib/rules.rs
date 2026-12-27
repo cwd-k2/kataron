@@ -4,6 +4,7 @@ use super::*;
 use crate::prelude::CLAUSES;
 use crate::syntax::literal_rules::{Clause, Words};
 
+mod inputs;
 mod plan;
 
 #[cfg(test)]
@@ -27,7 +28,7 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
                     requires: vec![],
                     vars: vec![],
                     args: vec![Ty::Any],
-                    ret: signature::value(ty, &Names::new())?.nullable(),
+                    ret: signature::value(ty, &Names::new())?,
                     effects: Some(effect(row)?),
                 };
                 for name in targets {

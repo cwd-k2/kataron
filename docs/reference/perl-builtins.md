@@ -58,13 +58,13 @@ sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 
 | 対象 | 操作 | 結果 |
 | --- | --- | --- |
-| `length` | `measure_text`, `propagate_undef` | 定義済みなら `Int`、未定義なら `Undef`。判断できなければ両方を残します。 |
+| `length` | `measure_text`, `result length_result` | 定義済みなら `Int`、未定義なら `Undef`。判断できなければ両方を残します。 |
 | `keys` | `container`, `bind K key`, `key_sequence` | 配列なら `Int`、ハッシュなら `Str` を `K` に代入します。スカラー文脈では個数を返します。 |
 | `exists`, `defined` | `probe present`, `probe defined` | キーの存在と値が定義済みであることを区別します。 |
-| `gmtime`, `localtime` | `effect_if_empty IO` | 時刻を指定しない場合に `IO` を加えます。 |
-| `substr` | `slice_bound 1 2 3`, `defined_at_zero 2`, `write_at State 4 1` | 部分列の最小長を引き継ぎ、4引数のときだけ書き込みを追跡します。 |
-| `shift`, `pop` | `remove front` または `remove back`, `local_args` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
-| `bless` | `reference`, `class`, `tag`, `instance`, `local_fresh` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
+| `gmtime`, `localtime` | `effect_when IO none reads_clock` | 時刻を指定しない場合に `IO` を加えます。 |
+| `substr` | `minimum slice_minimum`, `result slice_result`, `effect_when State escape:1 replaces_text` | 部分列の最小長を引き継ぎ、4引数のときだけ書き込みを追跡します。 |
+| `shift`, `pop` | `remove front` または `remove back`, `declared_when shared_array` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
+| `bless` | `reference`, `class`, `tag`, `instance`, `declared_when shared_input` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
 
 ## 公開型と成功時の絞り込み
 

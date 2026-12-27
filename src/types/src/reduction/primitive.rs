@@ -25,6 +25,10 @@ primitives! {
     Reverse "reverse" (Seq) -> Seq,
     At "at" (Seq,Int) -> Type,
     Elements "elements" (Seq) -> Type,
+    OpenCode "open_code" () -> Type,
+    Not "not" (Bool) -> Bool,
+    And "and" (Bool,Bool) -> Bool,
+    Or "or" (Bool,Bool) -> Bool,
     IsRef "is_ref" (Type) -> Bool,
     IsPlain "is_plain" (Type) -> Bool,
     SameType "same_type" (Type,Type) -> Bool,
@@ -67,6 +71,9 @@ impl Primitive {
     pub fn eval(self, args: Vec<Value>) -> Result<Value> {
         use Primitive::*;
         use Value::{Int, Seq, Str, Type};
+        if self == OpenCode {
+            return Ok(Type(Ty::open_code()));
+        }
         let mut args = args.into_iter();
         let a = args.next().ok_or("missing operand")?;
         let b = args.next();
@@ -103,6 +110,9 @@ impl Primitive {
             ),
             (At, Seq(t), _) => Type(elements(t).nullable()),
             (Elements, Seq(t), _) => Type(elements(t)),
+            (Not, Value::Bool(x), _) => Value::Bool(!x),
+            (And, Value::Bool(x), Some(Value::Bool(y))) => Value::Bool(x && y),
+            (Or, Value::Bool(x), Some(Value::Bool(y))) => Value::Bool(x || y),
             (IsRef, Type(t), _) => Value::Bool(t.reference_kind().is_some_and(|k| !k.is_empty())),
             (IsPlain, Type(t), _) => Value::Bool(t.reference_kind() == Some("")),
             (SameType, Type(a), Some(Type(b))) => Value::Bool(a == b),

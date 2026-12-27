@@ -1,6 +1,7 @@
 package Kataron::Perl::Scalar;
 use Kataron::Meta::Type qw(defined_type);
-our @EXPORT_OK = qw(nonempty_result strict_result reference_result);
+our @EXPORT_OK = qw(nonempty_result strict_result reference_result length_result slice_result slice_minimum
+    current_code reads_clock replaces_text shared_input shared_array);
 
 def nonempty_result($n: Int, $result: Type): Type {
     if ($n == 0) { Undef } else { defined_type($result) }
@@ -20,4 +21,37 @@ def reference_result($arg: Type, $result: Type): Type {
     if (intrinsic::is_ref($arg)) { defined_type($result) } else {
         if (intrinsic::is_plain($arg)) { Undef } else { $result }
     }
+}
+
+def length_result($value: Type, $result: Type): Type {
+    if (intrinsic::same_type($value, Undef)) { Undef } else {
+        if (intrinsic::definite($value)) { defined_type($result) } else { $result }
+    }
+}
+
+def slice_result($start: Int, $result: Type): Type {
+    if ($start == 0) { defined_type($result) } else { $result }
+}
+
+# A negative index needs an exact length, not just a lower bound.
+def slice_minimum($arity: Int, $minimum: Int, $start: Int, $size: Int): Int {
+    if ($arity == 3) {
+        if ($start < 0) { 0 } else {
+            if ($size < 0) { 0 } else {
+                if ($start >= $minimum) { 0 } else {
+                    my $available = $minimum - $start;
+                    if ($available < $size) { $available } else { $size }
+                }
+            }
+        }
+    } else { 0 }
+}
+
+def current_code(): Type = intrinsic::nullable(intrinsic::open_code());
+def reads_clock($arity: Int): Bool = $arity == 0;
+def replaces_text($arity: Int): Bool = $arity == 4;
+def shared_input($fresh: Bool): Bool = intrinsic::not($fresh);
+def shared_array($inside: Bool, $arity: Int, $args: Bool): Bool {
+    my $private = intrinsic::and($inside, intrinsic::or($arity == 0, $args));
+    intrinsic::not($private)
 }

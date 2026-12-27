@@ -1,6 +1,7 @@
 //! Execute a compiled standard contract after normal name resolution.
 //! Only the selected evaluation strategy visits operands. In particular a
 //! writable location must not first be flattened as an ordinary Perl list.
+mod observations;
 mod pairs;
 mod steps;
 use super::*;
@@ -69,36 +70,16 @@ impl Check<'_> {
         spec: &Builtin,
         args: &[Expr<'_>],
     ) {
-        // Consuming the private argument array and constructing a fresh
-        // value cannot mutate caller-owned storage.
-        if spec.plan.local_args
-            && site.inside_subroutine()
-            && (args.is_empty() || args.first().is_some_and(|&v| crate::ir::is_arguments(v)))
-        {
-            return;
-        }
-        if spec.plan.local_fresh
-            && args
-                .get(spec.plan.inputs.tag.unwrap_or(0))
-                .is_some_and(|&v| {
-                    matches!(
-                        crate::ir::ungroup(v).without_hashref_plus().kind(),
-                        "anonymous_hash_expression" | "anonymous_array_expression"
-                    )
-                })
-        {
-            return;
-        }
         self.body.flow.exits |= spec.plan.terminate;
+        if let Some(guard) = &spec.plan.declared_when
+            && !self.effect_applies(site, args, guard)
+        {
+            return;
+        }
         match &spec.sig.effects {
             None => self.unknown_effect(),
             Some(row) if !row.is_empty() => self.observe(site, spec.name, row),
             _ => {}
-        }
-        if args.is_empty()
-            && let Some(row) = &spec.plan.empty_effect
-        {
-            self.observe(site, spec.name, row);
         }
     }
 

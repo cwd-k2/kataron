@@ -1,0 +1,10 @@
+package Kataron::Perl::Sequence;
+use Kataron::Operations qw(optional short_frame);
+our @EXPORT_OK = qw(caller_fields);
+
+def caller_fields($fields: Seq<Type>, $arity: Int, $local: Bool): Seq<Type> {
+    if ($arity == 0) {
+        my $short = short_frame($fields);
+        if ($local) { $short } else { optional($short) }
+    } else { optional($fields) }
+}
