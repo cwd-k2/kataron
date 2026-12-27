@@ -107,3 +107,20 @@ flowchart TD
 ```
 
 Perl's version parser treats the string 1.2 as v1.200.0 under parse and v1.2.0 under declare. The source reader must preserve that distinction, reject unknown constructors or computed arguments and invalidate stale choices without loading the module. The same version evidence must be used for disk and editor revisions.
+
+## Version selection after review
+
+```mermaid
+flowchart TD
+    A[Disk source] --> C[Syntax reader]
+    B[Editor overlay] --> C
+    C --> D[Package and direct assignment sites]
+    D --> E{Unique literal}
+    E -->|Yes| F[Normalize constructor argument]
+    E -->|No| G[Selection error]
+    F --> H[PerlVersion and lock intervals]
+    H -->|Mismatch| G
+    H -->|Match| I[Selected interface and provenance]
+```
+
+Both input paths reuse the same reader. The tests change the constructor while keeping the argument fixed, introduce a second write and restore the source. The CLI test also places a filesystem side effect inside BEGIN and checks that it never runs. This detects syntactically visible writes, without attempting to predict arbitrary Perl side effects or overridden constructors.

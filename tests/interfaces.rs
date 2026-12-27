@@ -910,6 +910,26 @@ fn select_interfaces_from_literal_versions_without_running_code() {
     for (decl, ty, release) in [
         ("package Pricing; our $VERSION='1.002_003';", "Int", "3"),
         ("package Pricing v1.3.0;", "Str", "4"),
+        (
+            "package Pricing; use version; our $VERSION=version->declare('1.2');",
+            "Int",
+            "3",
+        ),
+        (
+            "package Pricing; use version; our $VERSION=version->parse('1.2');",
+            "Str",
+            "4",
+        ),
+        (
+            "package Pricing; use version; our $VERSION=version->new(q{1.002_003});",
+            "Int",
+            "3",
+        ),
+        (
+            "package Pricing; BEGIN { our $VERSION=q(1.003); }",
+            "Str",
+            "4",
+        ),
         ("package Pricing; $Pricing::VERSION=1.002;", "Int", "3"),
     ] {
         std::fs::write(
@@ -932,6 +952,17 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         "our $VERSION=1.002; $VERSION=1.003;",
         "# our $VERSION=1.002;",
         "our $VERSION=1.002; $VERSION=dynamic();",
+        "our $VERSION=1.002; $VERSION=1.003 if rand();",
+        "our $VERSION=1.002; BEGIN { $VERSION=1.003 }",
+        "our $VERSION=1.002; $VERSION++;",
+        "our $VERSION=1.002; ($other,$VERSION)=(1,1.003);",
+        "my $VERSION; $VERSION=1.002;",
+        "our $VERSION=1.002; undef $VERSION;",
+        "our $VERSION=version->parse(other());",
+        "our $VERSION=version->declare(1.20);",
+        "our $VERSION=version->declare('1.2', '2.0');",
+        "our $VERSION=Fake->declare('1.2');",
+        "our $VERSION=q{1.2} . '0';",
     ] {
         std::fs::write(&module, format!("package Pricing; {decl}")).unwrap();
         assert!(refresh(&mut current, &mut w).is_err(), "{decl}");

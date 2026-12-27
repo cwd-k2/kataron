@@ -1,46 +1,140 @@
 //! Extract the installed distribution version from inert source.
 pub(super) use kataron::syntax::PerlVersion as Version;
-use kataron::{Document, source::literal};
+use kataron::{Document, source::literal, syntax::Expr};
 use std::{
     fs,
     io::{self, Read},
     path::Path,
 };
 
-fn extract(doc: &Document, module: &str) -> Option<String> {
-    let mut value = None;
-    let qualified = format!("${module}::VERSION");
-    for (pkg, stmt) in doc.root().module_items() {
-        let raw = match stmt.kind() {
-            "package_statement" if pkg == module => stmt.child("version").map(|n| n.text()),
-            "expression_statement" => {
-                let Some(assign) = stmt.first().filter(|n| n.kind() == "assignment_expression")
-                else {
-                    continue;
-                };
-                let left = assign.field("left")?;
-                let name = left.child("scalar").unwrap_or(left).text();
-                if !(name == qualified || pkg == module && name == "$VERSION") {
-                    continue;
-                }
-                if assign.get("operator") != "=" || left.text().starts_with("my ") {
-                    return None;
-                }
-                let rhs = assign.field("right")?;
-                Some(match rhs.kind() {
-                    "number" | "version" => rhs.text(),
-                    _ => literal(rhs)?,
-                })
+fn quoted(n: Expr<'_>) -> Option<&str> {
+    if n.kind() == "string_literal" {
+        for (open, close) in [("q{", '}'), ("q(", ')'), ("q[", ']'), ("q<", '>')] {
+            if let Some(v) = n.text().strip_prefix(open) {
+                return v.strip_suffix(close);
             }
-            _ => None,
-        };
-        if let Some(raw) = raw
-            && value.replace(raw).is_some()
-        {
-            return None;
         }
     }
-    value.map(String::from)
+    literal(n)
+}
+
+// A decimal string and a dotted string can denote different versions.
+// Only the standard single-string constructors have a known interpretation.
+// Numeric constructor arguments may lose trailing zeros before dispatch.
+fn expression(n: Expr<'_>) -> Option<String> {
+    match n.kind() {
+        "version" | "number" => Some(n.text().to_owned()),
+        "method_call_expression" if n.get("invocant") == "version" => {
+            let args = n.field("arguments")?.list();
+            let [arg] = args.as_slice() else { return None };
+            let raw = quoted(*arg)?;
+            match n.get("method") {
+                "declare" if !raw.starts_with('v') => Some(format!("v{raw}")),
+                "declare" | "parse" | "new" => Some(raw.to_owned()),
+                _ => None,
+            }
+        }
+        _ => quoted(n).map(String::from),
+    }
+}
+
+struct Reader<'a> {
+    module: &'a str,
+    qualified: String,
+    value: Option<String>,
+}
+
+impl Reader<'_> {
+    fn record(&mut self, value: String) -> Option<()> {
+        self.value.replace(value).is_none().then_some(())
+    }
+
+    fn targets_version(&self, pkg: &str, lhs: Expr<'_>) -> bool {
+        let mut pending = vec![lhs];
+        while let Some(n) = pending.pop() {
+            match n.kind() {
+                "scalar"
+                    if n.text() == self.qualified
+                        || pkg == self.module && n.text() == "$VERSION" =>
+                {
+                    return true;
+                }
+                "variable_declaration" | "parenthesized_expression" | "list_expression" => {
+                    pending.extend(n.children())
+                }
+                _ => (),
+            }
+        }
+        false
+    }
+
+    fn scan(&mut self, pkg: &str, stmt: Expr<'_>) -> Option<()> {
+        if stmt.kind() == "package_statement" {
+            if pkg == self.module
+                && let Some(v) = stmt.child("version")
+            {
+                self.record(v.text().to_owned())?;
+            }
+            // module_items visits package contents separately.
+            return Some(());
+        }
+        if !stmt.text().contains("VERSION") {
+            return Some(());
+        }
+        let direct = stmt
+            .first()
+            .filter(|_| stmt.kind() == "expression_statement")
+            .map(Expr::id);
+        let mut pending = vec![stmt];
+        while let Some(n) = pending.pop() {
+            let target = match n.kind() {
+                "assignment_expression" => n.field("left"),
+                "preinc_expression" | "postinc_expression" => n.field("operand"),
+                "undef_expression" => n.first(),
+                _ => None,
+            };
+            if n.kind() == "variable_declaration"
+                && !n.text().starts_with("our")
+                && self.targets_version(pkg, n)
+            {
+                return None;
+            }
+            if let Some(lhs) = target.filter(|lhs| self.targets_version(pkg, *lhs)) {
+                let single = lhs.kind() == "scalar"
+                    || lhs.kind() == "variable_declaration" && lhs.field("variable").is_some();
+                if Some(n.id()) != direct || n.get("operator") != "=" || !single {
+                    return None;
+                }
+                self.record(expression(n.field("right")?)?)?;
+            }
+            pending.extend(n.children());
+        }
+        Some(())
+    }
+}
+
+fn extract(doc: &Document, module: &str) -> Option<String> {
+    let mut reader = Reader {
+        module,
+        qualified: format!("${module}::VERSION"),
+        value: None,
+    };
+    for (pkg, stmt) in doc.root().module_items() {
+        if stmt.kind() == "phaser_statement"
+            && stmt.text().starts_with("BEGIN")
+            && stmt.text().contains("VERSION")
+        {
+            for item in stmt.child("block")?.children() {
+                if item.kind() == "package_statement" {
+                    return None;
+                }
+                reader.scan(pkg, item)?;
+            }
+        } else {
+            reader.scan(pkg, stmt)?;
+        }
+    }
+    reader.value
 }
 
 pub(super) fn installed(

@@ -1453,6 +1453,22 @@ fn watched_providers_follow_misses_precedence_and_recreation() {
     verify(13, Some((&module, 2)), "Unchecked");
     fs::write(&module, "package Pricing; our $VERSION='1.23';").unwrap();
     verify(14, Some((&module, 2)), "Int");
+    fs::write(&lock, "Pricing Shop 1.0 v1.2.0 v1.3.0").unwrap();
+    verify(141, Some((&lock, 2)), "Unchecked");
+    for (id, rhs, expected) in [
+        (142, "version->declare('1.2')", "Int"),
+        (143, "version->parse('1.2')", "Unchecked"),
+        (144, "version->parse('1.002')", "Int"),
+        (145, "version->declare(compute())", "Unchecked"),
+        (146, "version->declare(q{1.2})", "Int"),
+    ] {
+        fs::write(
+            &module,
+            format!("package Pricing; use version; our $VERSION={rhs};"),
+        )
+        .unwrap();
+        verify(id, Some((&module, 2)), expected);
+    }
     fs::remove_file(&module).unwrap();
     verify(15, Some((&module, 3)), "Unchecked");
     let target = pinned.join("Pricing.pt");
