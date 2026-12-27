@@ -4,7 +4,26 @@ Kataron checks Perl programs, infers types across local modules and provides a l
 
 **Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [目的別ガイドと ADT](docs/guide-ja.md) · [Plain Perl example](example/first/)
 
-Try a single function boundary without installing an XS extension. From the repository root with Rust 1.88+, Cargo, a C compiler and Perl, run
+## What works today
+
+- [x] Inspect inferred types in unannotated Perl scripts and local modules with the CLI or VS Code.
+- [x] Add a `.pt` file beside existing Perl code and enforce strict checks one function or module at a time.
+- [x] Model [distinct outcomes with an ADT](docs/guide-ja.md) using packages and a union. Check that `match` handles every case.
+- [x] Check records, generics and callback effects. Opt into runtime contracts with `use Kataron ':runtime';`.
+- [x] Check calls to selected Plack and DBI APIs with [experimental profiles](docs/reviews/library-profiles.md).
+- [x] Check an entire application in strict mode, as in [Depot](docs/current/status.md#depot) (54 modules).
+
+**Still open**
+
+- [ ] Resolve arbitrary dynamic dispatch and runtime role composition. Some calls remain `Unchecked`.
+- [ ] Verify all paths involving mutable aliases and exceptions. The [safety proof](docs/audit/guarded-returns.md) covers a limited subset.
+- [ ] Pass strict checks across a real application with 10,000–50,000 handwritten lines of Perl.
+
+See [current support](docs/current/status.md) and [tested configurations](docs/reviews/preview.md).
+
+## Try one function
+
+This example needs Rust 1.88+, Cargo, a C compiler and Perl. You can skip the XS extension. From the repository root, run
 
 ```sh
 cargo build --release --locked --bin kataron
@@ -16,7 +35,7 @@ Change `42` to `'oops'` in [show.pl](example/first/show.pl) and repeat the last 
 
 ## Try the preview on your own code
 
-Start with a small script or an existing module. Use `kataron check --types file.pl` for discovery and [scope strict checking](docs/reference/tools.md#strict-checks-in-a-mixed-project) to a function you own. Dynamic dispatch can remain unchecked. Web and database profiles are experimental. The checker has not passed the whole-application milestone at 10,000 handwritten lines. See [tested configurations and limitations](docs/reviews/preview.md).
+Start with a small script or an existing module. Use `kataron check --types file.pl` for discovery and [scope strict checking](docs/reference/tools.md#strict-checks-in-a-mixed-project) to a function you own.
 
 [Report a problem](https://github.com/cwd-k2/kataron/issues/new/choose) in English or Japanese. A valid program rejected by the checker and an invalid program accepted by it are both useful. [Contribute a regression or library declaration](.github/CONTRIBUTING.md).
 
