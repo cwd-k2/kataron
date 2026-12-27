@@ -169,3 +169,45 @@ A local release run of bench_workspace 500 shared used 510 files, 20 edits per c
 | Peak KiB including oracle | 24,056 | 22,624 |
 
 After the change, parent, role and axiom edits rechecked at most 2, 3 and 2 files with p95 of 18.58, 20.82 and 130.37 ms. Timing includes host scheduling noise. File counts are the regression criterion.
+
+## Real path library before and target
+
+```mermaid
+flowchart TD
+    A[Path constructor] --> B[Unresolved import]
+    B --> C[Unknown receiver]
+    D[Single version assignment in bare block] --> E[Rejected provider]
+    A --> F[Target optional declarations]
+    F --> G[Distinct File and Dir]
+    G --> H[Validate chained calls and effects]
+    D --> I[Target unique literal site]
+    I --> J[Existing interval selector]
+```
+
+Path::Class 0.37 uses a bare block around its fully qualified version assignment. The reader can recognize that one unguarded statement without generalizing conditional blocks. The interface should model non-null path components and leave operations such as opening files outside this subset. A single undefined component can produce no directory. Compare plain source, localization declarations and both libraries without changing the application.
+
+## Library boundary after review
+
+```mermaid
+flowchart TD
+    A[Literal use] --> B[Path::Class declarations]
+    B --> C[Directory object]
+    B --> D[File object]
+    C -->|file| D
+    D -->|parent| C
+    C --> E[Explicit text]
+    D --> E
+    F[Undefined component] --> G[Type mismatch]
+```
+
+For the path a/b/x, the real library returned a directory, a file, the parent basename b and the full string. The optional interfaces pass a strict client and preserve the receiver change. A file's undeclared subdir method stays unchecked. No Rust rule names the library. A single bare version assignment now uses the same reader as a top-level declaration. A conditional assignment or a preceding transfer cannot select a release.
+
+The [application comparison](../audit/sqitch.md#boundary-comparison-after-loop-analysis) exposed a remaining gap between string conversion and interpolation. The guard regression also adds and removes a wrapper on one arm of a union. Each revision compares every report with cold analysis, loses the protected integer result under the wrapper and recovers it on removal. This tests narrowing invalidation, without establishing formal soundness for mutable storage, exceptions or all runtime checks.
+
+The package review still contains 29 diagrams. All 129 distinct referenced source paths resolve. The 16 local dependency edges match Cargo metadata. The incremental diagram now includes import changes. Structural validation alone cannot prove the semantics of every diagram.
+
+## Integrated local checks
+
+The complete workspace passed 449 Rust tests. The portable Perl run passed 418 and the final native run passed 821, including the role checks. Developer tools passed 144. The prove plugin ran Test-Harness 3.52 with 12,072 tests and split Test-More into 188 and 187 files. Both partitions passed, with upstream skips retained.
+
+Depot had 55 files, 776 reported types, zero errors and zero unchecked sites. No rendered type contained Any or Unchecked. The release run on the handwritten application measured 216.4 ms cold, a peak of 64,300 KiB and edit p95 of 584.5 ms for Model and 15.1 ms for Report/Invoice. Those changes rechecked 50 and 3 files respectively. Shared model latency remains a concern.

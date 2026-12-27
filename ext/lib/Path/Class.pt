@@ -1,0 +1,9 @@
+package Path::Class;
+use Path::Class::Dir ();
+use Path::Class::File ();
+our @EXPORT = qw(file dir);
+
+# Default local paths. An undefined component may yield no directory.
+def Component: Type = Str | Path::Class::Dir | Path::Class::File;
+sub file[State | Exn]($first: Component, @parts: Component): Path::Class::File;
+sub dir[State | Exn](@parts: Str | Path::Class::Dir): Path::Class::Dir;

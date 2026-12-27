@@ -931,6 +931,11 @@ fn select_interfaces_from_literal_versions_without_running_code() {
             "4",
         ),
         ("package Pricing; $Pricing::VERSION=1.002;", "Int", "3"),
+        (
+            "package Pricing; { $Pricing::VERSION='1.002'; }",
+            "Int",
+            "3",
+        ),
     ] {
         std::fs::write(
             &module,
@@ -947,6 +952,8 @@ fn select_interfaces_from_literal_versions_without_running_code() {
         inferred(&w.analyze()["main.pl"], "$n", ty);
     }
     for decl in [
+        "{ last if rand(); $Pricing::VERSION='1.002'; }",
+        "{ $Pricing::VERSION='1.002' if rand() }",
         "our $VERSION=compute();",
         "our $VERSION=2;",
         "our $VERSION=1.002; $VERSION=1.003;",
@@ -1211,5 +1218,62 @@ fn version_is_outside_the_rewrite_span_and_providers_are_reversible() {
         } else {
             assert_eq!(snap.reports(), &original);
         }
+    }
+}
+
+#[test]
+fn path_class_preserves_receiver_changes_and_rejects_null_components() {
+    let mut w = Workspace::default();
+    for (file, src) in [
+        ("Path/Class.pt", include_str!("../ext/lib/Path/Class.pt")),
+        (
+            "Path/Class/Dir.pt",
+            include_str!("../ext/lib/Path/Class/Dir.pt"),
+        ),
+        (
+            "Path/Class/File.pt",
+            include_str!("../ext/lib/Path/Class/File.pt"),
+        ),
+        (
+            "client",
+            "use Path::Class; my $d=dir('a')->subdir('b'); my $f=$d->file('x'); my $name=$f->parent->basename; my $path=file($d,'x')->stringify; my $root=dir();",
+        ),
+        ("null", "use Path::Class qw(dir); my $d=dir(undef);"),
+        (
+            "wrong",
+            "use Path::Class; my $f=file('x'); my $d=$f->subdir('b');",
+        ),
+        (
+            "pure",
+            "use Path::Class; sub path[Pure](): Str { dir('a')->stringify }",
+        ),
+    ] {
+        w.insert(file, src.into());
+    }
+    let r = w.analyze();
+    for (path, report) in &r {
+        if !matches!(path.as_str(), "null" | "wrong" | "pure") {
+            assert!(report.issues().is_empty(), "{path} {:?}", report.issues());
+        }
+    }
+    for (name, ty) in [
+        ("$d", "Object<Path::Class::Dir>"),
+        ("$f", "Object<Path::Class::File>"),
+        ("$name", "Str"),
+        ("$path", "Str"),
+        ("$root", "Object<Path::Class::Dir>"),
+    ] {
+        inferred(&r["client"], name, ty);
+    }
+    for (path, code) in [
+        ("null", "TypeMismatch"),
+        ("wrong", "Unchecked"),
+        ("pure", "EffectMismatch"),
+    ] {
+        assert!(
+            r[path].issues().iter().any(|d| d.code == code),
+            "{path} {:?}",
+            r[path].issues()
+        );
     }
 }

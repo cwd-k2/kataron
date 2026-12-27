@@ -1,0 +1,6 @@
+package Path::Class::File;
+def __PACKAGE__: Type;
+sub dir[State | Exn]($self: __PACKAGE__): Path::Class::Dir;
+sub parent[State | Exn]($self: __PACKAGE__): Path::Class::Dir;
+sub basename[State]($self: __PACKAGE__): Str;
+sub stringify[State | Exn]($self: __PACKAGE__): Str;

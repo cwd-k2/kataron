@@ -120,7 +120,14 @@ fn extract(doc: &Document, module: &str) -> Option<String> {
         value: None,
     };
     for (pkg, stmt) in doc.root().module_items() {
-        if stmt.kind() == "phaser_statement"
+        if stmt.kind() == "block_statement"
+            && let [item] = stmt.children().as_slice()
+            && item.kind() == "expression_statement"
+        {
+            // Distribution tooling often scopes a qualified assignment
+            // in a bare block. Earlier transfers would make it conditional.
+            reader.scan(pkg, *item)?;
+        } else if stmt.kind() == "phaser_statement"
             && stmt.text().starts_with("BEGIN")
             && stmt.text().contains("VERSION")
         {

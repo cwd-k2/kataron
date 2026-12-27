@@ -68,11 +68,28 @@ The same pinned sources were checked with project rules disabled. For the last r
 | Inputs | TypeMismatch | UnknownField | Unchecked | Types with Any or Unchecked / all |
 | --- | ---: | ---: | ---: | ---: |
 | Previous plain source | 27 | 17 | 2,216 | 2,693 / 3,326 |
-| Current plain source | 16 | 0 | 2,216 | 2,693 / 3,326 |
-| Current with localization declarations | 19 | 0 | 2,116 | 2,629 / 3,336 |
+| Plain source at b127ae5 | 16 | 0 | 2,216 | 2,693 / 3,326 |
+| Localization at b127ae5 | 19 | 0 | 2,116 | 2,629 / 3,336 |
 
 All three strict runs exited 1. Restoring the comma tail after imported unary calls recovered missing hash fields. Conditional array removal, undefined counters and numeric return evidence account for the other eleven changes. The remaining sixteen arithmetic sites include nullable file ages, database versions, split fields and a hash lookup. The optional profile exposes two reference arguments to interpolation and a Num passed to an Int count. Its coverage remains limited to the supported value types.
 
 In the local gate the shared edit introduced five missing methods, repair restored the baseline and both snapshots agreed with fresh analysis. Cold analysis took 855 ms, edit p95 was 868 ms, each edit checked 40 files and peak RSS was 64,492 KiB. A [separate timing run](../reviews/local.md#local-release-measurements) illustrates host variation.
 
-The latest application suite failed in t/sqlite.t. The repeat deploy at t/lib/DBIEngineTest.pm line 1780 hit the SQLite unique key on events.change_id and events.committed_at. The same failure occurred in the pristine checkout running prove without Kataron. The timestamp has millisecond resolution and repeated inserts for one change can collide. The harness counted 7,896 tests in 52 files but the SQLite process exited 255 without a final plan. Earlier successful runs do not clear this failure. The runner retains the strict JSON and reports failure. External database servers were unavailable.
+The previous application suite failed in t/sqlite.t. The repeat deploy at t/lib/DBIEngineTest.pm line 1780 hit the SQLite unique key on events.change_id and events.committed_at. The same failure occurred in the pristine checkout running prove without Kataron. The timestamp has millisecond resolution and repeated inserts for one change can collide. The harness counted 7,896 tests in 52 files but the SQLite process exited 255 without a final plan. Earlier successful runs do not clear this failure. The runner retains the strict JSON and reports failure. External database servers were unavailable.
+
+## Boundary comparison after loop analysis
+
+On 2026-12-27 the pinned application passed 7,896 tests in 52 files in 24 seconds, including the required SQLite tests. This observation leaves the previous timestamp collision unexplained by any change to Sqitch. The local acceptance command still exited 1 at the strict gate.
+
+The baseline at b127ae5 was rerun on the same checkout. Five formerly unverified loop transfers resolved in Target.pm and Plan.pm. The set of diagnostics on plain source otherwise stayed identical. Each row below adds only the named declarations to the unmodified 54 inputs, with project rules disabled.
+
+| Additional declarations | TypeMismatch | Unchecked | Types containing Any or Unchecked / all |
+| --- | ---: | ---: | ---: |
+| None | 16 | 2,211 | 2,693 / 3,326 |
+| Locale | 19 | 2,111 | 2,629 / 3,336 |
+| Paths | 19 | 2,173 | 2,672 / 3,341 |
+| Both | 30 | 2,066 | 2,607 / 3,351 |
+
+Use `ext/lib/Locale/TextDomain.pt` for Locale. For Paths append `ext/lib/Path/Class.pt ext/lib/Path/Class/Dir.pt ext/lib/Path/Class/File.pt`. Counts include internal symbols and declarations. Path arguments inferred as possibly undefined in Config.pm and oracle.pm need investigation. Five additional __x calls pass path objects when both libraries have declarations. The localization profile only describes scalar interpolation. These findings include limits of the declarations and cannot all be classified as application defects. Implicit string conversion and the effects it may invoke remain open.
+
+The shared edit added five MissingMethod diagnostics. Repair restored the original report, with cold comparisons on both revisions. The release run measured 957.8 ms cold, 917.9 ms p95 for 20 edits, 40 files rechecked and 65,784 KiB process peak including the oracle. All files converged. The strict and multiple-entry criteria remain open.

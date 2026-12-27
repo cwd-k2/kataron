@@ -750,3 +750,43 @@ fn default_imports_follow_each_package_and_recover_after_misses() {
     state.refresh(&ws);
     compare(&ws, &state, &["price.pm", "reader", "nested", "client"]);
 }
+
+#[test]
+fn adding_a_wrapper_revokes_boolean_narrowing_and_repair_restores_it() {
+    let mut ws = Workspace::default();
+    ws.insert("Okay.pt", "package Okay; def __PACKAGE__: Type; def Yes: Type = Bool { $_ }; sub ready($self: __PACKAGE__): Yes; sub value($self: __PACKAGE__): Int;".into());
+    ws.insert("Empty.pt", "package Empty; def __PACKAGE__: Type; def No: Type = Bool { !$_ }; sub ready($self: __PACKAGE__): No;".into());
+    ws.insert(
+        "reader",
+        "sub read_it($r: Okay | Empty) { if ($r->ready) { my $v = $r->value; } }".into(),
+    );
+    ws.insert("noise", "sub value { 2 }".into());
+    let mut state = ws.snapshot();
+    assert!(state.reports().values().all(|r| r.issues().is_empty()));
+    for modified in [true, false, true, false] {
+        if modified {
+            ws.insert(
+                "wrapper",
+                "package Empty; use Moo; around 'ready' => sub { !!1 };".into(),
+            );
+        } else {
+            ws.docs.remove("wrapper");
+        }
+        state.update(&ws, "wrapper");
+        assert_eq!(state.reports(), &ws.analyze());
+        assert!(!state.rechecked().contains("noise"));
+        let r = &state.reports()["reader"];
+        assert_eq!(
+            r.issues()
+                .iter()
+                .any(|d| d.message.contains("unresolved method value")),
+            modified
+        );
+        let v = r
+            .symbols()
+            .iter()
+            .find(|s| s.name == "$v" && s.declaration)
+            .unwrap();
+        assert_eq!(v.notation(), if modified { "Unchecked" } else { "Int" });
+    }
+}
