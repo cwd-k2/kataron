@@ -251,3 +251,42 @@ fn literal_imports_keep_values_when_type_names_are_erased() {
         assert_eq!(output.stdout, b"42\n");
     }
 }
+
+#[test]
+fn standalone_static_imports_do_not_load_perl_implementations() {
+    let mut ws = kataron::Workspace::default();
+    let library = "package Local::Math; our @EXPORT_OK = qw(double choose); def double($n: Int): Int = $n * 2; def choose($n: Int): Type { if ($n == 42) { Int } else { Str } }";
+    let app = "use Local::Math qw(double choose); def Answer = choose(double(21)); my $answer: Answer = 42; say $answer;";
+    ws.insert("Local/Math.pt", library.into());
+    ws.insert("app.pl", app.into());
+    let emit =
+        |ws: &kataron::Workspace| kataron_emit::emit_checked_perl(ws, "app.pl", true).unwrap();
+    let program = emit(&ws);
+    assert!(!program.contains("use Local::Math"));
+    assert_eq!(run_emitted(&program).stdout, b"42\n");
+
+    ws.insert("Local/Math.pt", library.replace("EXPORT_OK", "EXPORT"));
+    ws.insert("app.pl", app.replace(" qw(double choose)", ""));
+    assert_eq!(run_emitted(&emit(&ws)).stdout, b"42\n");
+    ws.insert(
+        "app.pl",
+        app.replace("use Local::Math", "use Local::Math (); use Local::Math"),
+    );
+    assert!(emit(&ws).contains("use Local::Math ()"));
+    ws.insert(
+        "app.pl",
+        app.replace("Local::Math qw", "Local::Math 1.00 qw"),
+    );
+    assert!(emit(&ws).contains("use Local::Math 1.00 ()"));
+    ws.insert("app.pl", app.into());
+    ws.insert("Local/Math.pt", format!("{library} sub init[Pure](): Int;"));
+    assert!(emit(&ws).contains("use Local::Math ()"));
+    ws.insert("Local/Math.pt", library.into());
+    ws.insert(
+        "Local/Math.pm",
+        "package Local::Math; say 'loaded'; 1;".into(),
+    );
+    let program = emit(&ws);
+    assert!(program.contains("use Local::Math ()"));
+    assert_eq!(run_emitted(&program).stdout, b"loaded\n42\n");
+}

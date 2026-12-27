@@ -119,10 +119,15 @@ impl Output<'_> {
                 .ok_or_else(|| format!("missing scope for {pkg} in {path}"))?;
             if node.kind() == "use_statement" {
                 let module = node.get("module");
+                let args = source::import_arguments(node);
+                if self.checked.standalone_import(node, args.as_ref()) {
+                    edits.erase.push(node.span());
+                    continue;
+                }
                 if let Some(source::ImportArguments {
                     names,
                     replaceable: Some(span),
-                }) = source::import_arguments(node)
+                }) = args
                 {
                     let values = names
                         .iter()

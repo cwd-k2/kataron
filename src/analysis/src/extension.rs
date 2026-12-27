@@ -15,6 +15,7 @@ pub(crate) struct Library {
     defaults: BTreeSet<String>,
     listed: bool,
     static_exports: bool,
+    standalone: bool,
     exports: BTreeSet<String>,
 }
 #[derive(Default)]
@@ -24,6 +25,23 @@ pub(crate) struct Libraries {
     pub modules: BTreeMap<String, Arc<Library>>,
 }
 impl Libraries {
+    pub(crate) fn standalone(&self, module: &str, args: Option<&ImportArguments<'_>>) -> bool {
+        let Some(lib) = self.modules.get(module).filter(|lib| lib.standalone) else {
+            return false;
+        };
+        match args {
+            None => !lib.defaults.is_empty(),
+            Some(args) => {
+                args.replaceable.is_some()
+                    && !args.names.is_empty()
+                    && args
+                        .names
+                        .iter()
+                        .all(|(name, _)| lib.public.contains(*name))
+            }
+        }
+    }
+
     // Relinking already rebuilt every public interface, including
     // re-exports. Invalidate a whole import only when its visibility or
     // resolution could change. A value or source location has its own key.
@@ -182,6 +200,15 @@ pub(crate) fn publish(
             }
         }
     }
+    // A partial interface can describe executable Perl. Require a closed
+    // set of static exports before omitting any runtime import.
+    lib.standalone = crate::source::is_interface(path)
+        && !lib.public.is_empty()
+        && lib.public == lib.exports
+        && !root
+            .children()
+            .iter()
+            .any(|n| n.kind() == "subroutine_declaration_statement");
     // Re-exports refer to the importing package. Another package in this
     // file may bind the same short name to a different declaration.
     if let Some(imports) = report.package_types(pkg) {

@@ -163,7 +163,7 @@ impl Workspace {
             }));
         }
         let result = inspect(&Checked {
-            layouts: &libraries.layouts,
+            libraries: &libraries,
             docs,
             reports: &reports,
             resolved: &idx,

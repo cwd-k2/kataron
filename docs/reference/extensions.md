@@ -131,6 +131,43 @@ The [database profile](../audit/database.md) assumes numeric, text and NULL colu
 
 These are partial contracts. Export lists may mention functions without a signature. They describe which imports are allowed. HTTP::Tiny constructor options remain open. The response status can be text or an integer. Content may be absent for HEAD, 204 or 304. Redirect entries describe previous responses with their own status and headers. The client converts it with `int` before calling the integer predicate. The low-level `request` method can return an exception hash for which only `status` was checked, so the collection makes no record guarantee for that entry point. See the [corpus comparison](../audit/perl-corpus.md#client-and-source-measurements).
 
+### Standalone static libraries
+
+A module that exports only static definitions can be distributed as a
+single `.pt` file. For example, put the following declarations in
+`lib/Local/Math.pt`.
+
+```kataron
+package Local::Math;
+our @EXPORT_OK = qw(double choose);
+def double($n: Int): Int = $n * 2;
+def choose($n: Int): Type { if ($n == 42) { Int } else { Str } }
+```
+
+An application in the same project can import the definitions directly.
+
+```perl
+use v5.40;
+use Kataron qw(:check :runtime);
+use Local::Math qw(double choose);
+def Answer = choose(double(21));
+my $answer: Answer = 42;
+say $answer;
+```
+
+For `kataron run`, `emit` and the combined check/runtime filter, a literal
+nonempty import or a nonempty default export list can be resolved entirely
+at compile time. Every export must resolve to a static name, the interface
+must contain no Perl subroutine signatures, and the analysis set must
+contain no matching `.pm`. An explicit empty list, a version check or
+computed arguments preserve the runtime load. Include any implementation
+with required initialization in the analysis set, or request that load
+explicitly with `use Local::Math ();`.
+
+Plain Perl and the check-only filter still pass the original imports to Perl.
+They require a loadable Perl package for every `use`. Inline definitions
+remain available without a separate module.
+
 ### File placement
 
 | Input | Declaration found automatically |

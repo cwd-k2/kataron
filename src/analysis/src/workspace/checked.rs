@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 pub struct Checked<'a> {
     pub docs: &'a BTreeMap<String, Document>,
     pub reports: &'a Reports,
-    pub(super) layouts: &'a index::classes::Layouts,
+    pub(super) libraries: &'a crate::extension::Libraries,
     pub(super) resolved: &'a Index,
     pub(super) batch: &'a inference::Batch<'a>,
 }
@@ -38,10 +38,25 @@ impl<'a> Checked<'a> {
         self.resolved.contains_key(name)
     }
 
+    /// A matching Perl implementation may have initialization effects
+    /// even when every requested name is static.
+    pub fn standalone_import(
+        &self,
+        node: Expr<'_>,
+        args: Option<&crate::source::ImportArguments<'_>>,
+    ) -> bool {
+        let module = node.get("module");
+        node.field("version").is_none()
+            && self.libraries.standalone(module, args)
+            && !self.batch.scopes.iter().any(|(file, scope)| {
+                file.ends_with(".pm") && scope.explicit.packages.contains_key(module)
+            })
+    }
+
     /// Only an explicit hash layout supports structural validation. Native
     /// class fields and external interfaces have opaque representations.
     pub fn layout(&self, name: &str, args: &[crate::types::Ty]) -> Option<crate::types::Ty> {
-        self.layouts.hash_layout(name)?.specialize(args)
+        self.libraries.layouts.hash_layout(name)?.specialize(args)
     }
 
     /// Source bodies keep their own locations even when a .pt supplies the
