@@ -10,7 +10,7 @@ Kataron checks Perl programs, infers types across local modules and provides a l
 - [x] Add a `.pt` file beside existing Perl code and enforce strict checks one function or module at a time.
 - [x] Model [distinct outcomes with an ADT](docs/guide-ja.md) using packages and a union. Check that `match` handles every case.
 - [x] Check records, generics and callback effects. Opt into runtime contracts with `use Kataron ':runtime';`.
-- [x] Check calls to selected Plack and DBI APIs with [experimental profiles](docs/reviews/library-profiles.md).
+- [x] Check selected Plack and DBI calls, including [parameter and upload lookups](docs/reviews/argument-dispatch.md), with experimental profiles.
 - [x] Check an entire application in strict mode, as in [Depot](docs/current/status.md#depot) (55 modules).
 
 **Still open**

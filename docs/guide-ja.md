@@ -108,4 +108,18 @@ say $answer;
 3. `kataron check --root . --strict-sub Invoice::total` の関数名を置き換えて実行します。新しい契約を呼び出す古いコードの退行も [ベースライン比較](reference/tools.md#strict-checks-in-a-mixed-project) で確認します。
 4. [Plack と DBI の利用例](https://github.com/cwd-k2/kataron/blob/main/tests/fixtures/ext/stock.psgi) では、接続・準備の失敗、取得エラー、行なし、SQL NULL、数値ゼロを別々に扱います。型付けを広げる前に、その境界で誤った入力を拒否するテストを追加します。
 
+### Plack で同じキーが複数回届くとき
+
+[リクエストの例](https://github.com/cwd-k2/kataron/blob/main/tests/fixtures/ext/web.pl) は `tag=red&tag=blue` を受け取ります。`$query->{tag}` で得るのは最後の `blue` です。キーがない場合もあるので型は `Str | Undef` です。両方必要なら `my @tags = $query->get_all('tag')` と書きます。こちらは `Array<Str>` で、キーがなければ空になります。
+
+```sh
+kataron check --types tests/fixtures/ext/web.pl
+kataron check --strict --types -Iext/lib tests/fixtures/ext/web.pl
+perl tests/fixtures/ext/web.pl
+```
+
+最後のコマンドは Plack とその依存モジュールを使います。先の二つは同じ Perl ファイルを検査します。外部型定義を指定すると、`$latest` と `@present` の型がどう変わるか確認してください。
+
+**試す変更**　コピーしたファイルの `my $latest = $query->{tag};` の直後に `$query->{tag} = 'green';` を入れて strict 検査を繰り返してください。直接代入すると、ハッシュと全件を保持する内部リストの内容がずれるおそれがあります。外部型定義の `readonly [Str]: T` がこの書き込みを拒否します。
+
 `use Kataron;` では型注釈を読み、動的な引数の検査には [実行時検査](reference/magic.md) を別途有効にします。外部からの値にはアプリケーション固有の範囲・権限・整合性の検証も必要です。

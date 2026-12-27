@@ -41,6 +41,7 @@ nav:
       - Compilation phases: development/phases.md
       - Verification: development/verification.md
   - Reviews:
+      - Argument counts and hash reads: reviews/argument-dispatch.md
       - Binary input and settlement: reviews/binary-settlement.md
       - Command-line examples and real input: reviews/field-tools.md
       - Preview and analysis boundaries: reviews/preview.md

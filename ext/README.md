@@ -25,6 +25,8 @@ perl tools/bin/kataron-dev bundle --profile Web,Database --output ../interfaces
 
 The result contains a catalog and `kataron.interfaces.lock` with a digest for every file. From a consuming project, put this lock at the project root, merging entries if a lock already exists. Run `kataron vendor-interfaces /absolute/path/to/interfaces/catalog` there. Keep the lock and `.kataron/interfaces` together for offline use. The interface revision and installed library version are independent. These bundles use exact pins and do not restrict the CPAN version. See the [verification and limits](../docs/reviews/library-profiles.md).
 
+The Web bundle uses the development revision `0.1.0_01` for the new Hash::MultiValue read contract. Install it beside an earlier `0.1.0` bundle and keep the old lock for rollback. The Kataron package itself remains at `0.1.0`.
+
 For the editor, add the absolute path of `ext/lib` to `PERL5LIB` before starting `kataron lsp`. The collection is opt-in. A declaration alongside the corresponding `.pl` or `.pm` takes precedence. See [declaration discovery](../docs/reference/extensions.md) and the [pinned versions and audit](../docs/audit/perl-corpus.md).
 
 ## Bundled models

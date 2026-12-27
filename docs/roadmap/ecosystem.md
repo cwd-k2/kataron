@@ -6,7 +6,7 @@ The [local catalog installer](../reference/extensions.md#installing-an-independe
 
 The [interpolation review](../reviews/interpolation.md) checks named overloads across two external interfaces. Test alternate releases and aliases before extending that evidence to other conversion paths.
 
-The [Plack trial](../reviews/plack.md) now includes [streaming, filehandle responses and HTTP delivery](../reviews/streaming.md). The [experimental Web and Database profiles](../reviews/library-profiles.md) now support offline assembly, a middleware chain and an SQLite-backed client. Resolve the seven caller obligations in the initial narrow profile, the separate source findings in the broader profile and the DBI effect obligations. Test more servers, disconnects and a second Plack release before claiming broad compatibility.
+The [Plack trial](../reviews/plack.md) now includes [streaming, filehandle responses and HTTP delivery](../reviews/streaming.md). The [experimental Web and Database profiles](../reviews/library-profiles.md) now support offline assembly, a middleware chain and an SQLite-backed client. The [named lookup trial](../reviews/argument-dispatch.md) now distinguishes a required key from key enumeration. Test more argument-dependent APIs and mutable aliases. Resolve the seven caller obligations in the initial narrow profile, the separate source findings in the broader profile and the DBI effect obligations. Test more servers, disconnects and a second Plack release before claiming broad compatibility.
 
 ## Make library coverage independently maintainable
 

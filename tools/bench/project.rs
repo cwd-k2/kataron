@@ -1,7 +1,38 @@
 //! Benchmark edits of an existing application without writing its sources.
 //! Counts describe coverage. The CLI owns the independent strict exit policy.
 use kataron::Workspace;
-use std::{collections::BTreeMap, path::Path, time::Instant};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+// Linux updates these counters at scheduling boundaries. They describe
+// the current thread, not time spent in a particular analysis phase.
+fn scheduler() -> Option<(u64, u64)> {
+    let raw = std::fs::read_to_string("/proc/thread-self/schedstat").ok()?;
+    let mut fields = raw.split_whitespace();
+    Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
+}
+
+fn measure<T>(trace: bool, step: usize, mode: &str, run: impl FnOnce() -> T) -> (T, Duration) {
+    let before = trace.then(scheduler).flatten();
+    let start = Instant::now();
+    let result = run();
+    let elapsed = start.elapsed();
+    if trace {
+        let delta = before.and_then(|(cpu, wait)| {
+            let (end_cpu, end_wait) = scheduler()?;
+            Some((end_cpu.checked_sub(cpu)?, end_wait.checked_sub(wait)?))
+        });
+        eprint!("step={step} mode={mode} wall_ns={}", elapsed.as_nanos());
+        if let Some((cpu, wait)) = delta {
+            eprint!(" cpu_ns={cpu} runqueue_ns={wait}");
+        }
+        eprintln!();
+    }
+    (result, elapsed)
+}
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -39,6 +70,7 @@ fn main() {
     let broken = good.replacen(old, new, 1);
     // Opt in to paired comparisons. Both paths include the same edit
     // parse and build a snapshot. The other documents are already parsed.
+    let trace = std::env::var_os("KATARON_BENCH_TRACE").is_some();
     let paired = std::env::var_os("KATARON_BENCH_PAIRED").is_some();
     // Use an independent input buffer. Re-inserting into ws after the
     // incremental pass would measure an unchanged save on the full path.
@@ -48,23 +80,25 @@ fn main() {
     let mut files = Vec::new();
     for step in 0..20 {
         let replacement = if step % 2 == 0 { &broken } else { &good };
-        let edit = Instant::now();
-        ws.insert(&file, replacement.clone());
-        state.update(&ws, &file);
-        times.push(edit.elapsed());
+        let (_, elapsed) = measure(trace, step, "edit", || {
+            ws.insert(&file, replacement.clone());
+            state.update(&ws, &file);
+        });
+        times.push(elapsed);
         files.push(state.rechecked().len());
         if unchanged {
             assert!(state.rechecked().is_empty());
         }
         if paired || step < 2 {
-            let start = Instant::now();
-            let fresh = if let Some(other) = &mut reference {
-                other.insert(&file, replacement.clone());
-                other.snapshot()
-            } else {
-                ws.snapshot()
-            };
-            full_times.push(start.elapsed());
+            let (fresh, elapsed) = measure(trace, step, "fresh", || {
+                if let Some(other) = &mut reference {
+                    other.insert(&file, replacement.clone());
+                    other.snapshot()
+                } else {
+                    ws.snapshot()
+                }
+            });
+            full_times.push(elapsed);
             assert_eq!(state.reports().len(), fresh.reports().len());
             for (name, report) in fresh.reports() {
                 assert!(

@@ -61,5 +61,6 @@ The optional [object adapter](extension/objects.pl) also needs Moo and Mouse.
 ## Run a complete workflow
 
 - [Checkout](checkout/) combines inventory, shipping, validation and HTTP requests.
+- [Plack requests](../tests/fixtures/ext/web.pl) compare the latest value with the list of all repeated values. Run `kataron check --strict --types -Iext/lib tests/fixtures/ext/web.pl` and then `perl tests/fixtures/ext/web.pl` with Plack installed. The first value for `tag` is red and the last is blue. The [stock endpoint](../tests/fixtures/ext/stock.psgi) uses the same profile with SQLite.
 - [Parcel desk](parcel/) includes an in-memory Plack app, a persistent PSGI service and an HTTP delivery worker. All annotations live in adjacent declarations.
 - [Depot](depot/) handles purchasing, reservations, delivery events, payments, returns and a transactional journal.
