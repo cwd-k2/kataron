@@ -82,6 +82,10 @@ my ($word, $number) = swap(entry());
 
 Use `+{ ... }` for both record types and [anonymous hashes](https://perldoc.perl.org/perlref). Use `:` between a field and its type, and Perl's `=>` between a key and its value. Bare braces delimit a body or a refinement.
 
+Record keys can contain dot-separated identifier segments. In `+{ client.version: Str, client.trace?: Bool }`, the first field is read as `$row->{'client.version'}`. The dot belongs to the literal hash key. A nested hash requires a nested record.
+
+`IO::Handle` denotes a Perl filehandle. A successful lexical open gives this type. Runtime matching accepts an unblessed glob with an IO slot or an instance of IO::Handle. Closing the handle does not remove its IO slot. Readability, errors and the lifetime of the open resource require separate checks.
+
 ```kataron
 def Positive: Type = Int { $_ > 0 };
 def Even: Type = Int { $_ % 2 == 0 };

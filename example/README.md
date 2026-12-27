@@ -11,7 +11,7 @@ perl example/generics.pl
 
 The [daily scripts](daily/) cover TSV input, command-line options, JSON and collections. [Checkout](checkout/) demonstrates a multi-file application with inventory, shipping, validation and HTTP requests.
 
-[Parcel desk](parcel/) is a Plack service with a PSGI entry point, middleware and a per-instance ledger. All annotations live in adjacent declarations.
+[Parcel desk](parcel/) includes an in-memory Plack app, a persistent PSGI service and an HTTP delivery worker. All annotations live in adjacent declarations.
 
 [Depot](depot/) is a complete warehouse application with purchasing, reservations, delivery events, payments, returns and a transactional journal.
 

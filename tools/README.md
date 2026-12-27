@@ -17,7 +17,7 @@ Use `perl tools/bin/kataron-dev help` from the repository root. This entry point
 | `rules` | Generate example rules in a fresh Perl compilation phase. Use `--output PATH` for a disposable copy. |
 | `checkout` | Exercise the CGI over loopback with concurrent retries and competing purchases. |
 | `docs` | Highlight Kataron examples with the language server, then build the temporary Markdown tree with MkDocs. |
-| `plack` | Check [Plack and Parcel Desk](../docs/reviews/plack.md) in stages, inject defects, replay editor changes and run request tests. Requires the Plack prerequisites and HTTP::Request::Common. |
+| `plack` | Check [Plack and Parcel Desk](../docs/reviews/streaming.md) in stages, inject defects, replay editor changes and run request, persistence and HTTP delivery tests. Requires Plack prerequisites, HTTP::Request::Common and Test::TCP. |
 | `libraries` | Check original and annotated releases, retained findings, guarded copies, consumers and incorrect returns. |
 | `scripts` | Check standalone scripts, audited diagnostics, annotations and short-read controls. |
 | `accessors` | Check [generated writers](../docs/audit/objects.md#generated-writers-and-mapped-elements) and replay mapped inputs, changed element types and removed declarations. |

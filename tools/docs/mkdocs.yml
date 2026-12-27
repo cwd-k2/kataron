@@ -45,6 +45,7 @@ nav:
       - Loop exits and consumer evidence: reviews/exits.md
       - Text conversion and call evidence: reviews/interpolation.md
       - Plack and a PSGI application: reviews/plack.md
+      - Streaming and event delivery: reviews/streaming.md
       - Gradual adoption on Sqitch: reviews/gradual.md
       - Adoption and result segments: reviews/adoption.md
       - List cardinality and incremental work: reviews/cardinality.md

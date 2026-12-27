@@ -1,5 +1,7 @@
 # Plack adoption and application review
 
+This records the first, buffered trial. The [follow-up](streaming.md) supersedes the function counts, client size and benchmark instructions for the expanded checkout.
+
 ## Before
 
 ```mermaid
