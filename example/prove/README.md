@@ -17,5 +17,5 @@ Directories, saved-state selection and stdin manifests are outside this example.
 
 The project supplies only the argv contract it consumes. The callback validates
 both numbers and the entire list before updating the host. The integration
-test exercises the real App::Prove object. The static test in tests/gradual.rs
+test exercises the real App::Prove object. The static test in tests/clients/gradual.rs
 breaks a typed API and checks an unchanged caller.

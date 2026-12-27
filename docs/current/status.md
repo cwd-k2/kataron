@@ -22,7 +22,7 @@ The [checkout review](../audit/checkout.md) follows an ordinary Perl client thro
 
 ## Partial adoption
 
-[Scoped checks](../reference/tools.md#strict-checks-in-a-mixed-project) keep the entire workspace in the analysis. Use `--strict-path` for a module or directory and `--strict-sub` for one function. A previous JSON report can distinguish legacy findings from regressions in unchanged callers. The [CLI tests](https://github.com/cwd-k2/kataron/blob/main/tests/gradual.rs) include a repair that offsets a new error in the total count, a relocated checkout and an unresolved call in a neighboring subroutine.
+[Scoped checks](../reference/tools.md#strict-checks-in-a-mixed-project) keep the entire workspace in the analysis. Use `--strict-path` for a module or directory and `--strict-sub` for one function. A previous JSON report can distinguish legacy findings from regressions in unchanged callers. The [CLI tests](https://github.com/cwd-k2/kataron/blob/main/tests/clients/gradual.rs) include a repair that offsets a new error in the total count, a relocated checkout and an unresolved call in a neighboring subroutine.
 
 In a trial against [Test-More at 38b0e20](https://github.com/Test-More/test-more/tree/38b0e20ff712d39e01e443a4d736ef73bf0a2c06), the unmodified `lib` tree contained 200 files. The checker reported 983 unresolved sites and four type mismatches. These counts describe findings, not confirmed upstream defects.
 
@@ -30,7 +30,7 @@ A separate typed module added `Test2::EventLabel::label(Str, Int)`, joining its 
 
 This trial covers a small addition alongside a real library. The [large application acceptance case](../roadmap/overview.md#add-one-feature-to-a-large-perl-application) still requires a production feature and the application's full suite.
 
-The [mixed-module test](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/gradual.t) runs an unchanged Perl caller before, during and after annotating one subroutine. The [direct execution path](../reference/tools.md#direct-execution) uses the Perl extension with the checker unavailable. Plain `use Kataron;` reads annotations without enforcing them. To validate dynamic inputs at runtime, `use Kataron ':runtime';` also requires the checker at compile time. The test verifies that an invalid argument from a plain caller fails before the first write.
+The [mixed-module test](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/adoption/gradual.t) runs an unchanged Perl caller before, during and after annotating one subroutine. The [direct execution path](../reference/tools.md#direct-execution) uses the Perl extension with the checker unavailable. Plain `use Kataron;` reads annotations without enforcing them. To validate dynamic inputs at runtime, `use Kataron ':runtime';` also requires the checker at compile time. The test verifies that an invalid argument from a plain caller fails before the first write.
 
 ### Prove plugin
 
@@ -44,7 +44,7 @@ The unmodified host suite passed 12,072 tests in 58 files before addition, after
 
 [Depot](https://github.com/cwd-k2/kataron/tree/main/example/depot) handles purchasing, reservations, invoicing, shipment scans, returns and settlements. Three Perl entry points share 55 modules. All 58 files pass `kataron check --strict --types --no-project-rules example/depot` with complete inference, no diagnostics and no declaration containing `Unchecked` or `Any`. No baseline or scoped checks are used.
 
-The [integration suite](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/depot.t) posts real batches with the checker unavailable. It covers concurrent writers, malformed feeds, rejected stock movements, partial returns and replay after restart. [Static tests](https://github.com/cwd-k2/kataron/blob/main/tests/depot.rs) inject a changed shared type, a misspelled field inside an interpolated string, a fractional write, an effect in a pure function and a missing field. Each edit and repair compares diagnostics and symbols against fresh analysis.
+The [integration suite](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/applications/depot.t) posts real batches with the checker unavailable. It covers concurrent writers, malformed feeds, rejected stock movements, partial returns and replay after restart. [Static tests](https://github.com/cwd-k2/kataron/blob/main/tests/applications/depot.rs) inject a changed shared type, a misspelled field inside an interpolated string, a fractional write, an effect in a pure function and a missing field. Each edit and repair compares diagnostics and symbols against fresh analysis.
 
 The budget report allocates whole units in SKU order and records unfunded demand. An exhaustive match projects a purchase offer or a deferred line into a table row. The report is read-only. Tests exercise zero funds, partial and exact funding, invalid inputs, incoming goods, suspended items and a missing match arm. The current strict run includes 836 declarations.
 

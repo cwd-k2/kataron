@@ -3,6 +3,7 @@ use v5.36;
 use JSON::PP qw(decode_json);
 use Kataron::Dev::Architecture::Runtime ();
 use Kataron::Dev::Contract ();
+use Kataron::Dev::Layout ();
 use Kataron::Dev::IO qw(capture read_file);
 
 my %allowed = (
@@ -70,6 +71,7 @@ sub run ($args) {
     my $metadata = decode_json(capture(qw(cargo metadata --locked --offline --no-deps --format-version 1)));
     my %packages = map { $_->{name} => $_ } $metadata->{packages}->@*;
     my @errors = map { violations($_) } values %packages;
+    push @errors, Kataron::Dev::Layout::check_suites($packages{'kataron-tools'}{targets});
     push @errors, Kataron::Dev::Architecture::Runtime::violations();
     push @errors, "$_ missing from workspace" for grep { !$packages{$_} } keys %allowed;
     for my $mode (qw(cli default server)) {

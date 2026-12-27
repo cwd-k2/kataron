@@ -70,7 +70,7 @@ run = [
 description = "Check Depot contracts, incremental edits and end-to-end transactions"
 run = [
   "cargo test --locked --test depot --test invariants",
-  "(cd perl && perl Makefile.PL && make test TEST_FILES=t/integration/depot.t)",
+  "(cd perl && perl Makefile.PL && make test TEST_FILES=t/integration/applications/depot.t)",
 ]
 
 [tasks.bench]

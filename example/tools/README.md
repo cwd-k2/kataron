@@ -113,5 +113,5 @@ A101 は2回の入金で請求額に達したため、一覧に出ません。A1
 
 ```sh
 cargo test --locked --test field_tools
-(cd perl && perl -Mblib t/integration/field-tools.t)
+(cd perl && perl -Mblib t/integration/applications/field-tools.t)
 ```

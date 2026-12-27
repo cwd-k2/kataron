@@ -5,9 +5,9 @@ Try the [first caller](../docs/try-ja.md) or [choose a typing task](../docs/guid
 ## Turn a report into a regression
 
 1. Record the revision, command, expected judgment and actual diagnostic. Reduce the caller and provider together. Keep scalar versus list context, aliases and `use` statements that change the result.
-2. Add a failing case and a nearby valid control. For example, copy the pattern in [flow_precision.rs](../tests/flow_precision.rs) and run `cargo test --locked --test flow_precision count_and_last_index`. Assert the resulting type or the diagnostic site. An empty diagnostic list can still hide an unknown type.
-3. For cross-file bugs, edit, repair and remove a definition in [workspace.rs](../tests/workspace.rs). Compare whole reports with a fresh analysis, including an unrelated file. For editor problems also test the live protocol in [tools.rs](../tests/tools.rs).
-4. For a runtime disagreement, check the trusted reproduction with ordinary Perl, the supported extension and the relevant [backend tests](../tests/backend.rs). State any different assumptions. Do not weaken a frozen audit to accommodate a new result.
+2. Add a failing case and a nearby valid control. For example, copy the pattern in [flow_precision.rs](../tests/inference/flow_precision.rs) and run `cargo test --locked --test flow_precision count_and_last_index`. Assert the resulting type or the diagnostic site. An empty diagnostic list can still hide an unknown type.
+3. For cross-file bugs, edit, repair and remove a definition in [the workspace suite](../tests/project/workspace/). Compare whole reports with a fresh analysis, including an unrelated file. For editor problems also test the live protocol in [the CLI and LSP suite](../tests/clients/tools/).
+4. For a runtime disagreement, check the trusted reproduction with ordinary Perl, the supported extension and the relevant [backend tests](../tests/inference/backend.rs). State any different assumptions. Do not weaken a frozen audit to accommodate a new result.
 5. Run `cargo fmt --all --check`, the relevant tests and [local verification](../docs/development/verification.md). Include evidence in the PR. The optional hooks check layout and formatting. GitHub Actions deploys documentation only.
 
 ## Contribute an interface

@@ -1,18 +1,27 @@
 use v5.36;
 use Test::More;
+use File::Spec;
 use Kataron::Dev::Layout;
 use Kataron::Dev::Architecture;
 
-for my $file (qw(.github/workflows/docs.yml Cargo.toml ext/profiles.json ext/models/web.json src/syntax/native/scan.c perl/t/integration/orders.t tools/hooks/pre-commit tools/hooks/pre-push
+for my $file (qw(.github/workflows/docs.yml Cargo.toml ext/profiles.json ext/models/web.json src/syntax/native/scan.c perl/t/integration/applications/orders.t tools/hooks/pre-commit tools/hooks/pre-push
         example/extension/kataron.rules.json ext/lib/Net/Client.pt tools/bench/workspace.rs
-        tests/fixtures/daily/cost.pl tools/lib/Kataron/Dev/IO.pm tools/t/archive.t)) {
+        tests/inference/daily/main.rs tests/inference/daily/records.rs tests/fixtures/daily/cost.pl tools/lib/Kataron/Dev/IO.pm tools/t/archive.t)) {
     ok !Kataron::Dev::Layout::problem($file), $file;
 }
 for my $file (qw(.github/workflows/tests.yaml kataron.rules.json ext/lib/core.json ext/models/X.pt src/analysis/web.json
         new-root/model.json src/measure.py editors/vscode/out/kataron.vsix src/demo/kataron.rules.json
-        tools/archive.pl tools/hooks/post-checkout tools/lib/Kataron/Runtime.pm)) {
+        tests/daily.rs perl/t/integration/orders.t tools/archive.pl tools/hooks/post-checkout tools/lib/Kataron/Runtime.pm)) {
     ok Kataron::Dev::Layout::problem($file), "reject $file";
 }
+my $suite = 'tests/inference/daily/main.rs';
+my $targets = [{name => 'daily', kind => ['test'], src_path => File::Spec->rel2abs($suite)}];
+my %files = ($suite => "mod records;\n", 'tests/inference/daily/records.rs' => '', 'tests/common/command.rs' => '');
+is_deeply [Kataron::Dev::Layout::suite_errors($targets, \%files)], [], 'registered suite and sibling module';
+ok Kataron::Dev::Layout::suite_errors([], \%files), 'unregistered suite';
+ok Kataron::Dev::Layout::suite_errors($targets, {}), 'untracked target';
+ok Kataron::Dev::Layout::suite_errors($targets, {%files, $suite => 'mod other;'}), 'unreferenced test module';
+ok Kataron::Dev::Layout::suite_errors($targets, {%files, 'tests/inference/extra.rs' => ''}), 'missing single-file target';
 my @inputs = Kataron::Dev::Layout::inputs('src/models/src/catalog.rs', 'include_str!(
     "../../../ext/./models/core.json"
 )');

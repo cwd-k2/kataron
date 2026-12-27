@@ -10,15 +10,19 @@ Run `perl tools/bin/kataron-dev hooks` or `mise run hooks` once per clone. This 
 
 Both hooks check repository layout and run `cargo fmt --all --check` with Cargo offline. The commit hook checks the staged tree. The push hook checks each distinct outgoing tip tree once and ignores deletions. Temporary indexes keep unstaged files and generated products out of both checks. No compilation, test suite, framework installation or network access belongs in a hook.
 
+## Selecting integration tests
+
+Use the [directory map](layout.md#test-directories) to locate the suite. For example, `cargo test --locked --test workspace forwarding::` checks incremental changes in forwarding functions. List the full names with `cargo test --locked --test workspace -- --list`. When using `--exact`, include the module prefix shown in that list.
+
 ## Runtime tests
 
-MakeMaker discovers tests recursively. Rerun `perl Makefile.PL` when adding test files. The stock build includes `t/unit/`, `t/syntax/`, `t/contracts/` and `t/integration/`. Magic adds `t/native/` for CV hooks, value propagation, bundled providers and proof installation. Test drivers live under `t/lib/KataronTest/` and input programs under `t/fixtures/`. The compiler-dependent cases require a debug build or an explicit `KATARON_BIN`.
+MakeMaker discovers tests recursively. Rerun `perl Makefile.PL` when adding or moving test files. The stock build includes `t/unit/`, `t/syntax/`, `t/contracts/` and `t/integration/`. Magic adds `t/native/` for CV hooks, value propagation, bundled providers and proof installation. Test drivers live under `t/lib/KataronTest/` and input programs under `t/fixtures/`. The compiler-dependent cases require a debug build or an explicit `KATARON_BIN`.
 
 ### Reproducing the object integration tests
 
 Run `perl tools/bin/kataron-dev test-deps` or `mise run test-deps`. The command uses the pinned Magic interpreter, verifies the SHA-256 of each CPAN release in `tools/deps/perl.lock` and builds in dependency order. It verifies module locations and the Mouse XS backend before publishing an isolated installation keyed by the Perl ABI and the lockfile. A failed build leaves the previous installation intact. For offline setup use `--archives DIR` with the listed tarballs and, for a fresh interpreter, `perl-5.45.6.tar.gz`.
 
-After `cargo build --locked`, run `perl tools/bin/kataron-dev test-native`. This command and `mise run test` require both object frameworks, Type::Tiny, Type::Params, Data::Validator and Function::Return. The [migration comparison](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/migration.t) exercises the scalar return hook and named inputs against the same orders at four stages. The test prefix is only added to the native test process. Direct MakeMaker tests keep these example dependencies optional for distribution users.
+After `cargo build --locked`, run `perl tools/bin/kataron-dev test-native`. This command and `mise run test` require both object frameworks, Type::Tiny, Type::Params, Data::Validator and Function::Return. The [migration comparison](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/adoption/migration.t) exercises the scalar return hook and named inputs against the same orders at four stages. The test prefix is only added to the native test process. Direct MakeMaker tests keep these example dependencies optional for distribution users.
 
 The parity test runs the same typed program with and without proof-based elimination, checking values, rejected inputs and observed native proof status. For a flagged import, setting `KATARON_NO_ELISION=1` disables portable projection and forwarding shortcuts and native result and pad proofs. This diagnostic setting does not enable checks on unflagged imports.
 

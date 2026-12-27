@@ -1,6 +1,6 @@
 # Data::Validator と Function::Return から段階的に移行する
 
-単価 250 セントの商品を 3 個買い、50 セント分のクレジットを使うと、請求額は 700 セントです。[比較用の Perl スクリプト](../../perl/t/integration/migration.t) は Moo の商品と Mouse の買い物かごから同じ注文を作り、4 通りの実装に渡します。呼び出し側はどの段階でもハッシュリファレンスを 1 個渡し、スカラーで請求額を受け取ります。
+単価 250 セントの商品を 3 個買い、50 セント分のクレジットを使うと、請求額は 700 セントです。[比較用の Perl スクリプト](../../perl/t/integration/adoption/migration.t) は Moo の商品と Mouse の買い物かごから同じ注文を作り、4 通りの実装に渡します。呼び出し側はどの段階でもハッシュリファレンスを 1 個渡し、スカラーで請求額を受け取ります。
 
 | 段階 | 入力の検査と既定値 | 戻り値の検査 |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ perl -Mblib=perl -Iexample/migration/lib -MBilling::Total \
 同じ Perl に Type::Tiny、Moo、Mouse、Data::Validator、Function::Return が入っていれば、次のコマンドで全段階を比較できます。
 
 ```sh
-KATARON_REQUIRE_FRAMEWORKS=1 perl -Mblib=perl perl/t/integration/migration.t
+KATARON_REQUIRE_FRAMEWORKS=1 perl -Mblib=perl perl/t/integration/adoption/migration.t
 ```
 
 開発用の固定バージョンを使う場合は、上の Cargo ビルド後に次の 2 コマンドを実行します。専用の Perl をビルドし、XS をその Perl 用に再構築します。

@@ -118,7 +118,7 @@ The first repair leaves the other file's outstanding error intact. Together they
 
 The combined suite contains 40 files, 30 injected defects and 174 buffer states. The plain checker detects 10 of 10 misuses, 2 of 10 bad arguments, 1 of 9 changed results and 0 of 1 changed field. With one boundary per distribution it detects all 30. The sample is deliberately constructed around a boundary. These ratios do not estimate real-world recall.
 
-Separate tests isolate the analyzer change. In `tests/workspace.rs`, the definition, wrapper and consumer are in three files. Changing only the definedness guard to a truth test changes the consumer's judgment while preserving an independent error. Reverting the edit restores the result. A fourth file stays outside the rechecked set. [Guarded scalar returns](guarded-returns.md) describes the interpreter comparisons and exclusions.
+Separate tests isolate the analyzer change. In `tests/project/workspace/forwarding.rs`, the definition, wrapper and consumer are in three files. Changing only the definedness guard to a truth test changes the consumer's judgment while preserving an independent error. Reverting the edit restores the result. A fourth file stays outside the rechecked set. [Guarded scalar returns](guarded-returns.md) describes the interpreter comparisons and exclusions.
 
 ## Review of the 17 plain misses
 

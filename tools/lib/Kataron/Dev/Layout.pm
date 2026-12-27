@@ -1,6 +1,7 @@
 package Kataron::Dev::Layout;
 use v5.36;
 use File::Basename qw(dirname);
+use File::Spec;
 use Kataron::Dev::IO qw(capture read_file);
 my %root = map { $_ => 1 } qw(.gitignore Cargo.lock Cargo.toml LICENSE README.md mise.toml);
 my %owners = map { $_ => 1 } qw(.github src perl editors ext example tests docs tools);
@@ -16,11 +17,50 @@ sub problem ($path) {
     return 'unowned extension' if $owner eq 'ext' && $rest !~ m{^(?:README\.md|profiles\.json|lib/.+\.pt|models/.+\.json)$};
     return 'data belongs with ext or test fixtures' if $owner eq 'src' && $path =~ /\.(?:pt|json)$/;
     return 'development tooling belongs in tools' if $path =~ m{^(?:src|perl/lib|perl/xs)/.*\.(?:py|sh|csv)$};
+    return 'put Rust suites under tests/<area> and helpers under tests/common' if
+        $owner eq 'tests' && $rest =~ /\.rs$/ && $rest !~ m{^\w+/(?:\w+/)?\w+\.rs$};
+    return 'group Perl integration tests by area' if $path =~ m{^perl/t/integration/[^/]+\.t$};
     return 'unowned Rust source' if $path =~ /\.rs$/ && $owner !~ /^(?:src|tests|tools)$/;
     return 'unowned development file' if $owner eq 'tools' &&
         $rest !~ m{^(?:README\.md|deps/perl\.lock|hooks/pre-(?:commit|push)|bin/[\w-]+|lib/Kataron/Dev/.+\.pm|t/.+\.t|bench/.+\.(?:json|csv|pl|rs|pt)|docs/.+\.yml|examples/.+\.pl)$};
     return undef;
 }
+
+sub check_suites ($targets) {
+    my %files;
+    for my $file (split /\0/, capture(qw(git ls-files -z --), 'tests/*.rs')) {
+        $files{$file} = $file =~ m{/main\.rs$} ? read_file($file) : '';
+    }
+    return suite_errors($targets, \%files);
+}
+
+# Cargo does not discover a suite below tests/<area> automatically.
+# Check the entry points and the one level of sibling modules we use.
+sub suite_errors ($targets, $files) {
+    my %entries;
+    my @errors;
+    for my $target (@$targets) {
+        next unless grep { $_ eq 'test' } $target->{kind}->@*;
+        my $path = File::Spec->abs2rel($target->{src_path});
+        $path =~ tr{\\}{/};
+        $entries{$path} = $target->{name};
+        push @errors, "$path: missing or untracked test target" unless exists $files->{$path};
+    }
+    for my $file (sort keys %$files) {
+        next if $file =~ m{^tests/common/};
+        if ($file =~ m{^(tests/\w+/\w+)/(\w+)\.rs$} && $2 ne 'main') {
+            my ($main, $part) = ("$1/main.rs", $2);
+            push @errors, "$file: missing mod $part in $main"
+                unless exists $files->{$main} && $files->{$main} =~ /^mod \Q$part\E;/m;
+            next;
+        }
+        next unless $file =~ m{^tests/\w+/(\w+)(?:/main)?\.rs$};
+        push @errors, "$file: register [[test]] named $1 in Cargo.toml"
+            unless ($entries{$file} // '') eq $1;
+    }
+    return @errors;
+}
+
 sub inputs ($file, $source) {
     my @inputs;
     while ($source =~ /\binclude(?:_str|_bytes)?!\s*\(\s*"([^"]+)"/g) {

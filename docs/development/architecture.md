@@ -143,7 +143,7 @@ Rust reconstructs instructions from the stream and associates operands with exac
 
 The compiled subset includes required positional signatures, scalar declarations and writes, simple literals, anonymous arrays and hashes, multiple return operands, arithmetic, comparisons, `defined`, `length`, `uc`, direct calls within a package, conditional blocks, guards, ternaries and returns. Unsupported ops, ambiguous shadowing and mismatches such as constant folding fall back to source for the whole sub. Source-only constructs such as method calls and container access use syntax adapters. Saved source is still parsed for declarations, project rules, diagnostics, source alignment and fallback. This is not an OP-only file checker.
 
-`Report::compiled()` lists linked functions. With `--verbose`, the CLI prints these names on stderr with a `[Perl OP/PAD]` marker. See `tests/ir.rs` for parity checks against live Perl and for stale input cases.
+`Report::compiled()` lists linked functions. With `--verbose`, the CLI prints these names on stderr with a `[Perl OP/PAD]` marker. See `tests/execution/ir.rs` for parity checks against live Perl and for stale input cases.
 
 ## From a lexical declaration to a PAD slot
 
@@ -163,7 +163,7 @@ Rust parses all source contracts, including those used by native execution. A te
 
 `perl/contract.json` defines descriptor tags, field order, record pairs and packed native payloads. The final field may be optional (`?`) or a nonempty sequence (`*`). Run `perl tools/bin/kataron-dev contract` after editing it. Commit the resulting Rust constructors, Perl accessors and XS header together. Builds consume checked-in sources independently. The generated version and digest let installed modules reject incompatible emitters and XS builds before installing contracts.
 
-The same file defines which primitive types support slot attributes, Rust witnesses and scalar constructors independently. For example, `Undef` supports a slot check but cannot authorize a Rust witness. The policy generator also pairs syntax nodes with the Perl opcodes that require inline Perl checks. Rust examines the current function's syntax tree and skips nested subroutines. XS checks its actual compiled instructions before installing hooks. Keep both checks when adding a new operation. Exercise positive and negative cases in `perl/t/integration/dispatch.t`.
+The same file defines which primitive types support slot attributes, Rust witnesses and scalar constructors independently. For example, `Undef` supports a slot check but cannot authorize a Rust witness. The policy generator also pairs syntax nodes with the Perl opcodes that require inline Perl checks. Rust examines the current function's syntax tree and skips nested subroutines. XS checks its actual compiled instructions before installing hooks. Keep both checks when adding a new operation. Exercise positive and negative cases in `perl/t/integration/objects/dispatch.t`.
 
 The emitter uses resolved signatures. Standalone output embeds the portable boundary and its descriptor accessors. The native adapter supplies value categories, brands and primitive checks. An unsupported fast path delegates its subtree to the same matcher. Callback and tuple semantics stay in Perl.
 

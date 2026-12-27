@@ -16,7 +16,7 @@ This review follows the replacement of generated constructors in revision `dd3e2
 
 The follow-up review found that a default could establish an integer reader while returning a string, and that a missing native parameter was optional. Regression tests exercise constants, callbacks, lazy builders, adjustments, shadowed fields, role requirements, mutations, generic union calls and declaration edits. The [adoption trial](../current/status.md#prove-plugin) covers the application boundary.
 
-Regression coverage lives in `tests/packages.rs`. The acceptance paths include `tests/depot.rs`, `tests/interfaces.rs`, `tests/extensions.rs`, `perl/t/integration/runtime.t` and `perl/t/integration/recursive.t`. The [architecture reference](../development/architecture.md) lists module responsibilities. The [review guide](../development/architecture-review.md) describes how to repeat the traces.
+Regression coverage lives in `tests/language/packages/main.rs`. The acceptance paths include `tests/applications/depot.rs`, `tests/project/interfaces/main.rs`, `tests/language/extensions.rs`, `perl/t/integration/compiler/runtime.t` and `perl/t/integration/compiler/recursive.t`. The [architecture reference](../development/architecture.md) lists module responsibilities. The [review guide](../development/architecture-review.md) describes how to repeat the traces.
 
 ## 01 · Workspace dependencies
 
@@ -530,7 +530,7 @@ flowchart TD
     H --> I
 ```
 
-`src/analysis/src/workspace/mod.rs` · `src/analysis/src/workspace/update.rs` · `src/analysis/src/workspace/dependencies.rs` · `src/lsp/src/session/buffers.rs` · `tests/packages.rs` · `tests/depot.rs`
+`src/analysis/src/workspace/mod.rs` · `src/analysis/src/workspace/update.rs` · `src/analysis/src/workspace/dependencies.rs` · `src/lsp/src/session/buffers.rs` · `tests/language/packages/main.rs` · `tests/applications/depot.rs`
 
 ## 17 · External contracts and rules
 
@@ -709,7 +709,7 @@ flowchart TD
     G --> I
 ```
 
-`perl/contract.json` · `src/emit/src/schema.rs` · `src/emit/src/schema/wire.rs` · `perl/lib/Kataron/Contract.pm` · `perl/lib/Kataron/Boundary/Matcher.pm` · `perl/t/integration/recursive.t`
+`perl/contract.json` · `src/emit/src/schema.rs` · `src/emit/src/schema/wire.rs` · `perl/lib/Kataron/Contract.pm` · `perl/lib/Kataron/Boundary/Matcher.pm` · `perl/t/integration/compiler/recursive.t`
 
 ## 23 · Magic lifetime and elision
 
@@ -760,7 +760,7 @@ flowchart TD
     N[Documentation changes] --> O[MkDocs and Pages]
 ```
 
-`tools/lib/Kataron/Dev/Hooks.pm` · `tools/lib/Kataron/Dev/RuntimeTests.pm` · `tools/lib/Kataron/Dev/Sqitch.pm` · `tools/lib/Kataron/Dev/Docs.pm` · `.github/workflows/docs.yml` · `tests/depot.rs`
+`tools/lib/Kataron/Dev/Hooks.pm` · `tools/lib/Kataron/Dev/RuntimeTests.pm` · `tools/lib/Kataron/Dev/Sqitch.pm` · `tools/lib/Kataron/Dev/Docs.pm` · `.github/workflows/docs.yml` · `tests/applications/depot.rs`
 
 ## 25 · Pairing implementation and interface
 
@@ -791,7 +791,7 @@ flowchart TD
     I --> J
 ```
 
-`src/analysis/src/index/classes/layouts.rs` · `src/analysis/src/index/interfaces.rs` · `src/analysis/src/workspace/interfaces/validate.rs` · `tests/packages.rs`
+`src/analysis/src/index/classes/layouts.rs` · `src/analysis/src/index/interfaces.rs` · `src/analysis/src/workspace/interfaces/validate.rs` · `tests/language/packages/main.rs`
 
 ## 26 · Worked example across implementations
 
@@ -826,7 +826,7 @@ flowchart TD
     K --> L
 ```
 
-`example/packages.pl` · `tests/packages.rs` · `perl/t/integration/runtime.t`
+`example/packages.pl` · `tests/language/packages/main.rs` · `perl/t/integration/compiler/runtime.t`
 
 ## 27 · Initialization evidence
 
@@ -855,7 +855,7 @@ flowchart TD
     M["Resolved direct assignment"] --> N["Validate before store"]
 ```
 
-`src/models/src/providers/attributes.rs` · `src/analysis/src/index/classes/initialization.rs` · `src/analysis/src/ir/arguments.rs` · `src/analysis/src/check/initialization.rs` · `src/emit/src/emit/fields.rs` · `perl/t/integration/fields.t`
+`src/models/src/providers/attributes.rs` · `src/analysis/src/index/classes/initialization.rs` · `src/analysis/src/ir/arguments.rs` · `src/analysis/src/check/initialization.rs` · `src/emit/src/emit/fields.rs` · `perl/t/integration/objects/fields.t`
 
 ## 28 · Roles and dispatch
 
@@ -905,4 +905,4 @@ flowchart TD
     I["Lock edit or provider change"] --> A
 ```
 
-`src/project/src/pins.rs` · `src/project/src/perl_path.rs` · `src/lsp/src/session/watches.rs` · `tests/interfaces.rs` · `tests/tools.rs`
+`src/project/src/pins.rs` · `src/project/src/perl_path.rs` · `src/lsp/src/session/watches.rs` · `tests/project/interfaces/main.rs` · `tests/clients/tools/main.rs`

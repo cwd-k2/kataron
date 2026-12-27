@@ -10,16 +10,16 @@ The declaration describes a pair of results from one operation. Scalar context s
 
 | Evidence | Expected judgment | Regression test |
 | --- | --- | --- |
-| A generic function returns a list of its argument type | Separate calls retain their own type. An unannotated forwarding routine preserves both projections. | `interfaces::contextual_results_specialize_per_use_and_check_both_implementation_arms` |
+| A generic function returns a list of its argument type | Separate calls retain their own type. An unannotated forwarding routine preserves both projections. | `interfaces::context::contextual_results_specialize_per_use_and_check_both_implementation_arms` |
 | The body uses wantarray | A bad scalar branch, tuple slot or repeated element fails against the paired declaration. | Same test, including repairs |
-| A return expression is an array reference | A reference occupies one list position. An array expression expands. Both ternary and early-return forms must distinguish these cases. | `interfaces::list_results_distinguish_an_array_reference_from_its_contents` |
-| An unbounded list feeds another call | A fixed-arity consumer has an unresolved length obligation. A repeated parameter checks the element and all subsequent explicit arguments. | `interfaces::flattened_arguments_retain_element_contracts_and_possible_arity` |
-| A declared result changes in an unsaved interface | Both hovers change and the incompatible consumer fails. Closing the overlay restores the original types. | `tools::context_changes_in_open_interfaces_recompute_both_projections` |
-| A select result may be absent | An unguarded integer use fails. A defined guard still admits both text and numbers. | `interfaces::database_rows_keep_missing_values_and_effects` |
+| A return expression is an array reference | A reference occupies one list position. An array expression expands. Both ternary and early-return forms must distinguish these cases. | `interfaces::context::list_results_distinguish_an_array_reference_from_its_contents` |
+| An unbounded list feeds another call | A fixed-arity consumer has an unresolved length obligation. A repeated parameter checks the element and all subsequent explicit arguments. | `interfaces::context::flattened_arguments_retain_element_contracts_and_possible_arity` |
+| A declared result changes in an unsaved interface | Both hovers change and the incompatible consumer fails. Closing the overlay restores the original types. | `tools::interfaces::context_changes_in_open_interfaces_recompute_both_projections` |
+| A select result may be absent | An unguarded integer use fails. A defined guard still admits both text and numbers. | `interfaces::providers::database_rows_keep_missing_values_and_effects` |
 
-An expansion of unknown length ends the fixed positional prefix. Check explicit contracts and inferred receiver requirements on that prefix. Evaluate the suffix without assigning it a definite slot. For example, the two DBI calls to `trace` with `split` retain the requirement on the invocant, even though the number of values from `split` is unknown. The `splice` inside `HTTP::Headers::push_header` likewise supplies a variable number of values. See `interfaces::an_unknown_spread_keeps_obligations_on_the_fixed_prefix`.
+An expansion of unknown length ends the fixed positional prefix. Check explicit contracts and inferred receiver requirements on that prefix. Evaluate the suffix without assigning it a definite slot. For example, the two DBI calls to `trace` with `split` retain the requirement on the invocant, even though the number of values from `split` is unknown. The `splice` inside `HTTP::Headers::push_header` likewise supplies a variable number of values. See `interfaces::context::an_unknown_spread_keeps_obligations_on_the_fixed_prefix`.
 
-The call checker keeps an untyped positional prefix separate from an explicit slurpy array. A repeated type applies to every argument in its suffix. The portable runtime checks each element with the same generic environment, including when the native backend delegates that signature to Perl. The default execution mode still skips type checks. See `perl/t/integration/parity.t`.
+The call checker keeps an untyped positional prefix separate from an explicit slurpy array. A repeated type applies to every argument in its suffix. The portable runtime checks each element with the same generic environment, including when the native backend delegates that signature to Perl. The default execution mode still skips type checks. See `perl/t/integration/compiler/parity.t`.
 
 ## Measurements
 

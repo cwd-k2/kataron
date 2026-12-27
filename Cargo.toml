@@ -63,10 +63,132 @@ url.workspace = true
 name = "kataron"
 path = "src/main.rs"
 
+# Inference
+
+[[test]]
+name = "analysis"
+path = "tests/inference/analysis.rs"
+
+[[test]]
+name = "backend"
+path = "tests/inference/backend.rs"
+
+[[test]]
+name = "daily"
+path = "tests/inference/daily/main.rs"
+
+[[test]]
+name = "dispatch"
+path = "tests/inference/dispatch/main.rs"
+
+[[test]]
+name = "flow_precision"
+path = "tests/inference/flow_precision.rs"
+
+[[test]]
+name = "perl_inference"
+path = "tests/inference/perl_inference/main.rs"
+
+[[test]]
+name = "standalone"
+path = "tests/inference/standalone/main.rs"
+
+# Language
+
+[[test]]
+name = "declarations"
+path = "tests/language/declarations.rs"
+
+[[test]]
+name = "extensions"
+path = "tests/language/extensions.rs"
+
+[[test]]
+name = "invariants"
+path = "tests/language/invariants.rs"
+
+[[test]]
+name = "notation"
+path = "tests/language/notation.rs"
+
+[[test]]
+name = "packages"
+path = "tests/language/packages/main.rs"
+
+# Contracts
+
+[[test]]
+name = "constraints"
+path = "tests/contracts/constraints.rs"
+
+[[test]]
+name = "effects"
+path = "tests/contracts/effects.rs"
+
+[[test]]
+name = "logic"
+path = "tests/contracts/logic.rs"
+
+[[test]]
+name = "proof_terms"
+path = "tests/contracts/proof_terms.rs"
+
+[[test]]
+name = "rules"
+path = "tests/contracts/rules.rs"
+
+# Project
+
+[[test]]
+name = "interfaces"
+path = "tests/project/interfaces/main.rs"
+
+[[test]]
+name = "library_profiles"
+path = "tests/project/library_profiles.rs"
+
+[[test]]
+name = "workspace"
+path = "tests/project/workspace/main.rs"
+
+# Execution
+
+[[test]]
+name = "executable"
+path = "tests/execution/executable.rs"
+
+[[test]]
+name = "ir"
+path = "tests/execution/ir.rs"
+
+[[test]]
+name = "runtime"
+path = "tests/execution/runtime.rs"
+
+# Clients
+
+[[test]]
+name = "cli"
+path = "tests/clients/cli.rs"
+
+[[test]]
+name = "gradual"
+path = "tests/clients/gradual.rs"
+
 [[test]]
 name = "tools"
-path = "tests/tools.rs"
+path = "tests/clients/tools/main.rs"
 required-features = ["lsp"]
+
+# Applications
+
+[[test]]
+name = "depot"
+path = "tests/applications/depot.rs"
+
+[[test]]
+name = "field_tools"
+path = "tests/applications/field_tools.rs"
 
 [[example]]
 name = "bench_workspace"

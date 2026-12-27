@@ -166,7 +166,7 @@ lean tests/proofs/RecordWrite.lean
 The [Rust transfer test](https://github.com/cwd-k2/kataron/blob/main/src/analysis/src/check/flow/records.rs)
 checks all 120 combinations of 15 nonempty old states, four writes
 (including deletion), and two strengths against a finite concrete model.
-[End-to-end tests](https://github.com/cwd-k2/kataron/blob/main/tests/dispatch/guarded_reads.rs) exercise inference
+[End-to-end tests](https://github.com/cwd-k2/kataron/blob/main/tests/inference/dispatch/guarded_reads.rs) exercise inference
 and diagnostics. The proof does not verify the Rust implementation, the
 discovery of aliases in arbitrary Perl, nested paths or loops. Repeated
 weak writes can retain impossible alternatives because the analysis

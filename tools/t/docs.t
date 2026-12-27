@@ -34,4 +34,18 @@ find({no_chdir => 1, wanted => sub {
     }
 }}, 'docs', 'README.md');
 is_deeply \@broken, [], 'repository links resolve in this checkout';
+# The integration suite map lives outside MkDocs.
+my $guide = read_file('tests/README.md');
+my @links = $guide =~ m{\]\(([^)]+)\)}g;
+ok @links, 'suite guide has local links';
+is_deeply [grep { !-e "tests/$_" } @links], [], 'suite guide links resolve';
+my @listed;
+for my $line (split /\n/, $guide) {
+    next unless $line =~ m{^\|[^|]+\| \[\w+\]\((\w+)/\) \| (.+) \|$};
+    my ($area, $names) = ($1, $2);
+    push @listed, map { "$area/$_" } $names =~ /`(\w+)`/g;
+}
+my @suites = grep { !m{^tests/common/} } glob('tests/*/*.rs tests/*/*/main.rs');
+s{^tests/(\w+/\w+)(?:/main)?\.rs$}{$1} for @suites;
+is_deeply [sort @listed], [sort @suites], 'suite guide lists each target in its area';
 done_testing;

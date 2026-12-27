@@ -63,7 +63,7 @@ flowchart TD
     L --> M[Runtime boundary]
 ```
 
-All attributes in a package share one traversal per hook. A loop head loses fields and definite identities monotonically, with at most one loss per fact. Joins cost a traversal of live facts with ordered map lookups. No path enumeration or cross-revision cache is involved. Direct receiver copies are tracked. Unknown calls and indirect writes can invalidate evidence. Arbitrary symbolic references, exception handlers and nonlocal loop labels are not precise. A store of the wrong type remains a type error even when present. The native final adjustment remains independent. See tests/packages.rs and perl/t/integration/fields.t.
+All attributes in a package share one traversal per hook. A loop head loses fields and definite identities monotonically, with at most one loss per fact. Joins cost a traversal of live facts with ordered map lookups. No path enumeration or cross-revision cache is involved. Direct receiver copies are tracked. Unknown calls and indirect writes can invalidate evidence. Arbitrary symbolic references, exception handlers and nonlocal loop labels are not precise. A store of the wrong type remains a type error even when present. The native final adjustment remains independent. See tests/language/packages/construction.rs and perl/t/integration/objects/fields.t.
 
 ## Implemented dispatch
 
@@ -82,7 +82,7 @@ flowchart TD
     K --> L[Unknown replacement result]
 ```
 
-A diamond reaching the same declaration has one origin. Constructor inputs still follow the membership graph. Call lookup follows transformed names. Modifier effects are not certified. The paired cases in tests/packages.rs and perl/t/integration/roles.t cover two levels of renaming, fallback to a parent, unsupported Moo options and wrapped inherited methods.
+A diamond reaching the same declaration has one origin. Constructor inputs still follow the membership graph. Call lookup follows transformed names. Modifier effects are not certified. The paired cases in tests/language/packages/roles.rs and perl/t/integration/objects/roles.t cover two levels of renaming, fallback to a parent, unsupported Moo options and wrapped inherited methods.
 
 ## Implemented selection
 

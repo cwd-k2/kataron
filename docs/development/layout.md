@@ -13,12 +13,21 @@ Start with the consumer of a file. A new language feature belongs in its owning 
 | `ext/models/` | Bundled API and class conventions. The models library validates and embeds this JSON |
 | `ext/lib/` | Optional external Perl declarations. Follow the module path, for example `Mojo/URL.pt`. Implementation files stay with their upstream project |
 | `example/` | Runnable applications with their own input modules, contracts and project rules |
-| `tests/` | Rust end-to-end tests and non-runnable fixtures under `tests/fixtures/`. Smaller package tests live with the relevant Rust package |
+| `tests/` | [Rust integration suites](https://github.com/cwd-k2/kataron/tree/main/tests) grouped by behavior, shared drivers, inputs, expected outputs and Lean proofs. Package-specific tests live with their Rust package |
 | `tools/` | Development and release utilities, pinned test dependencies under `deps/`, tooling tests, documentation build configuration, benchmarks and reviewed corpus expectations |
 | `docs/` | User reference, architecture, development policy, reviews, decisions, roadmap and audit evidence |
 | `.github/workflows/` | Documentation deployment |
 
 Keep the root small. For a new top-level owner, document its responsibility here and change `tools/lib/Kataron/Dev/Layout.pm` in the same review. Run `mise run layout` or the [direct checks](verification.md#integration-from-a-checkout) after staging changes. The pre-commit hook checks staged paths and rejects unowned roots, misplaced external contracts, sample manifests outside examples or fixtures, and selected build products. The checker also flags direct embeds of development files, optional .pt declarations and misplaced model data. Update the permitted dependency directions in `tools/lib/Kataron/Dev/Architecture.pm` and the architecture diagram together when adding a package. The architecture check reads Cargo metadata including optional and build dependencies, then checks resolved production graphs with and without the server.
+
+## Test directories
+
+Select the boundary you want to exercise. The [suite index](https://github.com/cwd-k2/kataron/blob/main/tests/README.md) maps directories to Cargo targets and follows an example from inference through incremental updates to the editor.
+
+- Rust integration suites live in `tests/<area>/<name>.rs` or `tests/<area>/<name>/main.rs`. Register each target explicitly as `[[test]]` in the root manifest. The target name stays the same when a suite gains sibling modules. Add each sibling with `mod name;` in its entry point.
+- Share helpers across targets in `tests/common/`. Keep helpers used by only one target with that suite. Inputs under `tests/fixtures/` may also be executed by Perl and corpus tools. The [Lean check](../reviews/record-reads.md#scope-of-verification) has its own entry point in `tests/proofs/`.
+- MakeMaker runs the distribution tests in `perl/t/`. Put end-to-end cases under `integration/applications/` for programs, `integration/adoption/` for migration, `integration/objects/` for dispatch and object frameworks, or `integration/compiler/` for compiler and runtime interactions. See the [runtime test instructions](verification.md#runtime-tests).
+- Tooling tests live in `tools/t/`. After staging a move, run `perl tools/bin/kataron-dev architecture` to compare the tracked Rust tests with Cargo metadata and check sibling declarations. Use `prove -Itools/lib tools/t` to check repository links and test infrastructure.
 
 ## Development tools
 
