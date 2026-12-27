@@ -16,6 +16,52 @@
 | バイナリの読み取り不足 | 長さの絞り込み、`unpack`、`ref` | [PNG の画素数検査](https://github.com/cwd-k2/kataron/tree/main/example/tools/png) |
 | 外部から壊れた値が入る | 検証・絞り込み・実行時契約 | [制約と証明](reference/constraints.md) |
 
+## .pt を書かずに始める
+
+**日常の解析・型注釈に、自分で用意する `.pt` は不要です。** 次の2例は同じ `label.pl` の変更前と変更後です。どちらも `kataron check --strict --types label.pl` で確認できます。
+
+まず普通の Perl を解析します。戻り値と `$text` は `Str` と推論できます。補間しているだけでは、引数を整数に限定する意図は伝わりません。
+
+```kataron
+use v5.40;
+sub label($project, $id) { "$project-$id" }
+my $text = label('job', 42);
+say $text;
+```
+
+次に、同じファイルに必要な契約を書きます。第2引数の `42` を `'oops'` に替えると `TypeMismatch` が出ます。実行するときは `kataron run label.pl`、または拡張を導入して `perl label.pl` を使います。
+
+```kataron
+use v5.40;
+use Kataron;
+def TicketId: Type = Int;
+sub label($project: Str, $id: TicketId): Str { "$project-$id" }
+my $text = label('job', 42);
+say $text;
+```
+
+モジュールに分割しても契約を別ファイルに転記する必要はありません。次の2ファイルだけを置いたディレクトリで `kataron check --strict --types --root .` を実行すると、呼び出し元にも契約が適用されます。
+
+```perl
+# lib/Ticket.pm
+package Ticket;
+use v5.40;
+use Kataron;
+def TicketId: Type = Int;
+sub label($project: Str, $id: TicketId): Str { "$project-$id" }
+1;
+```
+
+```perl
+# app.pl
+use v5.40;
+use Ticket ();
+my $text = Ticket::label('job', 42);
+say $text;
+```
+
+実装を解析に含められない外部ライブラリや、ソースに手を入れずに契約を足したい場合には [別添の `.pt` を使う例](try-ja.md) が役立ちます。解析対象にも既知の宣言にも情報がなければ、推論結果に `Unchecked` が残ることがあります。
+
 ## 試し方
 
 [手元のデータで試す](https://github.com/cwd-k2/kataron/tree/main/example/tools) には Git の差分、Plack のアクセスログ、PNG、請求と入金の TSV を使う手順があります。実際にコードを壊して、どの診断が出るか確認できます。

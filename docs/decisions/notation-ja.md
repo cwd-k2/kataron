@@ -11,7 +11,16 @@
 
 ## 1. 全体像
 
-**提案**　手元の Perl を変更せずに、公開契約と静的な演算を別々に書く例。ここでは `field` を、キーが存在しない可能性も含む**読み出しの型**を返すライブラリ関数と仮定する。公開名と未知キーの扱いは後述する。
+**現行**　[日常の使い方](../guide-ja.md)では、自分の `.pt` を用意せずに始められる。次のように `.pl` や `.pm` に直接書ける。今後の静的定義にもこの原則を適用する。
+
+```kataron
+use Kataron;
+def User: Type = +{ id: Int, name: Str };
+sub user_id($user: User): Int { $user->{id} }
+my $id = user_id(+{ id => 42, name => 'Lin' });
+```
+
+**提案**　以下は手元の Perl を変更せずに、公開契約と静的な演算を別々に書く場合の選択肢。ここでは `field` を、キーが存在しない可能性も含む**読み出しの型**を返すライブラリ関数と仮定する。公開名と未知キーの扱いは後述する。
 
 ```perl
 # Local/Types.pt
@@ -222,11 +231,13 @@ def IsPositive($n: Int): Prop = $n > 0;
 def p: IsPositive(42) = auto_prove();
 ```
 
+### 静的関数の定義
+
 **提案**　基本形は `def 名前: 分類 = 式;`。分類を一意に推論できれば省略できる。次の4行は同じ静的関数を表す別々の書き方である。
 
 ```perl
-def optional: Type -> Type = sub ($t: Type): Type { $t | Undef };
-def optional = sub ($t: Type): Type { $t | Undef };
+def optional: Type -> Type = def ($t: Type): Type { $t | Undef };
+def optional = def ($t: Type): Type { $t | Undef };
 def optional($t: Type): Type = $t | Undef;
 def optional($t: Type): Type { return $t | Undef; }
 ```
@@ -276,13 +287,38 @@ sub singleton<T: Type>($x: T): ArrayRef<T> {
 
 **提案する最初の範囲**　静的関数はリテラル、定義・引数の参照、静的な適用、型・命題・作用の演算、不変な局所 `my`、`return`、末尾式を使う。静的な条件分岐は条件が判定できる範囲から始める。一般のループ、再代入、無制限再帰、Magic、暗黙の数値変換、外部 IO は含めない。評価不能な呼び出しを Perl に渡して続行しない。
 
-**移行**　次の対応で、匿名の関数構文を `sub` に集約する。静的な位置では Kataron の関数抽象として検査する。
+### 引数と適用の書き分け
+
+**提案**　複数の表記を認め、同じ静的な項・同じ引数群・同じ分類に解決したものには同じ規則を適用する。高階引数の利用者は渡された関数の宣言を読み直す必要がない。
+
+| 場面 | 標準例 | 同じ意味を許す表記 |
+| --- | --- | --- |
+| 型構築子の適用 | `Optional<Int>` | `Optional(Int)` |
+| 型演算の適用 | `field(R, $key)` | `field<R, $key>` |
+| 静的な値演算 | `double(21)` | `double<21>` |
+| 匿名の型演算 | `def ($t: Type) { +{ value: $t } }` | `def<T: Type> { +{ value: T } }` |
+| 仮引数の型を一意に推論できる場合 | `def ($n: Int) { $n * 2 }` | `def ($n) { $n * 2 }` |
+
+`T` と `$t` はそれぞれ導入した綴りで参照する。シジルは分類を決めない。丸括弧での `def optional(T: Type) = ...;` も同じ原則で扱う。裸の静的名は `F<T>` または `F(T)`、関数値を束縛したスカラーは `$f->($t)` と書く。
+
+```perl
+def twice($f: Type -> Type, $t: Type): Type {
+    return $f->($f->($t));
+}
+
+def A = twice(def<T: Type> { +{ value: T } }, Int);
+def B = twice(def ($t: Type) { +{ value: $t } }, Int);
+```
+
+両方とも `+{ value: +{ value: Int } }` に簡約する。引数群の境界は保つ。`f(R, K)` と `f<R, K>` は一群、`f<R>(K)` は二群である。後続の引数が先行する引数に依存できるため、二群を自動的に一群へ平坦化しない。値 `N` とゼロ引数の適用 `n()` も区別する。対象は静的な文脈に限り、Perl の比較演算子や呼び出し規則には介入しない。
+
+**移行**　既存の匿名 `def` の二形式を保ち、静的な証明ラムダにも広げる。匿名 `sub` は実行時の関数に使う。
 
 | 現行 | 提案 |
 | --- | --- |
 | `def Wrap: Type -> Type = def<T: Type> { +{ value: T } };` | `def Wrap<T: Type> = +{ value: T };` |
 | `def IsEven: Int -> Prop = def ($n: Int) { $n % 2 == 0 };` | `def IsEven($n: Int): Prop = $n % 2 == 0;` |
-| `Twice<def<T: Type> { +{ value: T } }, Int>` | `Twice<sub ($t: Type): Type { +{ value: $t } }, Int>` |
+| `Twice<def<T: Type> { +{ value: T } }, Int>` | そのまま使用可能。丸括弧でも `Twice<def ($t: Type) { +{ value: $t } }, Int>` と書ける |
 
 ## 9. エフェクト、制約付きの分類
 
@@ -363,6 +399,13 @@ def identity_proof<P: Prop>: (P) -> P = sub ($p) { $p };
 | `axiom()` | 原始的なラベルや仮定を明示的に信頼する |
 | `auto_prove()`、`auto_prove<P>()` | 期待する命題または明示した命題の証拠を要求する |
 | `sub ($p) { $p }` | 証明位置では制限された証明ラムダ。任意の Perl コードは根拠にならない |
+
+**移行**　上の現行例の証明関数は、次のいずれかで書く方針とする。第11節の辞書メソッドの `sub` はそのまま使う。
+
+```perl
+def identity_proof<P: Prop>: (P) -> P = def ($p) { $p };
+def identity_proof<P: Prop>($p: P): P { $p }
+```
 
 ## 11. 辞書、検証、分岐
 
@@ -492,35 +535,38 @@ def replace(
 **提案**　以下はレビュー用の生成規則。通常の Perl 式、文字列や演算子の全字句規則は省略する。角括弧などの引用符付き記号はソース上の文字、引用符外の `?` と `*` は省略可能と反復を表す。
 
 ```text
-definition  = "def" name binders? params? annotation? "=" term premises? ";"
-            | "def" name binders? params annotation? premises? staticBody
+definition  = "def" name binders? staticArgs? annotation? "=" term premises? ";"
+            | "def" name staticParams annotation? premises? staticBody
 packageType = "def" "__PACKAGE__" binders? ":" "Type" (";" | layout)
 instance    = "impl" binders? target "=" term premises? ";"
 group       = "where" binders? "(" goals ")" block
 premises    = "where" goals
 binders     = "<" binder ("," binder)* ">"
 binder      = name ":" classification
+staticParam = (name | scalar) annotation?
+staticArgs  = "(" (staticParam ("," staticParam)* ","?)? ")"
 params      = "(" parameters? ")"
 annotation  = ":" classification
 effects     = "[" effectExpr "]"
 runtime     = ("sub" | "method") name binders? effects? params annotation? premises? perlBody
 interface   = "sub" name binders? effects? params annotation premises? ";"
-lambda      = "sub" binders? effects? params annotation? body
+staticParams = binders staticArgs? | staticArgs
+staticFn    = "def" staticParams annotation? staticBody
+runtimeFn   = "sub" binders? effects? params annotation? perlBody
 callback    = binders? effects? "(" inputs? ")" "->" result
 record      = "+{" fields? "}"
 field       = key "?"? ":" type
 rowTail     = ".." name
 refinement  = type "{" condition "}"
-application = name "<" arguments ">" | name "(" arguments? ")" | scalar "->" "(" arguments? ")"
+staticGroup = "<" arguments ">" | "(" arguments? ")"
+application = name staticGroup staticGroup* | scalar "->" "(" arguments? ")"
 ```
 
-`params` を持つ関数定義の `:` は結果の分類を指定する。引数なしの `def N = 42;` は値、`def n(): Int = 42;` はゼロ引数の関数。後者は `n()` で適用する。静的な関数宣言だけを許すかは下表の検討対象とする。
+引数群を持つ関数定義の `:` は結果の分類を指定する。引数なしの `def N = 42;` は値、`def n(): Int = 42;` はゼロ引数の関数。後者は `n()` で適用する。静的な関数宣言だけを許すかは下表の検討対象とする。
 
 | 検討中の事項 | 現時点の推奨 |
 | --- | --- |
-| 丸括弧と山括弧の相互利用 | 同じ静的な適用へ解決する。標準では演算に `field(R, K)`、公開型に `Field<R, K>` を用いる。両方を無条件に許すかは保留 |
 | `def f(...): T;` のような本体なしの静的宣言 | 不透明な宣言と簡約可能な定義を区別する。宣言だけから計算結果を仮定しない |
-| `def` 内の匿名 `sub` | 期待する分類による区別を優先する。判定不能な位置に必要な注釈を決める |
 | `use` で静的名と実行時名が混在する場合 | 静的な名前だけを Perl の import から除く。任意の import 副作用に依存するケースでは明示的な分離を優先する |
 | `Seq`、既知性、フィールド欠落 | 具体的なデータ型と公開名を標準ライブラリで決める。宣言された型と読み出し結果を区別する |
 | 複数の引数群と高階適用 | 暗黙引数の推論、明示適用、部分適用の境界を別々に検証する |

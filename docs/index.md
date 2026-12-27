@@ -2,7 +2,7 @@
 
 [日本語で試す](try-ja.md) · [型で何をしたいかから選ぶ](guide-ja.md) · [Report an issue](https://github.com/cwd-k2/kataron/issues/new/choose)
 
-Kataron infers types from ordinary Perl and accepts explicit contracts.
+Kataron infers types from ordinary Perl and accepts inline contracts. You can keep your code and contracts in the same file. A separate `.pt` file is optional.
 
 [既存の Perl ツールとの併用](ecosystem-ja.md) · [Perl 組み込み関数の型とエフェクト](reference/perl-builtins.md) · [入力から診断まで](development/data-flow-ja.md)
 
