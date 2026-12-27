@@ -219,13 +219,22 @@ impl Check<'_> {
                 }
                 if let Some((old, facts)) = old {
                     let rhs_facts = std::mem::replace(&mut self.body.flow.facts, facts);
-                    let rhs = self.env.clone();
-                    self.env = old.clone();
+                    let rhs = std::mem::replace(&mut self.env, old.clone());
                     if op != "//" {
                         self.refine(a, matches!(op, "||" | "or"));
                     }
-                    self.body.flow.facts.join_arm(rhs_facts, &left, &right);
-                    self.merge(old, self.env.clone(), rhs, &left, &right);
+                    let skipped = std::mem::take(&mut self.env);
+                    if op != "//" && right != Never {
+                        self.body
+                            .flow
+                            .facts
+                            .join_arm(rhs_facts.clone(), &left, &right);
+                        self.merge(old, skipped, rhs.clone(), &left, &right);
+                        self.remember_right(n.id(), rhs, rhs_facts);
+                    } else {
+                        self.body.flow.facts.join_arm(rhs_facts, &left, &right);
+                        self.merge(old, skipped, rhs, &left, &right);
+                    }
                 } else if right == Never {
                     return Never;
                 }

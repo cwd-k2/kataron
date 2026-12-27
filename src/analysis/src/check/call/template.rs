@@ -3,6 +3,40 @@
 use super::*;
 use crate::extension::literal;
 
+// A short integer emits nothing. Later fields can move left, but each
+// fixed text directive always emits one string (possibly empty). Keep
+// guaranteed arity separate from the type of each occupied position.
+#[derive(Default)]
+struct Projection {
+    slots: Vec<Ty>,
+    required: usize,
+}
+
+impl Projection {
+    fn push(&mut self, ty: Ty, guaranteed: bool) {
+        // A previous field of this type covered every reachable earlier
+        // slot. The lower bound only increases, so each slot widens once.
+        for prior in self.slots[self.required..].iter_mut().rev() {
+            if *prior == ty || matches!(prior, Union(_)) {
+                break;
+            }
+            *prior = prior.clone().join(ty.clone());
+        }
+        self.slots.push(ty);
+        self.required += usize::from(guaranteed);
+    }
+
+    fn finish(mut self) -> (Ty, Ty) {
+        for value in &mut self.slots[self.required..] {
+            *value = value.clone().nullable();
+        }
+        (
+            self.slots.first().cloned().unwrap_or(Undef),
+            Tuple(self.slots),
+        )
+    }
+}
+
 fn fields(template: &str, bytes: Option<usize>, minimum: usize) -> Option<(Ty, Ty)> {
     let mut fmt = template.trim();
     if let Some(group) = fmt.strip_prefix('(').and_then(|s| s.strip_suffix(")*")) {
@@ -19,7 +53,7 @@ fn fields(template: &str, bytes: Option<usize>, minimum: usize) -> Option<(Ty, T
         return Some((item.clone().nullable(), item.array()));
     }
     let mut pos = 0usize;
-    let mut result = vec![];
+    let mut result = Projection::default();
     while !fmt.is_empty() {
         let code = fmt.chars().next()?;
         fmt = &fmt[code.len_utf8()..];
@@ -41,12 +75,12 @@ fn fields(template: &str, bytes: Option<usize>, minimum: usize) -> Option<(Ty, T
             fmt[..fmt.len() - rest.len()].parse::<usize>().ok()?
         };
         if rest == "*" && fmt == rest {
-            if !result.is_empty() {
-                return None;
-            }
-            if width == 0 {
-                result.push(Str);
+            if width == 0 && result.slots.len() < 256 {
+                result.push(Str, true);
                 break;
+            }
+            if !result.slots.is_empty() {
+                return None;
             }
             return Some((
                 if minimum >= width {
@@ -58,29 +92,36 @@ fn fields(template: &str, bytes: Option<usize>, minimum: usize) -> Option<(Ty, T
             ));
         }
         fmt = rest.trim_start();
-        if count > 256 || result.len() + count.max(1) > 256 {
-            return None;
-        }
         if width == 0 {
-            // Text fields can be short. Earlier numeric positions may
-            // disappear on truncation, so don't guess mixed layouts.
-            if !fmt.is_empty() || !result.is_empty() {
+            if result.slots.len() >= 256 || count > i32::MAX as usize {
                 return None;
             }
-            result.push(Str);
+            // Hex counts measure nibbles. Other strings consume at most
+            // count bytes, regardless of trailing space or NUL trimming.
+            let size = if matches!(code, 'h' | 'H') {
+                count.div_ceil(2)
+            } else {
+                count
+            };
+            pos = pos.checked_add(size)?;
+            result.push(Str, true);
         } else {
+            if count > 256 - result.slots.len() {
+                return None;
+            }
             for _ in 0..count {
                 // A short field consumes no bytes. A following narrower
                 // directive may still succeed on the same suffix.
-                if bytes.is_some_and(|n| pos + width > n) {
+                let end = pos.checked_add(width)?;
+                if bytes.is_some_and(|n| end > n) {
                     break;
                 }
-                pos += width;
-                result.push(if minimum >= pos { Int } else { Int.nullable() });
+                pos = end;
+                result.push(Int, minimum >= pos);
             }
         }
     }
-    Some((result.first().cloned().unwrap_or(Undef), Tuple(result)))
+    Some(result.finish())
 }
 impl Check<'_> {
     fn minimum_bytes(&self, input: Expr<'_>) -> usize {

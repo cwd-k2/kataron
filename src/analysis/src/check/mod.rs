@@ -44,7 +44,7 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Slot {
     // Contract of a referenced record. Unlike a lexical annotation it
     // follows the referent across aliases and ends on reassignment.

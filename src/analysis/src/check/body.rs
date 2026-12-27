@@ -71,6 +71,7 @@ pub(super) struct Callbacks {
 
 #[derive(Default, Clone)]
 pub(super) struct Predicates {
+    pub(super) evaluated_right: BTreeMap<usize, flow::RightEdge>,
     // Successful list assignment removes end-of-iteration padding only.
     pub(super) each_value_defined: BTreeMap<usize, bool>,
     pub(super) stat_tests: BTreeSet<usize>,

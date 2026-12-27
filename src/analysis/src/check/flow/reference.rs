@@ -50,6 +50,24 @@ impl Check<'_> {
                 index::Instance::Fixed(class.clone()),
             )));
         }
+        // For known unblessed alternatives, ref returns an empty string
+        // exactly on the non-reference arm. Keep opaque and nominal arms
+        // on both paths: a package name need not be a true Perl string.
+        if let Some(binding) = self.ref_binding(cond) {
+            if let Some(slot) = self.env.get_mut(&binding)
+                && matches!(slot.current, Union(_))
+                && !matches!(
+                    slot.shape.as_deref(),
+                    Some(relations::Shape::Instance(index::Instance::Fixed(_)))
+                )
+            {
+                let selected = matching_type(&slot.current, "", !truth);
+                if selected != Never {
+                    slot.current = selected;
+                }
+            }
+            return;
+        }
         if !matches!(cond.get("operator"), "eq" | "ne") {
             return;
         }

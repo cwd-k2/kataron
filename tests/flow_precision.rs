@@ -433,3 +433,30 @@ sub old_alias[State]($row: Row): Str {
     let bad = check(&source.replace("$row->{name} = 'local';", "my $a = $row; $a->{name} = [];"));
     assert!(bad.issues().iter().any(|i| i.code == "TypeMismatch"));
 }
+
+#[test]
+fn a_short_circuit_test_describes_the_value_before_the_right_operand() {
+    for (condition, branch) in [
+        ("ref $value && ($value = $other)", "if"),
+        ("!ref $value || !($value = $other)", "unless"),
+        ("ref $value && ($value = $other) && defined $value", "if"),
+    ] {
+        let mut ws = kataron::Workspace::default();
+        ws.insert(
+            "rebind.pl",
+            format!(
+                r#"
+my $value = shift ? +{{ n => 1 }} : 'old';
+my $other = shift ? +{{ n => 2 }} : 'new';
+{branch} ({condition}) {{ my $bad = $value->{{n}}; }}
+"#
+            ),
+        );
+        let report = ws.analyze().remove("rebind.pl").unwrap();
+        assert!(
+            report.issues().iter().any(|d| d.code == "TypeMismatch"),
+            "{branch} {condition}: {:?}",
+            report.issues()
+        );
+    }
+}

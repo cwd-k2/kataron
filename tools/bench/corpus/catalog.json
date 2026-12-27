@@ -45,7 +45,7 @@
          ["lib/Plack/Response.pm", 67, 5, "Unproven", "cannot establish the effect bound"],
          ["lib/Plack/Response.pm", 85, 5, "Unproven", "cannot establish the effect bound"],
          ["lib/Plack/Response.pm", 101, 9, "TypeMismatch", "return: expected Int, got Int | Undef"],
-         ["lib/Plack/Response.pm", 103, 9, "TypeMismatch", "return: expected ArrayRef<Str>, got ArrayRef<ArrayRef<Never> | ArrayRef<Str> | Str> | ArrayRef<Never> | ArrayRef<Str> | Str"]
+         ["lib/Plack/Response.pm", 103, 9, "TypeMismatch", "return: expected ArrayRef<Str>, got ArrayRef<ArrayRef<Never> | ArrayRef<Str> | Str> | ArrayRef<Never> | ArrayRef<Str>"]
        ]}
     ]
   },

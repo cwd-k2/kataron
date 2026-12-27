@@ -297,7 +297,17 @@ impl Check<'_> {
             || (!truth && matches!(cond.get("operator"), "or" | "||")))
             && let (Some(left), Some(right)) = (cond.field("left"), cond.field("right"))
         {
-            self.refine(left, truth);
+            if let Some(edge) = self.body.tests.evaluated_right.get(&cond.id()) {
+                for key in &edge.removed {
+                    self.env.remove(key);
+                }
+                self.env.extend(edge.changed.clone());
+                if let Some(facts) = &edge.facts {
+                    self.body.flow.facts.clone_from(facts);
+                }
+            } else {
+                self.refine(left, truth);
+            }
             self.refine(right, truth);
             return;
         }

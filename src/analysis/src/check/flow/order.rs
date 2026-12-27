@@ -1,6 +1,6 @@
 //! Comparison and file-test facts valid along one control-flow path.
 use super::*;
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq)]
 pub(in crate::check) struct Facts {
     pub(in crate::check) ambient: BTreeMap<Binding, BTreeSet<String>>,
     comparisons: Vec<(String, String, bool)>,

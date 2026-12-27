@@ -1595,3 +1595,159 @@ push @ids, map { (1,'bad') } 1,2;
         r.issues()
     );
 }
+
+#[test]
+fn text_fields_shift_when_earlier_integers_are_truncated() {
+    let r = analyze(
+        r#"
+my $data=shift // die;
+my ($first,$second,$third)=unpack("N2a4", $data);
+my $either=unpack("Na*", $data);
+my ($a,$b,$c)=unpack("NCa4", "X");
+my ($hex,$next)=unpack("H3C", "123");
+my ($short,$gone)=unpack("Z4C","1234");
+if (length $data >= 8) {
+    my ($n,$tag,$tail)=unpack("Na4C",$data);
+    $data="x";
+    my $after=unpack("Na4C",$data);
+}
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    types(
+        &r,
+        &[
+            ("$first", "Int | Str"),
+            ("$second", "Int | Str | Undef"),
+            ("$third", "Str | Undef"),
+            ("$either", "Int | Str"),
+            ("$a", "Int"),
+            ("$b", "Str"),
+            ("$c", "Undef"),
+            ("$hex", "Str"),
+            ("$next", "Int"),
+            ("$short", "Str"),
+            ("$gone", "Undef"),
+            ("$n", "Int"),
+            ("$tag", "Str"),
+            ("$tail", "Int | Undef"),
+            ("$after", "Int | Str"),
+        ],
+    );
+    let unsupported = analyze(r#"my $x=unpack("C257a2", ""); my $y=unpack("a4C*", "");"#);
+    assert_eq!(
+        unsupported
+            .issues()
+            .iter()
+            .filter(|d| d.code == "Unchecked")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn mixed_unpack_matches_perl_across_truncation_boundaries() {
+    // Distinguish native numbers from strings even for numeric-looking hex.
+    let formats = [
+        "Na4",
+        "Na4N",
+        "N2Ca2",
+        "A2nC",
+        "vZ3C",
+        "H3C",
+        "a0V",
+        "Na*",
+        "H2a2n",
+        "a8 Na4 N2 C5",
+    ];
+    let out=Command::new("perl").args(["-MB", "-e", r#"
+        sub kind { !defined $_[0] ? 'Undef' : B::svref_2object(\$_[0])->FLAGS & B::SVp_IOK() ? 'Int' : 'Str' }
+        for my $fmt (@ARGV) {
+            for my $n (0..33) {
+                my $v = "X" x $n;
+                my @items = unpack($fmt, $v);
+                my $scalar = unpack($fmt, $v);
+                print join(" ", kind($scalar), map { kind($_) } @items), "\n";
+            }
+        }
+    "#]).args(formats).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let want = String::from_utf8(out.stdout).unwrap();
+    let mut cases = want.lines();
+    for fmt in formats {
+        for n in 0..=33 {
+            let literal = "X".repeat(n);
+            let expected: Vec<_> = cases.next().unwrap().split_whitespace().collect();
+            let names: Vec<_> = (1..=expected.len()).map(|i| format!("$v{i}")).collect();
+            let args = names.join(",");
+            let r = analyze(&format!(
+                "my $head=unpack('{fmt}','{literal}'); my ({args})=unpack('{fmt}','{literal}');"
+            ));
+            assert!(r.issues().is_empty(), "{fmt}/{n}: {:?}", r.issues());
+            let actual: Vec<_> = r
+                .symbols()
+                .iter()
+                .filter(|s| s.declaration)
+                .map(|s| s.notation())
+                .collect();
+            let mut padded = expected;
+            padded.push("Undef");
+            assert_eq!(actual, padded, "{fmt} with {n} bytes");
+        }
+    }
+}
+
+#[test]
+fn bare_ref_partitions_known_alternatives_without_guessing_reference_kind() {
+    let r = analyze(
+        r#"
+my $result = shift ? +{ n => 8 } : 'short';
+if (ref $result) { my $v=$result->{n} } else { my $error=$result }
+my $joined=$result;
+die unless ref $result;
+my $n=$result->{n};
+my $mixed = shift ? [1] : $result;
+if (ref $mixed) { my $still=$mixed; }
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    types(
+        &r,
+        &[
+            ("$v", "Int"),
+            ("$error", "Str"),
+            ("$joined", "+{ n: Int } | Str"),
+            ("$n", "Int"),
+        ],
+    );
+    let mixed = r
+        .symbols()
+        .iter()
+        .find(|s| s.name == "$still" && s.declaration)
+        .unwrap()
+        .notation();
+    assert!(
+        mixed.contains("ArrayRef") && mixed.contains("n: Int"),
+        "{mixed}"
+    );
+}
+
+#[test]
+fn ref_or_a_second_test_only_excludes_text_on_the_fallthrough() {
+    let r = analyze(
+        r#"
+sub normalize($body: Str | ArrayRef<Str>, $other: Bool) {
+    if (!ref $body or $other) { my $either = $body; return [$body] }
+    else { my $array = $body; return $body }
+}
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    types(
+        &r,
+        &[
+            ("$either", "ArrayRef<Str> | Str"),
+            ("$array", "ArrayRef<Str>"),
+        ],
+    );
+}

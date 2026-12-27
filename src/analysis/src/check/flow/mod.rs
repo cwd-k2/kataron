@@ -15,6 +15,35 @@ mod reference;
 pub(super) mod relations;
 use super::*;
 
+// A true conjunction or false disjunction selects the evaluated right
+// operand. Keep only its differences from the joined continuation.
+#[derive(Clone)]
+pub(super) struct RightEdge {
+    changed: Env,
+    removed: Vec<Binding>,
+    facts: Option<order::Facts>,
+}
+impl Check<'_> {
+    pub(super) fn remember_right(&mut self, id: usize, mut evaluated: Env, facts: order::Facts) {
+        let removed = self
+            .env
+            .keys()
+            .filter(|k| !evaluated.contains_key(*k))
+            .cloned()
+            .collect();
+        evaluated.retain(|key, value| self.env.get(key) != Some(value));
+        let facts = (facts != self.body.flow.facts).then_some(facts);
+        self.body.tests.evaluated_right.insert(
+            id,
+            RightEdge {
+                changed: evaluated,
+                removed,
+                facts,
+            },
+        );
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Arm {
     Expression,
