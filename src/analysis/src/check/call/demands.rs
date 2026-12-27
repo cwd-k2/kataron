@@ -53,9 +53,7 @@ impl Check<'_> {
             return;
         }
         let operation = match usage {
-            index::TextUse::Print => "print",
-            index::TextUse::Say => "say",
-            index::TextUse::Split => "split",
+            index::TextUse::Builtin(name) => name,
             index::TextUse::Pattern => "pattern",
             index::TextUse::FileTest => "file test",
         };

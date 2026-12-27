@@ -1,3 +1,15 @@
 //! Bundled Perl API and declaration models. No source, inference or I/O state.
 pub mod catalog;
 pub mod providers;
+
+/// Source only. The analysis crate owns the ordinary Kataron frontend.
+pub const STANDARD_LIBRARY: &[&str] = &[
+    include_str!("../../../ext/stdlib/Kataron/Perl/Builtin.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Perl/Container.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Perl/IO.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Perl/Lookup.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Perl/Network.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Perl/Process.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Perl/System.pt"),
+];
+pub const STANDARD_RULES: &str = include_str!("../../../ext/stdlib/Kataron/Perl/Rules.pm");

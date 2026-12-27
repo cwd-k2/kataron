@@ -9,3 +9,4 @@ fn check(source: &str) -> kataron::Report {
 mod arguments;
 mod expressions;
 mod mutation;
+mod standard_library;

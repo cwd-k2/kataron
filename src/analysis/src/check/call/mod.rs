@@ -21,6 +21,7 @@ mod removal;
 mod resolve;
 mod special;
 mod splice;
+mod standard;
 mod template;
 mod union;
 use super::*;
@@ -64,6 +65,7 @@ impl Check<'_> {
             || n.get(if method { "method" } else { "function" }),
             |(name, _)| name,
         );
+        let core = kind == Kind::Function && name.starts_with("CORE::");
         let name = if method {
             name
         } else {
@@ -99,14 +101,25 @@ impl Check<'_> {
             nodes,
             kind,
         };
-        let result = if !method && let Some(t) = self.special_form(call) {
+        let result = if core {
+            // Explicit CORE calls bypass imports, source overrides and project providers.
+            self.builtin(n, name, nodes).unwrap_or_else(|| {
+                for &arg in nodes {
+                    self.list_value(arg);
+                }
+                self.unresolved(n, &[], format!("unresolved call to CORE::{name}"))
+            })
+        } else if !method && let Some(t) = self.special_form(call) {
             t
         } else {
             self.check_call(call, direct.is_some())
         };
         // Arguments still see the pre-call state. A call can subsequently
         // change ambient storage without a lexical argument alias.
-        if kind != Kind::Function || !(io::file_test(name) || matches!(name, "stat" | "lstat")) {
+        if !matches!(
+            self.body.tests.standard.get(&n.id()),
+            Some(crate::stdlib::Evaluation::Stat(_) | crate::stdlib::Evaluation::FileTest)
+        ) {
             self.body.flow.facts.stat_cache = false;
         }
         self.body.flow.facts.ambient.clear();
@@ -146,11 +159,12 @@ impl Check<'_> {
             return self.topic_callback(n, block, nodes, operation);
         }
         if direct && plan.is_open() {
-            if kind != Kind::Method && !self.imports.contains_key(name) {
-                if let Some(t) = self.builtin(n, name, nodes) {
-                    return t;
-                }
-                plan.interface = plan.interface.or_else(|| self.catalog.builtin(name));
+            if kind == Kind::Function
+                && plan.interface.is_none()
+                && !self.imports.contains_key(name)
+                && let Some(t) = self.builtin(n, name, nodes)
+            {
+                return t;
             }
             if let Some(t) = self.assumed_call(n, name, nodes) {
                 return t;
@@ -165,13 +179,9 @@ impl Check<'_> {
                 .key
                 .as_deref()
                 .is_some_and(|key| self.scalar_input(key).is_some());
-        let Some(positions) = self.arguments(
-            name,
-            nodes,
-            plan.target.signature(),
-            plan.scalar_first,
-            &mut args,
-        ) else {
+        let Some(positions) =
+            self.arguments(nodes, plan.target.signature(), plan.scalar_first, &mut args)
+        else {
             return Never;
         };
         if kind == Kind::Callback

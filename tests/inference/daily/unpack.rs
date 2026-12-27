@@ -31,7 +31,7 @@ sub guarded($data: Str): Int {die "short" if length $data < 6;return unpack("N",
         ],
     );
     let bad = analyze(
-        r#"my $format = shift; my $input=shift;
+        r#"my $format = shift; my $input=shift // die;
 my $dynamic=unpack($format,$input);
 my $invalid=unpack("V","X")+1;
 if (length $input >= 4) { $input = 'x'; my $n: Int = unpack("V",$input); }"#,

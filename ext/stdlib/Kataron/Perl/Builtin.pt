@@ -1,0 +1,67 @@
+package Kataron::Perl::Builtin;
+
+# No coercion is required at the caller. Perl accepts numeric strings,
+# overloaded values and, for many unary operators, the current topic.
+sub __FILE__[Pure](): Str;
+sub __LINE__[Pure](): Int;
+sub __PACKAGE__[Pure](): Str;
+sub __SUB__[Pure](): Any;
+sub wantarray[Pure](): Bool | Undef;
+sub scalar<T: Type>[Pure]($value: T): T;
+sub defined[Pure]($value: Any = undef): Bool;
+sub exists[Pure]($slot: Any): Bool;
+sub ref[Pure]($value: Any = undef): Str;
+sub prototype[Pure]($function: Any = undef): Str | Undef;
+sub caller[Pure]($depth: Any = undef): Context<Str | Undef,
+    Tuple<Str, Str, Int, Str, Bool, Bool, Str, Bool, Int, Str, HashRef<Any>>>;
+sub bless[State]($reference: Any, $class: Any = undef): Any;
+sub die[Exn](@message: Any): Never;
+sub exit[Exn]($status: Any = undef): Never;
+sub warn[IO](@message: Any): Bool;
+
+sub abs[Pure]($value: Any = undef): Num;
+sub int[Pure]($value: Any = undef): Int;
+sub hex[Pure]($value: Any = undef): Int;
+sub oct[Pure]($value: Any = undef): Int;
+sub atan2[Pure]($y: Any, $x: Any): Num;
+sub cos[Pure]($value: Any = undef): Num;
+sub sin[Pure]($value: Any = undef): Num;
+sub exp[Pure]($value: Any = undef): Num;
+sub log[Exn]($value: Any = undef): Num;
+sub sqrt[Exn]($value: Any = undef): Num;
+sub rand[State]($limit: Any = undef): Num;
+sub srand[State]($seed: Any = undef): Int;
+
+sub chr[Pure]($value: Any = undef): Str;
+sub ord[Pure]($value: Any = undef): Int;
+sub length[Pure]($value: Any = undef): Int | Undef;
+sub lc[Pure]($value: Any = undef): Str;
+sub uc[Pure]($value: Any = undef): Str;
+sub fc[Pure]($value: Any = undef): Str;
+sub lcfirst[Pure]($value: Any = undef): Str;
+sub ucfirst[Pure]($value: Any = undef): Str;
+sub quotemeta[Pure]($value: Any = undef): Str;
+sub index[Pure]($text: Any, $part: Any, $offset: Any = undef): Int;
+sub rindex[Pure]($text: Any, $part: Any, $offset: Any = undef): Int;
+sub sprintf[Pure]($format: Any, @values: Any): Str;
+sub join[Pure]($separator: Any, @values: Any): Str;
+sub split[Pure]($pattern: Any = undef, $text: Any = undef, $limit: Any = undef): Context<Int, Array<Str>>;
+sub substr[Pure]($text: Any, $start: Any, $length: Any = undef, $replacement: Any = undef): Str | Undef;
+sub reverse[Pure](@values: Any): Context<Str, Array<Any>>;
+sub chomp[State](@targets: Any): Int;
+sub chop[State](@targets: Any): Str;
+sub pack[Exn]($format: Any, @values: Any): Str;
+sub unpack[Pure]($format: Any, $bytes: Any = undef): Any;
+sub pos[Pure]($text: Any = undef): Int | Undef;
+sub vec[Pure]($text: Any, $offset: Any, $bits: Any): Int;
+sub crypt[Pure]($text: Any, $salt: Any): Str;
+
+sub time[IO](): Int;
+sub times[IO](): Context<Num, Tuple<Num, Num, Num, Num>>;
+sub gmtime[Pure]($epoch: Any = undef): Context<Str, Tuple<Int, Int, Int, Int, Int, Int, Int, Int, Int>>;
+sub localtime[Pure]($epoch: Any = undef): Context<Str, Tuple<Int, Int, Int, Int, Int, Int, Int, Int, Int>>;
+
+sub evalbytes[AnyEffect]($source: Any = undef): Any;
+sub reset[State]($pattern: Any = undef): Bool;
+sub study[Pure]($text: Any = undef): Any;
+sub formline[State]($picture: Any, @values: Any): Bool;

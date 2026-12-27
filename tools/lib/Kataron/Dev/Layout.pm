@@ -14,7 +14,7 @@ sub problem ($path) {
     return 'generated output or downloaded archive' if
         $path =~ m{/(?:target|blib|node_modules|__pycache__|\.ruff_cache|\.venv)/|\.(?:vsix|pyc|o|so|tar|gz|xz)$};
     return 'rules belong with examples and fixtures' if $path =~ /\.rules\.json$/ && $path !~ m{^(?:example|tests/fixtures)/};
-    return 'unowned extension' if $owner eq 'ext' && $rest !~ m{^(?:README\.md|profiles\.json|lib/.+\.pt|models/.+\.json)$};
+    return 'unowned extension' if $owner eq 'ext' && $rest !~ m{^(?:README\.md|profiles\.json|lib/.+\.pt|stdlib/.+\.(?:pt|pm)|models/.+\.json)$};
     return 'data belongs with ext or test fixtures' if $owner eq 'src' && $path =~ /\.(?:pt|json)$/;
     return 'development tooling belongs in tools' if $path =~ m{^(?:src|perl/lib|perl/xs)/.*\.(?:py|sh|csv)$};
     return 'put Rust suites under tests/<area> and helpers under tests/common' if
@@ -84,15 +84,15 @@ sub run ($args) {
         next unless $file =~ m{^src/.+\.rs$} && $file !~ m{/tests(?:/|\.rs$)};
         for my $target (inputs($file, read_file($file))) {
             push @errors, "$file: invalid production input $target" unless $tracked{$target}
-                && $target =~ m{^(?:src|ext/models|perl)/};
-            if ($target =~ m{^ext/models/}) {
+                && $target =~ m{^(?:src|ext/(?:models|stdlib)|perl)/};
+            if ($target =~ m{^ext/(?:models|stdlib)/}) {
                 push @errors, "$file: only models may embed API data" unless $file =~ m{^src/models/src/};
                 $embedded{$target} = 1;
             }
             push @errors, "$file: only emit may embed Perl code" if $target =~ m{^perl/} && $file !~ m{^src/emit/src/};
         }
     }
-    push @errors, "$_: unbundled model" for grep { m{^ext/models/} && !$embedded{$_} } sort keys %tracked;
+    push @errors, "$_: unbundled model" for grep { m{^ext/(?:models|stdlib)/} && !$embedded{$_} } sort keys %tracked;
     die join("\n", @errors, '') if @errors;
 }
 1;

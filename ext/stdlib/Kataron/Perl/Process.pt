@@ -1,0 +1,16 @@
+package Kataron::Perl::Process;
+
+sub system[IO](@command: Any): Int;
+sub exec[IO](@command: Any): Bool;
+sub fork[IO](): Int | Undef;
+sub kill[IO]($signal: Any, @pids: Any): Int;
+sub wait[IO](): Int;
+sub waitpid[IO]($pid: Any, $flags: Any): Int;
+sub sleep[IO]($seconds: Any = undef): Int;
+sub alarm[IO]($seconds: Any = undef): Int;
+sub getlogin[IO](): Str | Undef;
+sub getppid[IO](): Int;
+sub getpgrp[IO]($pid: Any = undef): Int;
+sub setpgrp[IO]($pid: Any = undef, $group: Any = undef): Bool;
+sub getpriority[IO]($which: Any, $who: Any): Int;
+sub setpriority[IO]($which: Any, $who: Any, $priority: Any): Bool;

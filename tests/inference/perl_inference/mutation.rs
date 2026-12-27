@@ -353,7 +353,7 @@ fn captured_prefix_rebases_only_an_untouched_callback_tail() {
 fn newly_appended_values_bound_offsets_until_a_resize() {
     let r = check(
         r#"sub sizes { my ($s,@more)=@_;
-        my @a; push @a,length($s); my $last=$a[-1]; my $prior=$a[-2];
+        my @a; push @a,length("$s"); my $last=$a[-1]; my $prior=$a[-2];
         my $alias=\@a; pop @$alias; my $gone=$a[-1];
         my @b; unshift @b,1,2; my $second=$b[1];
         my @c; push @c, @more; my $maybe=$c[-1];

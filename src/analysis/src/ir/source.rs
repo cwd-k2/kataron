@@ -43,6 +43,8 @@ pub(crate) fn lower(n: Expr<'_>) -> Inst<'_> {
             inputs.extend(n.first());
             Op::Unary(n.get("operator"))
         }
+        // A nullary list operator (e.g. say;) has no call wrapper.
+        "function" => Op::Call(n.text()),
         "function_call_expression"
         | "ambiguous_function_call_expression"
         | "func0op_call_expression" => {

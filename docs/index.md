@@ -4,7 +4,7 @@
 
 Kataron infers types from ordinary Perl and accepts explicit contracts.
 
-[既存の Perl ツールとの併用](ecosystem-ja.md) · [入力から診断まで](development/data-flow-ja.md)
+[既存の Perl ツールとの併用](ecosystem-ja.md) · [Perl 組み込み関数の型とエフェクト](reference/perl-builtins.md) · [入力から診断まで](development/data-flow-ja.md)
 
 To check programs or use the language server, install the `kataron` executable with Rust 1.88+, Cargo and a C compiler.
 

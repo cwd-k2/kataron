@@ -61,6 +61,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 
 | Module | Responsibility |
 | --- | --- |
+| `stdlib/` | Lower the bundled Perl declarations and literal facts to one immutable lookup table |
+| `check/call/standard.rs` | Evaluate operands under the selected builtin contract and apply its result and effects |
 | `check/cardinality.rs` | Relate list segments to argument positions and named options, then specialize the list result at calls |
 | `check/call/api.rs` | Apply external interface facts, track receiver classes and check conditions for narrowing results |
 | `check/call/api/callbacks.rs` | Bind a known prefix of callback inputs at a registration site. The closure checker owns evaluation and effects |

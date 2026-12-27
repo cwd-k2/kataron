@@ -68,8 +68,7 @@ impl<'a> Check<'a> {
                 })
             });
         let mut args = vec![(receiver, ty.clone())];
-        let Some(positions) = self.arguments(call.name, call.nodes, context, false, &mut args)
-        else {
+        let Some(positions) = self.arguments(call.nodes, context, false, &mut args) else {
             return Never;
         };
         for (site, actual) in &args {

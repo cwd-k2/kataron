@@ -1,5 +1,9 @@
 # External Perl integration
 
+## Perl standard library
+
+[stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures and literal Kataron rules. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
+
 ## Optional declarations
 
 `lib/` mirrors Perl package paths. The [profile manifest](profiles.json) groups the 24 optional interfaces by release. Perl still loads the original installed modules. Check ordinary clients from the repository root.

@@ -73,6 +73,9 @@ pub(super) struct Callbacks {
 
 #[derive(Default, Clone)]
 pub(super) struct Predicates {
+    // Record the operation actually selected by name resolution. A shadowing
+    // function must never establish a builtin guard by its spelling alone.
+    pub(super) standard: BTreeMap<usize, crate::stdlib::Evaluation>,
     pub(super) evaluated_right: BTreeMap<usize, flow::RightEdge>,
     // Successful list assignment removes end-of-iteration padding only.
     pub(super) each_value_defined: BTreeMap<usize, bool>,

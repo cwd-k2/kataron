@@ -10,12 +10,7 @@ impl Check<'_> {
         args: Vec<(Expr<'_>, Ty)>,
         spread: bool,
     ) -> Ty {
-        let Call {
-            site: n,
-            name,
-            nodes,
-            ..
-        } = call;
+        let Call { site: n, name, .. } = call;
         if call.kind == Kind::Method {
             // UNIVERSAL::VERSION stringifies the version. Without a
             // requirement a package may have no version. An unsatisfied
@@ -88,74 +83,6 @@ impl Check<'_> {
             return Unknown;
         }
         match name {
-            "defined" | "exists" | "delete" => {
-                if name == "delete" {
-                    self.observe(n, name, &Effects::label("State"));
-                    if let Some(field) = nodes.first()
-                        && let Some(base) = field.first()
-                    {
-                        self.check_slot_write(*field);
-                        let binding = self.element_binding(*field, base);
-                        let key = field.field("key");
-                        if let Some(name) = key.and_then(crate::extension::literal)
-                            && self.record_contracts(&binding).any(|fields| {
-                                fields.get(name).is_some_and(|(_, optional)| !optional)
-                            })
-                        {
-                            self.out.emit(
-                                field.span(),
-                                "TypeMismatch",
-                                format!("cannot delete required field {name}"),
-                            );
-                        }
-                        self.write_binding(binding, Store::Delete(key.map(|k| k.text())))
-                    }
-                    // The operand was read before the write. Deleting an
-                    // absent key returns undef, slices have list semantics.
-                    match args.as_slice() {
-                        [(field, old)]
-                            if matches!(
-                                field.kind(),
-                                "hash_element_expression" | "array_element_expression"
-                            ) =>
-                        {
-                            old.clone().nullable()
-                        }
-                        _ => Unknown,
-                    }
-                } else {
-                    Bool
-                }
-            }
-            "length" | "int" | "index" | "ord" | "time" => {
-                self.body.values.single_results.insert(n.id());
-                Int
-            }
-            "sqrt" | "rand" => Num,
-            "uc" | "lc" | "join" | "sprintf" | "ref" => Str,
-            "scalar" => args.into_iter().last().map_or(Undef, |(_, v)| v),
-            "die" | "exit" => {
-                self.body.flow.exits |= name == "exit";
-                self.observe(n, name, &Effects::label("Exn"));
-                Never
-            }
-            "say" | "print" | "warn" => {
-                // warn can carry an exception object. Print and say consume
-                // the list as text, even when a producer returns a reference.
-                if name != "warn" {
-                    let usage = if name == "say" {
-                        index::TextUse::Say
-                    } else {
-                        index::TextUse::Print
-                    };
-                    for (site, ty) in &args {
-                        self.text_operand(*site, ty, usage);
-                    }
-                }
-                self.observe(n, name, &Effects::label("IO"));
-                Bool
-            }
-            "wantarray" => Bool.nullable(),
             // A bare declaration in statement position cannot become an
             // unchecked external call. Local subs and providers resolved above
             // retain their normal Perl call semantics.

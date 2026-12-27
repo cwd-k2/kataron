@@ -339,9 +339,6 @@ impl Check<'_> {
             }
             "slice_expression" => self.list_value(n),
             "transliteration_expression" => self.transliterate(n, None),
-            "function" if matches!(n.text(), "die" | "exit" | "warn" | "chomp" | "chop") => {
-                self.call(n, Some((n.text(), &[])))
-            }
             "require_expression"
                 if n.first().is_some_and(|m| {
                     m.kind() == "bareword" || crate::extension::literal(m).is_some()

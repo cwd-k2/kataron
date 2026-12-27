@@ -49,11 +49,9 @@ pub(crate) struct Tag {
 // Perl may stringify a reference instead of rejecting it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum TextUse {
-    Split,
+    Builtin(&'static str),
     Pattern,
     FileTest,
-    Print,
-    Say,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Demands {

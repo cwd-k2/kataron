@@ -1,0 +1,15 @@
+package Kataron::Perl::Container;
+
+# A storage-dependent result is refined from the actual storage and alias facts.
+sub keys<K: Type>[Pure]($container: Any): Context<Int, Array<K>>;
+sub values<V: Type>[Pure]($container: Any): Context<Int, Array<V>>;
+sub each<K: Type, V: Type>[State]($container: Any): Context<K | Undef, Tuple<K | Undef, V | Undef>>;
+sub delete[State]($slot: Any): Any;
+sub push[State]($array: Any, @items: Any): Int;
+sub unshift[State]($array: Any, @items: Any): Int;
+sub pop[State]($array: Any = undef): Any;
+sub shift[State]($array: Any = undef): Any;
+sub splice[State]($array: Any, $offset: Any = undef, $length: Any = undef, @items: Any): Any;
+sub tie[AnyEffect]($slot: Any, $class: Any, @args: Any): Any;
+sub tied[Pure]($slot: Any): Any;
+sub untie[AnyEffect]($slot: Any): Bool;

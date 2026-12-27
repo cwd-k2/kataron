@@ -1,0 +1,19 @@
+package Kataron::Perl::System;
+
+# Some system calls use the true string "0 but true" for a zero result.
+sub fcntl[IO]($handle: Any, $function: Any, $argument: Any): Int | Str | Undef;
+sub ioctl[IO]($handle: Any, $function: Any, $argument: Any): Int | Str | Undef;
+sub syscall[IO]($number: Any, @args: Any): Int;
+sub dbmopen[IO]($hash: Any, $file: Any, $mode: Any): Bool;
+sub dbmclose[IO]($hash: Any): Bool;
+sub msgctl[IO]($id: Any, $cmd: Any, $arg: Any): Int | Str | Undef;
+sub msgget[IO]($key: Any, $flags: Any): Int | Undef;
+sub msgrcv[IO]($id: Any, $buffer: Any, $size: Num, $type: Num, $flags: Num): Bool;
+sub msgsnd[IO]($id: Any, $message: Any, $flags: Any): Bool;
+sub semctl[IO]($id: Any, $number: Any, $cmd: Any, $arg: Any): Int | Str | Undef;
+sub semget[IO]($key: Any, $count: Any, $flags: Any): Int | Undef;
+sub semop[IO]($id: Any, $operations: Any): Bool;
+sub shmctl[IO]($id: Any, $cmd: Any, $arg: Any): Int | Str | Undef;
+sub shmget[IO]($key: Any, $size: Any, $flags: Any): Int | Undef;
+sub shmread[IO]($id: Any, $buffer: Any, $position: Num, $size: Num): Bool;
+sub shmwrite[IO]($id: Any, $text: Any, $position: Any, $size: Any): Bool;

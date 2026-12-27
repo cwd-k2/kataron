@@ -69,9 +69,6 @@ impl Catalog {
     pub fn named(&self, owner: &str, key: &str) -> Option<&String> {
         self.named.get(owner)?.get(key)
     }
-    pub fn builtin(&self, key: &str) -> Option<&Contract> {
-        self.builtins.get(key)
-    }
     pub fn injection(&self, key: &str) -> Option<&String> {
         self.injects.get(key)
     }

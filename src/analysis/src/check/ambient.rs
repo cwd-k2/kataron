@@ -32,8 +32,9 @@ impl Check<'_> {
         }
     }
     pub(super) fn readline(&mut self, n: Expr<'_>) -> Ty {
-        self.observe(n, "readline", &Effects::label("IO"));
-        builtins::contexts(Str.nullable(), Str.array())
+        let spec = crate::stdlib::lookup("readline").expect("readline contract");
+        self.standard_effects(n, spec, &[]);
+        spec.sig.ret.clone()
     }
 }
 

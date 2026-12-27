@@ -15,13 +15,6 @@ impl Check<'_> {
         {
             return Some(t.clone());
         }
-        if matches!(name, "exists" | "defined")
-            && nodes.len() == 1
-            && nodes[0].kind() == "hash_element_expression"
-        {
-            self.probe_element(nodes[0]);
-            return Some(Bool);
-        }
         if name == "resolve"
             && n.contracts()
                 .is_some_and(|s| s.validations.contains_key(&n.span().start))
@@ -85,10 +78,6 @@ impl Check<'_> {
                 return None;
             }
             return Some(self.match_arms(n, nodes));
-        }
-        if matches!(name, "push" | "unshift") && !nodes.is_empty() {
-            self.append(n, name, nodes);
-            return Some(Int);
         }
         // The Perl grammar can parse CONSTANT - OTHER as a prefix call
         // with a dash-prefixed option before it knows the constant table.

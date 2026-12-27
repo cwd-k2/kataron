@@ -11,7 +11,6 @@ pub(super) enum Positions {
 impl Check<'_> {
     pub(super) fn arguments<'s>(
         &mut self,
-        name: &str,
         nodes: &[Expr<'s>],
         resolved: Option<&Signature>,
         scalar_first: bool,
@@ -31,10 +30,9 @@ impl Check<'_> {
             // Parentheses inside an argument list do not impose scalar
             // context. Expand the group once before checking later slots.
             let group = x.kind() == "parenthesized_expression" && x.list().len() != 1;
-            if (group
+            if group
                 || lists::spread_node(x)
-                || matches!(x.kind(), "hash" | "conditional_expression"))
-                && name != "scalar"
+                || matches!(x.kind(), "hash" | "conditional_expression")
             {
                 let list = self.list_value(x);
                 if let Some(row) = self.argument_row(x) {

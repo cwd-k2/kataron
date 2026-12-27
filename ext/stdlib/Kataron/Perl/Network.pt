@@ -1,0 +1,15 @@
+package Kataron::Perl::Network;
+
+sub socket[IO]($socket: Any, $domain: Any, $type: Any, $protocol: Any): Bool;
+sub socketpair[IO]($left: Any, $right: Any, $domain: Any, $type: Any, $protocol: Any): Bool;
+sub accept[IO]($client: Any, $server: Any): Str | Undef;
+sub bind[IO]($socket: Any, $address: Any): Bool;
+sub connect[IO]($socket: Any, $address: Any): Bool;
+sub listen[IO]($socket: Any, $backlog: Any): Bool;
+sub shutdown[IO]($socket: Any, $how: Any): Bool;
+sub getpeername[IO]($socket: Any): Str | Undef;
+sub getsockname[IO]($socket: Any): Str | Undef;
+sub getsockopt[IO]($socket: Any, $level: Any, $option: Any): Str | Undef;
+sub setsockopt[IO]($socket: Any, $level: Any, $option: Any, $value: Any): Bool;
+sub recv[IO]($socket: Any, $buffer: Any, $length: Num, $flags: Num): Str | Undef;
+sub send[IO]($socket: Any, $message: Any, $flags: Any, $address: Any = undef): Int | Undef;

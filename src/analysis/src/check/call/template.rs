@@ -153,14 +153,10 @@ impl Check<'_> {
         }
         literal(input).filter(|s| s.is_ascii()).map_or(0, str::len)
     }
-    pub(super) fn binary_template(&mut self, site: Expr<'_>, name: &str, args: &[Expr<'_>]) -> Ty {
+    pub(super) fn binary_template(&mut self, site: Expr<'_>, args: &[Expr<'_>]) -> Ty {
         let fmt = literal(args[0]);
         for &arg in args {
             self.list_value(arg);
-        }
-        if name == "pack" {
-            self.observe(site, "pack", &Effects::label("Exn"));
-            return Str;
         }
         let size = args
             .get(1)

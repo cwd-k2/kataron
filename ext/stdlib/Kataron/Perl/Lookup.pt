@@ -1,0 +1,34 @@
+package Kataron::Perl::Lookup;
+
+# Platform-specific fields and failed lookups preclude a fixed list length.
+sub getpwnam[IO]($name: Any): Context<Int | Undef, Array<Any>>;
+sub getpwuid[IO]($uid: Any): Context<Str | Undef, Array<Any>>;
+sub getpwent[IO](): Context<Str | Undef, Array<Any>>;
+sub getgrnam[IO]($name: Any): Context<Int | Undef, Array<Any>>;
+sub getgrgid[IO]($gid: Any): Context<Str | Undef, Array<Any>>;
+sub getgrent[IO](): Context<Str | Undef, Array<Any>>;
+sub gethostbyname[IO]($name: Any): Context<Str | Undef, Array<Any>>;
+sub gethostbyaddr[IO]($address: Any, $family: Any): Context<Str | Undef, Array<Any>>;
+sub gethostent[IO](): Context<Str | Undef, Array<Any>>;
+sub getnetbyname[IO]($name: Any): Context<Int | Undef, Array<Any>>;
+sub getnetbyaddr[IO]($address: Any, $family: Any): Context<Str | Undef, Array<Any>>;
+sub getnetent[IO](): Context<Str | Undef, Array<Any>>;
+sub getprotobyname[IO]($name: Any): Context<Int | Undef, Array<Any>>;
+sub getprotobynumber[IO]($number: Any): Context<Str | Undef, Array<Any>>;
+sub getprotoent[IO](): Context<Str | Undef, Array<Any>>;
+sub getservbyname[IO]($name: Any, $protocol: Any): Context<Int | Undef, Array<Any>>;
+sub getservbyport[IO]($port: Any, $protocol: Any): Context<Str | Undef, Array<Any>>;
+sub getservent[IO](): Context<Str | Undef, Array<Any>>;
+
+sub setpwent[IO](): Bool;
+sub setgrent[IO](): Bool;
+sub sethostent[IO]($stay_open: Any): Bool;
+sub setnetent[IO]($stay_open: Any): Bool;
+sub setprotoent[IO]($stay_open: Any): Bool;
+sub setservent[IO]($stay_open: Any): Bool;
+sub endpwent[IO](): Bool;
+sub endgrent[IO](): Bool;
+sub endhostent[IO](): Bool;
+sub endnetent[IO](): Bool;
+sub endprotoent[IO](): Bool;
+sub endservent[IO](): Bool;

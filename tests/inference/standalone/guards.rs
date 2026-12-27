@@ -80,13 +80,13 @@ fn index_evidence_expires_on_resize_and_does_not_cover_conditional_pushes() {
     let r = report(
         r#"
         my @keys=@_; my @lens;
-        for (@keys){push @lens,length($_);}
+        for (@keys){push @lens,length("$_");}
         for my $i (0..$#keys){my $inside=$lens[$i];}
         my $outside=$lens[8];
         push @keys,'extra';
         for my $j (0..$#keys){my $changed=$lens[$j];}
         my @some;
-        for (@keys){push @some,length($_) if $_;}
+        for (@keys){push @some,length("$_") if $_;}
         for my $k (0..$#keys){my $partial=$some[$k];}
     "#,
     );

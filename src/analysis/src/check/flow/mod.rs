@@ -435,17 +435,20 @@ impl Check<'_> {
             None
         };
         let prior_returns = self.body.result.count();
-        let present =
-            if !inverted && matches!(self.program.instruction(cond).op, Op::Builtin("defined")) {
-                self.program
-                    .instruction(cond)
-                    .inputs
-                    .first()
-                    .and_then(|v| self.id_of(*v))
-                    .filter(|id| self.body.params.optional.insert(*id))
-            } else {
-                None
-            };
+        let present = if !inverted
+            && matches!(
+                self.body.tests.standard.get(&cond.id()),
+                Some(crate::stdlib::Evaluation::Probe { defined: true })
+            ) {
+            self.program
+                .instruction(cond)
+                .inputs
+                .first()
+                .and_then(|v| self.id_of(*v))
+                .filter(|id| self.body.params.optional.insert(*id))
+        } else {
+            None
+        };
         let input = self.body.params.arguments;
         // A reference accepted on one path may have been converted
         // to a scalar by the time the paths rejoin.

@@ -1,7 +1,7 @@
 //! Array append/prepend validate storage and preserve list context.
 use super::*;
 impl Check<'_> {
-    pub(super) fn append(&mut self, n: Expr<'_>, name: &str, nodes: &[Expr<'_>]) {
+    pub(super) fn append(&mut self, n: Expr<'_>, name: &str, front: bool, nodes: &[Expr<'_>]) {
         let base = aggregate_base(nodes[0]);
         let (target, flexible) = self.array_target(nodes[0]);
         self.resize_array(&self.program.binding(base));
@@ -86,7 +86,7 @@ impl Check<'_> {
                 self.out
                     .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
             } else {
-                if name == "push" {
+                if !front {
                     old.extend(added)
                 } else {
                     added.extend(old);

@@ -65,7 +65,6 @@ pub struct Catalog {
     non_null: BTreeMap<String, Postcondition>,
     required: BTreeMap<String, Vec<usize>>,
     tags: Packages<Vec<String>>,
-    builtins: BTreeMap<String, Contract>,
 }
 
 #[derive(Clone, serde::Deserialize)]
@@ -124,7 +123,6 @@ static API: LazyLock<Catalog> = LazyLock::new(|| {
         merge(&mut api.functions, spec.functions);
         merge(&mut api.parameters, spec.parameters);
         merge(&mut api.tags, spec.tags);
-        expand(&mut api.builtins, spec.builtins);
         expand(&mut api.injects, spec.injects);
         expand(&mut api.roles, spec.roles);
         expand(&mut api.refines, spec.refines);

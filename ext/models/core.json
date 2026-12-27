@@ -289,29 +289,6 @@
       "token": "PPI::Token"
     }
   },
-  "builtins": {
-    "__FILE__ __PACKAGE__": "Str",
-    "__LINE__": "Int",
-    "__SUB__": "Code?",
-    "tie tied": "Scalar/1",
-    "untie": "Scalar/1",
-    "kill": "Int/1",
-    "fork": "Int?",
-    "sleep alarm": "Int",
-    "chop": "Str",
-    "select": "Scalar",
-    "readdir": "DirectoryEntries/1",
-    "rewinddir seekdir": "Void/1",
-    "umask": "Int",
-    "wait waitpid system": "Int",
-    "localtime gmtime": "Str",
-    "quotemeta ucfirst lcfirst": "Str",
-    "tell telldir": "Int",
-    "chmod unlink": "Int",
-    "binmode flock mkdir rmdir rename chdir pipe": "Bool",
-    "prototype": "Str?",
-    "exec": "Bool"
-  },
   "tags": {
     "Term::ANSIColor": {
       ":constants": [

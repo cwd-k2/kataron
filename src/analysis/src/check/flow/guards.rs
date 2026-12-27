@@ -1,4 +1,5 @@
 use super::*;
+use crate::stdlib::Evaluation;
 impl Check<'_> {
     pub(in crate::check) fn decision<'a>(&self, n: Expr<'a>) -> Option<(Expr<'a>, Ty, String)> {
         if n.get("function") != "decide" {
@@ -91,13 +92,16 @@ impl Check<'_> {
             slot.current = slot.current.defined();
         }
         if truth
-            && matches!(cond.get("function"), "open" | "opendir" | "sysopen")
-            && let Some(var) = cond
-                .field("arguments")
-                .and_then(|a| a.list().first().and_then(|v| v.field("variable")))
-            && let Some(slot) = self.env.get_mut(&self.program.binding(var))
+            && let Some(&Evaluation::Open(count, _)) = self.body.tests.standard.get(&cond.id())
+            && let Some(args) = cond.field("arguments")
         {
-            slot.current = slot.current.defined();
+            for operand in args.list().into_iter().take(count) {
+                if let Some(var) = operand.field("variable")
+                    && let Some(slot) = self.env.get_mut(&self.program.binding(var))
+                {
+                    slot.current = slot.current.defined();
+                }
+            }
         }
         if truth {
             self.class_guard(cond);
@@ -257,9 +261,7 @@ impl Check<'_> {
                     "parenthesized_expression" => lhs.list(),
                     _ => vec![],
                 };
-                if let Some(rhs) = cond.field("right")
-                    && matches!(self.program.instruction(rhs).op, Op::Builtin("each"))
-                {
+                if let Some(rhs) = cond.field("right") {
                     self.refine_each(rhs, &vars);
                 }
                 if let Some(groups) = cond.field("right").and_then(captures::groups) {
@@ -323,8 +325,8 @@ impl Check<'_> {
             slot.current = slot.current.defined();
         }
         let ir = self.program.instruction(cond);
-        let (var, present) = match ir.op {
-            Op::Builtin(op @ ("defined" | "exists"))
+        let (var, present) = match (self.body.tests.standard.get(&cond.id()).copied(), ir.op) {
+            (Some(Evaluation::Probe { defined }), _)
                 if ir
                     .inputs
                     .first()
@@ -332,7 +334,7 @@ impl Check<'_> {
             {
                 let field = ir.inputs[0];
                 if truth {
-                    self.assume_key(field, op == "defined");
+                    self.assume_key(field, defined);
                 }
                 if let Some(base) = field.first() {
                     let binding = self.element_binding(field, base);
@@ -343,29 +345,29 @@ impl Check<'_> {
                     {
                         if truth {
                             *opt = false;
-                            if op == "defined" {
+                            if defined {
                                 *v = v.defined()
                             }
-                        } else if op == "defined" {
+                        } else if defined {
                             *v = Undef
                         }
                     }
                 }
                 return;
             }
-            Op::Builtin("defined" | "exists")
+            (Some(Evaluation::Probe { defined }), _)
                 if truth
                     && ir
                         .inputs
                         .first()
                         .is_some_and(|x| x.kind() == "array_element_expression") =>
             {
-                self.assume_element(ir.inputs[0], matches!(ir.op, Op::Builtin("defined")));
+                self.assume_element(ir.inputs[0], defined);
                 return;
             }
-            Op::Builtin("defined") => (ir.inputs.first().copied(), truth),
-            Op::Read(_) if truth => (Some(cond), true),
-            Op::Unary("!" | "not") => {
+            (Some(Evaluation::Probe { defined: true }), _) => (ir.inputs.first().copied(), truth),
+            (_, Op::Read(_)) if truth => (Some(cond), true),
+            (_, Op::Unary("!" | "not")) => {
                 if let Some(arg) = ir.inputs.first() {
                     self.refine(*arg, !truth)
                 }

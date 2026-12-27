@@ -6,6 +6,7 @@ pub mod ir;
 mod obligation;
 pub mod rules;
 pub mod signature;
+mod stdlib;
 
 pub mod source;
 pub use kataron_syntax as syntax;
