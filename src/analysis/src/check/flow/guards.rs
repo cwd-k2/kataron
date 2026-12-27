@@ -147,27 +147,6 @@ impl Check<'_> {
                 cond.field("right").filter(|x| x.kind() == "match_regexp"),
             )
         {
-            if captures::integer_guard(pattern)
-                && let Some(slot) = self.env.get_mut(&self.program.binding(input))
-            {
-                if self.body.params.positions.contains_key(&slot.def.start) {
-                    self.out
-                        .guarded_uses
-                        .entry(slot.def.start)
-                        .or_default()
-                        .insert("signed decimal".into());
-                }
-                slot.numeric = true;
-                slot.current = match &slot.current {
-                    Unknown | Any => Num.join(Str),
-                    Union(arms) => arms
-                        .iter()
-                        .filter(|t| matches!(t, Int | Num | Str | Bool))
-                        .cloned()
-                        .fold(Never, Ty::join),
-                    t => t.defined(),
-                };
-            }
             let lit = pattern.get("content");
             if (matches!(lit, r"\t" | r"\n" | r"\r")
                 || !lit.is_empty()

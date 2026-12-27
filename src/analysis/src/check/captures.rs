@@ -1,32 +1,45 @@
 //! Infer slots only for the shared literal subset of Perl and regex-syntax.
 //! Unsupported constructs, interpolation and global matches have open arity.
 use super::*;
-use regex_syntax::hir::{Class, Hir, HirKind};
+use regex_syntax::hir::{Class, Hir, HirKind, Look};
 
-// Anchored decimal patterns establish numeric use, not an Int storage
-// contract. Reject interpolation, modifiers, partial and empty matches.
-pub(super) fn integer_guard(pattern: Expr<'_>) -> bool {
-    let text = pattern.text();
-    let Some(raw) = text
-        .strip_prefix('m')
-        .unwrap_or(text)
-        .strip_prefix('/')
-        .and_then(|s| s.strip_suffix('/'))
-    else {
+// Use the parsed pattern for both captures and the entire subject.
+// A sign alone or a zero-width digit repetition cannot justify arithmetic.
+fn integer_guard(tree: &Hir) -> bool {
+    let HirKind::Concat(parts) = tree.kind() else {
         return false;
     };
-    let Some(body) = raw
-        .strip_prefix('^')
-        .or_else(|| raw.strip_prefix(r"\A"))
-        .and_then(|s| s.strip_suffix('$').or_else(|| s.strip_suffix(r"\z")))
-    else {
+    let [start, body @ .., end] = parts.as_slice() else {
         return false;
     };
-    let unsigned = ["-?", "[+-]?", "[-+]?", r"\-?"]
-        .into_iter()
-        .find_map(|sign| body.strip_prefix(sign))
-        .unwrap_or(body);
-    matches!(unsigned, r"\d+" | "[0-9]+")
+    if !matches!(start.kind(), HirKind::Look(Look::Start))
+        || !matches!(end.kind(), HirKind::Look(Look::End))
+    {
+        return false;
+    }
+    let digits = match body {
+        [first, rest @ ..] if optional_sign(first) => rest,
+        _ => body,
+    };
+    digits.iter().all(decimal)
+        && digits
+            .iter()
+            .any(|h| h.properties().minimum_len().is_some_and(|n| n > 0))
+}
+
+fn optional_sign(h: &Hir) -> bool {
+    let HirKind::Repetition(r) = h.kind() else {
+        return false;
+    };
+    r.min == 0
+        && r.max == Some(1)
+        && match r.sub.kind() {
+            HirKind::Literal(l) => matches!(&*l.0, b"-" | b"+"),
+            HirKind::Class(Class::Bytes(c)) => c
+                .iter()
+                .all(|r| r.start() == r.end() && matches!(r.start(), b'-' | b'+')),
+            _ => false,
+        }
 }
 
 pub(super) fn groups(expr: Expr<'_>) -> Option<Vec<Slot>> {
@@ -124,14 +137,33 @@ impl Check<'_> {
             let Some(tree) = literal_pattern(re) else {
                 return;
             };
-            // undef stringifies to "". Only a successful match that must
-            // consume input excludes undef. This says nothing about numbers.
-            if tree.properties().minimum_len().is_some_and(|len| len > 0)
-                && let Some(subject) = cond.field("left").filter(|v| v.kind() == "scalar")
+            if let Some(subject) = cond.field("left").filter(|v| v.kind() == "scalar")
                 && let Some(slot) = self.env.get_mut(&self.program.binding(subject))
-                && matches!(&slot.current,Union(arms) if arms.contains(&Undef))
             {
-                slot.current = slot.current.defined();
+                if integer_guard(&tree) {
+                    if self.body.params.positions.contains_key(&slot.def.start) {
+                        self.out
+                            .guarded_uses
+                            .entry(slot.def.start)
+                            .or_default()
+                            .insert("signed decimal".into());
+                    }
+                    slot.numeric = true;
+                    slot.current = match &slot.current {
+                        Unknown | Any => Num.join(Str),
+                        Union(arms) => arms
+                            .iter()
+                            .filter(|t| matches!(t, Int | Num | Str | Bool))
+                            .cloned()
+                            .fold(Never, Ty::join),
+                        t => t.defined(),
+                    };
+                } else if tree.properties().minimum_len().is_some_and(|len| len > 0)
+                    && matches!(&slot.current,Union(arms) if arms.contains(&Undef))
+                {
+                    // Undef stringifies to empty text.
+                    slot.current = slot.current.defined();
+                }
             }
             if let Some(slots) = capture_slots(&tree) {
                 for (i, slot) in slots.into_iter().enumerate() {

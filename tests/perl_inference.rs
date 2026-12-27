@@ -1029,3 +1029,37 @@ fn last_index_vivifies_unconstrained_nested_slots_but_respects_declared_storage(
         assert!(check(src).issues().iter().any(|d| d.code == "TypeMismatch"));
     }
 }
+
+#[test]
+fn decimal_guards_require_digits_on_every_complete_path() {
+    for (pattern, numeric) in [
+        (r"/\A[0-9]{1,9}\z/", true),
+        (r"m{\A[+-]?[0-9]{2,}\z}", true),
+        (r"/^(?:0|[1-9][0-9]{0,6})$/", true),
+        (r"/\A([0-9]{2})([0-9]*)\z/", true),
+        (r"/\A[0-9]{0,9}\z/", false),
+        (r"/^[-+]?[0-9]*$/", false),
+        (r"/^[0-9]{1,9}/", false),
+        (r"/[0-9]{1,9}$/", false),
+        (r"/^[0-9]{1,9}|x$/", false),
+        (r"/^(?:1|x)$/", false),
+        (r"/^[0-9]+$/m", false),
+        (r"/^[0-9]+$/g", false),
+        (r"/\A$other\z/", false),
+    ] {
+        let report = check(&format!(
+            "sub read_count($s: Str, $other: Str) {{ return 0 unless $s =~ {pattern}; my $copy = $s; return $s + 1; }}"
+        ));
+        assert!(
+            report
+                .symbols()
+                .iter()
+                .any(|s| s.declaration && s.name == "$copy" && s.notation() == "Str")
+        );
+        let errors = report.issues();
+        assert_eq!(errors.len(), usize::from(!numeric), "{pattern}: {errors:?}");
+        if !numeric {
+            assert!(errors[0].message.contains("numeric operand"));
+        }
+    }
+}
