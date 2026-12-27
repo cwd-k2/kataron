@@ -42,7 +42,10 @@ nav:
       - Typing and grammar: reference/typing.md
       - Magic v2: reference/magic.md
   - Rule providers: rules/providers.md
-  - Decisions: decisions/analysis.md
+  - Decisions:
+      - Analysis: decisions/analysis.md
+      - 静的言語と Perl の境界: decisions/static-language-ja.md
+      - 記法一覧と移行案: decisions/notation-ja.md
   - Development:
       - Repository layout: development/layout.md
       - Architecture: development/architecture.md

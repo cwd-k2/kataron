@@ -21,6 +21,12 @@ To run annotated files directly, build the XS extension with Perl 5.40+, develop
 (cd perl && perl Makefile.PL && make && make test && make install)
 ```
 
+## Language design
+
+[静的言語と Perl の境界](decisions/static-language-ja.md) · [記法一覧と移行案](decisions/notation-ja.md)
+
+These design notes distinguish current syntax from proposals. See [the executable examples](reference/syntax.md) for the current release.
+
 ## A first contract
 
 Save this as `demo.pl`.

@@ -1,5 +1,7 @@
 # Writing analysis rules in Perl
 
+This page describes the current API. The [static language design](../decisions/static-language-ja.md) and [notation proposal](../decisions/notation-ja.md) describe the planned migration.
+
 A trusted provider builds a finite collection of facts, rules and goals. Static tools consume the saved manifest as data. Use [inline declarations](../reference/constraints.md#from-instances-to-clauses) for a proposition that fits directly into the type system.
 
 ## A complete theory
