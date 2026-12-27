@@ -3,7 +3,7 @@
 use super::{Op, source::lower};
 use crate::syntax::Expr;
 
-fn ungroup(mut n: Expr<'_>) -> Expr<'_> {
+pub(crate) fn ungroup(mut n: Expr<'_>) -> Expr<'_> {
     while n.kind() == "parenthesized_expression"
         && let Some(inner) = n.first()
     {

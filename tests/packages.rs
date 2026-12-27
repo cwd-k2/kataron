@@ -868,3 +868,41 @@ fn effective_modifiers_stop_at_the_selected_implementation() {
         );
     }
 }
+
+#[test]
+fn parallel_copies_preserve_receiver_and_reference_identity() {
+    let build = |body: &str| {
+        format!(
+            "package Item {{use Mouse; def __PACKAGE__: Type {{n:Int}} has n=>(is=>'ro',init_arg=>undef); sub BUILD($self,$args) {{ {body} }} }}"
+        )
+    };
+    for body in [
+        "my ($s)=($self); $s->{n}=1",
+        "my (undef,$s)=($args,$self); $s->{n}=1",
+        "my $s=(($self)); $s->{n}=1",
+        "my ($a,$b)=($self,$args); ($a,$b)=($b,$a); $b->{n}=1",
+        "my ($other,$self)=($self,$args); $other->{n}=1",
+    ] {
+        let r = analyze(&build(body));
+        assert!(
+            !r.issues().iter().any(|d| d.code == "UninitializedField"),
+            "{body}: {:?}",
+            r.issues()
+        );
+    }
+    for body in [
+        "$self->{n}=1; my ($s)=($self); delete $s->{n}",
+        "$self->{n}=1; my ($s)=(@args,$self); delete $s->{n}",
+        "$self->{n}=1; my ($a,$b)=($self,$args); ($a,$b)=($b,$a); delete $b->{n}",
+        "my ($a,$b)=($self,$args); ($a,$b)=($b,$a); $a->{n}=1",
+        "my ($ref)=(\\$self->{n}); $self->{n}=1; undef $$ref",
+        "my ($a,$b)=(@args,$self); $b->{n}=1",
+        "my ($a,$b)=($self,$self=$args); $a->{n}=1",
+        "$self->{n}=1; my $s=rand() ? $self : $args; delete $s->{n}",
+    ] {
+        has_issue(&build(body), "UninitializedField");
+    }
+    let r = analyze(&build("my ($s)=($self); $s->{n}='bad'"));
+    assert!(r.issues().iter().any(|d| d.code == "TypeMismatch"));
+    assert!(!r.issues().iter().any(|d| d.code == "UninitializedField"));
+}

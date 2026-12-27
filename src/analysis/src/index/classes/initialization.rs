@@ -1,5 +1,6 @@
 //! Must analysis of normal construction exits. Types belong to the expression
 //! checker. Presence and receiver identity are independent data-flow facts.
+mod assignment;
 mod loops;
 use super::*;
 use crate::ir::Op;
@@ -157,28 +158,7 @@ impl<'a> Flow<'a> {
                 return None;
             }
             (Op::Call("die" | "exit") | Op::Builtin("die" | "exit"), _) => return None,
-            (Op::Assign("="), [target, rhs]) => {
-                s = self.step(*rhs, s)?;
-                let id = if rhs.kind() == "refgen_expression" {
-                    rhs.first()
-                        .and_then(|v| s.slot(v))
-                        .map_or(Identity::Other, Identity::SlotRef)
-                } else {
-                    match s.identity(rhs.text()) {
-                        Identity::Field => Identity::Other,
-                        other => other,
-                    }
-                };
-                if target.kind() == "variable_declaration" {
-                    self.declare(*target, id, &mut s);
-                } else if let Some(key) = s.slot(*target) {
-                    s.fields.insert(key);
-                } else if let Some(pair) = s.current(target.text()) {
-                    *pair = id;
-                } else if target.kind() != "scalar" || target.text().starts_with("$$") {
-                    s.invalidate(*target);
-                }
-            }
+            (Op::Assign("="), [target, rhs]) => return self.assign(*target, *rhs, s),
             (Op::Declare, _) => self.declare(n, Identity::Other, &mut s),
             (Op::Binary("and" | "or" | "&&" | "||" | "//"), [a, b]) => {
                 s = self.step(*a, s)?;
@@ -217,22 +197,6 @@ impl<'a> Flow<'a> {
             }
         }
         Some(s)
-    }
-
-    fn declare(&self, lhs: Expr<'a>, value: Identity<'a>, state: &mut State<'a>) {
-        // All slots shadow outer names. A scalar assignment can copy
-        // identity directly, a destructuring assignment needs a known slot.
-        let single = lhs.field("variable").is_some();
-        for var in lhs.children().into_iter().filter(|v| v.kind() == "scalar") {
-            let id = if self.receiver_site == Some(var.id()) {
-                Identity::Receiver
-            } else if single {
-                value
-            } else {
-                Identity::Other
-            };
-            state.bind(var.text(), id);
-        }
     }
 }
 

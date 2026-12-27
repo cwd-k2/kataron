@@ -5,7 +5,7 @@ mod arguments;
 mod iteration;
 pub(crate) use iteration::Iteration;
 mod perl;
-pub(crate) use arguments::{ParameterSetup, is_arguments};
+pub(crate) use arguments::{ParameterSetup, is_arguments, ungroup};
 mod source;
 use crate::syntax::Expr;
 pub(crate) use perl::Compiled;
