@@ -21,7 +21,7 @@ Use `-` for standard input with `check`, `run`, `emit`, `fmt` and `materialize`.
 
 ### Checking projects
 
-- `kataron check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include `.pl`, `.pm`, `.t` and [external interfaces](extensions.md#external-interfaces) in `.pt` files. Individual files also discover [sibling and imported declarations](extensions.md#file-placement). Symlinks within directories, hidden directories, build products and local dependencies are skipped.
+- `kataron check` recursively scans the current directory, including tests. Pass files, directories or `--root DIR` to specify the analysis set. Directories include `.pl`, `.pm`, `.psgi`, `.t` and [external interfaces](extensions.md#external-interfaces) in `.pt` files. Individual files also discover [sibling and imported declarations](extensions.md#file-placement). Symlinks within directories, hidden directories, build products and local dependencies are skipped.
 - `-I DIR` or `-IDIR` adds a directory to [Perl's search path](extensions.md#installed-declarations) for imported `.pt` files. Repeat it to search several directories in order. With `kataron run` the same options reach Perl.
 - `--root DIR` also selects the directory for the project manifest. Use `-` to add standard input. With just `-` the checker can still resolve installed interfaces for literal imports.
 - `--types` lists inferred declarations and positions. Combine with `--json` to include the `types` array. Use `--types` with `check` only.

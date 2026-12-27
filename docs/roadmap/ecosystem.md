@@ -6,6 +6,8 @@ The [local catalog installer](../reference/extensions.md#installing-an-independe
 
 The [interpolation review](../reviews/interpolation.md) checks named overloads across two external interfaces. Test alternate releases and aliases before extending that evidence to other conversion paths.
 
+The [Plack trial](../reviews/plack.md) pairs a client profile with a pinned implementation. Resolve the outstanding callback, forwarded argument and filehandle obligations before distributing a general profile. Check delayed responses, filehandles, alternate middleware and another release independently.
+
 ## Make library coverage independently maintainable
 
 Use [local and installed .pt interfaces](../reference/extensions.md#installed-declarations) and the existing rule manifest as the starting point for a versioned

@@ -6,6 +6,8 @@ The [construction review](../reviews/construction.md) covers normal hook exits, 
 
 The [gradual adoption review](../reviews/gradual.md) covers a seven-method Sqitch module, its untyped caller, optional and repeated arguments, and comparing moved findings. The selected module passes with a guard in the caller. Whole-application strict checking remains open.
 
+The [Plack review](../reviews/plack.md) follows eleven existing library routines and a buffered PSGI service. The service passes strict checking with local declarations. The paired library still has eight new unchecked caller sites and an older file-size mismatch.
+
 ## External libraries
 
 The CLI and LSP accept local and [installed declarations](../reference/extensions.md#installed-declarations). The [interface checks](../audit/perl-corpus.md#external-interface-checks) exercise 21 signatures with and without upstream source. [Offline release selection](../reference/extensions.md#offline-release-selection) supports exact pins and installed version ranges. The installer copies independently versioned declarations from a local catalog. Remote updates and broader upstream compatibility tests remain on the [roadmap](../roadmap/ecosystem.md).

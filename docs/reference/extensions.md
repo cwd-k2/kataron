@@ -119,12 +119,12 @@ These are partial contracts. Export lists may mention functions without a signat
 
 | Input | Declaration found automatically |
 | --- | --- |
-| `app.pl` | `app.pt` in the same directory |
+| `app.pl` or `app.psgi` | `app.pt` in the same directory |
 | `lib/Shop/Catalog.pm` | `lib/Shop/Catalog.pt` |
 | `app.pl` containing `use Shop::Catalog` | `Shop/Catalog.pt` or `lib/Shop/Catalog.pt` |
 | `bin/app.pl` containing `use Shop::Catalog` | `lib/Shop/Catalog.pt` at the project root |
 
-A single-file check looks for a sibling with the same stem for `.pl`, `.pm` and `.t`. For literal imports it tries the entry directory, its `lib/` subdirectory and the enclosing `lib/` for nested modules. Entries directly in `bin/`, `script/` or `t/` can also use the sibling `lib/`. The first matching module path wins. The same roots apply to imports in the declarations. A qualified call alone supplies no module path. Use a matching sibling, explicit inputs or a project root in that case.
+A single-file check looks for a sibling with the same stem for `.pl`, `.pm`, `.psgi` and `.t`. For literal imports it tries the entry directory, its `lib/` subdirectory and the enclosing `lib/` for nested modules. Entries directly in `bin/`, `script/` or `t/` can also use the sibling `lib/`. The first matching module path wins. The same roots apply to imports in the declarations. A qualified call alone supplies no module path. Use a matching sibling, explicit inputs or a project root in that case.
 
 Directory scans include all `.pt` files under the selected roots. The editor uses the workspace root when available and the single-file rules for loose files. The package declaration determines the namespace. Keep one declaration per function across the analysis set.
 
