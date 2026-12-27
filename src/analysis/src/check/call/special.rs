@@ -70,7 +70,20 @@ impl Check<'_> {
             self.check_arg(arg, &domain, &ty, "predicate");
             return Some(Bool);
         }
+        // The lexical keyword plugin consumes parenthesized calls even
+        // when an ordinary sub of the same name exists in this package.
+        if name == "decide" && n.kataron_keyword_call() {
+            for &arg in nodes {
+                self.scalar(arg);
+            }
+            self.out.emit(n.span(), "InvalidDecision",
+                "decide expects a declared predicate here; qualify an ordinary function with its package");
+            return Some(Unknown);
+        }
         if name == "match" {
+            if !n.kataron_keyword_call() && self.lookup(name).is_some() {
+                return None;
+            }
             return Some(self.match_arms(n, nodes));
         }
         if matches!(name, "push" | "unshift") && !nodes.is_empty() {

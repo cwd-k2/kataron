@@ -245,3 +245,41 @@ fn two_separate_rows_and_a_local_upper_bound_compose() {
         "sub subeffect<e: Effect, f: Effect>[IO]($x: [e]() -> Int, $y: [f]() -> Int): Int where IsSubset<e, f> & IsSubset<f, IO>{$x->()}",
     );
 }
+
+#[test]
+fn alias_write_invalidates_purity_and_replayed_certificates_after_catch() {
+    let clean = r#"
+def User: Type = +{ name: Str | Undef };
+sub read_name($row: User, $fail: Int): Str {
+    my $copy = +{ name => $row->{name} };
+    eval { $copy->{name} = undef; die 'stop' if $fail; };
+    return $row->{name} // '';
+}
+sub query[Pure]($user: User): Str { read_name($user, 1) }
+"#;
+    passes(clean);
+    let mut w = workspace(clean);
+    let mut state = w.snapshot();
+    let proof: Certificates = w
+        .analyze()
+        .into_iter()
+        .map(|(p, r)| (p, r.into_evidence()))
+        .collect();
+    let changed = clean.replace("+{ name => $row->{name} }", "$row");
+    for (source, valid) in [(changed.as_str(), false), (clean, true)] {
+        w.insert("app.pl", source.into());
+        state.update(&w, "app.pl");
+        assert_eq!(state.reports(), &w.analyze());
+        let issues = state.reports()["app.pl"].issues();
+        assert_eq!(issues.is_empty(), valid, "{issues:?}");
+        if !valid {
+            assert!(
+                issues
+                    .iter()
+                    .any(|i| i.code == "EffectMismatch" && i.message.contains("State"))
+            );
+        }
+        let replay = w.verify_sources(&proof).unwrap();
+        assert_eq!(replay["app.pl"].issues().is_empty(), valid);
+    }
+}

@@ -18,6 +18,7 @@ impl Check<'_> {
         let Some(slot) = self.env.get(&key) else {
             return;
         };
+        let rhs = crate::ir::value_site(rhs);
         let optional_array = matches!(&slot.current, Union(arms)
             if arms.iter().all(|arm| matches!(arm, Array(_) | TupleRef(_) | Undef)));
         // An open scalar can carry a mutable reference. Keep origins on
@@ -45,8 +46,24 @@ impl Check<'_> {
             .get(&self.program.binding(from))
             .filter(|_| to.kind() != "array" || rhs.kind() != "array");
         let mut ids = source.map(|s| s.origins.clone()).unwrap_or_default();
-        ids.insert(slot.def.start);
-        let referent = if matches!(slot.current, Record(_))
+        // A scalar rebound to a fresh container no longer identifies its
+        // previous referent. The lexical's storage bound still follows it.
+        // Actual array variables, in contrast, keep the same storage.
+        let replaced = to.kind() == "scalar"
+            && to.span().start != slot.def.start
+            && (source.is_some()
+                || matches!(
+                    rhs.kind(),
+                    "anonymous_hash_expression" | "anonymous_array_expression"
+                ));
+        ids.insert(if replaced {
+            to.span().start
+        } else {
+            slot.def.start
+        });
+        let referent = if replaced && let Some(bound) = self.out.storage.get(&slot.def.start) {
+            Some(std::sync::Arc::new(bound.clone()))
+        } else if matches!(slot.current, Record(_))
             && !slot.current.uncertain()
             && (self.body.values.record_results.contains(&rhs.id())
                 || matches!(

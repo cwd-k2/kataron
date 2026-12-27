@@ -37,11 +37,7 @@ impl Check<'_> {
     }
 
     fn check_value(&mut self, n: Expr<'_>, want: &Ty, got: &Ty, context: &str, scope: Scope) {
-        let n = if n.kind() == "unary_expression" && n.text().starts_with('+') {
-            n.first().unwrap_or(n)
-        } else {
-            n
-        };
+        let n = crate::ir::value_site(n);
         // A fresh aggregate can be initialized element by element when
         // exactly one arm has its shape. Keep ambiguous unions intact.
         let want = match (want, got) {

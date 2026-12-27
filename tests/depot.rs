@@ -36,6 +36,12 @@ fn shared_contract_and_body_edits_agree_with_a_fresh_solve() {
     kataron_project::load(&mut ws, Path::new("example/depot")).unwrap();
     let mut state = ws.snapshot();
     for (file, was, now, code) in [
+        (
+            "Stock/Allocation.pm",
+            "'Depot::Stock::Deferred' => sub",
+            "'Depot::Stock::Missing' => sub",
+            "NonExhaustive",
+        ),
         ("Model.pm", "units: Int", "units: Str", "TypeMismatch"),
         (
             "Report/Invoice.pm",

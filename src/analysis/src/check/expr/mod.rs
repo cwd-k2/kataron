@@ -54,7 +54,7 @@ impl Check<'_> {
                     _ => {
                         // A bareword may be an imported constant or a call.
                         // Quoted strings and autoquoted hash keys stay Str.
-                        self.body.effects.mark_unknown();
+                        self.unknown_effect();
                         self.out
                             .emit(n.span(), "Unchecked", format!("unresolved bareword {name}"));
                         Unknown
@@ -341,7 +341,7 @@ impl Check<'_> {
                 // Loading runs arbitrary module code, even for literal paths.
                 self.observe(n, "require", &Effects::label("IO"));
                 self.observe(n, "require", &Effects::label("Exn"));
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 Bool
             }
             "require_version_expression" => {
@@ -429,7 +429,7 @@ impl Check<'_> {
                     exits.push(self.env.clone());
                     Never
                 } else {
-                    self.body.effects.mark_unknown();
+                    self.unknown_effect();
                     self.out
                         .emit(n.span(), "Unchecked", "cannot resolve loop target");
                     Unknown
@@ -464,7 +464,7 @@ impl Check<'_> {
                     self.expr(x);
                 }
                 if n.kind().ends_with("_expression") {
-                    self.body.effects.mark_unknown();
+                    self.unknown_effect();
                     self.out
                         .emit(n.span(), "Unchecked", format!("cannot verify {}", n.kind()));
                 }

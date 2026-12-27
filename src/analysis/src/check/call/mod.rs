@@ -285,7 +285,7 @@ impl Check<'_> {
                 self.unresolved(n, &args, format!("no rule matches the arguments of {name}"))
             }
             Target::Result(t) => {
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 t
             }
             Target::Checked(mut target) => {

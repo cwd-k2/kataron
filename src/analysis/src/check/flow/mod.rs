@@ -158,6 +158,9 @@ impl Check<'_> {
             );
         }
         let list = reachable.and_then(|v| self.list_result(v, ty));
+        if explicit {
+            self.capture_exit();
+        }
         self.body.result.record(ty, path, list, class, numeric);
         let Some(expected) = self.body.result.expected.clone() else {
             return;
@@ -237,6 +240,7 @@ impl Check<'_> {
                     && let Some(other) = env.get(k)
                 {
                     if first && slot.def == other.def {
+                        slot.origins.clone_from(&other.origins);
                         slot.referent = other.referent.clone();
                         slot.witnesses = other.witnesses.clone();
                         slot.shape = other.shape.clone();

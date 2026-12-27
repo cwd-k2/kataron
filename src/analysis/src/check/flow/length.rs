@@ -10,6 +10,11 @@ fn lower_bound(expr: Expr<'_>) -> Option<usize> {
     }
     expr.text().parse().ok()
 }
+enum Measure {
+    Count(Binding),
+    Last(Binding),
+    Text(Binding),
+}
 impl Check<'_> {
     // A canonical counter visits exactly 0..limit-1 if its body
     // completes. Only a single unconditional store proves a dense prefix.
@@ -59,57 +64,79 @@ impl Check<'_> {
             slot.require_length(limit);
         }
     }
+    // An index is one less than its count. Normalize observations to the
+    // binding whose storage changes on a resize. Do not evaluate any operand
+    // again or attach a lower bound to the result of an arbitrary call.
+    fn measure(&self, expr: Expr<'_>) -> Option<Measure> {
+        let mut node = crate::ir::ungroup(expr);
+        if node.get("function") == "scalar" && self.lookup("scalar").is_none() {
+            node = crate::ir::ungroup(node.first()?);
+        }
+        match node.kind() {
+            "array" | "array_deref_expression" => {
+                let base = aggregate_base(node);
+                matches!(base.kind(), "array" | "scalar")
+                    .then(|| Measure::Count(self.program.binding(base)))
+            }
+            "arraylen" | "arraylen_deref_expression" => {
+                self.last_index_binding(node).map(Measure::Last)
+            }
+            _ if node.get("function") == "length" && self.lookup("length").is_none() => {
+                let value = node.first().filter(|x| x.kind() == "scalar")?;
+                Some(Measure::Text(self.program.binding(value)))
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn length_guard(&mut self, test: Expr<'_>, truth: bool) {
         let (Some(a), Some(b)) = (test.field("left"), test.field("right")) else {
+            // The last index of an empty array is -1, which is true in Perl.
+            if truth
+                && let Some(Measure::Count(key)) = self.measure(test)
+                && let Some(slot) = self.env.get_mut(&key)
+            {
+                slot.require_length(1);
+            }
             return;
         };
-        let (array, min, strict) = match (test.get("operator"), truth) {
+        let (value, min, strict) = match (test.get("operator"), truth) {
             (">", true) | ("<=", false) => (a, b, true),
             (">=", true) | ("<", false) => (a, b, false),
             ("<", true) | (">=", false) => (b, a, true),
             ("<=", true) | (">", false) => (b, a, false),
-            ("==", true) | ("!=", false)
-                if a.kind() == "array" || a.get("function") == "length" =>
-            {
-                (a, b, false)
-            }
+            ("==", true) | ("!=", false) if self.measure(a).is_some() => (a, b, false),
             ("==", true) | ("!=", false) => (b, a, false),
             _ => return,
         };
-        // Normalize both orientations of the comparison. A lower bound
-        // and a strict upper bound must refer to the same lexical index.
-        if array.kind() == "scalar"
+        if value.kind() == "scalar"
             && lower_bound(min).is_some()
-            && let Some(slot) = self.env.get_mut(&self.program.binding(array))
+            && let Some(slot) = self.env.get_mut(&self.program.binding(value))
             && slot.current == Int
             && slot.relation == Relation::None
         {
             slot.relation = Relation::Nonnegative;
         }
-        let array = if array.get("function") == "length" && self.lookup("length").is_none() {
-            let Some(v) = array.first().filter(|v| v.kind() == "scalar") else {
-                return;
-            };
-            v
-        } else if matches!(array.kind(), "array" | "array_deref_expression") {
-            let base = aggregate_base(array);
-            if strict
-                && min.kind() == "scalar"
-                && let Some(id) = self
-                    .env
-                    .get(&self.program.binding(min))
-                    .filter(|s| s.current == Int)
-                    .map(|s| s.def.start)
-                && let Some(slot) = self.env.get_mut(&self.program.binding(base))
-            {
-                slot.relation = Relation::LongerThan(id);
-            }
-            base
-        } else {
+        let Some(measure) = self.measure(value) else {
             return;
         };
-        if let Some(n) = lower_bound(min).and_then(|n| n.checked_add(strict as usize))
-            && let Some(slot) = self.env.get_mut(&self.program.binding(array))
+        let offset = usize::from(strict) + usize::from(matches!(measure, Measure::Last(_)));
+        let indexed = !matches!(measure, Measure::Text(_));
+        let (Measure::Count(key) | Measure::Last(key) | Measure::Text(key)) = measure;
+        if indexed
+            && offset > 0
+            && min.kind() == "scalar"
+            && let Some(id) = self
+                .env
+                .get(&self.program.binding(min))
+                .filter(|s| s.current == Int)
+                .map(|s| s.def.start)
+            && let Some(slot) = self.env.get_mut(&key)
+        {
+            slot.relation = Relation::LongerThan(id);
+        }
+        if let Some(n) = lower_bound(min).and_then(|n| n.checked_add(offset))
+            && let Some(slot) = self.env.get_mut(&key)
         {
             slot.require_length(n);
         }

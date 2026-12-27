@@ -241,3 +241,37 @@ fn checked_imports_preserve_example_output() {
         }
     }
 }
+
+#[test]
+fn caught_record_writes_agree_across_direct_portable_and_native_execution() {
+    let program = r#"
+use v5.40;
+use Kataron;
+def Cell: Type = +{ value: Str | Undef };
+sub attempt[State]($r: Cell, $stop: Int): Str {
+    my $a = $r;
+    eval {
+        $a->{value} = undef;
+        die 'stop' if $stop;
+        $a->{value} = 'new';
+    };
+    return $r->{value} // 'empty';
+}
+my $r: Cell = +{ value => 'old' };
+say attempt($r, 1);
+say attempt($r, 0);
+"#;
+    let mut ws = Workspace::default();
+    ws.insert("app.pl", program.into());
+    let expected = "empty\nnew\n";
+    assert_eq!(run_perl(program), expected);
+    for code in [
+        kataron_emit::emit_checked_perl(&ws, "app.pl", true).unwrap(),
+        kataron_emit::emit_native_perl(&ws, "app.pl", true, false).unwrap(),
+    ] {
+        assert_eq!(run_perl(&code), expected);
+    }
+    ws.insert("app.pl", program.replace(" // 'empty'", ""));
+    assert!(kataron_emit::emit_checked_perl(&ws, "app.pl", true).is_err());
+    assert!(kataron_emit::emit_native_perl(&ws, "app.pl", true, false).is_err());
+}

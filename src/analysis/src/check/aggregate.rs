@@ -73,6 +73,13 @@ impl Check<'_> {
                 "hash_element_expression" | "array_element_expression"
             ) {
                 let binding = self.element_binding(node, base);
+                if self.env.get(&binding).is_some_and(|s| {
+                    s.origins
+                        .iter()
+                        .any(|id| self.body.params.input_position(id).is_some())
+                }) {
+                    self.observe(n, "argument element write", &Effects::label("State"));
+                }
                 let key = node
                     .field("key")
                     .or_else(|| node.field("index"))

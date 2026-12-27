@@ -93,7 +93,7 @@ impl Check<'_> {
         }
 
         let tail = self.block(block, true);
-        self.summarize_inputs(f, name, &params);
+        self.summarize_inputs(f, name);
         if contextual {
             let actual = self.body.result.join_tail(tail);
             self.check_context_result(name, &f.sig.ret, actual);
@@ -217,9 +217,11 @@ impl Check<'_> {
             // A plain Perl body consumes the declared arguments through @_.
             // An interface rest parameter describes zero or more slots.
             // An inferred open prefix has no declared element bound.
-            self.body.params.invocant = index::implicit_parameters(n)
-                .first()
-                .map(|v| v.span().start);
+            let vars = index::implicit_parameters(n);
+            self.body.params.invocant = vars.first().map(|v| v.span().start);
+            for (i, v) in vars.iter().enumerate() {
+                self.body.params.declared_inputs.insert(v.span().start, i);
+            }
             self.bind_arguments(name, &f.sig.args);
             if f.minimum < f.sig.args.len() {
                 let (rest, prefix) = if f.variadic {
@@ -264,6 +266,8 @@ impl Check<'_> {
                 }
                 if ty == Unknown && param.field("default").is_none() {
                     self.body.params.positions.insert(var.span().start, i);
+                } else {
+                    self.body.params.declared_inputs.insert(var.span().start, i);
                 }
                 if let Some(default) = param.field("default") {
                     let actual = self.expr(default);
@@ -279,17 +283,13 @@ impl Check<'_> {
         }
     }
 
-    fn summarize_inputs(&mut self, f: &mut Function, name: Expr<'_>, params: &[Expr<'_>]) {
-        f.mutates = params
+    fn summarize_inputs(&mut self, f: &mut Function, name: Expr<'_>) {
+        f.mutates = self
+            .body
+            .flow
+            .writes
             .iter()
-            .enumerate()
-            .filter_map(|(i, p)| {
-                self.body
-                    .flow
-                    .writes
-                    .contains(&p.child("scalar")?.span().start)
-                    .then_some(i + usize::from(self.body.native_method))
-            })
+            .filter_map(|id| self.body.params.input_position(id))
             .collect();
         if self.body.native_method
             && (!self.body.flow.stores.is_disjoint(&self.field_sites)
@@ -298,13 +298,6 @@ impl Check<'_> {
             f.mutates.insert(0);
             self.observe(name, "field write", &Effects::label("State"));
         }
-        f.mutates.extend(
-            self.body
-                .params
-                .positions
-                .iter()
-                .filter_map(|(site, pos)| self.body.flow.writes.contains(site).then_some(*pos)),
-        );
         for (&i, ty) in &self.body.params.constraints {
             if let Some(arg) = f.sig.args.get_mut(i) {
                 *arg = if *ty == Num && self.body.params.text_cases.contains(&i) {

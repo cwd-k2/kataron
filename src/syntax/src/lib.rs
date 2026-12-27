@@ -474,6 +474,38 @@ impl<'a> Expr<'a> {
             _ => vec![self],
         }
     }
+    /// Literal lexical imports preceding this expression, from the innermost
+    /// statement list outwards. A load without import leaves the hints alone.
+    pub fn kataron_keyword_call(self) -> bool {
+        let Some(function) = self.field("function") else {
+            return false;
+        };
+        if !self.src[function.span().end..self.span().end]
+            .trim_start()
+            .starts_with('(')
+        {
+            return false;
+        }
+        let mut site = self.node;
+        while let Some(parent) = site.parent() {
+            if matches!(parent.kind(), "source_file" | "block" | "block_statement") {
+                let mut prev = site.prev_named_sibling();
+                while let Some(node) = prev {
+                    let stmt = Self { node, ..self };
+                    if node.kind() == "use_statement"
+                        && stmt.get("module") == "Kataron"
+                        && stmt.child("stub_expression").is_none()
+                    {
+                        return stmt.text().starts_with("use");
+                    }
+                    prev = node.prev_named_sibling();
+                }
+            }
+            site = parent;
+        }
+        false
+    }
+
     fn valid_import_flags(self) -> bool {
         let valid = |s: &str| matches!(s, ":check" | ":runtime");
         self.children()

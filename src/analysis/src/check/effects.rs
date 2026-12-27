@@ -14,9 +14,6 @@ pub(super) struct EffectLog {
 }
 
 impl EffectLog {
-    pub(super) fn mark_unknown(&mut self) {
-        self.uncertain = true;
-    }
     pub(super) fn inferred(self) -> Option<Effects> {
         (!self.uncertain).then_some(self.observed)
     }
@@ -37,7 +34,14 @@ impl EffectLog {
 }
 
 impl Check<'_> {
+    pub(super) fn unknown_effect(&mut self) {
+        self.capture_exit();
+        self.body.effects.uncertain = true;
+    }
     pub(super) fn observe(&mut self, site: Expr<'_>, reason: &str, effects: &Effects) {
+        if effects.labels.contains("Exn") || !effects.vars.is_empty() || effects.has_products() {
+            self.capture_exit();
+        }
         self.body.effects.observed.extend(effects);
         self.body.effects.sources.push(Step {
             judgment: vec![

@@ -254,3 +254,21 @@ fn storage_bounds_follow_declarations_through_shadowing_and_unknown_calls() {
         src.find("$x").unwrap()
     );
 }
+
+#[test]
+fn lexical_keywords_cannot_silently_replace_ordinary_calls() {
+    let source = r#"
+        use Kataron;
+        sub decide($n: Int): Int { $n + 1 }
+        sub match($n: Int): Int { $n + 1 }
+        my $ok: Int = main::decide(1);
+        {
+            no Kataron;
+            my $plain = decide(1);
+            my $other = match(2);
+        }
+        my $bad = decide(1);
+    "#;
+    assert_eq!(codes(source), ["InvalidDecision"]);
+    assert!(codes("sub decide { 1 } sub match {2} my $x=decide(3); my $y=match(4);").is_empty());
+}

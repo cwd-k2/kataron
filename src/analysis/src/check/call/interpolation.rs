@@ -31,7 +31,7 @@ impl Check<'_> {
                     // The converter has no receiver writes. Effects on
                     // external state cannot rebind the caller's lexical.
                 } else {
-                    self.body.effects.mark_unknown();
+                    self.unknown_effect();
                     self.escaped(site, false);
                     self.out.emit(
                         site.span(),
@@ -41,7 +41,7 @@ impl Check<'_> {
                 }
             }
             Unknown | Any | Var(_) => {
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 // Transfer the obligation only when it is the original
                 // argument. An anonymous unknown still needs a diagnostic.
                 if *actual == Unknown

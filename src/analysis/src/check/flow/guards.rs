@@ -237,11 +237,6 @@ impl Check<'_> {
                     .version_sources
                     .insert(cond.get("left").into());
             }
-            if cond.kind() == "array"
-                && let Some(slot) = self.env.get_mut(&self.program.binding(cond))
-            {
-                slot.require_length(1);
-            }
             if let Some((arg, domain, p)) = self.decision(cond) {
                 if let Some(slot) = self.env.get_mut(&self.program.binding(arg))
                     && domain.accepts(&slot.current) == Verdict::Ok

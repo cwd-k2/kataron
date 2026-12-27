@@ -25,7 +25,7 @@ impl Check<'_> {
                     .tests
                     .version_calls
                     .insert((n.span().start, n.span().end));
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 if args.len() == 2 {
                     self.observe(n, name, &Effects::label("Exn"));
                     return Str;
@@ -36,7 +36,7 @@ impl Check<'_> {
                 // UNIVERSAL::can returns an unbound code reference or undef.
                 // Retain the invocant parameter. No purity assumption for an
                 // external override, nor a fixed signature for dynamic names.
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 let target = effect_key
                     .and_then(|k| k.strip_suffix("::can"))
                     .zip(crate::extension::literal(args[1].0))
@@ -69,7 +69,7 @@ impl Check<'_> {
                 }
                 // UNIVERSAL returns a truth value. An override outside this
                 // workspace may have effects, so never infer purity here.
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 return Bool;
             }
             if !spread
@@ -149,7 +149,7 @@ impl Check<'_> {
                     "Syntax",
                     "expected def, impl or where for a declaration",
                 );
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 Unknown
             }
             _ => self.unresolved(
@@ -168,7 +168,7 @@ impl Check<'_> {
         args: &[(Expr<'_>, Ty)],
         message: String,
     ) -> Ty {
-        self.body.effects.mark_unknown();
+        self.unknown_effect();
         self.body.flow.facts = Default::default();
         for (arg, _) in args {
             self.escaped(*arg, false);

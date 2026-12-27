@@ -48,11 +48,11 @@ impl Snapshot {
             let mut report = crate::Report::default();
             let bound = index::bind(changed, doc.root(), &mut report, &self.libraries, &rules);
             let scope = index::link(
-                changed,
-                doc.root(),
+                (changed, doc.root()),
                 &mut next,
                 &mut report,
                 bound,
+                None,
                 &self.libraries.layouts,
                 &rules,
             );
@@ -276,7 +276,13 @@ impl Snapshot {
         if let Some(c) = &candidate
             && let Some(pkg) = self.library_files.get(c.path)
         {
-            let names = c.scope.packages.get(pkg).cloned().unwrap_or_default();
+            let names = c
+                .scope
+                .explicit
+                .packages
+                .get(pkg)
+                .cloned()
+                .unwrap_or_default();
             extension::publish(
                 &mut self.libraries,
                 c.path,
@@ -318,11 +324,11 @@ impl Snapshot {
                     .remove(path)
                     .unwrap_or_else(|| index::bind(path, doc.root(), out, &self.libraries, &rules));
                 index::link(
-                    path,
-                    doc.root(),
+                    (path, doc.root()),
                     &mut declarations,
                     out,
                     bound,
+                    None,
                     &self.libraries.layouts,
                     &rules,
                 )

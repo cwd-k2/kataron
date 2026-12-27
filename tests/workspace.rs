@@ -1220,3 +1220,41 @@ fn reexport_symbols_belong_to_the_publishing_package() {
         assert_eq!(state.reports(), &w.analyze());
     }
 }
+
+#[test]
+fn unchanged_interface_syntax_observes_rebound_imports_and_recovery() {
+    let mut w = Workspace::default();
+    let api = "package Api; use Model qw(Id); sub read_id($id: Id): Id;";
+    let model = |ty: &str| format!("package Model; our @EXPORT_OK = qw(Id); def Id: Type = {ty};");
+    w.insert("Model.pt", model("Int"));
+    w.insert("Api.pt", api.into());
+    w.insert(
+        "caller.pl",
+        "use Api (); my $id: Int = Api::read_id(7);".into(),
+    );
+    w.insert("Other.pt", "package Other; sub f(): Str;".into());
+    let mut s = w.snapshot();
+    assert!(
+        s.reports().values().all(|r| r.issues().is_empty()),
+        "{:?}",
+        s.reports()
+    );
+    for (path, text, clean) in [
+        ("Other.pt", "package Other; sub f(): Int;".into(), true),
+        ("Model.pt", model("Str"), false),
+        ("Model.pt", model("Int"), true),
+        ("Api.pt", format!("{api} die;"), false),
+        ("Other.pt", "package Other; sub g(): Int;".into(), false),
+        ("Api.pt", api.into(), true),
+    ] {
+        w.insert(path, text);
+        s.update(&w, path);
+        assert_eq!(s.reports(), &w.analyze(), "{path}");
+        assert_eq!(
+            s.reports().values().all(|r| r.issues().is_empty()),
+            clean,
+            "{path}"
+        );
+        assert_eq!(s.rechecked().contains("caller.pl"), path != "Other.pt");
+    }
+}

@@ -12,6 +12,20 @@ pub(crate) fn ungroup(mut n: Expr<'_>) -> Expr<'_> {
     n
 }
 
+/// A unary plus or grouping can wrap a reference. Preserve parentheses
+/// around a list, which supply the shape of a hash or array initializer.
+pub(crate) fn value_site(mut n: Expr<'_>) -> Expr<'_> {
+    while let Some(inner) = n.first() {
+        match n.kind() {
+            "unary_expression" if n.get("operator") == "+" => (),
+            "parenthesized_expression" if inner.kind() != "list_expression" => (),
+            _ => break,
+        }
+        n = inner;
+    }
+    n
+}
+
 pub(crate) fn is_arguments(n: Expr<'_>) -> bool {
     let n = ungroup(n);
     n.kind() == "array" && n.text() == "@_"

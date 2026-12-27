@@ -207,6 +207,7 @@ fn manual_and_readme() {
     );
     for page in [
         "index",
+        "guide-ja",
         "reference/magic",
         "reference/types",
         "reference/generics",

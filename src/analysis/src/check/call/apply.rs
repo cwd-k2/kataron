@@ -70,10 +70,6 @@ impl Check<'_> {
                     );
                 }
             }
-            if let Some(effects) = &sig.effects {
-                self.observe(n, name, effects);
-            }
-            self.body.effects.mark_unknown();
             if !sig.requires.is_empty() {
                 self.out.emit(
                     n.span(),
@@ -87,6 +83,10 @@ impl Check<'_> {
                 "argument count depends on list expansion",
             );
             self.invalidate_writes(n, &args, positions.writes(args.len(), mutates));
+            if let Some(effects) = &sig.effects {
+                self.observe(n, name, effects);
+            }
+            self.unknown_effect();
             return partial.ret;
         }
         if args.len() < min || (tail == Tail::Fixed && args.len() > sig.args.len()) {
@@ -140,11 +140,6 @@ impl Check<'_> {
             self.effect_application(n, name, &sig, &bindings, &applied);
             applied
         };
-        if let Some(effects) = &applied.effects {
-            self.observe(n, name, effects);
-        } else {
-            self.body.effects.mark_unknown();
-        }
         for goal in &applied.requires {
             if let crate::types::Judgment::Condition(s) = goal {
                 let value = order::apply(s, parameters, &args);
@@ -167,6 +162,11 @@ impl Check<'_> {
             Alignment::FromStart(parameters),
         );
         self.invalidate_writes(n, &args, mutates);
+        if let Some(effects) = &applied.effects {
+            self.observe(n, name, effects);
+        } else {
+            self.unknown_effect();
+        }
         if let Some(t) = inferred {
             self.expect(n, &applied.ret, &t, "derived result");
             return *t;

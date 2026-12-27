@@ -22,13 +22,13 @@ pub(crate) fn file(
         field_sites: Default::default(),
         layouts: &scope.layouts,
         catalog: kataron_models::catalog::Catalog::bundled(),
-        annotations: &scope.annotations,
+        annotations: &scope.explicit.annotations,
         path,
         program,
         pkg: "main".into(),
         hierarchy: &scope.hierarchy,
         idx: index::lookup::Lookup::new(idx),
-        names: &scope.packages["main"],
+        names: &scope.explicit.packages["main"],
         rules: scope.rules,
         constants: BTreeMap::new(),
         imports: BTreeMap::new(),
@@ -50,7 +50,7 @@ pub(crate) fn file(
         let mut entries = None;
         let stmts = if let Some(block) = scoped {
             c.pkg = item.get("name").into();
-            c.names = &scope.packages[&c.pkg];
+            c.names = &scope.explicit.packages[&c.pkg];
             c.imports.clear();
             block.children()
         } else if saved.is_some() {
@@ -89,7 +89,7 @@ pub(crate) fn file(
             match n.kind() {
                 "package_statement" if n.child("block").is_none() => {
                     c.pkg = n.get("name").into();
-                    c.names = &scope.packages[&c.pkg];
+                    c.names = &scope.explicit.packages[&c.pkg];
                     c.imports.clear();
                 }
                 "use_statement" if n.get("module") == "constant" => c.constants(n),
@@ -164,7 +164,7 @@ pub(crate) fn file(
         }
         if let Some((pkg, env, imports)) = saved {
             c.restore_locals(env);
-            c.names = &scope.packages[&pkg];
+            c.names = &scope.explicit.packages[&pkg];
             c.pkg = pkg;
             c.imports = imports;
         }

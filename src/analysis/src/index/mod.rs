@@ -99,12 +99,17 @@ mod bindings;
 mod link;
 pub(crate) use bindings::{Bindings, bind, declarations};
 pub(crate) use link::link;
+/// Owned inputs and results of interpreting annotations. Independent of
+/// syntax node addresses, solver state, generated members and call edges.
+pub(crate) struct Explicit {
+    pub packages: BTreeMap<String, Names>,
+    pub annotations: Annotations,
+}
 #[derive(Clone)]
 pub(crate) struct Scope<'a> {
     pub sites: Vec<(&'a str, Expr<'a>)>,
-    pub annotations: Annotations,
+    pub explicit: std::sync::Arc<Explicit>,
     pub layouts: std::sync::Arc<classes::Layouts>,
-    pub packages: BTreeMap<String, Names>,
     pub blocked: std::collections::BTreeSet<(usize, String)>,
     pub hierarchy: std::sync::Arc<hierarchy::Hierarchy>,
     pub defaults: std::sync::Arc<BTreeMap<String, Vec<String>>>,

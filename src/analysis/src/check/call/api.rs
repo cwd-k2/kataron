@@ -93,7 +93,7 @@ impl Check<'_> {
         if has_signature {
             return None;
         }
-        self.body.effects.mark_unknown();
+        self.unknown_effect();
         if spec.throws() {
             self.observe(site, "throw", &Effects::label("Exn"));
             return Some(Never);

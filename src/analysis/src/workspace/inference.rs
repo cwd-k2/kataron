@@ -105,6 +105,7 @@ impl Batch<'_> {
             names.extend(index::classes::references(doc.root()).map(index::classes::dependency));
             names.extend(
                 scope
+                    .explicit
                     .packages
                     .keys()
                     .map(|name| index::classes::dependency(name)),

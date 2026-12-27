@@ -134,7 +134,7 @@ impl Check<'_> {
         source.steps.push(Step::Call(call));
         source.scalar = false;
         self.remember_projection(result, source);
-        self.body.effects.mark_unknown();
+        self.unknown_effect();
         self.body.flow.facts = Default::default();
         for (a, _) in args {
             self.escaped(*a, false);
@@ -251,7 +251,7 @@ impl Check<'_> {
             missing.entry(i).or_default().insert(d.label());
         }
         for (i, members) in missing {
-            self.body.effects.mark_unknown();
+            self.unknown_effect();
             self.out.emit(
                 args.get(i).map_or(call, |p| p.0).span(),
                 "Unchecked",

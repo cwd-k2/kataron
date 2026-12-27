@@ -95,7 +95,7 @@ impl Check<'_> {
                 let key = self.program.binding(args[0]);
                 let weak = arg.clone().nullable();
                 self.mutate_slot(args[0], key, Mutation::Replace(weak), "weak reference");
-                self.body.effects.mark_unknown();
+                self.unknown_effect();
                 Undef
             }
             Behavior::Address => match arg {

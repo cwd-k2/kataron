@@ -6,6 +6,7 @@ use Depot::Finance::Balance;
 use Depot::Index;
 use Depot::Input::Field;
 use Depot::Report::Accounts;
+use Depot::Report::Budget;
 use Depot::Report::Delivery;
 use Depot::Report::Invoice;
 use Depot::Report::Orders;
@@ -17,6 +18,10 @@ use Depot::Journal qw(Journal);
 
 sub show($journal: Journal, $name: Str, $key: Str): Str {
     my $state = $journal->{state};
+    if ($name eq 'budget') {
+        my $yen = Depot::Input::Field::number($key, 0, 999999999999);
+        return Depot::Report::Budget::preview($state, $yen);
+    }
     if ($name eq 'invoice' || $name eq 'receipt') {
         Depot::Input::Field::token($key);
         return Depot::Report::Invoice::render($state, $key) if $name eq 'invoice';

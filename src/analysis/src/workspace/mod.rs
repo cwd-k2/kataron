@@ -67,11 +67,11 @@ impl Workspace {
         &self,
         supplied: Option<&crate::Certificates>,
         mut incremental: Option<&mut Snapshot>,
-        previous: Option<Snapshot>,
+        mut previous: Option<Snapshot>,
         inspect: impl FnOnce(&Checked<'_>) -> T,
     ) -> (Reports, T) {
         let mut reports = Reports::new();
-        let validated = interfaces::validated(&self.docs, &mut reports);
+        let validated = interfaces::validated(&self.docs, &mut reports, previous.as_mut());
         let docs = validated.as_ref();
         let ((libraries, mut bindings), local) = bindings::prepare(docs, &self.rules, &mut reports);
         let rules = local.as_ref().unwrap_or(&self.rules);
@@ -80,23 +80,27 @@ impl Workspace {
         let mut types = BTreeMap::new();
         for (path, doc) in docs {
             let out = reports.entry(path.clone()).or_default();
-            let target = if is_interface(path) {
-                &mut contracts
-            } else {
-                &mut idx
-            };
-            types.insert(
-                path.as_str(),
-                index::link(
-                    path,
-                    doc.root(),
-                    target,
-                    out,
-                    bindings.remove(path).unwrap(),
-                    &libraries.layouts,
-                    rules,
-                ),
+            let interface = is_interface(path);
+            let target = if interface { &mut contracts } else { &mut idx };
+            let cached = previous.as_mut().and_then(|p| p.interfaces.remove(path));
+            let scope = index::link(
+                (path, doc.root()),
+                target,
+                out,
+                bindings.remove(path).unwrap(),
+                cached,
+                &libraries.layouts,
+                rules,
             );
+            if interface
+                && doc.same_revision(&self.docs[path])
+                && let Some(state) = incremental.as_mut()
+            {
+                state
+                    .interfaces
+                    .insert(path.clone(), scope.explicit.clone());
+            }
+            types.insert(path.as_str(), scope);
         }
         let paired = index::interfaces::attach(&mut idx, contracts, &mut reports);
         let defaults = Arc::new(index::imports::workspace_defaults(docs, |name| {
@@ -211,6 +215,7 @@ pub struct Snapshot {
     hierarchy: Arc<index::hierarchy::Hierarchy>,
     defaults: Arc<BTreeMap<String, Vec<String>>>,
     inputs: Workspace,
+    interfaces: BTreeMap<String, Arc<index::Explicit>>,
     source_rules: Option<Arc<crate::rules::Rules>>,
     global_files: std::collections::BTreeSet<String>,
     library_files: BTreeMap<String, String>,

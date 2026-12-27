@@ -30,6 +30,9 @@ pub(super) struct Body {
 
 #[derive(Default, Clone)]
 pub(super) struct Parameters {
+    // All incoming scalar slots can carry a shared reference. Only
+    // unconstrained slots participate in call-site inference (positions).
+    pub(super) declared_inputs: BTreeMap<usize, usize>,
     // Only propagate text uses from the straight-line entry of a routine.
     pub(super) past_decision: bool,
     pub(super) positions: BTreeMap<usize, usize>,
@@ -49,6 +52,8 @@ pub(super) struct Parameters {
 
 #[derive(Default, Clone)]
 pub(super) struct ControlFlow {
+    // Entry and all observed non-local exits for the current eval only.
+    pub(super) caught: Option<Env>,
     pub(super) exits: bool,
     pub(super) callback_stores: BTreeMap<usize, Ty>,
     pub(super) stores: BTreeSet<usize>,
@@ -138,9 +143,17 @@ impl Body {
 }
 
 impl Parameters {
+    pub(super) fn input_position(&self, site: &usize) -> Option<usize> {
+        self.positions
+            .get(site)
+            .or_else(|| self.declared_inputs.get(site))
+            .copied()
+    }
+
     fn shared_block(&mut self) -> Self {
         Self {
             past_decision: true,
+            declared_inputs: self.declared_inputs.clone(),
             positions: self.positions.clone(),
             converted_references: self.converted_references.clone(),
             constraints: std::mem::take(&mut self.constraints),

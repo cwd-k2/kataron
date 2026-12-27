@@ -107,3 +107,9 @@ The ledger is limited to 10,000 commands and each batch to 500 lines. Replay cos
 ## Verification
 
 From the repository root, run `cargo test --locked --test depot`. With the Perl extension built, run `(cd perl && make test TEST_FILES=t/integration/depot.t)`. The acceptance test starts real processes, including competing stock reservations. The [measurement notes](../../docs/current/status.md#depot) distinguish the application from the optional synthetic workload.
+
+## Preview a purchase budget
+
+Run `perl -Ilib bin/report.pl DIR budget 450` to distribute up to 450 yen in stable SKU order. Supply a nonnegative whole yen amount with at most twelve digits and no leading zeros. The report counts available units and outstanding purchases toward the reorder point. It skips suspended products, buys only whole units and carries the balance to later SKUs. Pending is the residual shortage in units. The plan does not place orders or modify the journal.
+
+[Allocation.pm](lib/Depot/Stock/Allocation.pm) separates an offer and a deferred line using a union of two packages. The exhaustive match turns either decision into a common table row. The preview uses catalog cost and excludes vendor discounts, freight and taxes beyond the prices already recorded. SKU order is a deterministic policy, with no claim of optimal allocation.

@@ -93,6 +93,7 @@ impl Check<'_> {
                     let actual = self.expr(default);
                     self.check_arg(default, &t, &actual, "default argument")
                 }
+                self.body.params.declared_inputs.insert(v.span().start, i);
                 self.define(v, Some(t.clone()), t.clone())
             }
             args.push(t)
@@ -202,7 +203,7 @@ impl Check<'_> {
                 if let Some(effects) = sig.effects {
                     self.observe(pair[1], tag, &effects)
                 } else {
-                    self.body.effects.mark_unknown()
+                    self.unknown_effect()
                 }
                 result = result.join(sig.ret)
             }

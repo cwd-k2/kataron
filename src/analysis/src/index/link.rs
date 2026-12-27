@@ -1,11 +1,11 @@
 //! Link routine declarations and synthesized members in deterministic file order.
 use super::*;
 pub(crate) fn link<'a>(
-    path: &str,
-    root: Expr<'_>,
+    (path, root): (&str, Expr<'_>),
     idx: &mut Index,
     out: &mut Report,
     bound: Bindings<'a>,
+    previous: Option<std::sync::Arc<Explicit>>,
     layouts: &std::sync::Arc<classes::Layouts>,
     rules: &'a crate::rules::Rules,
 ) -> Scope<'a> {
@@ -14,15 +14,30 @@ pub(crate) fn link<'a>(
         items,
         statements,
     } = bound;
-    let annotations = Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
+    // The scheduler checks source identity. Bind again even for unchanged
+    // text, since aliases and imports can change in another file.
+    let explicit = previous
+        .filter(|prior| prior.packages == packages)
+        .unwrap_or_else(|| {
+            let annotations =
+                Annotations::collect(path, root, &statements, |pkg| packages.get(pkg), &[]);
+            std::sync::Arc::new(Explicit {
+                packages,
+                annotations,
+            })
+        });
+    let Explicit {
+        packages,
+        annotations,
+    } = explicit.as_ref();
     let (mut projected, pending) =
-        crate::rules::project(rules, path, &statements, &packages, idx, out);
+        crate::rules::project(rules, path, &statements, packages, idx, out);
     let mut compositions = Default::default();
     let members = classes::Members {
         path,
-        packages: &packages,
+        packages,
         layouts,
-        annotations: &annotations,
+        annotations,
     }
     .project(&statements, idx, out, &mut projected, &mut compositions);
     for span in pending {
@@ -198,11 +213,10 @@ pub(crate) fn link<'a>(
     generated::collect(path, root, idx);
     Scope {
         sites: items,
-        annotations,
+        explicit,
         layouts: layouts.clone(),
         hierarchy: Default::default(),
         defaults: Default::default(),
-        packages,
         blocked: out.blocked_imports.clone(),
         attributes: members.attributes,
         compositions,

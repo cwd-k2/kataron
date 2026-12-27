@@ -34,7 +34,7 @@ impl Check<'_> {
                 }
             }
         }
-        self.body.effects.mark_unknown();
+        self.unknown_effect();
         let mut seen = BTreeSet::new();
         let mut dynamic = !args.len().is_multiple_of(2);
         for pair in args.chunks(2) {

@@ -26,13 +26,13 @@ pub struct Routine<'a> {
 
 impl<'a> Checked<'a> {
     pub fn annotations(&self, file: &str) -> &index::Annotations {
-        &self.batch.scopes[file].annotations
+        &self.batch.scopes[file].explicit.annotations
     }
     pub fn program(&self, file: &str) -> &Program<'a> {
         &self.batch.programs[file]
     }
     pub fn names(&self, file: &str, package: &str) -> Option<&Names> {
-        self.batch.scopes.get(file)?.packages.get(package)
+        self.batch.scopes.get(file)?.explicit.packages.get(package)
     }
     pub fn has_function(&self, name: &str) -> bool {
         self.resolved.contains_key(name)

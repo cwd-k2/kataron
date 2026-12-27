@@ -41,6 +41,38 @@ sub refused ($reason, $input, @args) {
 is good('', 'init'), "initialized\n", 'initialize once';
 refused(qr/already initialized/, '', 'init');
 
+# A forecast must never post a purchase or advance the ledger revision.
+{
+    my $saved = $dir;
+    $dir = tempdir(CLEANUP => 1);
+    good('', 'init');
+    good(<<'BATCH', 'post');
+b1 ITEM apple 300 200 100 3
+b2 ITEM bowl 900 800 200 1
+b3 ITEM card 50 20 10 5
+b4 ITEM desk 900 700 300 1
+b5 SUSPEND desk 1
+b6 VENDOR farm 3
+b7 BUY incoming farm apple 1 200
+BATCH
+    my $before = ledger();
+    is report('budget', '450'), <<'PLAN', 'inbound units count and later SKUs can spend a remainder';
+sku	buy	spend	pending
+apple	2	400	0
+bowl	0	0	1
+card	2	40	3
+spent=440 remaining=10 pending=4
+PLAN
+    like report('budget', '0'), qr/^spent=0 remaining=0 pending=8$/m, 'zero funds';
+    like report('budget', '1300'), qr/^spent=1300 remaining=0 pending=0$/m, 'exact funding';
+    for my $bad ('-1', '00', '1.5', '1000000000000') {
+        my ($status, $out, $err) = @{run('', 'report', 'budget', $bad)};
+        ok $status && !length($out) && $err =~ /invalid integer/, "reject budget $bad";
+    }
+    is ledger(), $before, 'budget planning is read-only';
+    $dir = $saved;
+}
+
 my $initial = <<'DATA';
 a ITEM tea 1000 500 250 10
 b ITEM cup 400 200 300 5

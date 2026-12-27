@@ -322,3 +322,114 @@ my $later=$item;
     has(&r, "$unchanged", "Int");
     has(&r, "$later", "Int | Str");
 }
+
+#[test]
+fn count_and_last_index_share_a_bound_until_storage_changes() {
+    for guard in [
+        "@x >= 2",
+        "scalar(@x) > 1",
+        "2 <= scalar @x",
+        "$#x >= 1",
+        "1 == $#x",
+        "0 < $#x",
+        "scalar(@x) == 2",
+    ] {
+        let r = check(&format!(
+            "sub probe(@x: Int) {{ return 0 unless {guard}; my $ok=$x[1]; my $next=$x[2]; shift @x; my $later=$x[1]; }}"
+        ));
+        assert!(r.issues().is_empty(), "{guard}: {:?}", r.issues());
+        has(&r, "$ok", "Int");
+        has(&r, "$next", "Int | Undef");
+        has(&r, "$later", "Int | Undef");
+    }
+    let r = check(
+        r#"
+sub read_pair($r: ArrayRef<Int>) {
+    my $alias = $r;
+    return 0 if $#$r < 1;
+    my $second = $r->[1];
+    shift @$alias;
+    my $after = $r->[1];
+}
+sub empty(@xs: Int) {
+    if ($#xs) { my $maybe=$xs[0]; }
+    if (scalar @xs) { my $first=$xs[0]; }
+}
+sub nullable(@xs: Int | Undef) {
+    return 0 if $#xs < 0;
+    my $still_optional = $xs[0];
+}
+"#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    has(&r, "$second", "Int");
+    has(&r, "$after", "Int | Undef");
+    has(&r, "$maybe", "Int | Undef");
+    has(&r, "$first", "Int");
+    has(&r, "$still_optional", "Int | Undef");
+}
+
+#[test]
+fn a_caught_exit_retains_alias_writes_before_success_restores_the_record() {
+    let source = r#"
+def User: Type = +{ name: Str | Undef };
+sub load[Pure]($user: User, $fail: Int): Str {
+    return '' unless defined $user->{name};
+    my $alias = $user;
+    eval {
+        $alias->{name} = undef;
+        die 'missing' if $fail;
+        $alias->{name} = 'ready';
+    };
+    my $after = $user->{name};
+    return $after;
+}
+"#;
+    let r = check(source);
+    has(&r, "$after", "Str | Undef");
+    for code in ["TypeMismatch", "EffectMismatch"] {
+        assert!(
+            r.issues().iter().any(|i| i.code == code),
+            "{:?}",
+            r.issues()
+        );
+    }
+    let source = source.replace("[Pure]", "[State]");
+    for exit in ["die 'missing'", "return 0", "eval { die 'x' }; die 'outer'"] {
+        let fixed = source
+            .replace("die 'missing'", exit)
+            .replace("return $after;", "return $after // 'unknown';");
+        let r = check(&fixed);
+        has(&r, "$after", "Str | Undef");
+        assert!(r.issues().is_empty(), "{:?}", r.issues());
+    }
+    let after = source.replace("die 'missing' if $fail;", "");
+    let r = check(&after);
+    has(&r, "$after", "Str");
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+}
+
+#[test]
+fn new_storage_detaches_old_aliases_but_keeps_the_declared_bound() {
+    let source = r#"
+def Row: Type = +{ name: Str | Undef };
+sub local_only[Pure]($row: Row): Str {
+    $row = +{ name => 'fresh' };
+    $row->{name} = 'local';
+    return $row->{name};
+}
+sub old_alias[State]($row: Row): Str {
+    my $old = $row;
+    $row = +{ name => 'fresh' };
+    $row->{name} = 'local';
+    $old->{name} = undef;
+    return $row->{name};
+}
+"#;
+    let r = check(source);
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    let bad = check(&source.replace("[State]", "[Pure]"));
+    assert!(bad.issues().iter().any(|i| i.code == "EffectMismatch"));
+    let bad = check(&source.replace("$row->{name} = 'local';", "my $a = $row; $a->{name} = [];"));
+    assert!(bad.issues().iter().any(|i| i.code == "TypeMismatch"));
+}
