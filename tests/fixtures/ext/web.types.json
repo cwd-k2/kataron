@@ -1,4 +1,5 @@
 {
+  "$absent": "Str | Undef",
   "$accept": "Str | Undef",
   "$app": "[Exn | IO | State](+{ CONTENT_LENGTH?: Int | Str, CONTENT_TYPE?: Str, HTTP_COOKIE?: Str, PATH_INFO: Str, QUERY_STRING: Str, REMOTE_ADDR?: Str, REMOTE_HOST?: Str, REMOTE_USER?: Str, REQUEST_METHOD: Str, REQUEST_URI?: Str, SCRIPT_NAME: Str, SERVER_PORT?: Int | Str, SERVER_PROTOCOL?: Str, psgi.streaming?: Bool, psgi.url_scheme?: Str }) -> TupleRef<Int, ArrayRef<Str>, ArrayRef<Str>>",
   "$fields": "HashRef<ArrayRef<Str>>",
@@ -7,6 +8,7 @@
   "$headers": "Object<HTTP::Headers::Fast>",
   "$joined": "Str | Undef",
   "$last": "Str | Undef",
+  "$latest": "Str | Undef",
   "$length": "Str | Undef",
   "$merged": "Str | Undef",
   "$method": "Str",
@@ -20,6 +22,7 @@
   "$status": "Int | Undef",
   "$text": "Str",
   "@all": "Array<Str>",
+  "@present": "Array<Str>",
   "@tags": "Array<Str>",
   "@values": "Array<Str>"
 }

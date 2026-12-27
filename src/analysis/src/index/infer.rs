@@ -101,14 +101,11 @@ pub(crate) fn receiver(sub: Expr<'_>) -> Option<Expr<'_>> {
     if sub.child("signature").is_some() {
         return crate::source::params(sub).first()?.child("scalar");
     }
-    implicit_parameters(sub)
+    crate::ir::ParameterSetup::read(sub)
+        .vars
         .first()
         .copied()
         .filter(|v| v.kind() == "scalar")
-}
-
-pub(crate) fn implicit_parameters(n: Expr<'_>) -> Vec<Expr<'_>> {
-    crate::ir::ParameterSetup::read(n).vars
 }
 
 // The only consumed argument must be the class, with the remainder

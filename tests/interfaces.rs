@@ -1,6 +1,11 @@
 use kataron::{Report, Workspace};
 use std::{path::Path, process::Command};
 
+#[path = "interfaces/arity.rs"]
+mod arity;
+#[path = "interfaces/hash_reads.rs"]
+mod hash_reads;
+
 fn inferred(report: &Report, name: &str, expected: &str) {
     let s = report
         .symbols()

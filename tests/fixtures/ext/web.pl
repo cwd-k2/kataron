@@ -14,6 +14,11 @@ my $method = $request->method;
 my $accept = $request->header('Accept');
 my $query = $request->query_parameters;
 my $last = $query->get('tag');
+my $latest = $query->{tag};
+my $absent = $query->{absent};
+my @present = values %$query;
+die unless defined $latest && $latest eq $last && !defined $absent
+    && @present == 1 && $present[0] eq $latest;
 my @tags = $query->get_all('tag');
 my $missing = $query->get('missing');
 my $fields = $query->as_hashref_multi;

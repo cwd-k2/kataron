@@ -42,6 +42,8 @@ pub(super) struct Parameters {
     pub(super) optional: BTreeSet<usize>,
     pub(super) open: bool,
     pub(super) arguments: Arguments,
+    // Only this decision immediately follows the interface input prologue.
+    pub(super) entry_branch: Option<usize>,
     pub(super) invocant: Option<usize>,
     pub(super) classes: &'static [String],
     pub(super) named: BTreeSet<usize>,
@@ -89,6 +91,7 @@ pub(super) struct Values {
     // One output in list context, independently of its type.
     pub(super) single_results: BTreeSet<usize>,
     pub(super) record_results: BTreeSet<usize>,
+    pub(super) readonly_slots: BTreeSet<usize>,
     // Only the direct return of this exact call can forward its condition.
     pub(super) defined_calls: BTreeMap<usize, usize>,
     pub(super) instances: BTreeMap<(usize, usize), index::Instance>,

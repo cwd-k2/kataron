@@ -235,6 +235,7 @@ impl Check<'_> {
             return old;
         }
         if arg.kind() == "hash_element_expression" {
+            self.check_slot_write(arg);
             self.body.tests.counters.insert(arg.text().into());
         }
         let new = match old {

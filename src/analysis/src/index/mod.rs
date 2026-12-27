@@ -93,9 +93,8 @@ pub fn dictionary_key(ty: &crate::types::Ty) -> String {
 }
 pub(crate) type Index = BTreeMap<String, Function>;
 pub(crate) use crate::source::{params, qualify};
-pub(crate) mod infer;
-pub(crate) use infer::implicit_parameters;
 mod bindings;
+pub(crate) mod infer;
 mod link;
 pub(crate) use bindings::{Bindings, bind, declarations};
 pub(crate) use link::link;

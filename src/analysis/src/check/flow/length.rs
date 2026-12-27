@@ -89,6 +89,56 @@ impl Check<'_> {
         }
     }
 
+    // A direct count test may use either operand order. Only a literal
+    // is exact: the zero lower bound of another array is not its length.
+    pub(super) fn argument_test(&self, test: Expr<'_>) -> Option<bool> {
+        let test = crate::ir::ungroup(test);
+        let inst = self.program.instruction(test);
+        if let (Op::Unary("!" | "not"), [inner]) = (inst.op, inst.inputs.as_slice()) {
+            return self.argument_test(*inner).map(|t| !t);
+        }
+        let key = Binding::Named("@_".into());
+        let count = |expr| matches!(self.measure(expr), Some(Measure::Count(k)) if k == key);
+        let slot = self.env.get(&key)?;
+        let (lo, hi) = slot.argument_bounds()?;
+        let (op, limit, reverse) = match (inst.op, inst.inputs.as_slice()) {
+            (Op::Binary(op), [left, right]) => {
+                let (number, reverse) = if count(*left) {
+                    (*right, false)
+                } else if count(*right) {
+                    (*left, true)
+                } else {
+                    return None;
+                };
+                let number = crate::ir::ungroup(number);
+                if number.kind() != "number" {
+                    return None;
+                }
+                (op, lower_bound(number)?, reverse)
+            }
+            _ if count(test) => ("!=", 0, false),
+            _ => return None,
+        };
+        if matches!(op, "==" | "!=") {
+            if lo != hi && (lo..=hi).contains(&limit) {
+                return None;
+            }
+            return Some((lo == limit) == (op == "=="));
+        }
+        let compare = |n| {
+            let (a, b) = if reverse { (limit, n) } else { (n, limit) };
+            Some(match op {
+                "<" => a < b,
+                "<=" => a <= b,
+                ">" => a > b,
+                ">=" => a >= b,
+                _ => return None,
+            })
+        };
+        let first = compare(lo)?;
+        (first == compare(hi)?).then_some(first)
+    }
+
     pub(super) fn length_guard(&mut self, test: Expr<'_>, truth: bool) {
         let (Some(a), Some(b)) = (test.field("left"), test.field("right")) else {
             // The last index of an empty array is -1, which is true in Perl.

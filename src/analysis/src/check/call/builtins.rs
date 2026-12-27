@@ -27,6 +27,9 @@ impl Check<'_> {
     }
 
     fn hash_values(&mut self, item: Expr<'_>, ty: Ty) -> Ty {
+        if let Some(value) = self.hash_read_value(&ty) {
+            return value;
+        }
         match ty {
             Hash(t) => *t,
             Record(fields) => fields.into_values().map(|(v, _)| v).fold(Never, Ty::join),

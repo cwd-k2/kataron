@@ -43,6 +43,21 @@ impl Slot {
         self.require_length(minimum);
     }
 
+    // Use only for declared input slots. An untyped body's inferred
+    // prefix does not bound the number of arguments accepted at runtime.
+    pub(super) fn argument_bounds(&self) -> Option<(usize, usize)> {
+        if let Tuple(items) = &self.current {
+            return Some((items.len(), items.len()));
+        }
+        let row = self.argument_row()?;
+        let maximum = if row.rest == &Never {
+            row.prefix.len()
+        } else {
+            usize::MAX
+        };
+        Some((row.minimum, maximum))
+    }
+
     pub(super) fn argument_row(&self) -> Option<ArgumentRow<'_>> {
         match self.shape.as_deref()? {
             relations::Shape::Arguments(prefix, rest) => Some(ArgumentRow {

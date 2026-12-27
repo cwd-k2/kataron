@@ -94,6 +94,7 @@ impl Check<'_> {
                     if let Some(field) = nodes.first()
                         && let Some(base) = field.first()
                     {
+                        self.check_slot_write(*field);
                         self.write_binding(
                             self.element_binding(*field, base),
                             field.field("key").map(|k| k.text()),

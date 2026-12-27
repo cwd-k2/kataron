@@ -33,7 +33,12 @@ isa_ok $file, 'Plack::Request::Upload';
 is $file->basename, 'report.txt', 'upload name';
 is $file->size, 3, 'upload length';
 is scalar $file->content_type, 'text/plain', 'upload MIME type';
+is_deeply [sort $request->param()], ['tag'], 'no argument lists parameter names';
+is_deeply [$request->upload()], ['file'], 'no argument lists upload names';
 is scalar $request->upload('file'), $file, 'upload scalar';
+is $request->uploads->{'file'}, $file, 'hash read returns the same upload';
+is $request->uploads->{'other'}, undef, 'absent upload';
+is_deeply [values %{$request->uploads}], [$file], 'present upload values';
 is_deeply [$request->upload('file')], [$file], 'upload list';
 
 for my $raise (0, 1) {

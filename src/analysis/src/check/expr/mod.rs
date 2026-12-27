@@ -370,7 +370,11 @@ impl Check<'_> {
                     )
                 }) =>
             {
-                ScalarRef(Box::new(self.expr(first().unwrap())))
+                let target = first().unwrap();
+                let value = self.expr(target);
+                // A scalar reference would grant write access to the slot.
+                self.check_slot_write(target);
+                ScalarRef(Box::new(value))
             }
             "refgen_expression"
                 if first().is_some_and(|x| x.kind() == "interpolated_string_literal") =>

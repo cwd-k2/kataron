@@ -217,7 +217,21 @@ impl Check<'_> {
             // A plain Perl body consumes the declared arguments through @_.
             // An interface rest parameter describes zero or more slots.
             // An inferred open prefix has no declared element bound.
-            let vars = index::implicit_parameters(n);
+            let setup = crate::ir::ParameterSetup::read(n);
+            self.body.params.entry_branch = n.field("body").and_then(|block| {
+                let node = *self
+                    .program
+                    .instruction(block)
+                    .inputs
+                    .get(setup.statements)?;
+                let inst = self.program.instruction(node);
+                let branch = match (inst.op, inst.inputs.as_slice()) {
+                    (Op::Return, [value]) => crate::ir::ungroup(*value),
+                    _ => node,
+                };
+                Some(branch.id())
+            });
+            let vars = setup.vars;
             self.body.params.invocant = vars.first().map(|v| v.span().start);
             for (i, v) in vars.iter().enumerate() {
                 self.body.params.declared_inputs.insert(v.span().start, i);

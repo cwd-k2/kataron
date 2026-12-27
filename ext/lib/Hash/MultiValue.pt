@@ -1,6 +1,6 @@
 package Hash::MultiValue;
 # T is supplied by the producing API, for example parameters or uploads.
-def __PACKAGE__<T: Type>: Type;
+def __PACKAGE__<T: Type>: Type { readonly [Str]: T }
 sub get[Pure]($self: __PACKAGE__, $name: Str): T | Undef;
 sub get_all[Pure]($self: __PACKAGE__, $name: Str): Context<T | Undef, Array<T>>;
 sub get_one[Exn]($self: __PACKAGE__, $name: Str): T;

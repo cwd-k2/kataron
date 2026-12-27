@@ -34,7 +34,9 @@ sub run ($options) {
         die "Invalid profile name\n" unless $profile =~ /\A[A-Za-z0-9]+\z/;
         my $dist = "Kataron-$profile";
         my $release = $profiles->{$profile}{revision};
-        die "Invalid interface revision\n" unless $release =~ /\A[0-9]+(?:\.[0-9]+)*\z/;
+        # Perl development suffixes belong to the final fractional component.
+        die "Invalid interface revision\n"
+            unless $release =~ /\A[0-9]+(?:(?:\.[0-9]+)+(?:_[0-9]+)?)?\z/;
         for my $relative ($profiles->{$profile}{interfaces}->@*) {
             my $bytes = read_file("ext/lib/$relative");
             my $module = $relative =~ s/\.pt\z//r =~ s{/}{::}gr;

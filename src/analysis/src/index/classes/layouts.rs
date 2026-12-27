@@ -15,11 +15,25 @@ pub(crate) struct Layout {
     owner: Definition,
     paired: bool,
     fields: Option<Ty>,
+    hash_reader: Option<Ty>,
     site: Location,
 }
 
 impl Layout {
     pub fn specialize(&self, args: &[Ty]) -> Option<Ty> {
+        self.fields.as_ref().map(|ty| self.substitute(ty, args))
+    }
+
+    pub fn read_value(&self, args: &[Ty]) -> Option<Ty> {
+        if self.owner.params.len() != args.len() {
+            return None;
+        }
+        self.hash_reader
+            .as_ref()
+            .map(|ty| self.substitute(ty, args))
+    }
+
+    fn substitute(&self, ty: &Ty, args: &[Ty]) -> Ty {
         let map: Substitutions = self
             .owner
             .params
@@ -27,7 +41,7 @@ impl Layout {
             .cloned()
             .zip(args.iter().cloned())
             .collect();
-        Some(self.fields.as_ref()?.subst(&map))
+        ty.subst(&map)
     }
 
     pub fn construct(&self, storage: &Ty) -> (Ty, Option<Ty>) {
@@ -126,15 +140,15 @@ impl Layouts {
             );
             return;
         }
-        current.paired = true;
         let (public, private) = if external {
             (&layout, &*current)
         } else {
             (&*current, &layout)
         };
-        if public.owner.params != private.owner.params
-            || (public.fields.is_some() && public.fields != private.fields)
-        {
+        let conflict = public.owner.params != private.owner.params
+            || (public.hash_reader.is_some() && private.fields.is_some())
+            || (public.fields.is_some() && public.fields != private.fields);
+        if conflict {
             out.emit(
                 layout.site.span.clone(),
                 "InterfaceConflict",
@@ -144,12 +158,19 @@ impl Layouts {
                 ),
             );
         }
-        if !external {
-            *current = Layout {
-                paired: true,
-                ..layout
-            };
-        }
+        // Always retain the source layout. Only the interface may grant
+        // public reads, and a conflict must revoke that grant in either order.
+        let interface = if external {
+            layout
+        } else {
+            std::mem::replace(current, layout)
+        };
+        current.paired = true;
+        current.hash_reader = if conflict {
+            None
+        } else {
+            interface.hash_reader
+        };
     }
 }
 
@@ -169,7 +190,11 @@ fn parse(
         .and_then(|s| s.trim().strip_prefix("Type"))
         .ok_or("expected : Type")?
         .trim();
-    let fields = if tail.is_empty() {
+    let hash_reader = signature::contract::hash_reader(tail, names, &params)?;
+    if hash_reader.is_some() && !crate::source::is_interface(&site.file) {
+        return Err("a readonly hash index requires an interface".into());
+    }
+    let fields = if tail.is_empty() || hash_reader.is_some() {
         None
     } else {
         if !tail.starts_with('{') {
@@ -185,6 +210,7 @@ fn parse(
         owner: identity(pkg, params),
         paired: false,
         fields,
+        hash_reader,
         site,
     })
 }

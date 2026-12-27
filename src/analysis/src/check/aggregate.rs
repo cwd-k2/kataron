@@ -190,6 +190,25 @@ impl Check<'_> {
         }
         t
     }
+    pub(super) fn hash_read_value(&self, container: &Ty) -> Option<Ty> {
+        let name = container.class_name()?;
+        self.idx.read_class(name);
+        self.layouts.hash_layout(name)?.read_value(match container {
+            Generic(_, args) => args,
+            _ => &[],
+        })
+    }
+
+    pub(super) fn check_slot_write(&mut self, site: Expr<'_>) {
+        if self.body.values.readonly_slots.contains(&site.id()) {
+            self.out.emit(
+                site.span(),
+                "TypeMismatch",
+                "cannot modify a readonly hash index",
+            );
+        }
+    }
+
     pub(super) fn receiver_layout(&self, container: &Ty) -> Option<Ty> {
         if container.class_name() != Some(self.pkg.as_str()) {
             return None;
@@ -249,6 +268,23 @@ impl Check<'_> {
         } else {
             self.scalar(base)
         };
+        if let Some(key) = n.field("key")
+            && let Some(value) = self.hash_read_value(&container)
+        {
+            // A view grants no storage rights or presence proof. Evaluate
+            // the key here exactly once, including calls with side effects.
+            let index = self.scalar(key);
+            if index == Never {
+                return Never;
+            }
+            self.check_arg(key, &Str, &index, "hash index");
+            self.body.values.readonly_slots.insert(n.id());
+            if write {
+                self.check_slot_write(n);
+                return Unknown;
+            }
+            return value.nullable();
+        }
         if let Some(fields) = self.receiver_layout(&container) {
             container = fields;
         }

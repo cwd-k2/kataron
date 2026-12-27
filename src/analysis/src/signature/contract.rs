@@ -57,8 +57,28 @@ pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
     }
     Ok(vars)
 }
+// An interface can publish a hash read operation without making the
+// underlying storage available to structural types or constructors.
+pub(crate) fn hash_reader(s: &str, names: &Names, vars: &[String]) -> Parse<Option<Ty>> {
+    let mut p = parser(s, names, vars);
+    if !p.eat("{") || !p.eat("readonly") || !p.eat("[") {
+        return Ok(None);
+    }
+    p.need("Str")?;
+    p.need("]")?;
+    p.need(":")?;
+    let value = input(p.contract()?)?;
+    p.need("}")?;
+    p.end()?;
+    proven(value, &p.obligations).map(Some)
+}
+
 pub fn value(s: &str, names: &Names, vars: &[String]) -> Parse<Ty> {
     let (ty, req) = constrained(s, names, vars)?;
+    proven(ty, &req)
+}
+
+fn proven(ty: Ty, req: &[Judgment]) -> Parse<Ty> {
     if let Some(g) = req.first() {
         return Err(format!("type requires proof of {}", g.notation()));
     }

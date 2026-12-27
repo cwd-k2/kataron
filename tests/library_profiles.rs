@@ -52,10 +52,15 @@ fn grouped_web_and_database_profiles_are_reproducible_offline() {
         ])
     };
     assert!(!check().status.success());
+    let prior = app.join(".kataron/interfaces/Kataron-Web/0.1.0/Hash/MultiValue.pt");
+    let opaque = "package Hash::MultiValue; def __PACKAGE__<T: Type>: Type;";
+    fs::create_dir_all(prior.parent().unwrap()).unwrap();
+    fs::write(&prior, opaque).unwrap();
     for _ in 0..2 {
         let install = run(&["vendor-interfaces", "../bundle/catalog"]);
         assert!(install.status.success(), "{install:?}");
     }
+    assert_eq!(fs::read_to_string(&prior).unwrap(), opaque);
     fs::remove_dir_all(&bundle).unwrap();
     let result = check();
     let report: Value = serde_json::from_slice(&result.stdout).unwrap();
@@ -87,6 +92,8 @@ use Plack::Request;
 use Plack::Util ();
 my $req = Plack::Request->new({REQUEST_METHOD=>'POST', PATH_INFO=>'/', SCRIPT_NAME=>'', QUERY_STRING=>''});
 my $upload = $req->uploads->get('file');
+my $direct = $req->uploads->{file};
+my @present = values %{$req->uploads};
 my @files = $req->uploads->get_all('file');
 my $bytes = $upload->size if defined $upload;
 my $db = DBI->connect('dbi:SQLite:', '', '', {RaiseError=>1}) // die;
@@ -102,6 +109,8 @@ my $body = $r->finalize;
     let report = &s.reports()["client.pl"];
     assert!(report.issues().is_empty(), "{:?}", report.issues());
     for (var, ty) in [
+        ("$direct", "Object<Plack::Request::Upload> | Undef"),
+        ("@present", "Array<Object<Plack::Request::Upload>>"),
         ("$upload", "Object<Plack::Request::Upload> | Undef"),
         ("@files", "Array<Object<Plack::Request::Upload>>"),
         ("$count", "Int | Str | Undef"),
@@ -118,6 +127,13 @@ my $body = $r->finalize;
     for (source, wrong, code) in [
         ("REQUEST_METHOD", "REQUEST_METHDO", "MissingField"),
         ("param('name')", "param(42)", "TypeMismatch"),
+        ("param('name')", "param()", "ArityMismatch"),
+        ("uploads->{file}", "uploads->{[]}", "TypeMismatch"),
+        (
+            "my $direct = $req->uploads->{file}",
+            "$req->uploads->{file} = 4",
+            "TypeMismatch",
+        ),
         ("new_response(200)", "new_response('ok')", "TypeMismatch"),
         ("RaiseError=>1", "RaiseError=>[]", "TypeMismatch"),
         ("prepare('select ?')", "prepare(42)", "TypeMismatch"),

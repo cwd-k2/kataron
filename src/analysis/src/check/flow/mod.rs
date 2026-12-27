@@ -392,6 +392,22 @@ impl Check<'_> {
         }
         let inverted = matches!(branch.op, Op::Branch { inverted: true, .. });
         self.expr(cond);
+        if self.body.params.entry_branch == Some(n.id())
+            && let Some(truth) = self.argument_test(cond)
+        {
+            self.body.flow.facts.add(cond.text(), truth);
+            self.refine(cond, truth);
+            if truth != inverted {
+                return self.arm(yes, context);
+            }
+            if let Some(no) = rest.first() {
+                return self.arm(*no, context);
+            }
+            if tail {
+                self.check_result(None, n, &Undef, false);
+            }
+            return Undef;
+        }
         let base = self.env.clone();
         let initial = self.body.flow.facts.clone();
         self.body.flow.facts.add(cond.text(), !inverted);

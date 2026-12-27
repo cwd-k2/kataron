@@ -1,4 +1,5 @@
 {
+  "$absent": "Unchecked",
   "$accept": "Unchecked",
   "$app": "Unchecked",
   "$fields": "Unchecked",
@@ -7,6 +8,7 @@
   "$headers": "Unchecked",
   "$joined": "Unchecked",
   "$last": "Unchecked",
+  "$latest": "Unchecked",
   "$length": "Unchecked",
   "$merged": "Unchecked",
   "$method": "Unchecked",
@@ -20,6 +22,7 @@
   "$status": "Unchecked",
   "$text": "Unchecked",
   "@all": "Array<Unchecked>",
+  "@present": "Array<Unchecked>",
   "@tags": "Array<Unchecked>",
   "@values": "Array<Unchecked>"
 }
