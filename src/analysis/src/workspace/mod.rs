@@ -98,19 +98,26 @@ impl Workspace {
             state.declared = idx.clone();
         }
         let mut dependencies = dependencies::Graph::default();
-        let reuse = previous
-            .filter(|prev| prev.defaults == defaults)
-            .and_then(|prev| {
-                let prior = prev.source_rules.as_deref().unwrap_or(&prev.inputs.rules);
-                let mut keys = prior.changed_predicates(rules)?;
-                keys.extend(
-                    prev.hierarchy
-                        .changed_classes(&hierarchy)
-                        .into_iter()
-                        .map(|s| index::classes::dependency(&s)),
-                );
-                Some((prev, keys))
-            });
+        let reuse = previous.and_then(|prev| {
+            let prior = prev.source_rules.as_deref().unwrap_or(&prev.inputs.rules);
+            let mut keys = prior.changed_predicates(rules)?;
+            for name in prev
+                .defaults
+                .keys()
+                .chain(defaults.keys().filter(|n| !prev.defaults.contains_key(*n)))
+            {
+                if prev.defaults.get(name) != defaults.get(name) {
+                    keys.insert(index::imports::default_dependency(name));
+                }
+            }
+            keys.extend(
+                prev.hierarchy
+                    .changed_classes(&hierarchy)
+                    .into_iter()
+                    .map(|s| index::classes::dependency(&s)),
+            );
+            Some((prev, keys))
+        });
         if let Some((prev, keys)) = &reuse {
             let dirty = prev.shared_changes(&self.docs, &idx, &reports, keys);
             types.retain(|path, _| dirty.contains(*path));

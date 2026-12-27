@@ -716,3 +716,37 @@ fn replacing_an_inherited_wrapper_revokes_and_restores_result_evidence() {
         assert_eq!(state.reports()["consumer"].issues().is_empty(), own);
     }
 }
+
+#[test]
+fn default_imports_follow_each_package_and_recover_after_misses() {
+    let mut ws = Workspace::default();
+    let module = |exports: &str| {
+        format!(
+            "package Other; sub id {{ 1 }} package Prices; use Exporter 'import'; {exports} sub cost(): Int {{ 2 }} sub label(): Str {{ 'x' }} 1;"
+        )
+    };
+    ws.insert("price.pm", module(""));
+    ws.insert("reader", "use Prices; sub total { cost() }".into());
+    ws.insert(
+        "nested",
+        "package Store { use Prices; my $v: Str = cost(); }".into(),
+    );
+    ws.insert("client", "my $x: Int = total();".into());
+    ws.insert("unrelated", "use Rates; sub standalone { 1 }".into());
+    let mut state = ws.snapshot();
+    for list in ["cost", "label", "cost", "", "cost"] {
+        ws.insert("price.pm", module(&format!("our @EXPORT = qw({list});")));
+        state.update(&ws, "price.pm");
+        compare(&ws, &state, &["price.pm", "reader", "nested", "client"]);
+        assert_eq!(
+            state.reports()["nested"]
+                .issues()
+                .iter()
+                .any(|d| d.code == "TypeMismatch"),
+            list == "cost"
+        );
+    }
+    ws.insert("price.pm", module(""));
+    state.refresh(&ws);
+    compare(&ws, &state, &["price.pm", "reader", "nested", "client"]);
+}

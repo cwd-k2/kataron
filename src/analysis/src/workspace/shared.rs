@@ -33,7 +33,7 @@ impl Snapshot {
                 if let Some(module) = extension::library(doc.root()) {
                     roots.extend(
                         self.dependencies
-                            .readers(&dependencies::module_key(module))
+                            .readers(&index::imports::module_dependency(module))
                             .cloned(),
                     );
                 }

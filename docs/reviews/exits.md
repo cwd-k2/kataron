@@ -124,3 +124,48 @@ flowchart TD
 ```
 
 Both input paths reuse the same reader. The tests change the constructor while keeping the argument fixed, introduce a second write and restore the source. The CLI test also places a filesystem side effect inside BEGIN and checks that it never runs. This detects syntactically visible writes, without attempting to predict arbitrary Perl side effects or overridden constructors.
+
+## Export invalidation before and target
+
+```mermaid
+flowchart TD
+    A[Default list edit] --> B[Compare whole maps]
+    B -->|Different| C[Cold body analysis]
+    A --> D[Target per-module keys]
+    D --> E[Readers including misses]
+    E --> F[Reverse caller closure]
+    F --> G[Replace affected reports]
+    H[Unrelated reports] --> I[Retain]
+```
+
+The ordinary module edge names the first library in a file. Other packages in that file can have separate default sets. An import without an explicit list depends on the effective defaults for its package even if none resolve yet. Absence and an empty override differ because only absence permits catalog fallback.
+
+## Export invalidation after review
+
+```mermaid
+flowchart TD
+    A[Import site] --> B[Module read at link]
+    A -->|No explicit list| C[Default read at check]
+    D[Effective default sets] --> E[Changed package keys]
+    E --> F[Default readers]
+    C --> F
+    B --> G[Module readers]
+    F --> H[Shared reverse closure]
+    G --> H
+    H --> I[Recheck affected bodies]
+```
+
+Module reads now come from the existing symbol link walk, including package blocks. The checker records default reads before fallback. A regression changes the second package of a provider, exercises misses, addition, replacement, clearing and removal, and compares every report, including symbols and proof data, to a cold solve. Shared declaration linking remains project-wide.
+
+A local release run of bench_workspace 500 shared used 510 files, 20 edits per case and cold comparisons on each first broken and repaired revision. The baseline used the same driver with the unrelated-file assertion disabled so it could finish. No correctness comparisons were disabled.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| Cold ms | 51.85 | 53.88 |
+| Default change max files | 510 | 2 |
+| Default change p95 ms | 36.54 | 23.12 |
+| Batch max files | 510 | 9 |
+| Batch p95 ms | 35.35 | 19.87 |
+| Peak KiB including oracle | 24,056 | 22,624 |
+
+After the change, parent, role and axiom edits rechecked at most 2, 3 and 2 files with p95 of 18.58, 20.82 and 130.37 ms. Timing includes host scheduling noise. File counts are the regression criterion.

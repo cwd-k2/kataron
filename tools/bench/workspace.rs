@@ -83,6 +83,7 @@ fn shared_inputs(count: usize) {
     );
     ws.insert("use", "my $n: Int = Goods->new->amount;".into());
     ws.insert("proof", "def proof: Printable<Int> = auto_prove();".into());
+    ws.insert("importer", "use Rates; my $v: Int = tax();".into());
     let series = [
         (
             "parent",
@@ -93,6 +94,11 @@ fn shared_inputs(count: usize) {
             "role",
             "package Priced; use Mouse::Role; sub amount($self): Int { 1 }",
             "package Priced; use Mouse::Role; sub amount($self): Str {'bad'}",
+        ),
+        (
+            "exports",
+            "package Rates; use Exporter 'import'; our @EXPORT = qw(tax); sub tax(): Int { 1 } sub label(): Str {'a'}",
+            "package Rates; use Exporter 'import'; our @EXPORT = qw(label); sub tax(): Int { 1 } sub label(): Str {'a'}",
         ),
         (
             "axiom",

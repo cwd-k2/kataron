@@ -84,13 +84,6 @@ impl Batch<'_> {
                     .keys()
                     .map(|name| index::classes::dependency(name)),
             );
-            names.extend(
-                doc.root()
-                    .children()
-                    .into_iter()
-                    .filter(|n| n.kind() == "use_statement")
-                    .map(|n| dependencies::module_key(n.get("module"))),
-            );
             for request in &out.pending {
                 request.dependencies(&mut names);
             }

@@ -76,7 +76,7 @@ impl Snapshot {
             declared.extend(next.clone());
             let exports = index::imports::workspace_defaults(&ws.docs, &declared);
             if exports != *self.defaults {
-                *self = ws.snapshot();
+                self.relink(ws);
                 return false;
             }
         }

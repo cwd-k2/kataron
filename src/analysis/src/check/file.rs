@@ -175,11 +175,14 @@ impl Check<'_> {
         let module = n.get("module");
         let names = match crate::extension::import_list(n) {
             Some(items) => items.into_iter().map(|(name, _)| name).collect::<Vec<_>>(),
-            None => scope
-                .defaults
-                .get(module)
-                .map(|names| names.iter().map(String::as_str).collect())
-                .unwrap_or_else(|| self.catalog.defaults(module)),
+            None => {
+                self.idx.read_defaults(module);
+                scope
+                    .defaults
+                    .get(module)
+                    .map(|names| names.iter().map(String::as_str).collect())
+                    .unwrap_or_else(|| self.catalog.defaults(module))
+            }
         };
         for name in names
             .into_iter()

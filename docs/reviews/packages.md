@@ -497,7 +497,7 @@ flowchart TD
 
 ## 16 · Incremental invalidation
 
-Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. A shared edit compares dispatch origins, ancestors and predicate dependencies. Other global rule programs can still require a fresh solve. Tests compare full reports with a fresh solve.
+Class references record missing identities and literal bless lookups. Shared edits can relink declarations across the project while limiting body analysis to the reverse dependency closure. A shared edit compares dispatch origins, ancestors, effective default imports and predicate dependencies. Other global rule programs can still require a fresh solve. Tests compare full reports with a fresh solve.
 
 ```mermaid
 flowchart TD
@@ -519,7 +519,7 @@ flowchart TD
     B --> J
     L --> M["Compare original inputs"]
     M --> J
-    J --> K["Dispatch and proof changes"]
+    J --> K["Dispatch, imports and proof changes"]
     K --> F
     E --> F
     F --> G

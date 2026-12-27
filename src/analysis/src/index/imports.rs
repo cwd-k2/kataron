@@ -1,6 +1,14 @@
 //! Resolve static Exporter defaults without loading a Perl module.
 use super::*;
 use crate::Symbol;
+// These prefixes cannot occur in a qualified Perl symbol.
+pub(crate) fn module_dependency(module: &str) -> String {
+    format!("#module:{module}")
+}
+pub(crate) fn default_dependency(module: &str) -> String {
+    format!("#defaults:{module}")
+}
+
 pub(crate) fn workspace_defaults(
     docs: &BTreeMap<String, crate::Document>,
     index: &Index,
@@ -57,7 +65,6 @@ pub(crate) fn links(
     out: &mut Report,
 ) {
     let root = doc.root();
-    let mut package = "main";
     let mut defs = out.package_types.clone();
     super::scopes::register_scopes(doc, path, out);
     if let Some(contracts) = root.contracts() {
@@ -76,13 +83,12 @@ pub(crate) fn links(
             }
         }
     }
-    for n in root.children() {
+    for (package, n) in root.module_items() {
         let (module, content) = match n.kind() {
-            "package_statement" => {
-                package = n.get("name");
-                continue;
+            "use_statement" => {
+                idx.read_module(n.get("module"));
+                (n.get("module"), extension::import_list(n))
             }
-            "use_statement" => (n.get("module"), extension::import_list(n)),
             _ => (
                 package,
                 extension::export_list(n).map(|(_, words)| extension::words(words)),

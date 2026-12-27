@@ -2,10 +2,6 @@
 //! Maintain both directions so an edit can discard obsolete dependencies.
 use crate::index::Index;
 use std::collections::{BTreeMap, BTreeSet};
-// The prefix cannot occur in a qualified Perl symbol.
-pub(super) fn module_key(module: &str) -> String {
-    format!("#module:{module}")
-}
 type Names = BTreeSet<String>;
 #[derive(Default, Clone)]
 pub(super) struct Graph {
@@ -53,7 +49,10 @@ impl Graph {
                 continue;
             }
             if let Some(module) = libraries.get(path) {
-                queue.extend(self.readers(&module_key(module)).map(String::as_str));
+                queue.extend(
+                    self.readers(&crate::index::imports::module_dependency(module))
+                        .map(String::as_str),
+                );
             }
             for name in providers.get(path).into_iter().flatten() {
                 queue.extend(self.readers(name).map(String::as_str));
