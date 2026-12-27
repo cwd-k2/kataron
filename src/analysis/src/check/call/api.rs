@@ -33,7 +33,8 @@ impl Check<'_> {
             .map_or(&[], Vec::as_slice)
     }
     pub(in crate::check) fn known_function(&self, name: &str) -> bool {
-        crate::stdlib::lookup(name.strip_prefix("CORE::").unwrap_or(name)).is_some()
+        crate::stdlib::candidate(name).is_some()
+            || crate::stdlib::module(self.imports.get(name).map_or(name, String::as_str)).is_some()
             || self.imports.get(name).map_or_else(
                 || self.catalog.function(&qualify(&self.pkg, name)).is_some(),
                 |k| self.catalog.function(k).is_some(),

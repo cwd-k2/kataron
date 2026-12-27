@@ -119,30 +119,7 @@ pub fn complete(doc: &Document, r: &Report, file: &str, at: usize) -> Vec<Comple
             .rsplit_once(':')
             .is_some_and(|(_, v)| v.trim().chars().all(char::is_alphabetic))
     {
-        for t in [
-            "Int",
-            "Num",
-            "Str",
-            "Bool",
-            "Undef",
-            "Any",
-            "Void",
-            "Never",
-            "Tuple",
-            "TupleRef",
-            "Array",
-            "ArrayRef",
-            "Hash",
-            "HashRef",
-            "ScalarRef",
-            "Type",
-            "Effect",
-            "Pure",
-            "AnyEffect",
-            "Kind",
-            "Row",
-            "Prop",
-        ] {
+        for t in kataron::signature::annotation_names() {
             items.push(Completion {
                 label: t.into(),
                 category: Category::Type,

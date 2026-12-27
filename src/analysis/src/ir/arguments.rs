@@ -236,7 +236,10 @@ pub(crate) fn single_value<'a>(mut n: Expr<'a>, known: impl Fn(Expr<'a>) -> bool
                 )
             }),
             "func1op_call_expression" => {
-                matches!(n.get("function"), "shift" | "pop" | "scalar") || known(n)
+                crate::stdlib::candidate(n.get("function")).is_some_and(|b| {
+                    b.plan.single_value
+                        || matches!(b.plan.eval, crate::stdlib::Evaluation::Remove { .. })
+                }) || known(n)
             }
             "binary_expression" if matches!(n.get("operator"), "||" | "//" | "&&") => {
                 let Some(rhs) = n.field("right") else {

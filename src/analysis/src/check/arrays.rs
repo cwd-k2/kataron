@@ -149,21 +149,17 @@ impl Check<'_> {
     }
     pub(super) fn array_target(&mut self, n: Expr<'_>) -> (Ty, bool) {
         let base = aggregate_base(n);
-        let mut root = base;
-        let mut binding = self.program.binding(root);
-        while matches!(
-            root.kind(),
-            "hash_element_expression" | "array_element_expression"
-        ) {
-            let Some(parent) = root.first() else { break };
-            binding = self.element_binding(root, parent);
-            root = parent;
-        }
-        let flexible = self.binding_bound(&binding).is_none() && self.env.contains_key(&binding);
-        let ty = if matches!(
+        let nested = matches!(
             base.kind(),
             "hash_element_expression" | "array_element_expression"
-        ) {
+        );
+        let binding = if nested {
+            self.aggregate_root(base)
+        } else {
+            self.program.binding(base)
+        };
+        let flexible = self.binding_bound(&binding).is_none() && self.env.contains_key(&binding);
+        let ty = if nested {
             self.element(base, true)
         } else {
             self.array_type(n)

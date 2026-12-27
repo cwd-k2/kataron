@@ -66,6 +66,20 @@ sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 | `shift`, `pop` | `remove front` または `remove back`, `local_args` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
 | `bless` | `attach_class`, `local_fresh` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
 
+## 公開型と成功時の絞り込み
+
+`Rules.pm` の `nominal` は `IO::Handle`、`DirHandle`、`ValidationError` を注釈と補完に公開します。`open_handle` は宣言済みの変数にも、その場で宣言した変数にも、成功分岐で使える型を記録します。
+
+```kataron
+sub directory($path: Str): DirHandle {
+    my $dh;
+    opendir($dh, $path) or die 'opendir';
+    return $dh;
+}
+```
+
+実行時の `DirHandle` は、IO スロットを持つ未 bless の GLOB で、現在のディレクトリ位置を取得できるものを受け入れます。通常のファイルや閉じたディレクトリを渡すと契約違反になります。`IO::Handle` の照合はより広く、将来の読み取り成功まで保証しません。ハンドルを閉じた後の生存性は静的に証明しません。
+
 ## 操作を組み合わせる
 
 ### 配列の変更と戻り値
@@ -77,6 +91,8 @@ add_rule('replace array range', [qw(builtin splice)],
 ```
 
 `array` は書き込み先を保持します。`number` と `rest` が引数を左から一度ずつ評価した後、`cut` が対象を取り出した列と残りに分けます。`fill` と `store` は残りに置換列を挿入し、別名からも見える更新を確定します。`context last` は取り出した列の末尾をスカラー結果に選びます。空なら `Undef` です。
+
+`array` はネストしたキーと添字、参照元、型制約も保存します。`number` で取得した位置だけを `cut` に渡せます。途中の引数が戻らなければ、先に評価した式の効果を残し、外側の書き込みと効果を適用しません。
 
 たとえば `my @a=(1,'s',3); my $v=splice(@a,1,1,2)` の結果は `$v` が `Str`、更新後の `@a` が `Tuple<Int, Int, Int>` です。位置や長さが確定しない場合は要素型を結合します。
 
@@ -115,7 +131,9 @@ add_rule('link metadata', [qw(builtin lstat)],
 
 ## 解析の境界
 
-`kataron-models` が標準ライブラリを同梱します。`src/analysis/src/stdlib/` が初回利用時に既存の構文解析器と型検査器で宣言を読み、リテラルの `add_fact` と `add_rule` を結び付けます。対象名や書式の重複、未知の操作・表、引数位置の誤り、未完の配列更新などを拒否します。作業ディレクトリの同名ファイルを読み込んだり、解析時に Perl の `BEGIN` を実行したりしません。
+`kataron-models` が標準ライブラリを同梱します。`ext/stdlib/Time/HiRes.pt` と `ext/stdlib/Getopt/Long.pt` の宣言は修飾名に対して登録します。`library` 規則で `GetOptions` に与える `write_pairs` は、オプション仕様と参照を対として読み、指定の接尾辞に対応した型が書き込まれる可能性を記録します。動的な仕様は `Unchecked` になります。詳しくは[責務分離と検証結果](../reviews/builtin-resolution-ja.md)を参照してください。
+
+`src/analysis/src/stdlib/` が初回利用時に既存の構文解析器と型検査器で宣言を読み、リテラルの `add_fact` と `add_rule` を結び付けます。対象名や書式の重複、未知の操作・表、引数位置の誤り、未完の配列更新などを拒否します。作業ディレクトリの同名ファイルを読み込んだり、解析時に Perl の `BEGIN` を実行したりしません。
 
 `check/call/standard.rs` が名前解決後に引数の評価方法を選び、`standard/steps.rs` がその呼び出しの値と証拠に対して操作を順に適用します。宣言、操作の選択と順序、書式表の変更には標準ライブラリを編集して再ビルドします。新しい評価方法や、既存の操作では表せない状態遷移を追加するときは Rust 側の検査器と実行部も拡張します。この操作集合は同梱された標準ライブラリ専用です。
 

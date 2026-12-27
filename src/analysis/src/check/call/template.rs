@@ -1,7 +1,10 @@
 //! Bounded field projection from a literal format and byte evidence.
 use super::*;
 use crate::extension::literal;
-use crate::stdlib::{Alphabet, Unit};
+use crate::stdlib::{
+    Alphabet, Unit,
+    layout::{self, Count, Layout},
+};
 
 // A short integer emits nothing. Later fields can move left, but each
 // fixed text directive always emits one string (possibly empty). Keep
@@ -45,36 +48,24 @@ pub(super) fn fields(
     bytes: Option<usize>,
     minimum: usize,
 ) -> Option<(Ty, Ty)> {
-    let mut fmt = template.trim();
-    if let Some(group) = fmt.strip_prefix('(').and_then(|s| s.strip_suffix(")*")) {
-        if group.contains(['(', ')']) {
-            return None;
+    let mut fmt = match layout::parse(template)? {
+        Layout::Fields(fmt) => fmt,
+        Layout::RepeatGroup(group) => {
+            let (_, Tuple(items)) = fields(alphabet, group, None, 0)? else {
+                return None;
+            };
+            let [item] = items.as_slice() else {
+                return None;
+            };
+            let item = item.defined();
+            return Some((item.clone().nullable(), item.array()));
         }
-        let (_, Tuple(items)) = fields(alphabet, group, None, 0)? else {
-            return None;
-        };
-        let [item] = items.as_slice() else {
-            return None;
-        };
-        let item = item.defined();
-        return Some((item.clone().nullable(), item.array()));
-    }
+    };
     let mut pos = 0usize;
     let mut result = Projection::default();
     while !fmt.is_empty() {
-        let code = fmt.chars().next()?;
-        let field = alphabet.get(&code)?;
-        fmt = &fmt[code.len_utf8()..];
-        if field.endian && fmt.starts_with(['<', '>']) {
-            fmt = &fmt[1..];
-        }
-        let rest = fmt.trim_start_matches(|c: char| c.is_ascii_digit());
-        let count = if fmt == rest {
-            1
-        } else {
-            fmt[..fmt.len() - rest.len()].parse::<usize>().ok()?
-        };
-        if rest == "*" && fmt == rest {
+        let (field, count) = layout::next(alphabet, &mut fmt)?;
+        let Count::Fixed(count) = count else {
             match field.unit {
                 Unit::Take(_) if result.slots.len() < 256 => {
                     result.push(field.ty.clone(), true);
@@ -90,8 +81,7 @@ pub(super) fn fields(
                 }
                 _ => return None,
             }
-        }
-        fmt = rest.trim_start();
+        };
         match field.unit {
             Unit::Take(per_byte) => {
                 if result.slots.len() >= 256 || count > i32::MAX as usize {

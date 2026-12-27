@@ -165,7 +165,10 @@ impl<'a> Flow<'a> {
                 s = self.step(*a, s)?;
                 return merge(Some(s.clone()), self.step(*b, s));
             }
-            (Op::Builtin("delete" | "undef") | Op::Call(_) | Op::Assign(_), _) => {
+            (op, _)
+                if matches!(op, Op::Builtin("undef") | Op::Call(_) | Op::Assign(_))
+                    || op.evaluation() == Some(crate::stdlib::Evaluation::Delete) =>
+            {
                 for &arg in args {
                     s.invalidate(arg);
                 }

@@ -48,7 +48,7 @@ impl Check<'_> {
         spec: &Builtin,
         mut result: Ty,
         mut frame: Frame,
-    ) -> Ty {
+    ) -> Option<Ty> {
         let name = spec.name;
         let mut measured = (None, 0);
         let mut head = None;
@@ -59,7 +59,7 @@ impl Check<'_> {
                     if let Some(&arg) = args.get(i) {
                         let actual = self.scalar(arg);
                         if actual == Never {
-                            return Never;
+                            return None;
                         }
                         if !self.numeric_text(arg) {
                             self.expect(arg, &Num, &actual, &format!("{name} argument {}", i + 1));
@@ -69,17 +69,21 @@ impl Check<'_> {
                 Step::Rest(i) => {
                     let added = self.sequence(args.get(i..).unwrap_or_default().to_vec());
                     if added == Never {
-                        return Never;
+                        return None;
                     }
-                    let key = self.program.binding(aggregate_base(args[0]));
-                    match self.binding_bound(&key).cloned() {
+                    match frame
+                        .edit
+                        .destination
+                        .as_ref()
+                        .and_then(|d| d.bound.clone())
+                    {
                         Some(Tuple(_) | TupleRef(_)) => {
                             self.out.emit(
                                 site.span(),
                                 "TypeMismatch",
                                 "cannot resize a fixed tuple",
                             );
-                            return Unknown;
+                            return Some(Unknown);
                         }
                         Some(Array(t)) => self.check_arg(
                             site,
@@ -92,26 +96,31 @@ impl Check<'_> {
                     frame.edit.replacement = Some(added);
                 }
                 Step::Cut(start, len) => {
-                    // Later operands can mutate a directly named array. Read
-                    // its latest shape without evaluating the lvalue twice.
-                    if args[0].kind() == "array"
-                        && !crate::ir::is_arguments(args[0])
-                        && let Some(slot) = self.env.get(&self.program.binding(args[0]))
-                        && matches!(slot.current, Tuple(_) | Array(_))
+                    if !crate::ir::is_arguments(args[0])
+                        && let Some(current) = frame
+                            .edit
+                            .destination
+                            .as_ref()
+                            .and_then(|d| d.current(&self.env))
+                        && matches!(current, Tuple(_) | Array(_))
                     {
-                        frame.edit.current = Some(slot.current.clone());
+                        frame.edit.current = Some(current);
                     }
                     frame.list = frame
                         .edit
                         .cut(args.get(start).copied(), args.get(len).copied());
                     if frame.list.is_none() {
-                        self.escaped(aggregate_base(args[0]), false);
+                        if let Some(dest) = frame.edit.destination.take() {
+                            self.commit_array(dest, Unknown);
+                        } else {
+                            self.escaped(aggregate_base(args[0]), false);
+                        }
                         self.out.emit(
                             site.span(),
                             "Unchecked",
                             format!("cannot establish {name} target"),
                         );
-                        return Unknown;
+                        return Some(Unknown);
                     }
                     if frame.list.as_ref().is_some_and(Ty::uncertain) {
                         self.out.emit(
@@ -123,12 +132,19 @@ impl Check<'_> {
                 }
                 Step::Fill => frame.edit.fill(),
                 Step::Store => {
-                    let key = self.program.binding(aggregate_base(args[0]));
-                    let ty = match self.binding_bound(&key) {
-                        Some(t @ Array(_)) => t.clone(),
-                        _ => frame.edit.current.take().expect("validated storage"),
-                    };
-                    self.publish_array(args[0], ty);
+                    if let Some(dest) = frame.edit.destination.take() {
+                        self.commit_array(
+                            dest,
+                            frame.edit.current.take().expect("validated storage"),
+                        );
+                    } else {
+                        self.escaped(aggregate_base(args[0]), false);
+                        self.out.emit(
+                            args[0].span(),
+                            "Unchecked",
+                            format!("cannot track {name} destination"),
+                        );
+                    }
                 }
                 Step::Bytes(i) => {
                     if let Some(&input) = args.get(i) {
@@ -148,7 +164,7 @@ impl Check<'_> {
                             "Unchecked",
                             format!("{name} depends on a dynamic or unsupported layout"),
                         );
-                        return builtins::contexts(Unknown, Unknown.array());
+                        return Some(builtins::contexts(Unknown, Unknown.array()));
                     };
                     head = Some(first);
                     frame.list = Some(list);
@@ -293,10 +309,10 @@ impl Check<'_> {
         if matches!(spec.plan.eval, Eval::Sentinel(_)) && !hit {
             self.body.flow.facts.cache = None;
         }
-        if spec.sig.vars.is_empty() {
+        Some(if spec.sig.vars.is_empty() {
             result
         } else {
             result.subst(&frame.bindings)
-        }
+        })
     }
 }

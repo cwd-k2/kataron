@@ -1,4 +1,6 @@
+mod policy;
 use super::{Contracts, contract, parser};
+use policy::TryScope;
 #[derive(Clone)]
 pub(super) struct Surface {
     pub text: String,
@@ -8,18 +10,22 @@ pub(super) struct Surface {
 
 pub(super) fn parse(src: &str) -> Option<(tree_sitter::Tree, Surface)> {
     let lowered = contract::lower(src);
-    if lowered.is_none() && !src.contains("Try::Tiny") {
+    let recover = policy::needs_operand_recovery(src);
+    if lowered.is_none() && !recover && !policy::has_handlers(src) {
         return None;
     }
     let (text, contracts) = lowered.unwrap_or_else(|| (src.to_owned(), Contracts::default()));
-    let tree = parser().parse(&text, None)?;
+    let mut tree = parser().parse(&text, None)?;
+    if recover && let Some(corrected) = hash_operands(&text, &tree) {
+        tree = corrected;
+    }
     let mut surface = Surface {
         text,
         contracts,
         handlers: Default::default(),
     };
     if tree.root_node().has_error()
-        && surface.text.contains("Try::Tiny")
+        && policy::has_handlers(&surface.text)
         && let Some(recovered) = imported_try(&surface.text, &tree, &mut surface.handlers)
     {
         return Some((recovered, surface));
@@ -87,58 +93,30 @@ fn imported_try(
         .filter(|t| !t.root_node().has_error())
 }
 
-/// Perl 5.40 bundles native try syntax. Resolve literal imports and feature
-/// toggles in statement order without carrying settings out of a block.
-#[derive(Clone, Copy, Default)]
-struct TryScope {
-    imported: bool,
-    handler: bool,
-    native: bool,
-}
-impl TryScope {
-    fn observe(&mut self, src: &str, n: tree_sitter::Node<'_>) {
-        if n.kind() == "use_version_statement" {
-            if let Some(v) = n
-                .child_by_field_name("version")
-                .and_then(|node| super::PerlVersion::parse(&src[node.byte_range()]))
-            {
-                self.native = v >= super::PerlVersion::parse("v5.40").unwrap();
-            }
-            return;
-        }
-        if n.kind() != "use_statement" {
-            return;
-        }
-        let Some(module) = n.child_by_field_name("module") else {
-            return;
-        };
-        let name = &src[module.byte_range()];
-        if !matches!(name, "feature" | "Try::Tiny") {
-            return;
-        }
-        let enable = src[n.byte_range()].starts_with("use");
-        let version = n.child_by_field_name("version");
-        let args = n
-            .named_children(&mut n.walk())
-            .filter(|v| {
-                v.start_byte() >= module.end_byte() && v.kind() != "comment" && Some(*v) != version
-            })
-            .collect::<Vec<_>>();
-        let has = |word: &str| {
-            args.iter().any(|v| {
-                matches!(v.kind(), "string_literal" | "quoted_word_list")
-                    && v.child_by_field_name("content").is_some_and(|body| {
-                        src[body.byte_range()].split_whitespace().any(|w| w == word)
-                    })
-            })
-        };
-        match name {
-            "feature" if has("try") => self.native = enable,
-            "Try::Tiny" => {
-                self.imported = enable && (args.is_empty() || has("try"));
-                self.handler = enable && (args.is_empty() || has("catch"));
-            }
-            _ => (),
+// A qualified list operator can be parsed as a bareword followed by
+// binary +. Remove only that operator in the parse buffer, keeping the
+// original bytes and offsets for source, diagnostics and emission.
+fn hash_operands(src: &str, tree: &tree_sitter::Tree) -> Option<tree_sitter::Tree> {
+    let mut work = vec![tree.root_node()];
+    let mut mask = None;
+    while let Some(n) = work.pop() {
+        work.extend(n.named_children(&mut n.walk()));
+        if n.kind() == "binary_expression"
+            && let (Some(left), Some(op), Some(right)) = (
+                n.child_by_field_name("left"),
+                n.child_by_field_name("operator"),
+                n.child_by_field_name("right"),
+            )
+            && left.kind() == "bareword"
+            && &src[op.byte_range()] == "+"
+            && right.kind() == "anonymous_hash_expression"
+            && policy::hash_operand(&src[left.byte_range()])
+        {
+            mask.get_or_insert_with(|| src.to_owned())
+                .replace_range(op.byte_range(), " ");
         }
     }
+    parser()
+        .parse(mask?.as_str(), None)
+        .filter(|t| !t.root_node().has_error() || tree.root_node().has_error())
 }

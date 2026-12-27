@@ -52,6 +52,9 @@ impl Check<'_> {
         }
         let ty = if let Some(arg) = array {
             let (ty, flexible) = self.array_target(arg);
+            if ty == Never {
+                return Never;
+            }
             // Destructive array dereference vivifies a writable undef
             // lexical. A fixed storage contract still bounds that write.
             let base = aggregate_base(arg);

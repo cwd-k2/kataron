@@ -28,7 +28,6 @@ pub enum Behavior {
     Stringify,
     NumericGuard,
     ClassName,
-    TimeOfDay,
     Address,
     Weaken,
     Predicate,
@@ -214,7 +213,6 @@ fn fixed_result(name: &str) -> Option<Ty> {
     Some(match name {
         "Scalar" => Unknown,
         "DirectoryEntries" => kataron_types::contexts(Str.nullable(), Str.array()),
-        "TimeOfDay" => kataron_types::contexts(Num, Tuple(vec![Int, Int])),
         "StringList" => kataron_types::contexts(Int, Str.array()),
         "Strings" => kataron_types::contexts(Str, Str.array()),
         "Str" => Str,

@@ -2,7 +2,31 @@
 use super::*;
 use crate::types::Ty;
 
+// A partial annotation may already bind some type variables. Fill only
+// unannotated inputs and avoid capturing the user's names.
+pub(crate) fn generalize_inputs(sig: &mut Sig, inferred: Sig) {
+    for (slot, ty) in sig.args.iter_mut().zip(inferred.args) {
+        if *slot == Unknown
+            && let Var(mut name) = ty
+        {
+            while sig.vars.contains(&name) {
+                name.push('_');
+            }
+            sig.vars.push(name.clone());
+            *slot = Var(name);
+        }
+    }
+}
+
 pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
+    projection(n, ps, |_| false)
+}
+
+pub(crate) fn projection<'s>(
+    n: Expr<'s>,
+    ps: &[Expr<'s>],
+    attaches: impl std::ops::Fn(Expr<'s>) -> bool,
+) -> Sig {
     let signature = n.child("signature").is_some();
     let (vars, setup) = if signature {
         (ps.iter().filter_map(|p| p.first()).collect(), 0)
@@ -36,7 +60,7 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
     let mut used = std::collections::BTreeSet::new();
     while let Some(site) = pending.pop() {
         match site.kind() {
-            _ if site.get("function") == "bless" => {
+            _ if attaches(site) => {
                 let Some(args) = site.field("arguments") else {
                     return sig;
                 };
@@ -114,7 +138,10 @@ pub(crate) fn receiver(sub: Expr<'_>) -> Option<Expr<'_>> {
 
 // The only consumed argument must be the class, with the remainder
 // copied verbatim into fresh storage. No intervening call can change @_.
-pub(crate) fn named_constructor(n: Expr<'_>) -> Option<ResultSource> {
+pub(crate) fn named_constructor<'s>(
+    n: Expr<'s>,
+    attaches: impl std::ops::Fn(Expr<'s>) -> bool,
+) -> Option<ResultSource> {
     if n.child("signature").is_some() {
         return None;
     }
@@ -127,7 +154,7 @@ pub(crate) fn named_constructor(n: Expr<'_>) -> Option<ResultSource> {
     if call.kind() == "return_expression" {
         call = call.first()?
     }
-    if call.get("function") != "bless" {
+    if !attaches(call) {
         return None;
     }
     let args = call.field("arguments")?.list();

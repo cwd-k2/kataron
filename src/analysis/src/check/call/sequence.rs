@@ -5,6 +5,7 @@ use super::*;
 #[derive(Default)]
 pub(super) struct Edit {
     pub current: Option<Ty>,
+    pub destination: Option<flow::Destination>,
     pub replacement: Option<Ty>,
     gap: Option<usize>,
 }
@@ -64,31 +65,5 @@ impl Edit {
             }
             (old, new, _) => elements(old).join(elements(new)).array(),
         });
-    }
-}
-
-impl Check<'_> {
-    pub(super) fn publish_array(&mut self, source: Expr<'_>, retained: Ty) {
-        let key = self.program.binding(aggregate_base(source));
-        self.forget(&key);
-        if let Some(slot) = self.env.get(&key) {
-            let origins = slot.origins.clone();
-            self.body.flow.writes.extend(&origins);
-            for (binding, slot) in &mut self.env {
-                if !slot.origins.is_disjoint(&origins) {
-                    slot.relation = Relation::None;
-                    slot.shape = None;
-                    slot.numeric = false;
-                    slot.current = if binding == &key {
-                        retained.clone()
-                    } else {
-                        match &retained {
-                            Tuple(ts) => ts.iter().cloned().fold(Never, Ty::join).array(),
-                            other => other.clone(),
-                        }
-                    }
-                }
-            }
-        }
     }
 }

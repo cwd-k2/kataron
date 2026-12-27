@@ -309,7 +309,7 @@ impl Parser<'_> {
                 }
                 self.need(">")?;
                 Apply(key, args)
-            } else if matches!(name.as_str(), "ValidationError" | "IO::Handle") {
+            } else if crate::prelude::NOMINALS.contains(name.as_str()) {
                 Named(name)
             } else if let Some(t) = primitive(&name) {
                 t

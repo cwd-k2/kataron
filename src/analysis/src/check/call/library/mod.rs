@@ -1,7 +1,6 @@
 //! Value-dependent contracts for external APIs. Package and import policy
 //! lives in the call catalog. Never execute the target to infer a type.
 mod json;
-mod options;
 use super::*;
 
 use kataron_models::catalog::{Model, Operation};
@@ -80,21 +79,6 @@ impl Check<'_> {
                     );
                     Unknown
                 })
-            }
-            Operation::Options => {
-                let writes = match options::writes(args) {
-                    Ok(writes) => writes,
-                    Err(reason) => return self.unresolved(site, args, reason.into()),
-                };
-                for (var, ty) in writes {
-                    self.mutate_slot(
-                        var,
-                        self.program.binding(var),
-                        Mutation::Possible(ty),
-                        "option destination",
-                    );
-                }
-                Bool
             }
         }
     }

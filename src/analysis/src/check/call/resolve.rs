@@ -129,6 +129,40 @@ impl<'a> Check<'a> {
                 .is_some_and(|n| n > 0)
     }
 
+    // Early questions about context and parameter projection use the same
+    // shadowing rules as a normal call. Only resolved calls publish facts.
+    fn strong_operator(&self, site: Expr<'_>, name: &str) -> bool {
+        site.kind() == "func1op_call_expression"
+            && !self.imports.contains_key(name)
+            && !crate::stdlib::lookup(name).is_some_and(|b| b.plan.weak)
+    }
+
+    pub(in crate::check) fn standard_candidate(
+        &self,
+        site: Expr<'_>,
+    ) -> Option<&'static crate::stdlib::Builtin> {
+        let site = crate::ir::ungroup(site);
+        let name = match site.kind() {
+            "function" | "bareword" => site.text(),
+            "function_call_expression"
+            | "ambiguous_function_call_expression"
+            | "func0op_call_expression"
+            | "func1op_call_expression" => site.get("function"),
+            _ => return None,
+        };
+        let spec = crate::stdlib::candidate(name)?;
+        if name.starts_with("CORE::")
+            || self.strong_operator(site, name)
+            || (!self.imports.contains_key(name)
+                && self.lookup(name).is_none()
+                && self.constant(name).is_none())
+        {
+            Some(spec)
+        } else {
+            None
+        }
+    }
+
     pub(super) fn resolve_function(
         &mut self,
         call: Call<'_, '_>,
@@ -143,9 +177,7 @@ impl<'a> Check<'a> {
         let key = self.call_key(name);
         // A same-package method does not override a Perl unary operator.
         // Explicit imports can override builtins, CORE:: always selects Perl.
-        let weak = crate::stdlib::lookup(name).is_some_and(|b| b.plan.weak);
-        let builtin =
-            n.kind() == "func1op_call_expression" && !self.imports.contains_key(name) && !weak;
+        let builtin = self.strong_operator(n, name);
         let local = if builtin || n.get("function").starts_with("CORE::") {
             None
         } else {

@@ -46,18 +46,47 @@ struct Parser<'a> {
 pub fn value(s: &str, names: &Names) -> Parse<Ty> {
     contract::value(s, names, &[])
 }
+const ATOMS: &[(&str, Ty)] = &[
+    ("Int", Int),
+    ("Num", Num),
+    ("Str", Str),
+    ("Bool", Bool),
+    ("Undef", Undef),
+    ("Any", Any),
+    ("Void", Void),
+    ("Never", Never),
+];
 fn primitive(n: &str) -> Option<Ty> {
-    Some(match n {
-        "Int" => Int,
-        "Num" => Num,
-        "Bool" => Bool,
-        "Str" => Str,
-        "Undef" => Undef,
-        "Any" => Any,
-        "Void" => Void,
-        "Never" => Never,
-        _ => return None,
-    })
+    ATOMS
+        .iter()
+        .find(|(name, _)| *name == n)
+        .map(|(_, ty)| ty.clone())
+}
+
+/// Names available without a lexical declaration. Consumers choose where
+/// to present them, while the parser owns the accepted vocabulary.
+pub fn annotation_names() -> impl Iterator<Item = &'static str> {
+    ATOMS
+        .iter()
+        .map(|(name, _)| *name)
+        .chain([
+            "Tuple",
+            "TupleRef",
+            "Array",
+            "ArrayRef",
+            "Hash",
+            "HashRef",
+            "ScalarRef",
+            "Type",
+            "Effect",
+            "Pure",
+            "AnyEffect",
+            "Kind",
+            "Row",
+            "Prop",
+            "Context",
+        ])
+        .chain(crate::prelude::NOMINALS.iter().copied())
 }
 impl<'a> Parser<'a> {
     fn new(s: &'a str, names: &'a Names) -> Self {

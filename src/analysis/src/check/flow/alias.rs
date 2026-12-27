@@ -32,7 +32,9 @@ impl Check<'_> {
         if to.kind() == "scalar"
             && inst.op == Op::Select
             && let [_, yes, no] = inst.inputs.as_slice()
-            && (record_choice || matches!(slot.current, Record(_) | Open(..)))
+            && (record_choice
+                || optional_array
+                || matches!(slot.current, Record(_) | Open(..) | Array(_)))
         {
             let arm = |v| {
                 let v = crate::ir::value_site(v);
@@ -83,6 +85,15 @@ impl Check<'_> {
         });
         let referent = if replaced && let Some(bound) = self.out.storage.get(&slot.def.start) {
             Some(std::sync::Arc::new(bound.clone()))
+        } else if matches!(slot.current, Array(_) | TupleRef(_))
+            && matches!(
+                rhs.kind(),
+                "hash_element_expression" | "array_element_expression"
+            )
+        {
+            self.destination(rhs)
+                .and_then(|d| d.bound)
+                .map(std::sync::Arc::new)
         } else if matches!(slot.current, Record(_))
             && !slot.current.uncertain()
             && (self.body.values.record_results.contains(&rhs.id())
@@ -117,6 +128,7 @@ impl Check<'_> {
         }
         target.origins = ids;
         target.referent = referent;
+        self.link_arrays(to, rhs);
     }
     pub(in crate::check) fn bound(&self, n: Expr<'_>) -> Option<&Ty> {
         self.binding_bound(&self.program.binding(n))

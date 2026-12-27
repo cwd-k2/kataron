@@ -112,6 +112,20 @@ impl Check<'_> {
             declaration,
         })
     }
+    // A declaration used as an output argument starts uninitialized.
+    // Advertise its type only after the operation reaches the write.
+    fn infer_declaration(&mut self, dest: Expr<'_>, ty: &Ty) {
+        if let Some(symbol) = self
+            .out
+            .symbols
+            .iter_mut()
+            .rev()
+            .find(|s| s.declaration && s.span == dest.span())
+        {
+            symbol.ty = ty.clone();
+        }
+    }
+
     fn define(&mut self, n: Expr<'_>, declared: Option<Ty>, current: Ty) {
         self.body.flow.facts.invalidate(n.text());
         let def = n.span();

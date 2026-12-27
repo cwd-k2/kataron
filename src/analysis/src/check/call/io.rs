@@ -1,63 +1,87 @@
-//! Storage operations for streams and mutable buffers.
+//! Evaluate operands left to right. Publish destinations only after the
+//! final operand returns. Retain bindings for the successful branch.
 use super::*;
 
 impl Check<'_> {
-    pub(super) fn open_handle(&mut self, count: usize, handle: &str, args: &[Expr<'_>]) {
+    pub(super) fn open_handle(
+        &mut self,
+        site: Expr<'_>,
+        count: usize,
+        handle: &str,
+        args: &[Expr<'_>],
+    ) -> Option<()> {
+        let ty = Named(handle.into()).nullable();
+        let mut pending = vec![];
         for (i, &arg) in args.iter().enumerate() {
-            if i < count {
-                if arg.kind() == "variable_declaration"
-                    && let Some(var) = arg.field("variable").filter(|v| v.kind() == "scalar")
-                {
-                    let annotation = self.annotation(var);
-                    let ty = Named(handle.into()).nullable();
-                    if let Some(bound) = &annotation {
-                        self.check_arg(var, bound, &ty, "handle destination");
-                    }
-                    self.define(var, annotation, ty);
-                    continue;
+            if i >= count {
+                if self.list_value(arg) == Never {
+                    return None;
                 }
-                if matches!(
-                    arg.kind(),
-                    "hash_element_expression" | "array_element_expression"
-                ) {
-                    let target = self.element(arg, true);
-                    let ty = Named(handle.into()).nullable();
-                    if !matches!(target, Unknown | Undef | Never) {
-                        self.check_arg(arg, &target, &ty, "handle destination");
-                    }
-                    self.store_element(arg, &ty);
-                } else {
-                    self.list_value(arg);
-                    self.escaped(arg, false);
-                }
+                continue;
+            }
+            let dest = arg.field("variable").unwrap_or(arg);
+            let old = if matches!(
+                arg.kind(),
+                "hash_element_expression" | "array_element_expression"
+            ) {
+                self.element(arg, true)
             } else {
-                self.list_value(arg);
+                self.list_value(arg)
+            };
+            if old == Never {
+                return None;
+            }
+            pending.push((dest, old, arg.kind() == "variable_declaration"));
+        }
+        for (dest, old, declared) in pending {
+            match dest.kind() {
+                "scalar" => {
+                    let key = self.program.binding(dest);
+                    if declared {
+                        self.infer_declaration(dest, &ty);
+                    }
+                    self.mutate_slot(
+                        dest,
+                        key.clone(),
+                        Mutation::Replace(ty.clone()),
+                        "handle destination",
+                    );
+                    self.body
+                        .tests
+                        .initialized
+                        .entry(site.id())
+                        .or_default()
+                        .push(key);
+                }
+                "hash_element_expression" | "array_element_expression" => {
+                    if !matches!(old, Unknown | Undef) && self.contracted_container(dest) {
+                        self.check_arg(dest, &old, &ty, "handle destination");
+                    }
+                    self.store_element(dest, &ty);
+                }
+                _ => self.escaped(dest, false),
             }
         }
+        Some(())
     }
 
-    // The byte count can be zero at EOF or undefined on failure. Reading
-    // invalidates prior content facts even if the caller ignores the count.
-
-    pub(super) fn read_buffer(&mut self, dest: usize, params: &[Ty], args: &[Expr<'_>]) {
+    pub(super) fn read_buffer(
+        &mut self,
+        dest: usize,
+        params: &[Ty],
+        args: &[Expr<'_>],
+    ) -> Option<()> {
+        let mut pending = None;
         for (i, &arg) in args.iter().enumerate() {
             if i == 0 && arg.kind() == "bareword" {
                 continue;
             }
             let ty = self.scalar(arg);
+            if ty == Never {
+                return None;
+            }
             if i == dest {
-                let var = arg.field("variable").unwrap_or(arg);
-                if var.kind() == "scalar" {
-                    self.edit_string(var, self.program.binding(var));
-                } else if matches!(
-                    var.kind(),
-                    "hash_element_expression" | "array_element_expression"
-                ) {
-                    self.check_arg(var, &ty, &Str, "read destination");
-                    self.store_element(var, &ty.join(Str));
-                } else {
-                    self.escaped(var, false);
-                }
+                pending = Some((arg.field("variable").unwrap_or(arg), ty));
             } else if let Some(want) = params.get(i)
                 && !matches!(want, Unknown | Any)
                 && !self.numeric_text(arg)
@@ -66,5 +90,16 @@ impl Check<'_> {
                 self.expect(arg, want, &ty, "read size or offset");
             }
         }
+        if let Some((var, ty)) = pending {
+            match var.kind() {
+                "scalar" => self.edit_string(var, self.program.binding(var)),
+                "hash_element_expression" | "array_element_expression" => {
+                    self.check_arg(var, &ty, &Str, "read destination");
+                    self.store_element(var, &ty.join(Str));
+                }
+                _ => self.escaped(var, false),
+            }
+        }
+        Some(())
     }
 }

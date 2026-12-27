@@ -30,10 +30,6 @@ impl Check<'_> {
         if self.idx.contains_key(&qualify(&self.pkg, name)) {
             return None;
         }
-        if matches!(behavior, Behavior::TimeOfDay) && args.is_empty() {
-            self.observe(site, name, &Effects::label("IO"));
-            return Some(builtins::contexts(Num, Tuple(vec![Int, Int])));
-        }
         if !matches!(behavior, Behavior::Throw | Behavior::Warn)
             && (args.len() != 1 || lists::spread_node(args[0]))
         {
@@ -79,9 +75,11 @@ impl Check<'_> {
         let mut arg = Unknown;
         for a in args {
             arg = self.list_value(*a);
+            if arg == Never {
+                return Some(Never);
+            }
         }
         Some(match behavior {
-            Behavior::TimeOfDay => return None,
             Behavior::Throw => {
                 self.observe(site, name, &Effects::label("Exn"));
                 Never

@@ -5,6 +5,11 @@ use Kataron::Rules qw(add_fact add_rule);
 # A builtin head names one or more declarations. Its premises run in order.
 # Positions are one-based. The declaration supplies the initial result.
 BEGIN {
+    add_fact('public names', [qw(nominal IO::Handle DirHandle ValidationError)]);
+    # Literal specification / scalar reference pairs. The first type
+    # applies without a suffix. Following pairs override it by suffix.
+    add_rule('option destinations', [qw(library Getopt::Long::GetOptions)],
+        [qw(write_pairs =: _-|!?+ Int i Int o Int s Str f Num)]);
     add_rule('defined value', [qw(builtin defined)], [qw(probe defined)]);
     add_rule('present slot', [qw(builtin exists)], [qw(probe present)]);
     add_rule('reference kind', [qw(builtin ref)], [qw(reference_kind)]);
@@ -14,6 +19,7 @@ BEGIN {
     add_rule('core dump', [qw(builtin dump)], [qw(label)], [qw(core_only)], [qw(terminate)]);
     add_rule('shared value', [qw(builtin lock)], [qw(location)], [qw(weak)]);
     add_rule('text length', [qw(builtin length)], [qw(measure_text)], [qw(propagate_undef)]);
+    add_rule('force scalar context', [qw(builtin scalar)], [qw(single_value)]);
     add_rule('context test', [qw(builtin wantarray)], [qw(test_context)]);
     add_rule('decimal format', [qw(builtin sprintf)], [qw(numeric_literal 1 %d %u %f %i)]);
     add_rule('separator', [qw(builtin split)], [qw(text_at 2)], [qw(partition 1 2)],

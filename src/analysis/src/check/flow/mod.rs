@@ -2,6 +2,7 @@ mod alias;
 mod backedge;
 mod callback;
 mod caught;
+mod destination;
 mod guards;
 mod instances;
 mod iteration;
@@ -14,6 +15,7 @@ pub(super) mod records;
 mod reference;
 pub(super) mod relations;
 mod store;
+pub(super) use destination::Destination;
 mod topic;
 
 use super::*;
@@ -382,14 +384,10 @@ impl Check<'_> {
             return Unknown;
         };
         // Context selects the evaluation of both arms before either runs.
-        let context_test =
-            crate::stdlib::candidate(cond.text().strip_suffix("()").unwrap_or(cond.text()))
-                .is_some_and(|b| {
-                    b.plan.test_context
-                        && (cond.text().starts_with("CORE::")
-                            || (!self.imports.contains_key(b.name)
-                                && self.lookup(b.name).is_none()))
-                });
+        let context_test = self
+            .standard_candidate(cond)
+            .is_some_and(|b| b.plan.test_context)
+            && crate::ir::ungroup(cond).field("arguments").is_none();
         if branch.op == Op::Select && context_test && rest.len() == 1 {
             let prior = self.env.clone();
             // Early returns inside either arm are also context-specific.

@@ -64,6 +64,23 @@ impl Check<'_> {
         }
 
         let params = index::params(n);
+        // At index time imports and possible overrides are still unknown.
+        // Complete a fresh-reference projection once the lexical scope exists.
+        if infer_result
+            && f.sig.ret == Unknown
+            && (f.sig.args.contains(&Unknown) || f.sig.args.is_empty())
+        {
+            let inferred = index::infer::projection(n, &params, |site| {
+                self.standard_candidate(site)
+                    .is_some_and(|s| s.plan.eval == crate::stdlib::Evaluation::AttachClass)
+            });
+            if f.sig.args.is_empty() && !f.annotated && !inferred.vars.is_empty() {
+                f.sig.args = inferred.args;
+                f.sig.vars = inferred.vars;
+            } else {
+                index::infer::generalize_inputs(&mut f.sig, inferred);
+            }
+        }
         // Only an entire body forwarding untouched @_ preserves input
         // coordinates. Never append or recursively embed a second summary.
         let relay = if !f.annotated && n.child("signature").is_none() {
@@ -112,7 +129,11 @@ impl Check<'_> {
                 .take()
                 .filter(|p| !f.mutates.contains(&p.input))
                 .map(index::ResultSource::Path)
-                .or_else(|| index::infer::named_constructor(n));
+                .or_else(|| {
+                    index::infer::named_constructor(n, |site| {
+                        self.standard_input(site) == Some(crate::stdlib::Evaluation::AttachClass)
+                    })
+                });
         } else if infer_result
             && !f.annotated
             && !self.body.recursive

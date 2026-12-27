@@ -30,5 +30,15 @@ open my $fh, '<', __FILE__ or die $!;
 is echo_handle($fh), $fh, 'lexical handle at both boundaries';
 eval { echo_handle(+{}) };
 like $@, qr/argument .*expected/, 'a hash is not a handle';
+sub echo_dir($dh: DirHandle): DirHandle { $dh }
+opendir my $dh, '.' or die $!;
+my $position = telldir $dh;
+is echo_dir($dh), $dh, 'directory handle at both boundaries';
+is telldir($dh), $position, 'validation preserves the directory position';
+eval { echo_dir($fh) };
+like $@, qr/argument .*expected/, 'a stream is not a directory';
+closedir $dh;
+eval { echo_dir($dh) };
+like $@, qr/argument .*expected/, 'a closed directory is rejected';
 close $fh;
 done_testing;

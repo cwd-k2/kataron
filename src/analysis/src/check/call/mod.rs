@@ -158,6 +158,16 @@ impl Check<'_> {
         {
             return self.topic_callback(n, block, nodes, operation);
         }
+        // Qualified library declarations use the resolved key, including
+        // imported aliases. A workspace declaration or provider wins.
+        if kind == Kind::Function
+            && plan.is_open()
+            && !plan.retry
+            && plan.interface.is_none()
+            && let Some(spec) = plan.key.as_deref().and_then(crate::stdlib::module)
+        {
+            return self.standard_call(n, spec, nodes);
+        }
         if direct && plan.is_open() {
             if kind == Kind::Function
                 && plan.interface.is_none()

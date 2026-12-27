@@ -1,7 +1,6 @@
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Model {
-    Options,
     DecodeJson,
     EncodeJson,
     NewCodec,
@@ -31,7 +30,6 @@ pub enum Operation {
     Constructor { nullable: bool },
     Decode,
     PropagateUndef(Ty),
-    Options,
 }
 pub struct CallSpec {
     pub arity: (usize, usize),
@@ -66,12 +64,6 @@ impl Model {
         let path = Some(("filesystem path", "IO"));
         let component = |n| Some((Str.join(Num), n, "path component"));
         let (arity, effect, input, operation) = match self {
-            Options => (
-                (0, all),
-                Some(("option parsing", "IO")),
-                None,
-                Operation::Options,
-            ),
             DecodeJson => (
                 (1, 1),
                 codec,

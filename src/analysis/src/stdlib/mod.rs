@@ -1,5 +1,6 @@
 //! Lower the embedded .pt files once, with the same parser and type algebra
 //! as project interfaces. No Perl interpreter, filesystem or project scope.
+pub(crate) mod layout;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -96,12 +97,22 @@ pub(crate) struct Partition {
     pub exponents: Vec<&'static str>,
 }
 
+#[derive(Clone)]
+pub(crate) struct Pairs {
+    pub separators: &'static str,
+    pub punctuation: &'static str,
+    pub default: Ty,
+    pub suffixes: BTreeMap<&'static str, Ty>,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Plan {
     pub eval: Evaluation,
+    pub pairs: Option<Pairs>,
     pub steps: Vec<Step>,
     pub text: Option<usize>,
     pub test_context: bool,
+    pub single_value: bool,
     pub partition: Option<Partition>,
     pub numeric_literal: Option<(usize, Vec<&'static str>)>,
     pub key_sequence: bool,
@@ -122,18 +133,39 @@ pub(crate) struct Builtin {
     pub plan: Plan,
 }
 
-type Library = BTreeMap<&'static str, Builtin>;
+type Library = BTreeMap<String, Builtin>;
 static LIB: LazyLock<Library> = LazyLock::new(|| {
     let mut library = Library::new();
     for source in kataron_models::STANDARD_LIBRARY {
         load(source, &mut library).expect("invalid embedded Kataron interface");
     }
-    rules::lower(kataron_models::STANDARD_RULES, &mut library).expect("invalid standard rules");
+    for source in kataron_models::MODULE_INTERFACES {
+        let mut entries = Library::new();
+        let package = load(source, &mut entries).expect("invalid module interface");
+        for (name, spec) in entries {
+            let key = format!("{package}::{name}");
+            assert!(
+                library.insert(key.clone(), spec).is_none(),
+                "duplicate contract {key}"
+            );
+        }
+    }
+    rules::standard(&mut library).expect("invalid standard rules");
     library
 });
 
 pub(crate) fn lookup(name: &str) -> Option<&'static Builtin> {
+    if name.contains("::") {
+        return None;
+    }
     LIB.get(name)
+}
+
+pub(crate) fn module(key: &str) -> Option<&'static Builtin> {
+    if !key.contains("::") {
+        return None;
+    }
+    LIB.get(key)
 }
 
 pub(crate) fn candidate(name: &str) -> Option<&'static Builtin> {
@@ -164,7 +196,8 @@ pub(crate) fn array_write(name: &str, growth_only: bool) -> bool {
     }
 }
 
-fn load(source: &'static str, lib: &mut Library) -> Result<(), String> {
+fn load(source: &'static str, lib: &mut Library) -> Result<&'static str, String> {
+    let mut package = None;
     let doc = Document::new(source.into());
     let root = doc.root();
     let report = crate::workspace::validate_interface(&doc);
@@ -174,7 +207,9 @@ fn load(source: &'static str, lib: &mut Library) -> Result<(), String> {
     let names = Names::new();
     for item in root.children() {
         match item.kind() {
-            "package_statement" => continue,
+            "package_statement" => {
+                package = Some(&source[item.field("name").ok_or("missing package")?.span()])
+            }
             "subroutine_declaration_statement" => {
                 let name = &source[item.field("name").ok_or("missing name")?.span()];
                 let header = item
@@ -209,7 +244,7 @@ fn load(source: &'static str, lib: &mut Library) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    package.ok_or_else(|| "missing package".into())
 }
 
 fn insert(
@@ -229,6 +264,6 @@ fn insert(
     if lib.contains_key(name) {
         return Err(format!("duplicate builtin {name}"));
     }
-    lib.insert(name, entry);
+    lib.insert(name.into(), entry);
     Ok(())
 }

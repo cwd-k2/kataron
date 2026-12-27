@@ -5,6 +5,7 @@ mod editor;
 mod scanner;
 pub use captures::Capture;
 mod lexemes;
+pub mod literal_rules;
 mod recover;
 mod surface;
 mod version;

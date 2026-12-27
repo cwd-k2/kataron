@@ -10,7 +10,8 @@ Start with the consumer of a file. A new language feature belongs in its owning 
 | `src/` | The executable and [workspace libraries](architecture.md#build-boundaries). Shared C scanner sources live in `src/syntax/native/` |
 | `perl/` | MakeMaker distribution, Perl modules, XS source and its `t/` suite. It consumes the scanner from the same checkout |
 | `editors/<client>/` | Client source, dependency lockfile, packaging and editor-specific documentation |
-| `ext/stdlib/` | Embedded [Perl builtin contracts](../reference/perl-builtins.md) and literal Kataron rules |
+| `ext/syntax/` | Literal bootstrap policy embedded only by the syntax frontend |
+| `ext/stdlib/` | Embedded [Perl builtin contracts](../reference/perl-builtins.md), module interfaces and literal Kataron rules |
 | `ext/models/` | Bundled API and class conventions. The models library validates and embeds this JSON |
 | `ext/lib/` | Optional external Perl declarations. Follow the module path, for example `Mojo/URL.pt`. Implementation files stay with their upstream project |
 | `example/` | Runnable applications with their own input modules, contracts and project rules |

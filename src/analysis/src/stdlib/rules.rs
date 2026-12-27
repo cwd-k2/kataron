@@ -1,127 +1,90 @@
 //! Only embedded literal heads and premises are accepted. Reading a project
 //! can never execute Perl or extend the standard library's trusted operations.
 use super::*;
-use crate::syntax::Expr;
-use std::collections::BTreeSet;
+use crate::prelude::{CLAUSES, NOMINALS};
+use crate::syntax::literal_rules::{Clause, Words};
+
 mod plan;
 
-type Words = Vec<&'static str>;
-
-fn term(source: &'static str, node: Expr<'_>) -> Result<Words, String> {
-    let list = node
-        .first()
-        .filter(|v| {
-            v.kind() == "quoted_word_list"
-                && node.kind() == "anonymous_array_expression"
-                && node.children().len() == 1
-        })
-        .ok_or("expected [qw(...)]")?;
-    let content = list.first().ok_or("empty term")?;
-    let text = &source[content.span()];
-    if text.contains('\\') {
-        return Err("escaped rule terms are not supported".into());
-    }
-    Ok(text.split_whitespace().collect())
+#[cfg(test)]
+pub(super) fn lower(source: &'static str, lib: &mut Library) -> Result<(), String> {
+    link(&crate::syntax::literal_rules::collect(source)?, lib)
 }
 
-pub(super) fn lower(source: &'static str, lib: &mut Library) -> Result<(), String> {
-    let doc = Document::new(source.into());
-    let mut errors = vec![];
-    doc.root().report_errors(|_, e| errors.push(e.to_owned()));
-    if !errors.is_empty() {
-        return Err(errors.join(", "));
-    }
-    let mut seen = BTreeSet::new();
+pub(super) fn standard(lib: &mut Library) -> Result<(), String> {
+    link(&CLAUSES, lib)
+}
+
+fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
     let mut tables = BTreeMap::<&str, Alphabet>::new();
     let mut rules = BTreeMap::new();
-    // Collect before linking, so declarations and rules can appear in any order.
-    for stmt in doc.root().children() {
-        match stmt.kind() {
-            "package_statement" | "use_version_statement" | "use_statement" => continue,
-            "expression_statement" if stmt.text() == "1" => continue,
-            "phaser_statement" if stmt.text().starts_with("BEGIN") => {}
-            _ => return Err(format!("unexpected rule statement {}", stmt.text())),
-        }
-        for item in stmt.child("block").ok_or("missing BEGIN block")?.children() {
-            let call = item
-                .first()
-                .filter(|v| v.kind() == "function_call_expression")
-                .ok_or("expected literal rule")?;
-            let args = call.field("arguments").ok_or("missing rule")?.list();
-            let [id, head, body @ ..] = args.as_slice() else {
-                return Err("missing head".into());
-            };
-            if id.kind() != "string_literal" || !seen.insert(id.text()) {
-                return Err(format!("invalid or duplicate rule {}", id.text()));
+    for Clause { head, body } in clauses {
+        match (head.as_slice(), body.as_slice()) {
+            (["nominal", _, ..], []) => {}
+            (["declare", row, ty, targets @ ..], []) if !targets.is_empty() => {
+                let sig = Sig {
+                    implicit_args: false,
+                    requires: vec![],
+                    vars: vec![],
+                    args: vec![Ty::Any],
+                    ret: signature::value(ty, &Names::new())?.nullable(),
+                    effects: Some(effect(row)?),
+                };
+                for name in targets {
+                    insert(lib, name, sig.clone(), 0, Some(1))?;
+                }
             }
-            let head = term(source, *head)?;
-            match (call.get("function"), head.as_slice(), body) {
-                ("add_fact", ["declare", row, ty, targets @ ..], []) if !targets.is_empty() => {
-                    let sig = Sig {
-                        implicit_args: false,
-                        requires: vec![],
-                        vars: vec![],
-                        args: vec![Ty::Any],
-                        ret: signature::value(ty, &Names::new())?.nullable(),
-                        effects: Some(effect(row)?),
-                    };
-                    for name in targets {
-                        insert(lib, name, sig.clone(), 0, Some(1))?;
+            (["field", table, codes, ty, mode, width, flags @ ..], []) => {
+                let width = positive(width)?;
+                let unit = match *mode {
+                    "repeat" => Unit::Repeat(width),
+                    "take" => Unit::Take(width),
+                    _ => return Err(format!("invalid unit {mode}")),
+                };
+                let endian = match flags {
+                    [] => false,
+                    ["endian"] => true,
+                    _ => return Err("invalid field modifier".into()),
+                };
+                let alphabet = tables.entry(*table).or_default();
+                let ty = signature::value(ty, &Names::new())?;
+                for code in codes.chars() {
+                    if !code.is_ascii_alphabetic()
+                        || alphabet
+                            .insert(
+                                code,
+                                Field {
+                                    ty: ty.clone(),
+                                    unit,
+                                    endian,
+                                },
+                            )
+                            .is_some()
+                    {
+                        return Err(format!("invalid or duplicate code {table}.{code}"));
                     }
                 }
-                ("add_fact", ["field", table, codes, ty, mode, width, flags @ ..], []) => {
-                    let width = positive(width)?;
-                    let unit = match *mode {
-                        "repeat" => Unit::Repeat(width),
-                        "take" => Unit::Take(width),
-                        _ => return Err(format!("invalid unit {mode}")),
-                    };
-                    let endian = match flags {
-                        [] => false,
-                        ["endian"] => true,
-                        _ => return Err("invalid field modifier".into()),
-                    };
-                    let alphabet = tables.entry(*table).or_default();
-                    let ty = signature::value(ty, &Names::new())?;
-                    for code in codes.chars() {
-                        if !code.is_ascii_alphabetic()
-                            || alphabet
-                                .insert(
-                                    code,
-                                    Field {
-                                        ty: ty.clone(),
-                                        unit,
-                                        endian,
-                                    },
-                                )
-                                .is_some()
-                        {
-                            return Err(format!("invalid or duplicate code {table}.{code}"));
-                        }
-                    }
-                }
-                ("add_rule", ["builtin", targets @ ..], _)
-                    if !targets.is_empty() && !body.is_empty() =>
-                {
-                    let program = body
-                        .iter()
-                        .map(|&v| term(source, v))
-                        .collect::<Result<Vec<_>, _>>()?;
-                    for &name in targets {
-                        if rules.insert(name, program.clone()).is_some() {
-                            return Err(format!("multiple plans for {name}"));
-                        }
-                    }
-                }
-                _ => return Err(format!("invalid rule {}", id.text())),
             }
+            ([kind @ ("builtin" | "library"), targets @ ..], _)
+                if !targets.is_empty() && !body.is_empty() =>
+            {
+                for &name in targets {
+                    if name.contains("::") != (*kind == "library") {
+                        return Err(format!("invalid {kind} name {name}"));
+                    }
+                    if rules.insert(name, body.as_slice()).is_some() {
+                        return Err(format!("multiple plans for {name}"));
+                    }
+                }
+            }
+            _ => return Err(format!("invalid rule {head:?}")),
         }
     }
     for (name, program) in rules {
         let spec = lib
             .get_mut(name)
             .ok_or_else(|| format!("unknown builtin {name}"))?;
-        plan::compile(spec, &program, &tables).map_err(|e| format!("{name}: {e}"))?;
+        plan::compile(spec, program, &tables).map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
 }

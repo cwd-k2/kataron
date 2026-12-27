@@ -69,7 +69,8 @@ fn composition_is_independent_of_the_declared_name() {
 fn all_declared_calls_resolve_with_and_without_core_qualification() {
     let mut source = String::from("use v5.40;\n");
     let mut pairs = vec![];
-    for (&name, b) in LIB.iter() {
+    for (key, b) in LIB.iter().filter(|(k, _)| !k.contains("::")) {
+        let name = key.as_str();
         if let Some(letter) = name.strip_prefix('-') {
             source.push_str(&format!("sub file_{letter} {{ {name} 'path' }}\n"));
             continue;
@@ -127,10 +128,25 @@ fn all_declared_calls_resolve_with_and_without_core_qualification() {
             "{id}"
         );
     }
-    for (&name, b) in LIB.iter().filter(|(name, _)| name.starts_with('-')) {
+    for (name, b) in LIB.iter().filter(|(name, _)| name.starts_with('-')) {
         assert_eq!(
             types[&format!("file_{}", &name[1..])],
             format!("[IO]() -> {}", b.sig.ret)
         );
     }
+}
+
+#[test]
+fn link_requires_evidence_for_each_operand_role() {
+    let mut lib = Library::new();
+    load("package Sample; sub edit[State]($array: Any, $offset: Any = undef, $length: Any = undef, @items: Any): Context<Any, Array<Any>>; sub options[IO](@pairs: Any): Bool;", &mut lib).unwrap();
+    for bad in [
+        "BEGIN { add_rule('wrong roles', [qw(builtin edit)], [qw(array 1)], [qw(number 2)], [qw(number 3)], [qw(rest 4)], [qw(cut 1 1)], [qw(fill)], [qw(store)], [qw(context last)]); }",
+        "BEGIN { add_rule('unknown resource', [qw(builtin edit)], [qw(open_handle 1 Missing)]); }",
+        "BEGIN { add_rule('missing type', [qw(builtin options)], [qw(write_pairs = - Int i)]); }",
+        "BEGIN { add_rule('duplicate suffix', [qw(builtin options)], [qw(write_pairs = - Int i Int i Num)]); }",
+    ] {
+        assert!(rules::lower(bad, &mut lib.clone()).is_err(), "{bad}");
+    }
+    rules::lower("BEGIN { add_rule('valid', [qw(builtin edit)], [qw(array 1)], [qw(number 2)], [qw(number 3)], [qw(rest 4)], [qw(cut 2 3)], [qw(fill)], [qw(store)], [qw(context last)]); }",&mut lib).unwrap();
 }

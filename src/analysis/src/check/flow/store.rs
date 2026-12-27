@@ -23,24 +23,60 @@ pub(super) fn targets<'a>(
     writes: &mut BTreeSet<usize>,
     writer: Binding,
 ) -> Option<impl Iterator<Item = (&'a mut Slot, Strength)> + use<'a>> {
-    let source = env.get(&writer)?;
-    let ids = source.origins.clone();
-    let identity = source.identity;
-    writes.extend(&ids);
-    Some(env.iter_mut().filter_map(move |(key, slot)| {
-        if *key == writer {
-            return Some((slot, Strength::Definite));
+    let source = Writer::capture(env, writer)?;
+    Some(source.targets(env, writes))
+}
+
+// Preserve the identity selected before evaluating later operands. A
+// reassigned scalar may no longer be one of the original destinations.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Writer {
+    pub key: Binding,
+    origins: BTreeSet<usize>,
+    identity: Option<usize>,
+}
+
+impl Writer {
+    pub fn capture(env: &Env, key: Binding) -> Option<Self> {
+        let slot = env.get(&key)?;
+        Some(Self {
+            key,
+            origins: slot.origins.clone(),
+            identity: slot.identity,
+        })
+    }
+
+    pub fn overlaps(&self, other: &Self) -> bool {
+        !self.origins.is_disjoint(&other.origins)
+    }
+
+    pub fn strength(&self, key: &Binding, slot: &Slot) -> Option<Strength> {
+        if *key == self.key && slot.identity == self.identity && slot.origins == self.origins {
+            return Some(Strength::Definite);
         }
-        if slot.origins.is_disjoint(&ids) {
+        if slot.origins.is_disjoint(&self.origins) {
             return None;
         }
-        let strength = if identity.is_some() && slot.identity == identity {
-            Strength::Definite
-        } else {
-            Strength::Possible
-        };
-        Some((slot, strength))
-    }))
+        Some(
+            if self.identity.is_some() && slot.identity == self.identity {
+                Strength::Definite
+            } else {
+                Strength::Possible
+            },
+        )
+    }
+
+    pub fn targets<'a>(
+        self,
+        env: &'a mut Env,
+        writes: &mut BTreeSet<usize>,
+    ) -> impl Iterator<Item = (&'a mut Slot, Strength)> + use<'a> {
+        writes.extend(&self.origins);
+        env.iter_mut().filter_map(move |(k, slot)| {
+            let strength = self.strength(k, slot)?;
+            Some((slot, strength))
+        })
+    }
 }
 
 impl<'a> Store<'a> {

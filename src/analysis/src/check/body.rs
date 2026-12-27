@@ -56,6 +56,7 @@ pub(super) struct Parameters {
 pub(super) struct ControlFlow {
     // Entry and all observed non-local exits for the current eval only.
     pub(super) caught: Option<Env>,
+    pub(super) array_links: Vec<(flow::Destination, flow::Destination)>,
     pub(super) exits: bool,
     pub(super) callback_stores: BTreeMap<usize, Ty>,
     pub(super) stores: BTreeSet<usize>,
@@ -79,6 +80,7 @@ pub(super) struct Predicates {
     pub(super) evaluated_right: BTreeMap<usize, flow::RightEdge>,
     // Successful list assignment removes end-of-iteration padding only.
     pub(super) each_value_defined: BTreeMap<usize, bool>,
+    pub(super) initialized: BTreeMap<usize, Vec<Binding>>,
     pub(super) success_lists: BTreeMap<usize, Ty>,
     pub(super) cache_tests: BTreeMap<usize, &'static str>,
     pub(super) byte_bounds: BTreeMap<usize, usize>,
@@ -141,6 +143,7 @@ impl Body {
             routine: self.routine.clone(),
             params: self.params.shared_block(),
             flow: ControlFlow {
+                array_links: self.flow.array_links.clone(),
                 callback_stores: self.flow.callback_stores.clone(),
                 stores: self.flow.stores.clone(),
                 facts: self.flow.facts.clone(),

@@ -1,0 +1,2 @@
+package Time::HiRes;
+sub gettimeofday[IO](): Context<Num, Tuple<Int, Int>>;

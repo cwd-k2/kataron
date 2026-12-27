@@ -88,14 +88,9 @@ impl Check<'_> {
         {
             slot.current = slot.current.defined();
         }
-        if truth
-            && let Some(Evaluation::Open(count, _)) = self.standard_input(cond)
-            && let Some(args) = cond.field("arguments")
-        {
-            for operand in args.list().into_iter().take(count) {
-                if let Some(var) = operand.field("variable")
-                    && let Some(slot) = self.env.get_mut(&self.program.binding(var))
-                {
+        if truth && let Some(destinations) = self.body.tests.initialized.get(&cond.id()) {
+            for key in destinations {
+                if let Some(slot) = self.env.get_mut(key) {
                     slot.current = slot.current.defined();
                 }
             }

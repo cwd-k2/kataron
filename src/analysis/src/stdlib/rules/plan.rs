@@ -3,6 +3,7 @@
 use super::*;
 use Evaluation as E;
 use Step::*;
+use std::collections::BTreeSet;
 
 fn input(words: &[&'static str], min: usize) -> Result<Option<E>, String> {
     Ok(Some(match words {
@@ -28,7 +29,9 @@ fn input(words: &[&'static str], min: usize) -> Result<Option<E>, String> {
         ["container"] => E::Container,
         ["delete_slot"] => E::Delete,
         ["attach_class"] => E::AttachClass,
-        ["open_handle", n, handle] if positive(n)? <= min => E::Open(positive(n)?, handle),
+        ["open_handle", n, handle] if positive(n)? <= min && NOMINALS.contains(handle) => {
+            E::Open(positive(n)?, handle)
+        }
         ["write_buffer", n] if positive(n)? <= min => E::Buffer(positive(n)? - 1),
         _ => return Ok(None),
     }))
@@ -73,6 +76,7 @@ pub(super) fn compile(
         _ => Shape::Value,
     };
     let mut next = 1;
+    let mut numbers = BTreeSet::new();
     let fields = match &spec.sig.ret {
         Ty::Context(_, list) => match &**list {
             Ty::Tuple(ts) => Some(ts.len()),
@@ -97,6 +101,10 @@ pub(super) fn compile(
                 p.weak = true;
                 continue;
             }
+            ["single_value"] if spec.max == Some(1) => {
+                p.single_value = true;
+                continue;
+            }
             ["core_only"] => {
                 p.core_only = true;
                 continue;
@@ -115,6 +123,30 @@ pub(super) fn compile(
             }
             ["maybe_code"] => {
                 spec.sig.ret = Ty::open_code().nullable();
+                continue;
+            }
+            ["write_pairs", separators, punctuation, default, rest @ ..]
+                if p.eval == E::Arguments && spec.max.is_none() && spec.min == 0 =>
+            {
+                let (pairs, tail) = rest.as_chunks::<2>();
+                if !tail.is_empty() {
+                    return Err("missing suffix type".into());
+                }
+                let mut suffixes = BTreeMap::new();
+                for &[key, ty] in pairs {
+                    if suffixes
+                        .insert(key, signature::value(ty, &Names::new())?)
+                        .is_some()
+                    {
+                        return Err(format!("duplicate suffix {key}"));
+                    }
+                }
+                p.pairs = Some(Pairs {
+                    separators,
+                    punctuation,
+                    default: signature::value(default, &Names::new())?,
+                    suffixes,
+                });
                 continue;
             }
             ["test_context"] if spec.max == Some(0) => {
@@ -177,15 +209,23 @@ pub(super) fn compile(
             ["on_success", "defined_fields"] if fields.is_some() => SuccessFields,
             ["on_hit", "success"] if cached && seen.contains(&"on_success") => SuccessOnHit,
             ["number", i] if shape == Shape::Array && pos(i)? == next => {
+                numbers.insert(next);
                 next += 1;
                 Number(next - 1)
             }
-            ["rest", i] if shape == Shape::Array && pos(i)? == next && spec.max.is_none() => {
+            ["rest", i]
+                if shape == Shape::Array
+                    && pos(i)? == next
+                    && next + 1 == spec.sig.args.len()
+                    && spec.max.is_none() =>
+            {
                 shape = Shape::Replacement;
                 Rest(next)
             }
             ["cut", start, len]
-                if shape == Shape::Replacement && pos(start)? < next && pos(len)? < next =>
+                if shape == Shape::Replacement
+                    && numbers.contains(&pos(start)?)
+                    && numbers.contains(&pos(len)?) =>
             {
                 shape = Shape::Cut;
                 Cut(pos(start)?, pos(len)?)

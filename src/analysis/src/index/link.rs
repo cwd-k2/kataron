@@ -97,18 +97,7 @@ pub(crate) fn link<'a>(
                 // A partial contract leaves the other slots open to inference.
                 // Only generalize projections when the result is also implicit.
                 if sig.ret == Unknown && sig.args.contains(&Unknown) {
-                    for (slot, inferred) in sig.args.iter_mut().zip(infer::signature(n, &ps).args) {
-                        if *slot == Unknown
-                            && let Var(var) = inferred
-                        {
-                            let mut fresh = var;
-                            while sig.vars.contains(&fresh) {
-                                fresh.push('_');
-                            }
-                            sig.vars.push(fresh.clone());
-                            *slot = Var(fresh)
-                        }
-                    }
+                    infer::generalize_inputs(&mut sig, infer::signature(n, &ps));
                 }
                 if n.field("body").is_none() && n.child("signature").is_none() {
                     minimum = sig.args.len();

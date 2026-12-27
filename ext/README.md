@@ -4,6 +4,10 @@
 
 [stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures in `.pt` files. `Rules.pm` binds ordered operations to these declarations with `add_rule` and supplies field tables with `add_fact`. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
 
+[Time/HiRes.pt](stdlib/Time/HiRes.pt) and [Getopt/Long.pt](stdlib/Getopt/Long.pt) describe qualified module APIs. They participate only after name resolution. A `library` head can attach an operation to that qualified name. A `nominal` fact publishes resource names for annotations and completion.
+
+[Syntax.pm](syntax/Kataron/Perl/Syntax.pm) supplies literal parser policy before semantic analysis. Only the syntax crate embeds these facts. The parser can recover operand boundaries but cannot decide which contract a call selects.
+
 ## Optional declarations
 
 `lib/` mirrors Perl package paths. The [profile manifest](profiles.json) groups the 24 optional interfaces by release. Perl still loads the original installed modules. Check ordinary clients from the repository root.

@@ -1,15 +1,28 @@
 //! Array append/prepend validate storage and preserve list context.
 use super::*;
 impl Check<'_> {
-    pub(super) fn append(&mut self, n: Expr<'_>, name: &str, front: bool, nodes: &[Expr<'_>]) {
+    pub(super) fn append(
+        &mut self,
+        n: Expr<'_>,
+        name: &str,
+        front: bool,
+        nodes: &[Expr<'_>],
+    ) -> Option<()> {
         let base = aggregate_base(nodes[0]);
         let (target, flexible) = self.array_target(nodes[0]);
-        self.resize_array(&self.program.binding(base));
+        if target == Never {
+            return None;
+        }
+        let dest = self.destination(base);
         let mut added = vec![];
         let mut guaranteed = 0;
         for x in &nodes[1..] {
             if x.kind() == "conditional_expression" && matches!(target, Array(_)) {
-                let elem = self.elements(Some(*x));
+                let evaluated = self.sequence(x.list());
+                if evaluated == Never {
+                    return None;
+                }
+                let elem = super::sequence::elements(evaluated);
                 if let Array(expected) = &target
                     && !flexible
                 {
@@ -24,6 +37,9 @@ impl Check<'_> {
             } else {
                 self.list_value(*x)
             };
+            if t == Never {
+                return None;
+            }
             guaranteed += if let Tuple(values) = &t {
                 values.len()
             } else {
@@ -43,28 +59,39 @@ impl Check<'_> {
             }
             added.extend(items);
         }
-        if flexible
-            && matches!(
-                base.kind(),
-                "hash_element_expression" | "array_element_expression"
-            )
-        {
-            let ty = added.into_iter().fold(
-                match target {
-                    Array(t) => *t,
-                    TupleRef(ts) => ts.into_iter().fold(Never, Ty::join),
-                    _ => Never,
-                },
-                Ty::join,
-            );
-            self.store_element(base, &ty.array());
-            return;
-        }
-        if flexible && matches!(target, Array(_)) {
-            for item in &added {
-                self.write_binding(self.program.binding(base), Store::Element(None, item));
+        let Some(dest) = dest else {
+            self.escaped(base, false);
+            return Some(());
+        };
+        let current = dest.current(&self.env).unwrap_or(target);
+        let updated = match current {
+            TupleRef(_) => {
+                self.out
+                    .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
+                return Some(());
             }
-        }
+            Tuple(mut old) => {
+                if dest.bound.is_some() {
+                    self.out
+                        .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
+                    return Some(());
+                }
+                if front {
+                    added.extend(old);
+                    Tuple(added)
+                } else {
+                    old.extend(added);
+                    Tuple(old)
+                }
+            }
+            Array(t) => added.into_iter().fold(*t, Ty::join).array(),
+            _ if flexible && !dest.direct() => added.into_iter().fold(Never, Ty::join).array(),
+            _ => {
+                self.resize_array(&self.program.binding(base));
+                return Some(());
+            }
+        };
+        self.commit_array(dest, updated);
         // Argument evaluation can invalidate the old bounds. Only the
         // newly inserted slots are guaranteed even in that case. Avoid
         // rebinding through a scalar reference changed by an argument.
@@ -75,25 +102,6 @@ impl Check<'_> {
         {
             slot.require_length(guaranteed);
         }
-        if matches!(target, TupleRef(_)) {
-            self.out
-                .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
-        }
-        if let Tuple(mut old) = target
-            && let Some(slot) = self.env.get_mut(&self.program.binding(nodes[0]))
-        {
-            if self.out.storage.contains_key(&slot.def.start) {
-                self.out
-                    .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
-            } else {
-                if !front {
-                    old.extend(added)
-                } else {
-                    added.extend(old);
-                    old = added
-                }
-                slot.current = Tuple(old);
-            }
-        }
+        Some(())
     }
 }

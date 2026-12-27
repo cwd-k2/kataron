@@ -19,6 +19,14 @@ sub _named ($value, $name) {
     # Lexical open returns an unblessed glob with an IO slot. Its type
     # does not imply that the handle is still open or a read will succeed.
     return defined *{$value}{IO} if $name eq 'IO::Handle' && ref($value) eq 'GLOB';
+    # A directory and a stream can both be unblessed GLOBs with IO slots.
+    # Query the directory position without reading or rewinding it.
+    if ($name eq 'DirHandle') {
+        return 0 unless ref($value) eq 'GLOB' && defined *{$value}{IO};
+        local $!;
+        no warnings 'io';
+        return defined telldir($value);
+    }
     my $class = blessed($value) // return 0;
     return $class eq $name || "main::$class" eq $name || UNIVERSAL::isa($value, $name);
 }

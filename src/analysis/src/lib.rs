@@ -4,6 +4,7 @@ mod extension;
 mod index;
 pub mod ir;
 mod obligation;
+mod prelude;
 pub mod rules;
 pub mod signature;
 mod stdlib;

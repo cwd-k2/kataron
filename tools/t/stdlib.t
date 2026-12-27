@@ -28,10 +28,11 @@ SKIP: {
         'classify every perlfunc entry outside the named contracts';
     is_deeply [sort grep { !exists $index{$_} } keys %declared], [],
         'all declared names are documented by Perl';
-    my $json = capture($^X, '-Iperl/lib', '-Iext/stdlib', '-MKataron::Perl::Rules',
+    my $json = capture($^X, '-Iperl/lib', '-Iext/stdlib', '-Iext/syntax',
+        '-MKataron::Perl::Rules', '-MKataron::Perl::Syntax',
         '-e', 'print Kataron::Rules::rules_json()');
     my $rules = decode_json($json)->{rules};
-    my $source = read_file("$root/Rules.pm");
+    my $source = read_file("$root/Rules.pm") . read_file("ext/syntax/Kataron/Perl/Syntax.pm");
     my @expected;
     while ($source =~ /add_(?:fact|rule)\('([^']+)',([^;]+)\);/g) {
         my ($name, $terms) = ($1, $2);

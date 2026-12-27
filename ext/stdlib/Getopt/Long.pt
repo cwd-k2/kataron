@@ -1,0 +1,2 @@
+package Getopt::Long;
+sub GetOptions[IO](@specifications: Any): Bool;

@@ -15,9 +15,13 @@ impl Check<'_> {
             } else {
                 self.scalar(base)
             };
+            if ty == Never {
+                return (Never, Never);
+            }
             return (Str, self.hash_values(item, ty));
         }
         match self.list_value(item) {
+            Never => (Never, Never),
             ty @ (Hash(_) | Record(_)) => (Str, self.hash_values(item, ty)),
             Tuple(xs) => (Int, xs.into_iter().fold(Never, Ty::join)),
             Array(t) => (Int, *t),
@@ -50,13 +54,20 @@ impl Check<'_> {
         }
     }
 
-    pub(super) fn edit_text(&mut self, n: Expr<'_>, args: &[Expr<'_>]) {
+    pub(super) fn edit_text(&mut self, n: Expr<'_>, args: &[Expr<'_>]) -> Option<()> {
         if args.is_empty() {
             self.edit_string(n, Binding::Named("$_".into()));
         }
-        for arg in args {
-            let before = self.scalar(*arg);
-            let target = arg.field("left").unwrap_or(*arg);
+        let mut pending = Vec::new();
+        for &arg in args {
+            let before = self.scalar(arg);
+            if before == Never {
+                return None;
+            }
+            pending.push((arg, before));
+        }
+        for (arg, before) in pending {
+            let target = arg.field("left").unwrap_or(arg);
             let target = target.field("variable").unwrap_or(target);
             let key = self.program.binding(target);
             if target.kind() == "array" {
@@ -82,6 +93,7 @@ impl Check<'_> {
                 );
             }
         }
+        Some(())
     }
     pub(super) fn attach_class(&mut self, n: Expr<'_>, args: &[Expr<'_>]) -> Ty {
         let target = if args[0].kind() == "autoquoted_bareword" && args[0].text().starts_with(r"\%")
@@ -92,8 +104,12 @@ impl Check<'_> {
         } else {
             self.scalar(args[0])
         };
-        if let Some(class) = args.get(1) {
-            self.scalar(*class);
+        if target == Never
+            || args
+                .get(1)
+                .is_some_and(|&class| self.scalar(class) == Never)
+        {
+            return Never;
         }
         if matches!(target, Str | Num | Int | Bool | Undef) {
             self.out
@@ -118,7 +134,14 @@ impl Check<'_> {
     }
 
     pub(super) fn delete_slot(&mut self, nodes: &[Expr<'_>]) -> Ty {
-        let args: Vec<_> = nodes.iter().map(|&arg| (arg, self.expr(arg))).collect();
+        let mut args = Vec::new();
+        for &arg in nodes {
+            let value = self.expr(arg);
+            if value == Never {
+                return Never;
+            }
+            args.push((arg, value));
+        }
         if let Some(field) = nodes.first()
             && let Some(base) = field.first()
         {

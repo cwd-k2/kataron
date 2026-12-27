@@ -38,3 +38,21 @@ fn only_a_plus_on_a_hash_literal_is_transparent_to_shape_checks() {
         }
     }
 }
+
+#[test]
+fn qualified_hash_operands_preserve_argument_boundaries_and_source_offsets() {
+    for source in ["CORE::bless +{x=>42},'C';", "CORE::bless(+{x=>42},'C');"] {
+        let doc = Document::new(source.into());
+        let call = doc.root().first().unwrap().first().unwrap();
+        assert_eq!(call.get("function"), "CORE::bless");
+        let args = call.field("arguments").unwrap().list();
+        assert_eq!(args.len(), 2);
+        assert_eq!(
+            args[0].without_hashref_plus().kind(),
+            "anonymous_hash_expression"
+        );
+        assert_eq!(args[1].span().start, source.find("'C'").unwrap());
+        assert_eq!(args[1].text(), "'C'");
+        assert_eq!(doc.text.as_str(), source);
+    }
+}

@@ -18,8 +18,7 @@
     "Time::HiRes": {
       "time clock_gettime": "Num",
       "sleep usleep alarm": "Num",
-      "tv_interval": "Num/1",
-      "gettimeofday": "TimeOfDay"
+      "tv_interval": "Num/1"
     },
     "overload": {
       "StrVal": "Str/1",
@@ -351,7 +350,6 @@
   "behaviors": {
     "B::perlstring": "stringify",
     "utf8::is_utf8": "predicate",
-    "Time::HiRes::gettimeofday": "time_of_day",
     "Carp::croak": "throw",
     "Carp::confess": "throw",
     "Carp::carp": "warn",
@@ -373,7 +371,6 @@
     "JSON::PP::decode_json Locale::TextDomain::__x": "first"
   },
   "function_models": {
-    "Getopt::Long::GetOptions": "options",
     "JSON::PP::decode_json": "decode_json",
     "JSON::PP::encode_json": "encode_json",
     "File::Spec::Functions::catfile": "path_join",

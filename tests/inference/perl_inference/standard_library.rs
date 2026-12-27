@@ -251,3 +251,175 @@ fn array_edits_observe_side_effects_in_operand_order() {
         &[("$removed", "Str"), ("$next", "Int"), ("$empty", "Undef")],
     );
 }
+
+#[test]
+fn sequence_stores_check_the_selected_path_and_its_contract() {
+    for source in [
+        "sub f($r: ArrayRef<Int>) { splice @$r,0,1,'bad' }",
+        "sub f($r: +{ list: ArrayRef<Int> }) { splice @{$r->{list}},0,1,'bad' }",
+        "sub f($r: +{ list: ArrayRef<Int> }) { my $a=$r->{list}; splice @$a,0,1,'bad' }",
+        "my $r=+{list=>[1,2]}; splice @{$r->{list}},0,1,'bad'; my $n: Int=$r->{list}[0] // 0;",
+    ] {
+        let report = check(source);
+        assert_eq!(
+            report.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
+            ["TypeMismatch"],
+            "{source}"
+        );
+    }
+    expect(
+        r#"
+        my $r=+{nested=>+{xs=>[1,2]}, sibling=>'keep'}; my $other=$r;
+        my $list=$other->{nested}{xs};
+        splice @{$r->{nested}{xs}},0,1,'s';
+        my $v=$other->{nested}{xs}[0]; my $s=$r->{sibling}; my $x=$list->[0];
+        my $h=+{data=>[1]}; my $child=$h->{data};
+        splice @$child,0,1,'s'; my $inside=$h->{data}[0];
+        my $a=[1]; my $holder=+{data=>$a}; push @$a,'s'; my $stored=$holder->{data}[0];
+    "#,
+        &[
+            ("$v", "Int | Str | Undef"),
+            ("$s", "Str"),
+            ("$x", "Int | Str | Undef"),
+            ("$inside", "Int | Str | Undef"),
+            ("$stored", "Int | Str | Undef"),
+        ],
+    );
+}
+
+#[test]
+fn sequence_stores_save_identity_and_evaluate_each_selector_once() {
+    let report = check(
+        r#"
+        my @sets=([1],[2]); my @keys=(0,'second');
+        splice @{$sets[shift @keys]},0,1,'x'; my $next=shift @keys;
+        my $unproven=$sets[0][0];
+    "#,
+    );
+    // A dynamic selector loses evidence. It must not lose its effect or
+    // preserve the old element type as if no update had happened.
+    assert_eq!(
+        report.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["Unchecked"]
+    );
+    for (name, ty) in [("$next", "Str"), ("$unproven", "Unchecked")] {
+        assert_eq!(
+            report
+                .symbols()
+                .iter()
+                .find(|s| s.declaration && s.name == name)
+                .unwrap()
+                .notation(),
+            ty
+        );
+    }
+    expect(
+        r#"
+        my $a=[1,2]; my $t=$a; splice @$a,0,1,($a=['new']);
+        my $fresh=$a->[0]; my $old=$t->[0];
+        my $left=[1]; my $right=[2]; my $q=shift ? $left : $right;
+        splice @$left,0,1,'s'; my $maybe=$q->[0]; my $untouched=$right->[0];
+        my @a=(1,'hi'); push @a,shift @a; my $head=shift @a;
+    "#,
+        &[
+            ("$fresh", "Str | Undef"),
+            ("$old", "ArrayRef<Str> | Int | Undef"),
+            ("$maybe", "Int | Str | Undef"),
+            ("$untouched", "Int | Undef"),
+            ("$head", "Str"),
+        ],
+    );
+}
+
+#[test]
+fn aborted_operands_keep_only_effects_reached_before_the_exit() {
+    for call in [
+        "push @a, die 'x'",
+        "unshift @a, die 'x'",
+        "splice @a,0,1,die 'x'",
+        "push @a,(die 'x'),say 1",
+        "open my $fh,'<',die 'x'",
+        "read(STDIN,my $buf,die 'x')",
+        "sysread(STDIN,my $buf,die 'x')",
+        "chomp(my $s=die 'x')",
+        "bless(+{},die 'x')",
+        "say die 'x'",
+    ] {
+        expect(
+            &format!("sub f {{ my @a=(1); {call} }}"),
+            &[("f", "[Exn]() -> Never")],
+        );
+    }
+    expect(
+        "sub f { my @a=(1); push @a,time(),die 'x' }",
+        &[("f", "[Exn | IO]() -> Never")],
+    );
+}
+
+#[test]
+fn resolved_operations_survive_grouping_qualification_and_shadowing() {
+    for condition in [
+        "wantarray()",
+        "wantarray( )",
+        "(wantarray)",
+        "(CORE::wantarray( ))",
+    ] {
+        expect(
+            &format!("sub f {{ {condition} ? (1,2) : 's' }}"),
+            &[("f", "[Pure]() -> scalar Str / list Tuple<Int, Int>")],
+        );
+    }
+    expect(
+        r#"
+        use v5.40;
+        package Custom;
+        use Exporter 'import';
+        our @EXPORT=qw(bless wantarray gettimeofday);
+        sub bless[Pure]($x: Any,$s: Str): Str { 'local' }
+        sub wantarray[Pure](): Bool { 1 == 1 }
+        sub gettimeofday[Pure](): Str { 'other' }
+        package Client;
+        use Custom;
+        sub wrapped($x){bless(+{x=>$x},'C')}
+        my $from=wrapped(5);
+        sub local_test { wantarray() ? (1,2) : 's' }
+        my $tm=gettimeofday();
+        sub genuine($x){CORE::bless(+{x=>$x},'C')}
+        sub unary($x){CORE::bless +{x=>$x},'C'}
+        my $v=genuine(42)->{x};
+    "#,
+        &[
+            ("wrapped", "[Pure](Unchecked) -> Str"),
+            ("$from", "Str"),
+            ("local_test", "[Pure]() -> Int | Str"),
+            ("$tm", "Str"),
+            ("genuine", "<T1: Type>[Pure](T1) -> +{ x: T1 }"),
+            ("unary", "<T1: Type>[Pure](T1) -> +{ x: T1 }"),
+            ("$v", "Int"),
+        ],
+    );
+}
+
+#[test]
+fn successful_destinations_and_module_contracts_round_trip() {
+    expect(
+        r#"
+        use Time::HiRes qw(gettimeofday);
+        sub first { gettimeofday() }
+        sub second { Time::HiRes::gettimeofday() }
+        sub before { my $s; if(open $s,'<','file') { return $s } die }
+        sub inline { if(open my $s,'<','file') { return $s } die }
+        sub directory { my $d; opendir($d,'.') or die; $d }
+        sub consume($d: DirHandle): DirHandle { $d }
+        if (opendir(my $dh,'.')) { my $handle=consume($dh); }
+    "#,
+        &[
+            ("first", "[IO]() -> scalar Num / list Tuple<Int, Int>"),
+            ("second", "[IO]() -> scalar Num / list Tuple<Int, Int>"),
+            ("before", "[Exn | IO]() -> IO::Handle"),
+            ("inline", "[Exn | IO]() -> IO::Handle"),
+            ("directory", "[Exn | IO]() -> DirHandle"),
+            ("$handle", "DirHandle"),
+        ],
+    );
+}
