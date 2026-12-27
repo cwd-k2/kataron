@@ -423,3 +423,20 @@ fn successful_destinations_and_module_contracts_round_trip() {
         ],
     );
 }
+
+#[test]
+fn insertion_respects_open_spreads_and_reference_slots() {
+    expect(
+        r#"
+        my @xs=(1); push @xs, @ARGV; my $optional=$xs[1];
+        my @ys=(1); unshift @ys, 'x', 'y'; my $first=shift @ys; my $last=pop @ys;
+        my @zs=(1); push @zs, [2,3]; my $pair=pop @zs;
+    "#,
+        &[
+            ("$optional", "Int | Str | Undef"),
+            ("$first", "Str"),
+            ("$last", "Int"),
+            ("$pair", "TupleRef<Int, Int>"),
+        ],
+    );
+}

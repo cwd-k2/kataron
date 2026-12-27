@@ -3,14 +3,18 @@
 use super::*;
 use crate::types::reduction::{Kind, Value};
 
-pub(super) fn operator(name: &str, inputs: &[Kind], output: Kind) -> Result<Arc<Function>, String> {
+pub(super) fn operator(
+    name: &str,
+    inputs: &[Kind],
+    output: Kind,
+) -> Result<&'static Function, String> {
     let f = crate::prelude::OPERATORS
         .get(name)
         .ok_or_else(|| format!("unknown static function {name}"))?;
     if f.inputs != inputs || f.output != output {
         return Err(format!("expected {inputs:?} -> {output:?} for {name}"));
     }
-    Ok(f.clone())
+    Ok(f)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -22,7 +26,7 @@ pub(crate) enum Observation {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Application<I = Observation> {
-    function: Arc<Function>,
+    function: &'static Function,
     inputs: Vec<I>,
 }
 impl Application {

@@ -206,7 +206,7 @@ impl Check<'_> {
                     && matches!(op, "&&" | "and")
                     && matches!(
                         self.standard_input(a),
-                        Some(crate::stdlib::Evaluation::Insert { front: false })
+                        Some(crate::stdlib::Evaluation::Insert { front: false, .. })
                     )
                     && a.field("arguments").is_some_and(|v| {
                         v.list().iter().skip(1).any(|x| {

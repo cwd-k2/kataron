@@ -38,21 +38,29 @@ pub(crate) enum Evaluation {
     Delete,
     Insert {
         front: bool,
+        combine: &'static Function,
     },
-    Remove {
-        front: bool,
-    },
+    Remove(Removal),
     Array,
     Sentinel(&'static str),
     Label,
     Location,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Removal {
+    pub front: bool,
+    pub local: &'static str,
+    pub global: &'static str,
+    pub item: &'static Function,
+    pub remaining: &'static Function,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Format {
-    count: Arc<Function>,
-    threshold: Arc<Function>,
-    advance: Arc<Function>,
+    count: &'static Function,
+    threshold: &'static Function,
+    advance: &'static Function,
 }
 
 #[derive(Clone, Debug)]
@@ -71,7 +79,7 @@ pub(crate) struct Alphabet {
 #[derive(Clone, Debug)]
 pub(crate) enum Projection {
     Measured,
-    Computed(Arc<Function>),
+    Computed(&'static Function),
     Declared,
 }
 #[derive(Clone, Copy, Debug)]
@@ -94,7 +102,7 @@ pub(crate) enum Step {
     ListResult(SiteFunction),
     Minimum(SiteFunction),
     EffectWhen(SiteFunction, Effects, Option<usize>),
-    Transform(Arc<Function>),
+    Transform(&'static Function),
     Bind(&'static str, bool),
     PreserveRecords,
     OnPair,
@@ -107,7 +115,7 @@ pub(crate) enum Step {
     TextPath,
     Cache(&'static str, Ty),
     DefinedOnHit,
-    SuccessFields(Arc<Function>),
+    SuccessFields(&'static Function),
     SuccessOnHit,
 }
 
@@ -229,7 +237,7 @@ pub(crate) fn array_write(name: &str, growth_only: bool) -> bool {
     };
     match b.plan.eval {
         Evaluation::Insert { .. } | Evaluation::Array => true,
-        Evaluation::Remove { .. } => !growth_only,
+        Evaluation::Remove(_) => !growth_only,
         _ => false,
     }
 }

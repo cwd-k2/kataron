@@ -32,7 +32,7 @@ impl Check<'_> {
             .find(|x| {
                 matches!(
                     self.standard_input(*x),
-                    Some(crate::stdlib::Evaluation::Insert { front: false })
+                    Some(crate::stdlib::Evaluation::Insert { front: false, .. })
                 )
             })?;
         let args = append.field("arguments")?.list();

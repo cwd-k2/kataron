@@ -3,6 +3,8 @@ use super::*;
 use Evaluation as E;
 
 pub(super) fn input(words: &[&'static str], min: usize) -> Result<Option<E>, String> {
+    use crate::types::reduction::Kind::{Seq, Type};
+    let array = |s: &str| s.strip_prefix('@').is_some_and(source::identifier);
     Ok(Some(match words {
         ["text_list"] => E::TextList,
         ["probe", "defined" | "present"] => E::Probe {
@@ -14,11 +16,20 @@ pub(super) fn input(words: &[&'static str], min: usize) -> Result<Option<E>, Str
         ["label"] => E::Label,
         ["list"] => E::List,
         ["sentinel", key] => E::Sentinel(key),
-        ["remove", "front" | "back"] => E::Remove {
-            front: words[1] == "front",
-        },
+        ["remove", "front" | "back", local, global, item, remaining]
+            if array(local) && array(global) =>
+        {
+            E::Remove(Removal {
+                front: words[1] == "front",
+                local,
+                global,
+                item: projection::operator(item, &[Seq], Type)?,
+                remaining: projection::operator(remaining, &[Seq], Seq)?,
+            })
+        }
         _ if min == 0 => return Ok(None),
-        ["insert", "front" | "back"] => E::Insert {
+        ["insert", "front" | "back", op] => E::Insert {
+            combine: projection::operator(op, &[Seq, Seq], Seq)?,
             front: words[1] == "front",
         },
         ["location"] => E::Location,

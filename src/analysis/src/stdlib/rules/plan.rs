@@ -6,7 +6,7 @@ use crate::types::reduction::Kind;
 use Evaluation as E;
 use Step::*;
 use std::collections::BTreeSet;
-fn transform(name: &str) -> Result<Arc<Function>, String> {
+fn transform(name: &str) -> Result<&'static Function, String> {
     projection::operator(name, &[Kind::Seq], Kind::Seq)
 }
 

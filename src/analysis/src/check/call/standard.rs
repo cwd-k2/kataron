@@ -172,8 +172,10 @@ impl Check<'_> {
                 }
             }
             Eval::Location => result = self.location_value(args[0], name),
-            Eval::Insert { front } => self.append(site, name, front, args)?,
-            Eval::Remove { front } => result = self.remove_item(site, args.first().copied(), front),
+            Eval::Insert { combine, .. } => self.append(site, name, combine, args)?,
+            Eval::Remove(removal) => {
+                result = self.remove_item(site, args.first().copied(), removal)
+            }
             Eval::Array => {
                 let (ty, _) = self.array_target(args[0]);
                 if ty == Never {

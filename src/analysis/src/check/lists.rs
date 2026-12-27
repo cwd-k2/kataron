@@ -2,6 +2,51 @@
 //! array reference occupies exactly one slot. Do not repeat evaluation.
 use super::*;
 
+// A variable-length spread makes positional claims about the whole
+// result unsafe. An array reference in scalar position stays one slot.
+pub(super) struct ListBuilder {
+    slots: Vec<Ty>,
+    spread: Ty,
+}
+
+impl ListBuilder {
+    pub(super) fn new() -> Self {
+        Self {
+            slots: vec![],
+            spread: Never,
+        }
+    }
+
+    pub(super) fn add(&mut self, ty: Ty, expands: bool) -> Ty {
+        match ty {
+            Tuple(xs) => {
+                let elem = xs.iter().cloned().fold(Never, Ty::join);
+                self.slots.extend(xs);
+                elem
+            }
+            Array(t) if expands => {
+                self.spread = std::mem::replace(&mut self.spread, Never).join(*t.clone());
+                *t
+            }
+            Unknown if expands => {
+                self.spread = Unknown;
+                Unknown
+            }
+            t => {
+                self.slots.push(t.clone());
+                t
+            }
+        }
+    }
+    pub(super) fn finish(self) -> Ty {
+        if self.spread == Never {
+            Tuple(self.slots)
+        } else {
+            self.slots.into_iter().fold(self.spread, Ty::join).array()
+        }
+    }
+}
+
 pub(super) fn scalar_projection(t: Ty) -> Ty {
     match t {
         Context(s, _) => scalar_projection(*s),
@@ -222,7 +267,7 @@ impl Check<'_> {
     pub(super) fn list_value(&mut self, n: Expr<'_>) -> Ty {
         self.list_item(n).0
     }
-    fn list_item(&mut self, n: Expr<'_>) -> (Ty, bool) {
+    pub(super) fn list_item(&mut self, n: Expr<'_>) -> (Ty, bool) {
         let t = match n.kind() {
             "conditional_expression" => {
                 return (list_projection(self.list_branch(n)), true);
@@ -372,8 +417,7 @@ impl Check<'_> {
         let nodes = self.expand_unary_tail(&nodes).unwrap_or(nodes);
         let last = nodes.last().filter(|_| returning).map(|n| n.id());
         let mut scalar = Unknown;
-        let mut slots = vec![];
-        let mut spread = Never;
+        let mut items = ListBuilder::new();
         let single = nodes.len() == 1;
         for n in nodes {
             let (ty, expansion) = self.list_item(n);
@@ -387,36 +431,16 @@ impl Check<'_> {
                     _ => Unknown,
                 };
             }
-            let elem = match ty {
-                Tuple(xs) => {
-                    let elem = xs.iter().cloned().fold(Never, Ty::join);
-                    slots.extend(xs);
-                    elem
-                }
-                Array(t) if expansion => {
-                    spread = spread.join(*t.clone());
-                    *t
-                }
-                Unknown if expansion || single && n.kind().ends_with("_call_expression") => {
-                    spread = Unknown;
-                    Unknown
-                }
-                t => {
-                    slots.push(t.clone());
-                    t
-                }
-            };
+            let expands =
+                expansion || single && n.kind().ends_with("_call_expression") && ty == Unknown;
+            let elem = items.add(ty, expands);
             self.array_items.insert(n.id(), elem);
         }
-        if spread != Never {
-            let items = slots.into_iter().fold(spread, Ty::join).array();
-            if returning {
-                builtins::contexts(scalar, items)
-            } else {
-                items
-            }
+        let result = items.finish();
+        if returning && matches!(result, Array(_)) {
+            builtins::contexts(scalar, result)
         } else {
-            Tuple(slots)
+            result
         }
     }
     pub(super) fn capture(&mut self, n: Expr<'_>, fixed: bool) -> Ty {

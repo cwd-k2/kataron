@@ -185,7 +185,7 @@ impl Check<'_> {
                         result = *s.clone();
                     }
                 }
-                Step::Transform(ref op) => {
+                Step::Transform(op) => {
                     frame.list =
                         Some(self.transform(site, op, frame.list.take().expect("checked list")));
                     head = None;
@@ -235,7 +235,7 @@ impl Check<'_> {
                         result = result.defined();
                     }
                 }
-                Step::SuccessFields(ref op) => {
+                Step::SuccessFields(op) => {
                     if let Context(_, list) = &result {
                         let projected = self.transform(site, op, *list.clone());
                         self.body.tests.success_lists.insert(site.id(), projected);

@@ -1,6 +1,12 @@
 package Kataron::Perl::Sequence;
 use Kataron::Operations qw(optional short_frame);
-our @EXPORT_OK = qw(caller_fields);
+use Kataron::Meta::Seq qw(concat take drop at);
+our @EXPORT_OK = qw(caller_fields prepend first_item tail init);
+
+def prepend($xs: Seq<Type>, $added: Seq<Type>): Seq<Type> = concat($added, $xs);
+def first_item($xs: Seq<Type>): Type = at($xs, 0);
+def tail($xs: Seq<Type>): Seq<Type> = drop($xs, 1);
+def init($xs: Seq<Type>): Seq<Type> = take($xs, -1);
 
 def caller_fields($fields: Seq<Type>, $arity: Int, $local: Bool): Seq<Type> {
     if ($arity == 0) {

@@ -1,11 +1,12 @@
 //! Array append/prepend validate storage and preserve list context.
 use super::*;
+use crate::types::reduction::{Function, Value};
 impl Check<'_> {
     pub(super) fn append(
         &mut self,
         n: Expr<'_>,
         name: &str,
-        front: bool,
+        combine: &Function,
         nodes: &[Expr<'_>],
     ) -> Option<()> {
         let base = aggregate_base(nodes[0]);
@@ -14,28 +15,13 @@ impl Check<'_> {
             return None;
         }
         let dest = self.destination(base);
-        let mut added = vec![];
+        let mut added = lists::ListBuilder::new();
         let mut guaranteed = 0;
         for x in &nodes[1..] {
-            if x.kind() == "conditional_expression" && matches!(target, Array(_)) {
-                let evaluated = self.sequence(x.list());
-                if evaluated == Never {
-                    return None;
-                }
-                let elem = crate::types::reduction::elements(evaluated);
-                if let Array(expected) = &target
-                    && !flexible
-                {
-                    self.check_arg(*x, expected, &elem, name);
-                }
-                guaranteed += usize::from(self.single(*x));
-                added.push(elem);
-                continue;
-            }
-            let t = if flexible && x.kind() == "anonymous_array_expression" {
-                self.capture(*x, true)
+            let (t, expands) = if flexible && x.kind() == "anonymous_array_expression" {
+                (self.capture(*x, true), false)
             } else {
-                self.list_value(*x)
+                self.list_item(*x)
             };
             if t == Never {
                 return None;
@@ -45,52 +31,46 @@ impl Check<'_> {
             } else {
                 usize::from(self.single(*x))
             };
-            let items = match t {
-                Tuple(xs) => xs,
-                Array(v) if lists::spread_node(*x) => vec![*v],
-                other => vec![other],
-            };
             if let Array(elem) = &target
                 && !flexible
             {
-                for item in &items {
-                    self.check_element(*x, elem, item, name)
+                match &t {
+                    Tuple(items) => {
+                        for item in items {
+                            self.check_element(*x, elem, item, name)
+                        }
+                    }
+                    Array(item) if expands => self.check_element(*x, elem, item, name),
+                    _ => self.check_element(*x, elem, &t, name),
                 }
             }
-            added.extend(items);
+            added.add(t, expands);
         }
         let Some(dest) = dest else {
             self.escaped(base, false);
             return Some(());
         };
         let current = dest.current(&self.env).unwrap_or(target);
-        let updated = match current {
-            TupleRef(_) => {
+        let source = match current {
+            TupleRef(_) | Tuple(_) if dest.bound.is_some() || matches!(current, TupleRef(_)) => {
                 self.out
                     .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
                 return Some(());
             }
-            Tuple(mut old) => {
-                if dest.bound.is_some() {
-                    self.out
-                        .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
-                    return Some(());
-                }
-                if front {
-                    added.extend(old);
-                    Tuple(added)
-                } else {
-                    old.extend(added);
-                    Tuple(old)
-                }
-            }
-            Array(t) => added.into_iter().fold(*t, Ty::join).array(),
-            _ if flexible && !dest.direct() => added.into_iter().fold(Never, Ty::join).array(),
+            Tuple(_) | Array(_) => current,
+            _ if flexible && !dest.direct() => Never.array(),
             _ => {
                 self.resize_array(&self.program.binding(base));
                 return Some(());
             }
         };
+        let updated = combine
+            .run(vec![Value::Seq(source), Value::Seq(added.finish())])
+            .and_then(Value::ty)
+            .unwrap_or_else(|reason| {
+                self.out.emit(n.span(), "Unchecked", reason);
+                Unknown.array()
+            });
         self.commit_array(dest, updated);
         // Argument evaluation can invalidate the old bounds. Only the
         // newly inserted slots are guaranteed even in that case. Avoid

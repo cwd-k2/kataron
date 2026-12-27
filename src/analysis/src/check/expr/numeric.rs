@@ -91,7 +91,7 @@ impl Check<'_> {
         }
         if matches!(
             self.standard_input(n),
-            Some(crate::stdlib::Evaluation::Remove { .. })
+            Some(crate::stdlib::Evaluation::Remove(_))
         ) {
             return n
                 .first()

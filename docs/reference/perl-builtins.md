@@ -95,6 +95,10 @@ def replace_array_range: Rule = rule(['builtin', 'splice'],
 
 たとえば `my @a=(1,'s',3); my $v=splice(@a,1,1,2)` の結果は `$v` が `Str`、更新後の `@a` が `Tuple<Int, Int, Int>` です。位置や長さが確定しない場合は要素型を結合します。
 
+`push` と `unshift` では、追加する項をリスト文脈で一度だけ評価します。長さ不明の列を展開すると位置は未確定となり、配列参照は1項を占めます。更新は `concat` または `prepend` で計算します。
+
+`shift` と `pop` は既定の対象と、返す項・残す列の関数を規則で指定します。例えば `shift` は `first_item` と `tail` を同じ列に適用します。引数列の必要個数、別名の更新、固定長の契約は解析側で検査します。
+
 ### バイナリの書式
 
 ```perl

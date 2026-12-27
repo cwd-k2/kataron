@@ -2,17 +2,25 @@
 //! remaining contents of the storage have different joins.
 use super::*;
 
-fn take_end(items: &mut Vec<Ty>, front: bool) -> Ty {
-    if items.is_empty() {
-        Undef
-    } else {
-        items.remove(if front { 0 } else { items.len() - 1 })
+use crate::{stdlib::Removal, types::reduction::Value};
+
+impl Removal {
+    // Both projections must succeed before publishing either result.
+    fn split(self, items: Vec<Ty>) -> Option<(Ty, Vec<Ty>)> {
+        let xs = Value::Seq(Tuple(items));
+        let Value::Type(item) = self.item.run(vec![xs.clone()]).ok()? else {
+            return None;
+        };
+        let Value::Seq(Tuple(rest)) = self.remaining.run(vec![xs]).ok()? else {
+            return None;
+        };
+        Some((item, rest))
     }
 }
 
 // Keep the original operation's fixed-shape and minimum-length rules for
 // non-nullable inputs. Reject the entire transfer if any arm is invalid.
-fn vivifying_removal(ty: &Ty, front: bool) -> Option<(Ty, Ty)> {
+fn vivifying_removal(ty: &Ty, removal: Removal) -> Option<(Ty, Ty)> {
     let alternatives = match ty {
         Undef => return Some((Undef, TupleRef(vec![]))),
         Union(arms) if arms.contains(&Undef) => arms,
@@ -28,8 +36,8 @@ fn vivifying_removal(ty: &Ty, front: bool) -> Option<(Ty, Ty)> {
                 storage = storage.join(arm.clone());
             }
             TupleRef(items) => {
-                let mut items = items.clone();
-                result = result.join(take_end(&mut items, front));
+                let (item, items) = removal.split(items.clone())?;
+                result = result.join(item);
                 storage = storage.join(TupleRef(items));
             }
             _ => return None,
@@ -39,10 +47,32 @@ fn vivifying_removal(ty: &Ty, front: bool) -> Option<(Ty, Ty)> {
 }
 
 impl Check<'_> {
+    fn unresolved_removal(&mut self, n: Expr<'_>, key: &Binding) -> Ty {
+        self.resize_array(key);
+        self.out
+            .emit(n.span(), "Unchecked", "cannot compute remaining sequence");
+        Unknown
+    }
+
     // Only genuine scalar lvalues can be tracked across destructive operations.
-    pub(super) fn remove_item(&mut self, n: Expr<'_>, array: Option<Expr<'_>>, front: bool) -> Ty {
+    pub(super) fn remove_item(
+        &mut self,
+        n: Expr<'_>,
+        array: Option<Expr<'_>>,
+        removal: Removal,
+    ) -> Ty {
+        let front = removal.front;
         let key = array.map_or_else(
-            || Binding::Named(if n.inside_subroutine() { "@_" } else { "@ARGV" }.into()),
+            || {
+                Binding::Named(
+                    if n.inside_subroutine() {
+                        removal.local
+                    } else {
+                        removal.global
+                    }
+                    .into(),
+                )
+            },
             |arg| self.program.binding(aggregate_base(arg)),
         );
         if front && key == Binding::Named("@_".into()) {
@@ -61,7 +91,7 @@ impl Check<'_> {
             if flexible
                 && base.kind() == "scalar"
                 && base.id() != arg.id()
-                && let Some((removed, remaining)) = vivifying_removal(&ty, front)
+                && let Some((removed, remaining)) = vivifying_removal(&ty, removal)
             {
                 // Copies share the existing reference but not the new container
                 // created in the undefined arm. Keep both possibilities.
@@ -123,7 +153,7 @@ impl Check<'_> {
             s.numeric = numeric;
         }
         match ty {
-            Tuple(mut items) => {
+            Tuple(items) => {
                 if self.binding_bound(&key).is_some() {
                     self.out
                         .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
@@ -136,7 +166,9 @@ impl Check<'_> {
                         Undef
                     };
                 }
-                let item = take_end(&mut items, front);
+                let Some((item, items)) = removal.split(items) else {
+                    return self.unresolved_removal(n, &key);
+                };
                 if let Some(slot) = self.env.get_mut(&key) {
                     // The inferred @_ tuple describes only the consumed
                     // prefix. The remainder may still feed a loop or map.
@@ -151,13 +183,15 @@ impl Check<'_> {
                 }
                 item
             }
-            TupleRef(mut items)
+            TupleRef(items)
                 if self.binding_bound(&key).is_none() && self.env.contains_key(&key) =>
             {
                 if items.is_empty() {
                     return Undef;
                 }
-                let item = take_end(&mut items, front);
+                let Some((item, items)) = removal.split(items) else {
+                    return self.unresolved_removal(n, &key);
+                };
                 let ids = self.env[&key].origins.clone();
                 for slot in self
                     .env
@@ -186,8 +220,11 @@ impl Check<'_> {
                         remaining = remaining.join(Array(item));
                         continue;
                     }
-                    let Tuple(mut items) = t else { unreachable!() };
-                    result = result.join(take_end(&mut items, front));
+                    let Tuple(items) = t else { unreachable!() };
+                    let Some((item, items)) = removal.split(items) else {
+                        return self.unresolved_removal(n, &key);
+                    };
+                    result = result.join(item);
                     remaining = remaining.join(Tuple(items));
                 }
                 if let Some(slot) = self.env.get_mut(&key) {

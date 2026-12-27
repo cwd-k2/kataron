@@ -25,7 +25,7 @@ pub(crate) enum Guard {
 
 pub(crate) struct Contract {
     pub guard: Guard,
-    pub write: Option<(usize, Arc<Function>, &'static str)>,
+    pub write: Option<(usize, &'static Function, &'static str)>,
     pub sig: Sig,
     pub min: usize,
     pub max: Option<usize>,
