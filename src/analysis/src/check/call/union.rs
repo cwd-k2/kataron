@@ -7,18 +7,21 @@ impl<'a> Check<'a> {
         &self,
         ty: &'t Ty,
         name: &str,
-    ) -> Option<Vec<(&'t Ty, &'a Function)>> {
+    ) -> Option<Vec<(&'t Ty, Dispatch<'a>)>> {
         let Union(arms) = ty else { return None };
         arms.iter()
             .map(|arm| {
-                let f = self.hierarchy.resolve(&self.idx, arm.class_name()?, name)?;
+                let dispatch = self
+                    .hierarchy
+                    .dispatch(&self.idx, arm.class_name()?, name)?;
+                let f = dispatch.function;
                 // Inferred methods may participate once the call contract
                 // has stabilized. An inferred bottom is unsafe under overrides.
                 (f.annotated
                     || (!matches!(f.sig.ret, Unknown | Never)
                         && !f.sig.ret.uncertain()
                         && !f.sig.args.iter().any(Ty::uncertain)))
-                .then_some((arm, f))
+                .then_some((arm, dispatch))
             })
             .collect()
     }
@@ -36,19 +39,20 @@ impl<'a> Check<'a> {
         call: Call<'_, 's>,
         receiver: Expr<'s>,
         ty: &Ty,
-        cases: Vec<(&Ty, &'a Function)>,
+        cases: Vec<(&Ty, Dispatch<'a>)>,
     ) -> Ty {
         let mut plans = vec![];
-        for (arm, f) in cases {
+        for (arm, dispatch) in cases {
+            let f = dispatch.function;
             let owner = arm.class_name();
-            let member = self.specialize_member(call, &(receiver, arm.clone()), f, owner);
+            let member = self.specialize_member(call, &(receiver, arm.clone()), dispatch, owner);
             let mut plan = Resolution {
                 owner: owner.map(str::to_owned),
                 key: owner.map(|o| qualify(o, call.name)),
                 recursive: self.note_recursion(f),
                 ..Default::default()
             };
-            plan.select_source(f, member.sig, member.mutates);
+            plan.select_member(dispatch, member);
             plans.push((arm, plan));
         }
         // A shared callback contract can provide contextual parameter types.

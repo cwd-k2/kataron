@@ -845,3 +845,26 @@ fn construction_intersects_only_reachable_loop_exits() {
         "TypeMismatch",
     );
 }
+
+#[test]
+fn effective_modifiers_stop_at_the_selected_implementation() {
+    for framework in ["Moo", "Mouse"] {
+        let source = format!(
+            r#"
+            package Base {{ use {framework}; sub cost($self): Int {{1}} around 'cost' => sub {{ 3 }}; }}
+            package Empty {{use {framework}::Role;}}
+            package Own {{ use {framework}; extends 'Base'; with 'Empty'; sub cost($self): Int {{2}} }}
+            package Fixed {{ use {framework}::Role; sub cost($self): Int {{4}} }}
+            package ViaRole {{ use {framework}; extends 'Base'; with 'Fixed'; }}
+            my $direct=Own->new->cost;
+            my $role=ViaRole->new->cost;
+        "#
+        );
+        inferred(&analyze(&source), &[("$direct", "Int"), ("$role", "Int")]);
+        has_issue(&source.replace("sub cost($self): Int {2}", ""), "Unchecked");
+        has_issue(
+            &source.replace("with 'Fixed';", "with 'Fixed'; around 'cost' => sub {5};"),
+            "Unchecked",
+        );
+    }
+}

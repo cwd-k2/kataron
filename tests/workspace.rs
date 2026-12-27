@@ -687,3 +687,32 @@ fn same_string_signature_can_lose_numeric_evidence() {
         );
     }
 }
+
+#[test]
+fn replacing_an_inherited_wrapper_revokes_and_restores_result_evidence() {
+    let mut w = Workspace::default();
+    w.insert(
+        "base",
+        "package Base; use Moo; sub cost($self): Int {1} around 'cost' => sub { 3 };".into(),
+    );
+    w.insert("role", "package Cost; use Moo::Role;".into());
+    w.insert(
+        "model",
+        "package Product; use Moo; extends 'Base'; with 'Cost';".into(),
+    );
+    w.insert("consumer", "my $v:Int=Product->new->cost;".into());
+    w.insert("noise", "package Other; sub cost {0}".into());
+    let mut state = w.snapshot();
+    for own in [true, false, true] {
+        let definition = if own {
+            "sub cost($self): Int { 2 }"
+        } else {
+            ""
+        };
+        w.insert("role", format!("package Cost; use Moo::Role; {definition}"));
+        state.update(&w, "role");
+        assert_eq!(state.reports(), &w.analyze());
+        assert!(!state.rechecked().contains("noise"));
+        assert_eq!(state.reports()["consumer"].issues().is_empty(), own);
+    }
+}

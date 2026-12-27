@@ -210,7 +210,7 @@ The attribute model separates input keys, stored values, readers, writers and in
 
 Literal `with` and `requires` declarations for Mouse and Moo roles contribute methods, constructor keys and requirements. Composition is distinct from subclassing. A local implementation can resolve competing method names. Cycles, missing requirements and ambiguous methods are diagnosed. A Mouse application may include literal `-alias` and `-excludes` options. Each edge transforms the names exported by its input role. Moo rejects those options at runtime. Dynamic lists and unsupported options remain `Unchecked`.
 
-Literal `before`, `after` and `around` declarations require a target in the consuming class or an ancestor. The checker inspects their callbacks. An around modifier can replace the result, so a call through it retains an unresolved obligation. Modifier effects are conservative. The analysis does not execute callbacks or infer a composed wrapper from its runtime order.
+Literal `before`, `after` and `around` declarations require a target in the consuming class or an ancestor. The checker inspects their callbacks. An around modifier can replace the result, so a call through it retains an unresolved obligation. A local implementation or role override stops lookup before wrappers on a hidden parent method. Modifier effects are conservative. The analysis does not execute callbacks or infer a composed wrapper from its runtime order.
 
 
 The [inventory script](https://github.com/cwd-k2/kataron/blob/main/example/extension/inventory.pl) uses a plain [Moo class](https://github.com/cwd-k2/kataron/blob/main/example/extension/LineItem.pm). Check from the repository root with the supplied manifest. No Perl module is loaded during analysis.

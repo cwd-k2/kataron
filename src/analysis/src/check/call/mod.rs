@@ -22,7 +22,10 @@ mod splice;
 mod template;
 mod union;
 use super::*;
-use crate::{index::Function, types::Sig};
+use crate::{
+    index::{Function, hierarchy::Dispatch},
+    types::Sig,
+};
 use arguments::Positions;
 use resolve::{Resolution, Signature, Tail, Target};
 

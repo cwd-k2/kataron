@@ -252,10 +252,11 @@ impl Check<'_> {
         &mut self,
         call: Call<'_, '_>,
         (receiver, storage): &(Expr<'_>, Ty),
-        f: &Function,
+        dispatch: Dispatch<'_>,
         owner: Option<&str>,
     ) -> Member {
         use index::Accessor::*;
+        let f = dispatch.function;
         let mut sig = self.receiver_signature(f, storage, owner);
         let mut mutates = f.mutates.clone();
         let mut instance = f.instance.as_ref();
@@ -300,7 +301,7 @@ impl Check<'_> {
         if matches!(f.generated, Some(Property | Read | Write)) && mutates.contains(&0) {
             self.observe(call.site, call.name, &Effects::label("State"));
         }
-        if let Some(replaces) = owner.and_then(|cls| self.hierarchy.modifier(cls, call.name)) {
+        if let Some(replaces) = dispatch.modifier {
             sig.effects = None;
             mutates.extend(0..sig.args.len());
             if replaces {

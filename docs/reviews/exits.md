@@ -74,3 +74,36 @@ flowchart TD
 ```
 
 In Mouse and Moo an overriding child returned 2 while a sibling inheriting the wrapped parent returned the replacement string. A modifier on the parent cannot replace the new implementation. The dispatch search should own this boundary and track reads of the contributing classes and roles.
+
+## Implemented dispatch boundary
+
+```mermaid
+flowchart TD
+    A[Receiver or union arm] --> B[Select lineage]
+    B --> C[Accumulate local and role wrappers]
+    C --> D{Implementation at this level}
+    D -->|No| E[Next ancestor]
+    E --> C
+    D -->|Yes| F[Method plus active modifiers]
+    F --> G[Argument and effect checks]
+    F --> H[Result evidence]
+    F --> I[Guard eligibility]
+```
+
+A single dispatch walk now selects the declaration and accumulates wrapper effects up to that point. An around call loses result projections, numeric evidence and class identity. Wrapped predicates cannot establish a pure narrowing guard. The actual framework tests returned 3, 2 and 4 for a wrapped base, a local override and a role override respectively. Unknown wrapper effects remain unresolved.
+
+## Installed versions before and target
+
+```mermaid
+flowchart TD
+    A[Module syntax] --> B[One literal assignment]
+    A --> C[Constructor call rejected]
+    A --> D[Later conditional write ignored]
+    A --> E[Target version reader]
+    E --> F[One unambiguous literal]
+    E --> G[Reject additional visible writes]
+    F --> H[Decimal or dotted interpretation]
+    H --> I[Existing lock intervals]
+```
+
+Perl's version parser treats the string 1.2 as v1.200.0 under parse and v1.2.0 under declare. The source reader must preserve that distinction, reject unknown constructors or computed arguments and invalidate stale choices without loading the module. The same version evidence must be used for disk and editor revisions.

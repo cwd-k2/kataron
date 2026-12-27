@@ -69,11 +69,11 @@ impl Hierarchy {
         self.lineage(class).flat_map(|c| self.providers(c))
     }
 
-    pub(crate) fn modifier(&self, owner: &str, name: &str) -> Option<bool> {
+    pub(super) fn local_modifier(&self, owner: &str, name: &str) -> Option<bool> {
         if self.modified.is_empty() {
             return None;
         }
-        self.members(owner)
+        self.providers(owner)
             .filter_map(|c| self.modified.get(c)?.get(name).copied())
             .reduce(|a, b| a || b)
     }

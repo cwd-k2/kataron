@@ -58,6 +58,15 @@ impl<'a> Resolution<'a> {
     pub fn is_open(&self) -> bool {
         matches!(self.target, Target::Open) && !self.retry
     }
+    pub(super) fn select_member(&mut self, dispatch: Dispatch<'a>, member: dispatch::Member) {
+        self.select_source(dispatch.function, member.sig, member.mutates);
+        if dispatch.modifier == Some(true) {
+            // An around callback can discard the underlying result.
+            self.result_source = None;
+            self.numeric_result = NumericUse::Unknown;
+            self.interface = None;
+        }
+    }
     pub(super) fn select_source(&mut self, f: &'a Function, sig: Sig, writes: BTreeSet<usize>) {
         self.annotated = f.annotated;
         self.numeric_result = f.numeric_result;
@@ -279,11 +288,12 @@ impl<'a> Check<'a> {
         plan.key = pkg.as_ref().map(|pkg| qualify(pkg, name));
         plan.owner = pkg;
         args.push((receiver, recv));
-        let f = self.method_declaration(plan.owner.as_deref(), name)?;
+        let dispatch = self.method_declaration(plan.owner.as_deref(), name)?;
+        let f = dispatch.function;
         if f.annotated {
             plan.interface = None;
         }
-        let mut member = self.specialize_member(call, &args[0], f, plan.owner.as_deref());
+        let mut member = self.specialize_member(call, &args[0], dispatch, plan.owner.as_deref());
         // A virtual call may reach an override of a throwing
         // base implementation. Only a contract or a direct
         // dispatch can establish that control never returns.
@@ -309,15 +319,15 @@ impl<'a> Check<'a> {
             plan.method_symbol = Some(self.out.symbols.len());
             self.symbol(key, Fn(Box::new(member.sig.clone())), f.def.clone(), false)
         }
-        if let Some(class) = member.instance {
+        if let Some(class) = member.instance.take() {
             self.remember_instance(n, class);
         }
         plan.recursive = self.note_recursion(f);
-        plan.select_source(f, member.sig, member.mutates);
+        plan.select_member(dispatch, member);
         None
     }
 
-    fn method_declaration(&self, owner: Option<&str>, name: &str) -> Option<&'a Function> {
+    fn method_declaration(&self, owner: Option<&str>, name: &str) -> Option<Dispatch<'a>> {
         let class = if name.starts_with("SUPER::") {
             &self.pkg
         } else {
@@ -326,6 +336,6 @@ impl<'a> Check<'a> {
         if name == "next::method" && !self.body.routine.is_empty() && class == self.pkg {
             return self.hierarchy.next(&self.idx, class, &self.body.routine);
         }
-        self.hierarchy.resolve(&self.idx, class, name)
+        self.hierarchy.dispatch(&self.idx, class, name)
     }
 }

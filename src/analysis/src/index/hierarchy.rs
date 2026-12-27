@@ -24,6 +24,14 @@ impl Source {
     }
 }
 
+/// A method and the wrappers encountered before dispatch stopped.
+/// None means no wrapper. Some(true) permits replacing the return value.
+#[derive(Clone, Copy)]
+pub(crate) struct Dispatch<'a> {
+    pub function: &'a Function,
+    pub modifier: Option<bool>,
+}
+
 #[derive(Default)]
 pub(crate) struct Hierarchy {
     sources: BTreeMap<String, Source>,
@@ -301,11 +309,22 @@ impl Hierarchy {
         package: &str,
         name: &str,
     ) -> Option<&'a Function> {
+        self.dispatch(idx, package, name).map(|d| d.function)
+    }
+    pub(crate) fn dispatch<'a>(
+        &self,
+        idx: &lookup::Lookup<'a>,
+        package: &str,
+        name: &str,
+    ) -> Option<Dispatch<'a>> {
         idx.read_class(package);
         let parent = name.strip_prefix("SUPER::");
         let method = parent.unwrap_or(name);
         if method.contains("::") {
-            return idx.get(method);
+            return idx.get(method).map(|function| Dispatch {
+                function,
+                modifier: None,
+            });
         }
         self.search(
             idx,
@@ -320,7 +339,7 @@ impl Hierarchy {
         idx: &lookup::Lookup<'a>,
         package: &str,
         method: &str,
-    ) -> Option<&'a Function> {
+    ) -> Option<Dispatch<'a>> {
         idx.read_class(package);
         self.search(
             idx,
@@ -333,10 +352,12 @@ impl Hierarchy {
         idx: &lookup::Lookup<'a>,
         order: impl Iterator<Item = &'b str>,
         method: &str,
-    ) -> Option<&'a Function> {
+    ) -> Option<Dispatch<'a>> {
         let mut fallback = None;
+        let mut modifier = None;
         for owner in order {
             idx.read_class(owner);
+            modifier = modifier.max(self.local_modifier(owner, method));
             let origin = self
                 .exports
                 .get(owner)
@@ -346,13 +367,19 @@ impl Hierarchy {
             let inherited = origin.map(|(class, name)| (class.as_str(), name.as_str()));
             for (class, method) in std::iter::once((owner, method)).chain(inherited) {
                 if let Some(f) = idx.get(&qualify(class, method)) {
-                    return Some(f);
+                    return Some(Dispatch {
+                        function: f,
+                        modifier,
+                    });
                 }
                 if let Some(f) = idx.get(&crate::index::MemberKey::Method(class, method).key()) {
                     // HashBase installs its constructor only if can('new')
                     // fails, including the entire inherited lookup.
                     if f.generated == Some(Accessor::Constructor) {
-                        fallback.get_or_insert(f);
+                        fallback.get_or_insert(Dispatch {
+                            function: f,
+                            modifier,
+                        });
                         continue;
                     }
                     if let Some(Accessor::Group(provider)) = &f.generated
@@ -360,7 +387,10 @@ impl Hierarchy {
                     {
                         continue;
                     }
-                    return Some(f);
+                    return Some(Dispatch {
+                        function: f,
+                        modifier,
+                    });
                 }
                 // An opaque override shadows the inherited contract too.
                 if self.declares(class, method) {

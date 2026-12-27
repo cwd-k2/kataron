@@ -58,6 +58,29 @@ PERL
     is $@, '', "$provider runs BUILD for both argument forms";
     is_deeply $values, [42, 42], "$provider passes the instance first";
 
+    my $override = <<'PERL';
+package DemoPROVIDER::Prices;
+use PROVIDER;
+sub cost { 1 }
+around cost => sub { 3 };
+package DemoPROVIDER::Own;
+use PROVIDER;
+extends 'DemoPROVIDER::Prices';
+sub cost { 2 }
+package DemoPROVIDER::Fixed;
+use PROVIDER::Role;
+sub cost { 4 }
+package DemoPROVIDER::Consumer;
+use PROVIDER;
+extends 'DemoPROVIDER::Prices';
+with 'DemoPROVIDER::Fixed';
+[DemoPROVIDER::Prices->new->cost, DemoPROVIDER::Own->new->cost, DemoPROVIDER::Consumer->new->cost]
+PERL
+    $override =~ s/PROVIDER/$provider/g;
+    my $costs=eval $override;
+    is $@, '', "$provider installs parent wrapper";
+    is_deeply $costs, [3,2,4], "$provider overrides stop before a parent wrapper";
+
     @order = ();
     my $code = <<'PERL';
 package DemoPROVIDER::Trace;

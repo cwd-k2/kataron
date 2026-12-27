@@ -5,8 +5,10 @@ impl Check<'_> {
     fn boolean_cases(&self, ty: &Ty, name: &str) -> Option<Vec<(Ty, bool)>> {
         self.union_members(ty, name)?
             .into_iter()
-            .map(|(ty, method)| {
-                if !method.annotated
+            .map(|(ty, dispatch)| {
+                let method = dispatch.function;
+                if dispatch.modifier.is_some()
+                    || !method.annotated
                     || method.minimum > 1
                     || !method.sig.requires.is_empty()
                     || !method.mutates.is_empty()
