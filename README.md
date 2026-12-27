@@ -10,6 +10,7 @@ Kataron checks Perl programs, infers types across local modules and provides a l
 - [x] Add a `.pt` file beside existing Perl code and enforce strict checks one function or module at a time.
 - [x] Model [distinct outcomes with an ADT](docs/guide-ja.md) using packages and a union. Check that `match` handles every case.
 - [x] Check records, generics and callback effects. Opt into runtime contracts with `use Kataron ':runtime';`.
+- [x] [Migrate one billing function](example/migration/) from Data::Validator and Function::Return while keeping Moo, Mouse and Type::Tiny constraints.
 - [x] Check selected Plack and DBI calls, including [parameter and upload lookups](docs/reviews/argument-dispatch.md), with experimental profiles.
 - [x] Check an entire application in strict mode, as in [Depot](docs/current/status.md#depot) (55 modules).
 
@@ -114,6 +115,6 @@ Kataron is a work in progress. The Rust workspace, Perl distribution and VS Code
 
 Follow the [architecture review guide](docs/development/architecture-review.md) for changes to component responsibilities and for whole-system reviews at milestones.
 
-After cloning, run `perl tools/bin/kataron-dev hooks` once to enable the [local checks](docs/development/verification.md#git-hooks). Commit and push hooks check the proposed tree layout and Rust formatting. Run the test suites separately. Use `perl tools/bin/kataron-dev test-deps` to prepare the isolated interpreter and pinned Moo, Mouse and Type::Tiny test dependencies. These dependencies are confined to development tests.
+After cloning, run `perl tools/bin/kataron-dev hooks` once to enable the [local checks](docs/development/verification.md#git-hooks). Commit and push hooks check the proposed tree layout and Rust formatting. Run the test suites separately. Use `perl tools/bin/kataron-dev test-deps` to prepare the isolated interpreter and pinned Moo, Mouse, Type::Tiny, Data::Validator and Function::Return test dependencies. These dependencies are confined to development tests.
 
 Run `cargo test --locked --workspace` to include library tests after building XS. For development-only commands, run `perl tools/bin/kataron-dev help` and see the [tooling guide](tools/README.md). Start with the [repository layout](docs/development/layout.md), [architecture](docs/development/architecture.md) and [build and verification guide](docs/development/verification.md).

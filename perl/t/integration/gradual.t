@@ -65,4 +65,16 @@ PL
     ok $exit && $error =~ /argument .*expected Int/, 'the caller sees the argument failure'
         or diag $error;
 }
+SKIP: {
+    skip 'runtime contracts require the checker', 1 unless -x $checker;
+    my $client = <<'PL';
+use v5.40;
+use Billing::Total ();
+say Billing::Total::total({cents => 250, units => '003', credit => 50});
+die "legacy dependency loaded" if grep { exists $INC{$_} }
+    qw(Type/Tiny.pm Mouse.pm Moo.pm Function/Return.pm Data/Validator.pm);
+PL
+    is_deeply run($client, '-I../example/migration/lib'), [0, "700\n", ''],
+        'the last migration step runs independently of the original frameworks';
+}
 done_testing;

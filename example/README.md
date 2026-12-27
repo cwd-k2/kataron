@@ -58,6 +58,8 @@ The [proof examples](../docs/reference/constraints.md#worked-proofs) include a f
 
 The optional [object adapter](extension/objects.pl) also needs Moo and Mouse.
 
+[Move billing checks one at a time](migration/) from Data::Validator and Function::Return. Compare four implementations against the same orders, keep Type::Tiny constraints during the transition and run the final version independently.
+
 ## Run a complete workflow
 
 - [Checkout](checkout/) combines inventory, shipping, validation and HTTP requests.

@@ -5,6 +5,7 @@
 | 防ぎたい失敗 | 使う機能 | 動く例 |
 | --- | --- | --- |
 | 既存 API の呼び出し間違い | 隣に置く `.pt`、関数単位の strict | [最初の一関数](try-ja.md) |
+| 既存の引数・戻り値検査を移す際の挙動の変化 | Type::Tiny の制約と実行時契約の併用 | [Data::Validator と Function::Return からの移行](https://github.com/cwd-k2/kataron/tree/main/example/migration) |
 | ゼロと欠損の混同 | `T \| Undef`、`defined`、`//` | [ログの応答サイズ](https://github.com/cwd-k2/kataron/tree/main/example/tools/access) |
 | 項目の欠落や綴り間違い | レコード、必須・省略可能なフィールド | [請求と入金の照合](https://github.com/cwd-k2/kataron/tree/main/example/tools/reconcile) |
 | 同じ表現の ID の取り違え | パッケージごとの名目的な型 | [result.pl](https://github.com/cwd-k2/kataron/blob/main/example/result.pl) |

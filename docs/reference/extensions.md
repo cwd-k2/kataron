@@ -272,6 +272,12 @@ has units => (is => 'rw', isa => kataron_type('Int'), required => 1);
 
 `kataron_type` creates a Type::Tiny constraint backed by the portable Kataron matcher. Pass it directly to Moo or Type::Params. For Mouse, import `mouse_type` from the same adapter and write `isa => mouse_type(kataron_type('Int'))`. Wrapping an existing constraint such as `mouse_type(Int)` retains the original Type::Tiny check. The adapter is optional. It accepts primitive value names and never invokes the compiler. The example provider recognizes `Int`, `Num`, `Str`, `Bool` and `Undef` in this form. See the [object integration audit](../audit/objects.md) for supported options and exclusions.
 
+### Keep an existing Type::Tiny constraint
+
+In a module using `use Kataron ':runtime';`, import `PositiveInt` from `Types::Common::Numeric` and `tiny_check` from `Kataron::Adapter::TypeTiny`. Then write `def Units: Type = Int { tiny_check(PositiveInt, $_) };`. The base type is checked first. The adapter calls the constraint object's `check`, converts its result to a Perl boolean and propagates exceptions. It accepts parameterized and custom Type::Tiny constraints. It does not apply coercions or register a static equivalence.
+
+The [billing migration](https://github.com/cwd-k2/kataron/tree/main/example/migration) moves a scalar result from Function::Return to a checked sub, then moves named inputs from Data::Validator to a record. It also shows the reverse direction with `:Return(kataron_type('Int'))` and `mouse_type(kataron_type('Int'))` in a validator. The [comparison](https://github.com/cwd-k2/kataron/blob/main/perl/t/integration/migration.t) uses Function::Return v0.151.0, Data::Validator 1.07, Type::Tiny 2.010001, Moo 2.005005 and Mouse v2.6.2. Arbitrary validator schemas, role behavior and return attributes are outside static inference.
+
 ## Dispatch and contextual inputs
 
 Literal parent lists use depth-first lookup by default. An explicit C3 setting selects C3 for the complete ancestry of the receiver. A next::method call uses C3 even under default dispatch. Dynamic parent lists and inconsistent orders may leave inherited methods unresolved. Generated accessors require a matching provider in the lineage. The builder definition selects either the first name or the names after the group argument.

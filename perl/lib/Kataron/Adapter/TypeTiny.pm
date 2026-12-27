@@ -3,7 +3,7 @@ use v5.40;
 use Exporter 'import';
 use Kataron::Boundary ();
 use Type::Tiny ();
-our @EXPORT_OK = qw(kataron_type mouse_type);
+our @EXPORT_OK = qw(kataron_type mouse_type tiny_check);
 
 # Only value primitives are self-contained. No parsing, project lookup,
 # user-supplied descriptors or evaluation of type expressions here.
@@ -15,6 +15,13 @@ sub kataron_type ($name) {
         name => "Kataron$name",
         constraint => sub { Kataron::Boundary->matches($type, $_, {}) },
     );
+}
+
+# Preserve the source constraint, including parameterized and project types.
+# A successful check neither coerces the value nor proves a static mapping.
+sub tiny_check ($type, $value) {
+    die "Expected a Type::Tiny constraint\n" unless $type isa Type::Tiny;
+    return $type->check($value) ? true : false;
 }
 
 # Keep Mouse optional even when Moo and Type::Params use this adapter.

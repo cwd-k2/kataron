@@ -10,8 +10,8 @@ BEGIN {
         };
     }
 }
-use Kataron::Adapter::TypeTiny qw(kataron_type mouse_type);
-use Types::Standard qw(Int Bool);
+use Kataron::Adapter::TypeTiny qw(kataron_type mouse_type tiny_check);
+use Types::Standard qw(Int Bool ArrayRef Maybe);
 use Type::Params qw(compile);
 use LineItem;
 
@@ -32,6 +32,18 @@ for my $invalid ('Void', 'Int | Str', 'UserType', []) {
     ok !eval { kataron_type($invalid); 1 }, 'no second signature parser';
 }
 ok !eval { mouse_type('Int'); 1 }, 'require a real constraint object';
+ok !eval { tiny_check('Int', 1); 1 }, 'no lookup by type name';
+my $nested = ArrayRef[Maybe[Int]];
+for my $value ([], [undef, '001'], [1, '1e2'], undef, {}) {
+    my $result = tiny_check($nested, $value);
+    ok kataron_type('Bool')->check($result), 'predicate returns a Perl boolean';
+    is $result, !!$nested->check($value), 'preserve nested checks';
+}
+my $custom = Int->where(sub { $_ % 2 == 0 });
+ok tiny_check($custom, 4) && !tiny_check($custom, 3), 'project constraint';
+my $broken = Int->where(sub { die "broken predicate\n" });
+eval { tiny_check($broken, 1) };
+like $@, qr/broken predicate/, 'do not disguise predicate failures as invalid input';
 ok !Int->check('1e2') && kataron_type('Int')->check('1e2'), 'different input languages';
 ok Bool->check(undef) && !kataron_type('Bool')->check(undef), 'no boolean alias';
 
