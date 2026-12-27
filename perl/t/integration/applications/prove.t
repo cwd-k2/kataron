@@ -18,7 +18,7 @@ for my $path (@paths) {
 my $app = App::Prove->new;
 sub select_tests(@args) {
     @{$app->argv} = @paths;
-    App::Prove::Plugin::KataronShard->load({app_prove => $app, args => \@args});
+    App::Prove::Plugin::KataronShard->load(+{app_prove => $app, args => \@args});
     return $app->argv;
 }
 is_deeply(select_tests('1','2'), [@paths[0,2,4]], 'odd positions');

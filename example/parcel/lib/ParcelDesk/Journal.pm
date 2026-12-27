@@ -3,7 +3,7 @@ use v5.36;
 use DBI;
 use ParcelDesk ();
 
-sub empty_ledger { return {} }
+sub empty_ledger { return +{} }
 
 # Caller holds the write transaction for POST, including during import.
 sub request {
@@ -60,7 +60,7 @@ sub transaction {
 sub database {
     my ($dir) = @_;
     die "invalid database directory\n" if $dir =~ /[;\0]/;
-    my $db = DBI->connect("dbi:SQLite:dbname=$dir/parcel.sqlite", '', '', {
+    my $db = DBI->connect("dbi:SQLite:dbname=$dir/parcel.sqlite", '', '', +{
         RaiseError => 1, PrintError => 0, AutoCommit => 1, sqlite_use_immediate_transaction => 1,
     }) // die "cannot open database\n";
     my $ready = "SELECT name FROM sqlite_master WHERE type='table' AND name='events'";

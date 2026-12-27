@@ -29,14 +29,14 @@ CHECK {
     }
     ok !Kataron::Magic::_apply_proof(\&above, 'main::other', 'Bool Int : p0 i3 gt');
     require Kataron::Runtime::Proof;
-    my $runtime = { (__FILE__) => 1 };
-    my $first = {function => 'main::above', file => 'elsewhere.pl', shape => 'Bool Int : p0 i3 gt'};
-    my $batch = {version => 2, functions => [$first]};
+    my $runtime = +{ (__FILE__) => 1 };
+    my $first = +{function => 'main::above', file => 'elsewhere.pl', shape => 'Bool Int : p0 i3 gt'};
+    my $batch = +{version => 2, functions => [$first]};
     Kataron::Runtime::Proof::install(JSON::PP::encode_json($batch), $runtime);
     is Kataron::Magic::elision(\&above), undef, 'the same name in another source is insufficient';
 
     $first->{file} = Cwd::abs_path(__FILE__);
-    push $batch->{functions}->@*, { %$first, pads => [{name => '$x'}] };
+    push $batch->{functions}->@*, +{ %$first, pads => [+{name => '$x'}] };
     eval { Kataron::Runtime::Proof::install(JSON::PP::encode_json($batch), $runtime) };
     like $@, qr/malformed pad proof/, 'incomplete later record rejects the response';
     is Kataron::Magic::elision(\&above), undef, 'earlier CV untouched on malformed response';

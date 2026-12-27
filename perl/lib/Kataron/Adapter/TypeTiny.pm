@@ -13,7 +13,7 @@ sub kataron_type ($name) {
     my $type = [$name];
     return Type::Tiny->new(
         name => "Kataron$name",
-        constraint => sub { Kataron::Boundary->matches($type, $_, {}) },
+        constraint => sub { Kataron::Boundary->matches($type, $_, +{}) },
     );
 }
 

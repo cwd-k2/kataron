@@ -21,8 +21,8 @@ for my $name (qw(Int Num Str Bool Undef)) {
         my $type = kataron_type($name);
         my $validate = compile($type);
         my $mouse = mouse_type($type);
-        for my $v (undef, true, false, 0, 1, -4, 0.25, '001', '1e2', '+12', 'abc', [], {}) {
-            my $ok = !!Kataron::Boundary->matches([$name], $v, {});
+        for my $v (undef, true, false, 0, 1, -4, 0.25, '001', '1e2', '+12', 'abc', [], +{}) {
+            my $ok = !!Kataron::Boundary->matches([$name], $v, +{});
             is !!$type->check($v), $ok, 'Type::Tiny';
             is !!$mouse->check($v), $ok, 'Mouse';
             is !!eval { $validate->($v); 1 }, $ok, 'Type::Params';
@@ -46,7 +46,7 @@ my $check_only = mouse_type($coercing);
 ok !$check_only->has_coercion && !$check_only->check('bad'), 'Mouse adapter only transfers validation';
 ok !eval { tiny_check('Int', 1); 1 }, 'no lookup by type name';
 my $nested = ArrayRef[Maybe[Int]];
-for my $value ([], [undef, '001'], [1, '1e2'], undef, {}) {
+for my $value ([], [undef, '001'], [1, '1e2'], undef, +{}) {
     my $result = tiny_check($nested, $value);
     ok kataron_type('Bool')->check($result), 'predicate returns a Perl boolean';
     is $result, !!$nested->check($value), 'preserve nested checks';
@@ -90,8 +90,8 @@ is $line->quantity, 5, 'reader';
 is $line->discount, 0, 'default';
 is $line->note, undef, 'optional';
 is_deeply $line->tags, ['stock'], 'lazy builder';
-for my $bad ({}, {sku => 'MUG', quantity => -1}, {sku => 'MUG', quantity => 'x'},
-    {sku => 'MUG', quantity => 1, tags => [[]]}) {
+for my $bad (+{}, +{sku => 'MUG', quantity => -1}, +{sku => 'MUG', quantity => 'x'},
+    +{sku => 'MUG', quantity => 1, tags => [[]]}) {
     ok !eval { LineItem->new(%$bad); 1 }, 'invalid construction';
 }
 ok !eval { $line->quantity('no'); 1 }, 'failed coercion';

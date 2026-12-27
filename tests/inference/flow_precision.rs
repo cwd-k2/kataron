@@ -117,7 +117,7 @@ fn edits_and_receiver_identity() {
     let r = check(
         r#"
 package Chain;
-sub new {my $class=shift;bless {},$class}
+sub new {my $class=shift;bless +{},$class}
 sub bump {my $self=shift; $self->{hits}=1;return $self;}
 sub count{ return 42; }
 package main;my $count=Chain->new->bump->count;
@@ -256,7 +256,7 @@ my @n=(1,2);
 my $x=first {$_='oops'; return 1} $n[0];
 my $bad=$n[0];
 my $good=$n[1];
-my $s={key=>2};
+my $s=+{key=>2};
 my $v=first {$_='oops';1} $s->{key};
 my $k=$s->{key};
 my @a=(1,2);

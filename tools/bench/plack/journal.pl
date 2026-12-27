@@ -6,7 +6,7 @@ use ParcelDesk::Journal ();
 # Use the same transaction entry point with either generation of the app.
 my $dir = File::Temp->newdir;
 sub request ($method, $number, $expected) {
-    my $response = ParcelDesk::Journal::transact("$dir", {
+    my $response = ParcelDesk::Journal::transact("$dir", +{
         REQUEST_METHOD => $method, PATH_INFO => "/parcels/X$number",
         QUERY_STRING => '', SCRIPT_NAME => '',
     });

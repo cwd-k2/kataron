@@ -44,7 +44,7 @@ impl Check<'_> {
             || node.header().is_some()
             || !nodes[..spec.position].iter().all(|v| {
                 matches!(
-                    v.kind(),
+                    v.without_hashref_plus().kind(),
                     "scalar"
                         | "anonymous_subroutine_expression"
                         | "anonymous_array_expression"

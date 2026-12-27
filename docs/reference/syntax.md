@@ -146,38 +146,38 @@ package UserId {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-sub UserId($v: Int): UserId { bless {value => $v}, 'UserId' }
+sub UserId($v: Int): UserId { bless +{value => $v}, 'UserId' }
 package Some {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Some<T: Type>($v: T): Some<T> { bless {value => $v}, 'Some' }
+sub Some<T: Type>($v: T): Some<T> { bless +{value => $v}, 'Some' }
 package None {
     def __PACKAGE__: Type;
 }
-sub None(): None { bless {}, 'None' }
+sub None(): None { bless +{}, 'None' }
 def Option<T: Type>: Type = Some<T> | None;
 package Ok {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Ok<T: Type>($v: T): Ok<T> { bless {value => $v}, 'Ok' }
+sub Ok<T: Type>($v: T): Ok<T> { bless +{value => $v}, 'Ok' }
 package Err {
     def __PACKAGE__<E: Type>: Type { value: E }
     sub value($self): E { $self->{value} }
 }
-sub Err<E: Type>($v: E): Err<E> { bless {value => $v}, 'Err' }
+sub Err<E: Type>($v: E): Err<E> { bless +{value => $v}, 'Err' }
 def Result<T: Type, E: Type>: Type = Ok<T> | Err<E>;
 package Leaf {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Leaf<T: Type>($v: T): Leaf<T> { bless {value => $v}, 'Leaf' }
+sub Leaf<T: Type>($v: T): Leaf<T> { bless +{value => $v}, 'Leaf' }
 package Branch {
     def __PACKAGE__<T: Type>: Type { value: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> }
     sub value($self): TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> { $self->{value} }
 }
-sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless {value => $v}, 'Branch' }
+sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless +{value => $v}, 'Branch' }
 def Tree<T: Type>: Type = Leaf<T> | Branch<T>;
 
 my $id: UserId = UserId(42);
@@ -201,7 +201,7 @@ Each package owns its implementation. The package contract gives its instances n
 ```perl
 package App::User {
     def __PACKAGE__: Type { id: Int }
-    sub new($class, $id: Int): __CLASS__ { bless { id => $id }, $class }
+    sub new($class, $id: Int): __CLASS__ { bless +{ id => $id }, $class }
     sub id($self): Int { $self->{id} }
     sub copy($self): __CLASS__ { ref($self)->new($self->id) }
     sub base($self): __PACKAGE__ { __PACKAGE__->new($self->id) }

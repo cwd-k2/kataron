@@ -9,7 +9,7 @@ sub uri ($path) {
     return "file://$path";
 }
 sub send ($self, $method, $params, $id = undef) {
-    my $message = { jsonrpc => '2.0', method => $method, params => $params };
+    my $message = +{ jsonrpc => '2.0', method => $method, params => $params };
     $message->{id} = $id if defined $id;
     my $bytes = json($message);
     print {$self->{writer}} "Content-Length: ".length($bytes)."\r\n\r\n$bytes" or die $!;
@@ -47,10 +47,10 @@ sub request ($self, $method, $params = undef, $notify = undef) {
     }
 }
 sub edit ($self, $file, $version, $text) {
-    my $doc = {uri => uri($file), version => $version};
-    return $self->send('textDocument/didOpen', {textDocument => {%$doc, languageId => 'perl', text => $text}})
+    my $doc = +{uri => uri($file), version => $version};
+    return $self->send('textDocument/didOpen', +{textDocument => +{%$doc, languageId => 'perl', text => $text}})
         if $version == 1;
-    $self->send('textDocument/didChange', {textDocument => $doc, contentChanges => [{text => $text}]});
+    $self->send('textDocument/didChange', +{textDocument => $doc, contentChanges => [+{text => $text}]});
 }
 sub published ($self, $file, $version, $expected, $columns = 0) {
     while (1) {
@@ -68,20 +68,20 @@ sub published ($self, $file, $version, $expected, $columns = 0) {
     }
 }
 sub session ($binary, $root, $action) {
-    with_server([$binary, 'lsp'], $root, {}, $action);
+    with_server([$binary, 'lsp'], $root, +{}, $action);
 }
 sub with_server ($command, $root, $init_options, $action) {
     my $pid = open2(my $reader, my $writer, @$command);
     binmode $writer;
     binmode $reader;
     $writer->autoflush(1);
-    my $self = bless {reader => $reader, writer => $writer}, __PACKAGE__;
+    my $self = bless +{reader => $reader, writer => $writer}, __PACKAGE__;
     local $SIG{ALRM} = sub { die "LSP timeout\n" };
     local $SIG{PIPE} = 'IGNORE';
     alarm 120;
     my $ok = eval {
-        my $init = $self->request('initialize', {rootUri => uri($root), capabilities => {}, %$init_options});
-        $self->send('initialized', {});
+        my $init = $self->request('initialize', +{rootUri => uri($root), capabilities => +{}, %$init_options});
+        $self->send('initialized', +{});
         $action->($self, $init->{capabilities});
         $self->request('shutdown');
         $self->send('exit', undef);

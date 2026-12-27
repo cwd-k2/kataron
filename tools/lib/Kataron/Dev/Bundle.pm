@@ -13,7 +13,7 @@ our @EXPORT_OK = qw(inventory);
 sub inventory () {
     my $profiles = decode_json(read_file('ext/profiles.json'));
     my @found;
-    find({no_chdir => 1, wanted => sub { push @found, $_ if /\.pt$/ }}, 'ext/lib');
+    find(+{no_chdir => 1, wanted => sub { push @found, $_ if /\.pt$/ }}, 'ext/lib');
     my @registered = map { "ext/lib/$_" } map { $_->{interfaces}->@* } values %$profiles;
     same([sort @found], [sort @registered], 'registered interfaces');
     return $profiles;

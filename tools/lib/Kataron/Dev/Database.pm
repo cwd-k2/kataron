@@ -8,7 +8,7 @@ use Kataron::Dev::IO qw(capture same);
 sub probe ($dbh, $raise, $context, $kind, $rows) {
     my $label = "RaiseError=$raise $context $kind";
     my $calls = 0;
-    my $attr = { rows => [@$rows], execute_hook => sub { ++$calls } };
+    my $attr = +{ rows => [@$rows], execute_hook => sub { ++$calls } };
     $attr->{NUM_OF_FIELDS} = 1 if $kind eq 'empty';
     # The error case deliberately leaves Sponge unable to infer a field count.
     my @result;
@@ -43,7 +43,7 @@ sub probe ($dbh, $raise, $context, $kind, $rows) {
 sub run ($options) {
     my %cases = (value => [[42], [99]], null => [[undef]], empty => [], error => [], multiple => [[1, 2]]);
     for my $raise (0, 1) {
-        my $dbh = DBI->connect('dbi:Sponge:', '', '', {RaiseError => $raise, PrintError => 0})
+        my $dbh = DBI->connect('dbi:Sponge:', '', '', +{RaiseError => $raise, PrintError => 0})
             or die "Cannot connect to DBD::Sponge\n";
         for my $kind (sort keys %cases) {
             probe($dbh, $raise, $_, $kind, $cases{$kind}) for qw(scalar list void);

@@ -225,7 +225,7 @@ fn same_signature_record_edits_invalidate_callers() {
     let mut w = Workspace::default();
     let body = |key: &str| format!("package Cart; sub cost {{ my $o=shift; $o->{{{key}}} * 2 }}");
     w.insert("Cart.pm", body("price"));
-    w.insert("app.pl", "my $n = Cart::cost({price=>42});".into());
+    w.insert("app.pl", "my $n = Cart::cost(+{price=>42});".into());
     w.insert("other.pl", "my $x = 42;".into());
     let mut s = w.snapshot();
     assert!(s.reports()["app.pl"].issues().is_empty());
@@ -249,7 +249,7 @@ fn edited_field_predicate_changes_the_caller_without_changing_the_signature() {
         )
     };
     w.insert("Price.pm", body("defined"));
-    w.insert("app.pl", "my $n = Price::cost({n=>undef});".into());
+    w.insert("app.pl", "my $n = Price::cost(+{n=>undef});".into());
     w.insert("other.pl", "my $x=1;".into());
     let mut s = w.snapshot();
     for test in ["exists", "defined"] {

@@ -82,7 +82,7 @@ sub chomp { 'result' }
 my %map=(cost=>21);
 my $before=delete $map{cost};
 my $method=Store->delete();
-my $rec={name=>"tea\n"};
+my $rec=+{name=>"tea\n"};
 my $count=chomp $rec->{name};
 my $method2=Store->chomp();
 "#,

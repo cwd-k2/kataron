@@ -5,7 +5,7 @@ use Plack::Util ();
 use Plack::Middleware::Head;
 use Plack::Middleware::ContentLength;
 
-my $request = Plack::Request->new({
+my $request = Plack::Request->new(+{
     REQUEST_METHOD => 'GET', PATH_INFO => '/search', SCRIPT_NAME => '',
     QUERY_STRING => 'tag=red&tag=blue', HTTP_ACCEPT => 'text/plain',
 });
@@ -31,8 +31,8 @@ my $joined = $response->header('X-Tag');
 my @values = $headers->header('X-Tag');
 my $status = $response->status;
 my $app = Plack::Middleware::Head->wrap(Plack::Middleware::ContentLength->wrap($response->to_app));
-my $reply = $app->({REQUEST_METHOD => 'GET', SCRIPT_NAME => '', PATH_INFO => '/', QUERY_STRING => ''});
-my $head = $app->({REQUEST_METHOD => 'HEAD', SCRIPT_NAME => '', PATH_INFO => '/', QUERY_STRING => ''});
+my $reply = $app->(+{REQUEST_METHOD => 'GET', SCRIPT_NAME => '', PATH_INFO => '/', QUERY_STRING => ''});
+my $head = $app->(+{REQUEST_METHOD => 'HEAD', SCRIPT_NAME => '', PATH_INFO => '/', QUERY_STRING => ''});
 die if @{$head->[2]};
 my $length = Plack::Util::header_get($head->[1], 'Content-Length');
 die unless defined $length && $length eq '8';

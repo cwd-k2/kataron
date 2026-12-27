@@ -13,7 +13,7 @@ local %ENV = %ENV;
 delete @ENV{grep { /^GIT_/ } keys %ENV};
 chdir $repo or die $!;
 checked(qw(git init -q));
-Kataron::Dev::Hooks::run({});
+Kataron::Dev::Hooks::run(+{});
 is capture(qw(git config --local core.hooksPath)), "tools/hooks\n", 'enable locally';
 
 mkdir 'src' or die $!;
@@ -25,7 +25,7 @@ write_file('src/missing.md', 'unstaged');
 eval {
     Kataron::Dev::Hooks::snapshot($tree, sub {
         ok !-e 'src/missing.md', 'untracked file cannot mask a missing target';
-        Kataron::Dev::Layout::run({});
+        Kataron::Dev::Layout::run(+{});
     });
 };
 like $@, qr/invalid production input src\/missing.md/, 'check staged bytes';
@@ -37,7 +37,7 @@ my $good = capture(qw(git write-tree));
 chomp $good;
 write_file('src/input.rs', 'include_str!("broken.md");');
 Kataron::Dev::Hooks::snapshot($good, sub {
-    Kataron::Dev::Layout::run({});
+    Kataron::Dev::Layout::run(+{});
     is read_file('src/input.rs'), 'fn main() {}', 'ignore broken unstaged edit';
 });
 my $zero = '0' x length $tree;

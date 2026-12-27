@@ -13,6 +13,7 @@ fn elements(node: Expr<'_>) -> Vec<Expr<'_>> {
     node.first().map_or_else(Vec::new, Expr::list)
 }
 fn pairs(node: Expr<'_>) -> Option<Vec<(Expr<'_>, Expr<'_>)>> {
+    let node = node.without_hashref_plus();
     if node.kind() != "anonymous_hash_expression" {
         return None;
     }
@@ -42,6 +43,7 @@ pub(super) fn applications(
     let mut result = Vec::<Application>::new();
     let mut options = false;
     for arg in args.list() {
+        let arg = arg.without_hashref_plus();
         if arg.kind() != "anonymous_hash_expression" {
             for role in parents(arg)? {
                 result.push(Application {

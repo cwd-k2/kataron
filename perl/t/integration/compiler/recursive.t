@@ -11,18 +11,18 @@ package Leaf {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Leaf<T: Type>($v: T): Leaf<T> { bless {value => $v}, 'Leaf' }
+sub Leaf<T: Type>($v: T): Leaf<T> { bless +{value => $v}, 'Leaf' }
 package Branch {
     def __PACKAGE__<T: Type>: Type { value: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> }
     sub value($self): TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> { $self->{value} }
 }
-sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless {value => $v}, 'Branch' }
+sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless +{value => $v}, 'Branch' }
 def Tree<T: Type>: Type = Leaf<T> | Branch<T>;
 package Box {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Box<T: Type>($v: T): Box<T> { bless {value => $v}, 'Box' }
+sub Box<T: Type>($v: T): Box<T> { bless +{value => $v}, 'Box' }
 sub accepts($tree: Tree<Int>): Int { 1 }
 sub unbox($thing: Box<Box<Int>>): Int { 1 }
 my $leaf = Leaf(42);
@@ -52,8 +52,8 @@ package Last {
     def __PACKAGE__<A: Type>: Type { value: A } }
 package Next {
     def __PACKAGE__<A: Type,B: Type>: Type { value: Last<B> | Next<B,A> } }
-def Alternating<A: Type,B: Type>: Type = Last<A> | Next<A,B>; sub Last($v) { bless {value=>$v}, 'Last' }
-sub Next($v) { bless {value=>$v}, 'Next' }
+def Alternating<A: Type,B: Type>: Type = Last<A> | Next<A,B>; sub Last($v) { bless +{value=>$v}, 'Last' }
+sub Next($v) { bless +{value=>$v}, 'Next' }
 sub start($x: Alternating<Int,Str>): Int { 1 }
 say start(Next(Last('x')));
 say start(Next(Next(Last(42))));
@@ -66,8 +66,8 @@ package Final {
     def __PACKAGE__<T: Type>: Type { value: T } }
 package Link {
     def __PACKAGE__<T: Type>: Type { value: Final<T> | Link<T> } }
-def Chain<T: Type>: Type = Final<T> | Link<T>; sub Final($v) { bless {value=>$v}, 'Final' }
-sub Link($v) { bless {value=>$v}, 'Link' }
+def Chain<T: Type>: Type = Final<T> | Link<T>; sub Final($v) { bless +{value=>$v}, 'Final' }
+sub Link($v) { bless +{value=>$v}, 'Link' }
 sub inspect_chain($x: Chain<Int>): Int { 1 }
 for my $end (42, 'oops') {
     my $item = Final($end);

@@ -47,13 +47,13 @@ sub run ($args) {
         extract($case, $root, $args->{archives});
         my $samples = exercise($args->{binary}, $root, $edits);
         push $times{$_}->@*, $samples->{$_}->@* for keys %$samples;
-        say json({archive => basename($case->{archive}), %$samples});
+        say json(+{archive => basename($case->{archive}), %$samples});
     }
     for my $kind (keys %times) {
         my @sorted = sort { $a <=> $b } $times{$kind}->@*;
         $p95{$kind} = $sorted[ceil(.95 * @sorted) - 1];
     }
-    say json({p95_ms => \%p95});
+    say json(+{p95_ms => \%p95});
     die "Exceeded editor budget\n" if defined $args->{'budget-ms'} && grep { $_ > $args->{'budget-ms'} } values %p95;
 }
 1;

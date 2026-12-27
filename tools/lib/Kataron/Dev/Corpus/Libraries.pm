@@ -29,7 +29,7 @@ sub exercise ($case, $args, $rows) {
         my $old = check($args->{baseline}, $files);
         $out{baseline} = compare_types($old, $raw);
         my @demands = compare($old, $raw, $root, $out{archive});
-        $out{requirements} = {};
+        $out{requirements} = +{};
         $out{requirements}{$_->{state}}++ for @demands;
         push @$rows, @demands;
     }

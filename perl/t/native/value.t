@@ -22,12 +22,12 @@ package Boxed {
     def __PACKAGE__: Type { value: ArrayRef<Int> }
     sub unwrap($self): ArrayRef<Int> { $self->{value} }
 }
-sub Boxed($v: ArrayRef<Int>): Boxed { bless {value => $v}, 'Boxed' }
+sub Boxed($v: ArrayRef<Int>): Boxed { bless +{value => $v}, 'Boxed' }
 package Item {
     def __PACKAGE__: Type { value: UserId }
     sub value($self): UserId { $self->{value} }
 }
-sub Item($v: UserId): Item { bless {value => $v}, 'Item' }
+sub Item($v: UserId): Item { bless +{value => $v}, 'Item' }
 sub roundtrip($id: UserId): UserId { $id }
 sub number($n: Int): Int { $n }
 sub generic<a: Type>($arg: a): a { $arg }
@@ -37,7 +37,7 @@ sub changed($id: UserId): UserId { $id + 1 }
 my $is_id = sub ($v) { (Kataron::Magic::_brand($v) // '') eq 'main::UserId' };
 my $id = UserId(42);
 package Local::Source {
-    sub TIESCALAR { bless {reads => 0}, shift }
+    sub TIESCALAR { bless +{reads => 0}, shift }
     sub FETCH { ++$_[0]{reads} == 1 ? main::UserId(42) : main::ProductId(42) }
 }
 tie my $external, 'Local::Source';
@@ -61,7 +61,7 @@ my $label = Label("x\0\x{1F309}");
 is ref($id), '', 'ordinary scalar';
 is ref($label), '';
 is Label::unwrap($label), "x\0\x{1F309}";
-my $labels = { x => $label };
+my $labels = +{ x => $label };
 is Label::unwrap($labels->{x}), "x\0\x{1F309}", 'hash preserves a UTF-8 brand';
 my $edited = $label;
 substr($edited, 0, 1) = 'Z';

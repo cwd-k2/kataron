@@ -50,7 +50,7 @@ like $@, qr/read-only/;
 Internals::SvREADONLY($slot, 0);
 is Id::unwrap($slot), 7;
 package Local::Watched {
-    sub TIESCALAR { bless {count => 0}, shift }
+    sub TIESCALAR { bless +{count => 0}, shift }
     sub STORE { ++$_[0]{count}; $_[0]{value} = $_[1] }
     sub FETCH { $_[0]{value} }
 }

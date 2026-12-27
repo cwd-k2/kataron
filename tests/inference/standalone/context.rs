@@ -34,7 +34,7 @@ fn aggregate_writes_respect_sigils_and_declared_shapes() {
         my $item=42; my %item: Hash<Int> = (); my @item: Array<Int> = (1);
         $item{$row->{key}} = 'bad'; $item[0] = 'bad'; delete $item{unused};
         my $same = $item; my $field = $item{foo};
-        my $r = {a => 1}; my $alias = $r; $alias->{b} = "new"; my $b = $r->{b};
+        my $r = +{a => 1}; my $alias = $r; $alias->{b} = "new"; my $b = $r->{b};
         my $closed: +{a: Int} = +{a=>1}; $closed->{b} = 1;
         my $typo = $r->{missing};
     "#,
@@ -72,7 +72,7 @@ fn perl_context_and_destructive_lists() {
         r#"
         my %a=(x=>1,y=>'str');
         my ($i,$s)=@a{qw(x y)};
-        my $r={x=>1,y=>'str'};
+        my $r=+{x=>1,y=>'str'};
         my ($x,$y)=@{$r}{qw(x y)};
         my @v=(1,'str');
         my $one=shift @v; my $two=pop @v; my $empty=pop @v;
@@ -117,7 +117,7 @@ fn inferred_storage_and_explicit_bounds() {
         "my $p: TupleRef<Int, Str> = [1,'x']; pop @$p;",
         "my $p: ArrayRef<Int> = [1]; my $alias=$p; $alias->[0]='x';",
         "my %a: Hash<Int> = (x=>1); @a{qw(x)}=('bad');",
-        "my $p: +{nested: +{n: Int}} = {nested=>{n=>1}}; $p->{nested}{n}='bad';",
+        "my $p: +{nested: +{n: Int}} = +{nested=>+{n=>1}}; $p->{nested}{n}='bad';",
         "my $p: Undef = undef; $p->{key}=1;",
         "my @x=(1,2); my $v=$x['bad'];",
     ] {
@@ -153,7 +153,7 @@ fn equality_does_not_force_object_parameters_to_numbers() {
             my $id=$self->{id};
             return $self==$other;
         }
-        my $item={position=>undef,weight=>0};
+        my $item=+{position=>undef,weight=>0};
         $item->{position}=5; $item->{weight}=1.5;
         my $position=$item->{position}; my $score=$item->{weight};
         my $same=$item==$item;
@@ -163,8 +163,8 @@ fn equality_does_not_force_object_parameters_to_numbers() {
     assert_eq!(inferred(&r, "$position"), "Int");
     assert_eq!(inferred(&r, "$score"), "Num");
     assert_eq!(inferred(&r, "$same"), "Bool");
-    assert!(codes("my $a: +{n:Int} = {n=>0}; $a->{n}=1.5;").contains(&"TypeMismatch"));
-    assert!(codes("my $r = {}; my $n = $r + 1;").contains(&"TypeMismatch"));
+    assert!(codes("my $a: +{n:Int} = +{n=>0}; $a->{n}=1.5;").contains(&"TypeMismatch"));
+    assert!(codes("my $r = +{}; my $n = $r + 1;").contains(&"TypeMismatch"));
 }
 
 #[test]

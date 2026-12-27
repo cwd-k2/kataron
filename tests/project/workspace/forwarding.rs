@@ -89,7 +89,7 @@ fn a_whole_argument_forwarder_tracks_contract_changes_and_removal() {
     );
     w.insert(
         "client.pl",
-        "my $ctx={}; Forward::send($ctx,'key'); Forward::send($ctx,[]); Forward::send($ctx,42);"
+        "my $ctx=+{}; Forward::send($ctx,'key'); Forward::send($ctx,[]); Forward::send($ctx,42);"
             .into(),
     );
     w.insert("independent.pl", "my $unchanged=1;".into());

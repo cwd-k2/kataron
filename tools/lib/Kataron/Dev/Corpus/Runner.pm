@@ -69,7 +69,7 @@ sub measure ($options, $files) {
     my $report = validate(decode_json($first), $status, $files, []);
     my @hints = grep { $_->{code} eq 'Unchecked' } $report->{diagnostics}->@*;
     my $types = $report->{types};
-    return ($report, {
+    return ($report, +{
         unresolved_methods => scalar(grep { $_->{message} =~ /^unresolved method / } @hints),
         unverified_calls => scalar(grep { $_->{message} =~ /^cannot verify argument .* supports / } @hints),
         conditional => scalar(grep { $_->{requiresCalls} && $_->{requiresCalls}->@* } @$types),

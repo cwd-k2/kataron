@@ -160,18 +160,14 @@ pub(super) fn stable_argument<'a, 's>(
         || !call.nodes.iter().enumerate().all(|(i, arg)| {
             literal(*arg)
                 || i + offset <= index
-                    && (matches!(
-                        arg.kind(),
+                    && matches!(
+                        arg.without_hashref_plus().kind(),
                         "scalar"
                             | "anonymous_array_expression"
                             | "anonymous_hash_expression"
                             | "string_literal"
                             | "interpolated_string_literal"
-                    ) || (arg.kind() == "unary_expression"
-                        && arg.get("operator") == "+"
-                        && arg
-                            .first()
-                            .is_some_and(|v| v.kind() == "anonymous_hash_expression")))
+                    )
         })
     {
         return None;

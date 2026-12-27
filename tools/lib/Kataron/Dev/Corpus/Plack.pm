@@ -193,10 +193,10 @@ sub application ($args, $root) {
     say "Factory and response: $boundary->{unchecked} unchecked";
     write_file($sources[-1], $contract);
     verify_client($binary, $root, \@sources, [
-        ['app.psgi', 'ParcelDesk::build({})', 'ParcelDesk::build(1)'],
+        ['app.psgi', 'ParcelDesk::build(+{})', 'ParcelDesk::build(1)'],
         ['lib/ParcelDesk.pm', '[$status, $headers,', '["oops", $headers,'],
         ['lib/ParcelDesk.pm', "'Cache-Control', 'no-store'", "'Cache-Control', []"],
-        ['lib/ParcelDesk.pm', 'handle($ledger, shift)', 'handle($ledger, {})', 'MissingField', 4],
+        ['lib/ParcelDesk.pm', 'handle($ledger, shift)', 'handle($ledger, +{})', 'MissingField', 4],
     ]);
     push @sources, map { install($root, $_) } qw(
         lib/DBI.pt lib/DBI/db.pt lib/DBI/st.pt

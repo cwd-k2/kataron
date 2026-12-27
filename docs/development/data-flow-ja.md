@@ -36,9 +36,9 @@ flowchart TD
 ## 参照を通した更新を追う
 
 ```perl
-my $r = { n => 'bad' };
+my $r = +{ n => 'bad' };
 my $s = $r;
-if (@ARGV) { $s = { n => 1 } }
+if (@ARGV) { $s = +{ n => 1 } }
 $s->{n} = 4;
 my $x = $r->{n};
 my $y = $s->{n};

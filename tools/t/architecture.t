@@ -15,24 +15,24 @@ for my $file (qw(.github/workflows/tests.yaml kataron.rules.json ext/lib/core.js
     ok Kataron::Dev::Layout::problem($file), "reject $file";
 }
 my $suite = 'tests/inference/daily/main.rs';
-my $targets = [{name => 'daily', kind => ['test'], src_path => File::Spec->rel2abs($suite)}];
+my $targets = [+{name => 'daily', kind => ['test'], src_path => File::Spec->rel2abs($suite)}];
 my %files = ($suite => "mod records;\n", 'tests/inference/daily/records.rs' => '', 'tests/common/command.rs' => '');
 is_deeply [Kataron::Dev::Layout::suite_errors($targets, \%files)], [], 'registered suite and sibling module';
 ok Kataron::Dev::Layout::suite_errors([], \%files), 'unregistered suite';
-ok Kataron::Dev::Layout::suite_errors($targets, {}), 'untracked target';
-ok Kataron::Dev::Layout::suite_errors($targets, {%files, $suite => 'mod other;'}), 'unreferenced test module';
-ok Kataron::Dev::Layout::suite_errors($targets, {%files, 'tests/inference/extra.rs' => ''}), 'missing single-file target';
+ok Kataron::Dev::Layout::suite_errors($targets, +{}), 'untracked target';
+ok Kataron::Dev::Layout::suite_errors($targets, +{%files, $suite => 'mod other;'}), 'unreferenced test module';
+ok Kataron::Dev::Layout::suite_errors($targets, +{%files, 'tests/inference/extra.rs' => ''}), 'missing single-file target';
 my @inputs = Kataron::Dev::Layout::inputs('src/models/src/catalog.rs', 'include_str!(
     "../../../ext/./models/core.json"
 )');
 is_deeply \@inputs, ['ext/models/core.json'], 'multiline relative include';
 for my $edge (qw(kataron:emit editor:project emit:editor lsp:emit models:kataron logic:types)) {
     my ($owner, $dep) = map { $_ eq 'kataron' ? $_ : "kataron-$_" } split /:/, $edge;
-    my $pkg = {name => $owner, dependencies => [{name => $dep, rename => 'helper', optional => 1, path => '.'}]};
+    my $pkg = +{name => $owner, dependencies => [+{name => $dep, rename => 'helper', optional => 1, path => '.'}]};
     ok Kataron::Dev::Architecture::violations($pkg), "reject renamed dependency $edge";
 }
-my $dep = {name => 'kataron-lsp', optional => 1, path => '.', rename => 'server'};
-my $pkg = {name => 'kataron-tools', features => {}, dependencies => [$dep]};
+my $dep = +{name => 'kataron-lsp', optional => 1, path => '.', rename => 'server'};
+my $pkg = +{name => 'kataron-tools', features => +{}, dependencies => [$dep]};
 ok Kataron::Dev::Architecture::violations($pkg), 'missing feature';
 $pkg->{features}{lsp} = ['dep:server'];
 ok !Kataron::Dev::Architecture::violations($pkg), 'feature uses alias';

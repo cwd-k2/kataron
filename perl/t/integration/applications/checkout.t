@@ -9,13 +9,13 @@ use KataronTest::Script;
     open my $sample, '<', '../example/checkout/quote.pl' or die $!;
     my $src = do { local $/; <$sample> };
     for my $case (
-        ['sku=MUG&qty=2', 200, {subtotal=>3600, shipping=>600, total=>4200}],
-        ['sku=MUG&qty=3', 200, {subtotal=>5400, shipping=>0, total=>5400}],
-        ['sku=MUG&qty=8', 200, {subtotal=>14400, shipping=>0, total=>14400}],
-        ['sku=MUG&qty=9', 409, {error=>'insufficient_stock'}],
-        ['sku=CUP&qty=1', 404, {error=>'unknown_sku'}],
-        ['sku=MUG&qty=0', 400, {error=>'invalid_query'}],
-        ['sku=MUG&qty=2&price=0', 400, {error=>'invalid_query'}],
+        ['sku=MUG&qty=2', 200, +{subtotal=>3600, shipping=>600, total=>4200}],
+        ['sku=MUG&qty=3', 200, +{subtotal=>5400, shipping=>0, total=>5400}],
+        ['sku=MUG&qty=8', 200, +{subtotal=>14400, shipping=>0, total=>14400}],
+        ['sku=MUG&qty=9', 409, +{error=>'insufficient_stock'}],
+        ['sku=CUP&qty=1', 404, +{error=>'unknown_sku'}],
+        ['sku=MUG&qty=0', 400, +{error=>'invalid_query'}],
+        ['sku=MUG&qty=2&price=0', 400, +{error=>'invalid_query'}],
     ) {
         my ($query,$code,$body) = @$case;
         local $ENV{QUERY_STRING} = $query;

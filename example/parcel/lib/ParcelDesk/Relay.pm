@@ -36,9 +36,9 @@ sub deliver {
     my $http = HTTP::Tiny->new(timeout => 5, max_redirect => 0);
     for my $number ($done + 1 .. $end) {
         my $line = ParcelDesk::Journal::event($db, $number);
-        my $result = $http->post($url, {
+        my $result = $http->post($url, +{
             content => $line,
-            headers => { 'content-type' => 'text/plain', 'idempotency-key' => "parcel-$number" },
+            headers => +{ 'content-type' => 'text/plain', 'idempotency-key' => "parcel-$number" },
         });
         die "delivery failed at event $number: $result->{status}\n" unless $result->{success};
         publish($checkpoint, "$number\n");

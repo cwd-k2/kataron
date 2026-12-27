@@ -23,7 +23,7 @@ sub add_rule ($name, $head, @body) {
     return 0 unless _collecting();
     die "Kataron: expected a name and nonempty judgments\n"
         if !defined($name) || !length($name) || grep { ref($_) ne 'ARRAY' || !@$_ } ($head, @body);
-    my $clause = { name => "$name", head => _copy($head), body => _copy(\@body) };
+    my $clause = +{ name => "$name", head => _copy($head), body => _copy(\@body) };
     my $json = JSON::PP->new->canonical;
     die "Kataron: conflicting rule $name\n"
         if exists($rules{$name}) && $json->encode($rules{$name}) ne $json->encode($clause);

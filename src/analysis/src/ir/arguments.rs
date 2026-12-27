@@ -203,7 +203,7 @@ impl super::Program<'_> {
 pub(crate) fn single_value<'a>(mut n: Expr<'a>, known: impl Fn(Expr<'a>) -> bool) -> bool {
     let mut pending = Vec::new();
     loop {
-        n = ungroup(n);
+        n = ungroup(n).without_hashref_plus();
         let single = match n.kind() {
             "scalar"
             | "arraylen"

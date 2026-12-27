@@ -49,10 +49,10 @@ sub run ($args) {
         my $render = sub ($source) {
             $server->edit($file, ++$version, $source);
             my $reply = $server->request('textDocument/semanticTokens/full',
-                {textDocument => {uri => Kataron::Dev::LSP::uri($file)}});
+                +{textDocument => +{uri => Kataron::Dev::LSP::uri($file)}});
             return highlight($source, $legend, $reply->{data});
         };
-        find({no_chdir => 1, wanted => sub {
+        find(+{no_chdir => 1, wanted => sub {
             return unless -f $_;
             make_path(dirname("$tmp/$_"));
             my $content = read_file($_);

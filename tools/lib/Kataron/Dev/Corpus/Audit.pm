@@ -95,12 +95,12 @@ sub audit ($root, $name, $report, $scripts = 0) {
     return $count;
 }
 sub partial ($report) {
-    return { map { key($_->@{qw(file line column name)}) => ($_->{type} =~ /Unchecked/ ? 1 : 0) } $report->{types}->@* };
+    return +{ map { key($_->@{qw(file line column name)}) => ($_->{type} =~ /Unchecked/ ? 1 : 0) } $report->{types}->@* };
 }
 sub compare_types ($old, $new) {
     my ($before, $after) = map { partial($_) } ($old, $new);
     my @common = grep { exists $after->{$_} } keys %$before;
-    return {
+    return +{
         errors => $old->{errors}, unchecked => $old->{unchecked}, shared => scalar @common,
         became_complete => scalar(grep { $before->{$_} && !$after->{$_} } @common),
         became_partial => scalar(grep { !$before->{$_} && $after->{$_} } @common),

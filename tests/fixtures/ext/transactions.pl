@@ -2,7 +2,7 @@ use strict;
 use warnings;
 use DBI;
 
-my $db = DBI->connect('dbi:SQLite:dbname=:memory:', '', '', {RaiseError => 1, PrintError => 0, AutoCommit => 1});
+my $db = DBI->connect('dbi:SQLite:dbname=:memory:', '', '', +{RaiseError => 1, PrintError => 0, AutoCommit => 1});
 die "connect failed" unless defined $db;
 $db->do('CREATE TABLE stock (sku TEXT PRIMARY KEY, units INTEGER)');
 my $started = $db->begin_work;

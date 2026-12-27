@@ -9,7 +9,7 @@ package UserId {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-sub UserId($v: Int): UserId { bless {value => $v}, 'UserId' }
+sub UserId($v: Int): UserId { bless +{value => $v}, 'UserId' }
 sub port($p: Port | Undef = undef): Port { $p // 80 }
 sub two(): Int { return (1,2) }
 sub wrong(): Int { "x" }
@@ -33,9 +33,9 @@ eval { my @r=two() }; like $@, qr/one result/;
 eval { my $r=wrong() }; like $@, qr/return expected Int/;
 is identity('x'),'x';
 is identity(123),123;
-is record({a=>[1,2]}),'ok';
-is record({}),'ok';
-eval {record({a=>['a']})}; like $@, qr/expected record/;
+is record(+{a=>[1,2]}),'ok';
+is record(+{}),'ok';
+eval {record(+{a=>['a']})}; like $@, qr/expected record/;
 is get_id(UserId(3)),3;
 eval { get_id(3) };like $@,qr/expected object/;
 my $p: Int = 42;

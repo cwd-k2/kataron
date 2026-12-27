@@ -41,7 +41,7 @@ package UserId {
     sub unwrap($self): Int { $self->{value} }
 }
 sub forward($id: UserId): UserId { $id }
-my $user = forward(bless {value => 42}, 'UserId');
+my $user = forward(bless +{value => 42}, 'UserId');
 say $user->unwrap;
 ```
 

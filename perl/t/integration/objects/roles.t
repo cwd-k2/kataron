@@ -15,14 +15,14 @@ BEGIN {
     sub size { 42 }
     package RoleTest::Sized;
     use Mouse::Role;
-    with 'RoleTest::Measure' => { -alias => { size => 'raw' }, -excludes => ['size'] };
+    with 'RoleTest::Measure' => +{ -alias => +{ size => 'raw' }, -excludes => ['size'] };
     package RoleTest::Base;
     use Mouse;
     sub size { 'parent' }
     package RoleTest::Box;
     use Mouse;
     extends 'RoleTest::Base';
-    with 'RoleTest::Sized' => { -alias => { raw => 'value' }, -excludes => 'raw' };
+    with 'RoleTest::Sized' => +{ -alias => +{ raw => 'value' }, -excludes => 'raw' };
 }
 my $box = RoleTest::Box->new;
 is $box->value, 42, 'two successive aliases preserve the implementation';
@@ -36,7 +36,7 @@ ok !$box->isa('RoleTest::Measure'), 'roles are not ancestors';
     sub size { 42 }
     package RoleTest::Invalid;
     use Moo;
-    ::ok !eval { with 'RoleTest::Tiny' => { -alias => {size => 'raw'} }; 1 },
+    ::ok !eval { with 'RoleTest::Tiny' => +{ -alias => +{size => 'raw'} }; 1 },
         'Moo does not accept Mouse application options';
 }
 

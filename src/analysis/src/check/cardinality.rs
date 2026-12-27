@@ -238,7 +238,7 @@ impl Check<'_> {
                     }
                     Some(site)
                         if matches!(
-                            site.kind(),
+                            site.without_hashref_plus().kind(),
                             "anonymous_array_expression" | "anonymous_hash_expression"
                         ) =>
                     {

@@ -5,16 +5,16 @@ package UserId {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-sub UserId($v: Int): UserId { bless {value => $v}, 'UserId' }
+sub UserId($v: Int): UserId { bless +{value => $v}, 'UserId' }
 package Found {
     def __PACKAGE__: Type { value: UserId }
     sub value($self): UserId { $self->{value} }
 }
-sub Found($v: UserId): Found { bless {value => $v}, 'Found' }
+sub Found($v: UserId): Found { bless +{value => $v}, 'Found' }
 package Missing {
     def __PACKAGE__: Type;
 }
-sub Missing(): Missing { bless {}, 'Missing' }
+sub Missing(): Missing { bless +{}, 'Missing' }
 def Lookup: Type = Found | Missing;
 
 sub describe($result: Lookup): Str {

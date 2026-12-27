@@ -28,13 +28,13 @@ sub exercise ($options, $case, $scenario) {
         my %want;
         $want{key(@$_)}++ for @$expected;
         same(errors($report), \%want, "$file edit ".(1+@edits));
-        push @edits, [$file, $source, {diagnostics => $report->{diagnostics}}];
+        push @edits, [$file, $source, +{diagnostics => $report->{diagnostics}}];
         return $report;
     };
     $scenario->($apply, $plain, "$root", $case);
     write_file($_, $initial{$_}) for @$files;
     replay($binary, "$root", \@edits);
-    say json({archive=>$case->{archive}, files=>scalar @$files, edits=>scalar @edits});
+    say json(+{archive=>$case->{archive}, files=>scalar @$files, edits=>scalar @edits});
 }
 
 sub csv ($apply, $plain, $root, $case) {
@@ -76,7 +76,7 @@ sub parsed_argv ($apply, $plain, $root, $case) {
         } $report->{types}->@*;
         same(\@found, [$type], 'caller receiver');
     };
-    same(errors($plain), {}, 'ParsedArgv without provider');
+    same(errors($plain), +{}, 'ParsedArgv without provider');
     $verify->($plain, 'Unchecked');
     $apply->($module, $src, []);
     $verify->($apply->($caller, $client, []), 'Object<MooseX::App::ParsedArgv>');

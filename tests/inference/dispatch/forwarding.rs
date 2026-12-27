@@ -6,7 +6,7 @@ fn recursive_list_widens_in_small_workspaces() {
         r#"
 package Node;
 sub has_parent { 1 }
-sub parent { return bless {}, 'Node' }
+sub parent { return bless +{}, 'Node' }
 sub parents { my $self = shift; return unless $self->has_parent; return ($self->parent, $self->parent->parents) }
 my @chain = Node->parents;
 "#,
@@ -74,7 +74,7 @@ fn blessed_payloads_specialize_per_call_and_across_getters() {
     let r = analyze(
         r#"
 package Product;
-sub new { my ($class, $sku, $price)=@_; bless {sku=>$sku,price=>$price},$class }
+sub new { my ($class, $sku, $price)=@_; bless +{sku=>$sku,price=>$price},$class }
 sub price { my $self=shift; my $n=$self->{price}; return $n }
 sub sku { $_[0]->{sku} }
 sub info { $_[0]->{sku} }
@@ -113,7 +113,7 @@ my $req=GET("x");
 my $bytes=wrap($req);
 my $name=verb($req);
 my $kind=invoke(sub {GET("y")});
-my $field=first({item=>{name=>"N"}});
+my $field=first(+{item=>+{name=>"N"}});
 my @items=($req,$req);
 my $method=$items[0]->method;
 my $absent=wrap("Unavailable");
@@ -139,7 +139,7 @@ fn reordered_arguments_preserve_generic_and_checked_member_types() {
         r#"
 use Kataron;
 package Cart;
-sub new { bless {}, shift }
+sub new { bless +{}, shift }
 sub echo { my ($self,$value)=@_; $value }
 sub charge($self:Any,$value:Int):Int { $value }
 package main;
@@ -171,8 +171,8 @@ sub mutate { my $r=shift; $r->{value}=undef; return $r->{value} }
 my $q=GET("x");
 my $a=opt($q);
 my $b=change($q, 'z');
-my $c=lookup({name=>"N"},"name");
-my $d=mutate({value=>1});
+my $c=lookup(+{name=>"N"},"name");
+my $d=mutate(+{value=>1});
 "#,
     );
     for name in ["$a", "$b", "$c", "$d"] {
@@ -203,7 +203,7 @@ fn named_constructors_and_literal_indices_are_call_specific() {
         r#"
 use v5.40;
 package User;
-sub new {my $class=shift; bless {@_}, $class}
+sub new {my $class=shift; bless +{@_}, $class}
 sub score {shift->{score}}
 sub label ($self) { $self->{label} }
 sub head { shift->[0] }
@@ -228,7 +228,7 @@ fn subscript_on_an_argument_is_not_the_argument_itself() {
     let r = analyze(
         r#"
 sub read_name { $_[0]->{items}->[0] }
-my $first=read_name({items=>["sku"]});
+my $first=read_name(+{items=>["sku"]});
 "#,
     );
     inferred(&r, "$first", "Str | Undef");
@@ -245,7 +245,7 @@ fn storing_a_context_sensitive_method_result_selects_scalar_context() {
     let r = analyze(
         r#"
 package Cart;
-sub new {bless {},shift}
+sub new {bless +{},shift}
 sub prices { wantarray ? (1,2) : "total" }
 package main;
 sub price {my $cart=shift; my $total=$cart->prices; return $total}

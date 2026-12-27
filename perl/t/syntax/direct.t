@@ -46,11 +46,11 @@ package Some {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Some<T: Type>($v: T): Some<T> { bless {value => $v}, 'Some' }
+sub Some<T: Type>($v: T): Some<T> { bless +{value => $v}, 'Some' }
 package None {
     def __PACKAGE__: Type;
 }
-sub None(): None { bless {}, 'None' }
+sub None(): None { bless +{}, 'None' }
 def Option<T: Type>: Type = Some<T> | None;
 def Positive($n: Int): Prop = $n > 0;
 def Even: Int -> Prop = def ($n: Int) { $n % 2 == 0 };
@@ -80,7 +80,7 @@ package Store::Key {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-BEGIN { say Store::Key::unwrap(bless {value=>'raw'}, 'Store::Key') }
+BEGIN { say Store::Key::unwrap(bless +{value=>'raw'}, 'Store::Key') }
 die if exists $INC{'Kataron/Compiler.pm'} || exists $INC{'Kataron/Boundary.pm'};
 PL
 runs(<<'PL', "42\n", 'package contract leaves Perl symbols and the data identifier alone');

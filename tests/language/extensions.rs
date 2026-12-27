@@ -195,7 +195,7 @@ $line->quantity([]);
 $line->sku(2);
 my $text: Str=$line->quantity;
 my $empty: Str=$line->note;
-LineItem->new(sku=>'x',quantity => 1,tags=>[{}]);
+LineItem->new(sku=>'x',quantity => 1,tags=>[+{}]);
 "#
         .into(),
     );
@@ -226,7 +226,7 @@ use Kataron::Adapter::Mouse qw(mouse_type);
 has units => (is=>'rw', isa=>mouse_type(Int), required=>1);
 has stock => (is=>'ro', isa=>mouse_type(kataron_type('Int')), required=>1);"#;
     let mut w = setup(
-        r#"my $s=Shelf->new(stock=>[{x=>1},undef]);
+        r#"my $s=Shelf->new(stock=>[+{x=>1},undef]);
 my $stock=$s->stock;
 my $b=Basket->new(units=>1,stock=>10);
 my $n:Int=$b->units;

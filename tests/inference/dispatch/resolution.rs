@@ -34,7 +34,7 @@ fn structural_members_are_checked_through_wrappers() {
         r#"
 use Kataron;
 package Cart;
-sub new { bless {}, shift }
+sub new { bless +{}, shift }
 sub charge($self: Any, $n: Int): Int { $n }
 package main;
 sub bill { my $cart=shift; $cart->charge(30) }
@@ -105,7 +105,7 @@ fn builders_respect_class_and_inherited_constructor() {
     let r = analyze(
         r#"
 package Parent;
-sub new { bless {units=>3},shift }
+sub new { bless +{units=>3},shift }
 package Box;
 use parent 'Parent';
 use Test2::Util::HashBase qw/units -sku/;

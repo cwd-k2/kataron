@@ -7,12 +7,12 @@ use Hash::Util::FieldHash qw(fieldhash);
 # their package stashes. Replacing a sub must not keep its old CV alive.
 sub new ($class) {
     fieldhash my %names;
-    return bless {hooks => {}, constructors => {}, names => \%names}, $class;
+    return bless +{hooks => +{}, constructors => +{}, names => \%names}, $class;
 }
 sub instance () { state $self = __PACKAGE__->new; return $self }
 
 sub remember_hook ($self, $name, $hook, $exclusive) {
-    my $entry = $self->{hooks}{$name} = { code => $hook, exclusive => $exclusive };
+    my $entry = $self->{hooks}{$name} = +{ code => $hook, exclusive => $exclusive };
     weaken($entry->{code});
 }
 sub installed ($self, $name, $hook) {

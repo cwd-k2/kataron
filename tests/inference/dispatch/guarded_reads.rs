@@ -13,9 +13,9 @@ fn narrow_only_the_surviving_edge() {
         let r = analyze(&format!(
             r#"
             sub amount {{my $r=shift; {body}}}
-            my $a=amount({{n=>undef}}); my $b=amount({{x=>2}});
-            my $c=amount({{n=>0}}); my $d=amount({{n=>1.25}});
-            amount({{n=>'bad'}});
+            my $a=amount(+{{n=>undef}}); my $b=amount(+{{x=>2}});
+            my $c=amount(+{{n=>0}}); my $d=amount(+{{n=>1.25}});
+            amount(+{{n=>'bad'}});
         "#
         ));
         assert_eq!(r.issues().len(), 1, "{body}: {:?}", r.issues());
@@ -33,7 +33,7 @@ fn delete_reinsert_and_explicit_undef_through_an_alias() {
         r#"
         sub exists_read { my $r=shift; return 1 unless exists $r->{x}; $r->{x}*2 }
         sub defined_read { my $r=shift; return undef unless defined $r->{x}; $r->{x}*2 }
-        my $o={x=>5}; my $alias=$o;
+        my $o=+{x=>5}; my $alias=$o;
         my $first=exists_read($o);
         delete $alias->{x};
         my $second=exists_read($o);
@@ -61,12 +61,12 @@ fn guard_order_and_key_identity() {
         r#"
         sub amount {my ($r,$k)=@_; return 0 unless exists $r->{gate};
             return undef unless defined $r->{$k}; $r->{$k}*2}
-        my $o={gate=>undef, price=>1.5, label=>'bad'};
+        my $o=+{gate=>undef, price=>1.5, label=>'bad'};
         my $key='price';
         my $a=amount($o,$key);
         $key='label';
         amount($o,$key);
-        my $b=amount({label=>'bad'},'label');
+        my $b=amount(+{label=>'bad'},'label');
         my $c=amount($o,'other');
         my $d=amount($o,'gate');
     "#,
@@ -88,7 +88,7 @@ fn guards_cannot_reach_through_a_store_or_an_opaque_call() {
     ] {
         let r = analyze(&format!(
             "sub calc {{ my $r=shift; return 0 unless defined $r->{{n}}; {action}; $r->{{n}}*2 }}
-            my $out=calc({{n=>1}});"
+            my $out=calc(+{{n=>1}});"
         ));
         inferred(&r, "$out", "Num");
     }
@@ -102,7 +102,7 @@ fn result_conversions_at_print_and_say_are_observations() {
         sub items { return [1] }
         sub output {my $x=shift; print $x}
         sub forward {my $x=shift; output($x)}
-        print items(); say items(); forward({price=>1});
+        print items(); say items(); forward(+{price=>1});
         my @items=(1,2); print @items; say 1; print "ok"; warn items();
     "#,
     );
@@ -124,9 +124,9 @@ fn guarded_projections_keep_only_reachable_exits() {
         r#"
         sub fetch {my $r=shift; return undef unless exists $r->{n}; $r->{n}}
         sub qty {my $r=shift; return 1 unless defined $r->{n}; return $r->{n}}
-        my $n=fetch({n=>'txt'}); my $m=fetch({x=>3});
-        my $a=qty({n=>undef}); my $b=qty({n=>1.5});
-        my $row={n=>3}; my $s=$row;
+        my $n=fetch(+{n=>'txt'}); my $m=fetch(+{x=>3});
+        my $a=qty(+{n=>undef}); my $b=qty(+{n=>1.5});
+        my $row=+{n=>3}; my $s=$row;
         if(rand()){ delete $s->{n} }
         my $v=fetch($row);
     "#,
@@ -162,9 +162,9 @@ fn a_conditional_rebinding_does_not_repair_every_reference() {
         r#"
         sub get_n { my $r=shift; return undef unless exists $r->{n}; $r->{n} }
         sub twice { my $r=shift; return 0 unless defined $r->{n}; $r->{n} * 2 }
-        my $r={n=>'bad',label=>'a'};
+        my $r=+{n=>'bad',label=>'a'};
         my $s=$r;
-        if (@ARGV) { $s={n=>1,label=>5} }
+        if (@ARGV) { $s=+{n=>1,label=>5} }
         my $copy=$s;
         $copy->{n}=4;
         my $possible=get_n($r);
@@ -192,13 +192,13 @@ fn a_selected_reference_can_write_either_input() {
     let src = r#"
         sub twice { my $r=shift; return 0 unless defined $r->{n}; $r->{n} * 2 }
         sub value_n { my $r=shift; return 0 unless exists $r->{n}; $r->{n} }
-        my $a={n=>1}; my $b={n=>2};
+        my $a=+{n=>1}; my $b=+{n=>2};
         my $s=@ARGV ? $a : $b;
         $s->{n}=undef;
         my $left=value_n($a); my $right=value_n($b);
         my $selected=value_n($s);
         my $safe=twice($a);
-        $s={n=>2}; $s->{n}='bad';
+        $s=+{n=>2}; $s->{n}='bad';
         my $unchanged=value_n($b);
     "#;
     let r = analyze(src);
@@ -217,8 +217,8 @@ fn a_selected_reference_can_write_either_input() {
 fn nested_alias_update_keeps_sibling_fields_local() {
     let r = analyze(
         r#"
-        my $r={child=>{n=>1}, label=>2}; my $s=$r;
-        if (@ARGV) { $s={child=>{n=>2}, label=>'other'} }
+        my $r=+{child=>+{n=>1}, label=>2}; my $s=$r;
+        if (@ARGV) { $s=+{child=>+{n=>2}, label=>'other'} }
         $s->{child}{n}='changed';
         my $x=$r->{child}{n}; my $y=$s->{child}{n}; my $z=$r->{label};
     "#,
@@ -235,7 +235,7 @@ fn joined_alias_cannot_bypass_a_declared_field_type() {
         r#"
         my $r: +{n:Int}=+{n=>1};
         my $s=$r;
-        if (@ARGV) { $s={n=>2} }
+        if (@ARGV) { $s=+{n=>2} }
         $s->{n}=undef;
     "#,
     );

@@ -26,7 +26,7 @@ is_deeply \@missing, [], 'module index points to the current tree';
 # The site does not contain the repository tree. Check main-branch
 # targets locally so a moved example cannot silently break a public link.
 my @broken;
-find({no_chdir => 1, wanted => sub {
+find(+{no_chdir => 1, wanted => sub {
     return unless /\.md$/;
     my $doc = read_file($_);
     while ($doc =~ m{https://github\.com/cwd-k2/kataron/(?:blob|tree)/main/([^)\s#]+)}g) {

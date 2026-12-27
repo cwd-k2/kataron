@@ -25,7 +25,7 @@ say "Perl $^V ($Config{archname}), Kataron $Kataron::VERSION, ",
     ($native ? 'native' : 'wrapper'), ", $n iterations, median of 7, CPU ns/op";
 my $sink;
 my $values = [41,42,43];
-my $record = {values => $values};
+my $record = +{values => $values};
 my @cases = (
     ['plain',       sub { $sink = plain(41) for 1..$n }, 42],
     ['Int call',    sub { $sink = checked(41) for 1..$n }, 42],

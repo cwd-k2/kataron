@@ -42,7 +42,7 @@ sub _matches ($backend, $t,$v,$vars,$path = undef) {
         my $inner = Kataron::Contract::apply_constructor($t);
         return 0 unless ($vars->{"constructor:$inner"} //= $category) eq $category;
         return _matches($backend, ['tuple_ref',$args],$v,$vars,$path) if @$args > 1;
-        my $kind = { ARRAY=>'array', HASH=>'hash', REF=>'scalar', SCALAR=>'scalar' }->{$category};
+        my $kind = +{ ARRAY=>'array', HASH=>'hash', REF=>'scalar', SCALAR=>'scalar' }->{$category};
         return $kind && _matches($backend, [$kind,$args->[0]],$v,$vars,$path);
     }
     if ($tag eq 'var') {
@@ -75,12 +75,12 @@ sub _matches ($backend, $t,$v,$vars,$path = undef) {
     if ($tag eq 'object') {
         return 0 unless _named($v, Kataron::Contract::object_name($t));
         return 0 unless Scalar::Util::reftype($v) eq 'HASH';
-        $path //= {};
+        $path //= +{};
         my $id = Scalar::Util::refaddr($v);
         return 0 if $path->{active}{$id};
         local $path->{active}{$id} = 1;
         local $path->{types}[Kataron::Contract::object_slot($t)] = $t;
-        return _matches($backend, Kataron::Contract::object_layout($t), { %$v }, $vars, $path);
+        return _matches($backend, Kataron::Contract::object_layout($t), +{ %$v }, $vars, $path);
     }
     if ($tag eq 'named') {
         my $name = Kataron::Contract::named_name($t);

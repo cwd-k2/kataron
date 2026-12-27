@@ -25,8 +25,8 @@ sub export_json ($files) {
         my $path = $paths{$file} //= Cwd::abs_path($file);
         next unless defined $path;
         my $ops = Kataron::Magic::_optree($cv) // next;
-        push @functions, { file => $path, function => $name, ops => $ops };
+        push @functions, +{ file => $path, function => $name, ops => $ops };
     }
-    return @functions ? JSON::PP::encode_json({version => 1, functions => \@functions}) : undef;
+    return @functions ? JSON::PP::encode_json(+{version => 1, functions => \@functions}) : undef;
 }
 1;

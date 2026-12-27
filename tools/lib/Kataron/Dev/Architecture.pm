@@ -67,7 +67,7 @@ sub boundary ($file, $text) {
     return undef;
 }
 sub run ($args) {
-    Kataron::Dev::Contract::run({check => 1});
+    Kataron::Dev::Contract::run(+{check => 1});
     my $metadata = decode_json(capture(qw(cargo metadata --locked --offline --no-deps --format-version 1)));
     my %packages = map { $_->{name} => $_ } $metadata->{packages}->@*;
     my @errors = map { violations($_) } values %packages;

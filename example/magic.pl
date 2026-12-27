@@ -6,7 +6,7 @@ package MagicId {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-sub MagicId($v: Int): MagicId { bless {value => $v}, 'MagicId' }
+sub MagicId($v: Int): MagicId { bless +{value => $v}, 'MagicId' }
 
 sub unpack_id<T: Type>($record: +{ id: T }): T { return $record->{id} }
 sub choose<T: Type>($flag: Bool, $left: T, $right: T): T {

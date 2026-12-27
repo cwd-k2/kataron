@@ -305,7 +305,7 @@ The declaration of `verb` has `resultPath` equal to `arg 1 -> method/0`. Its gen
 
 ```perl
 package Product;
-sub new   { my $class = shift; bless { @_ }, $class }
+sub new   { my $class = shift; bless +{ @_ }, $class }
 sub price { my $self = shift; $self->{price} }
 package main;
 sub amount { my $p = shift; $p->price }

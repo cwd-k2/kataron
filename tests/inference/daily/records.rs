@@ -74,9 +74,9 @@ fn fresh_containers_use_the_unique_compatible_union_arm() {
     let r = analyze(
         r#"
 sub submit($item: HashRef<Int> | ArrayRef<Int>): Int { 1 }
-submit({x => 1});
+submit(+{x => 1});
 submit([2]);
-submit({x => 'wrong'});
+submit(+{x => 'wrong'});
 submit(['wrong']);
 submit(3);
 "#,
@@ -129,13 +129,13 @@ fn object_defaults_probe_only_optional_storage() {
 package Local;
 sub new {
     my $class=shift;
-    my $obj=bless {id=>1},$class;
+    my $obj=bless +{id=>1},$class;
     my $label=$obj->{label} || 'default';
     my $count=$obj->{limit} // 7;
     my $required=$obj->{missing};
     return $obj;
 }
-my $raw={id=>1};
+my $raw=+{id=>1};
 my $typo=$raw->{di} // 0;
 sub typed($obj: +{ id: Int }): Int { $obj->{di} // 0 }
 "#,
@@ -155,7 +155,7 @@ fn nested_dynamic_write_adds_an_optional_shape() {
         r#"
 my $map;
 my $group='east';
-$map->{$group} = { id => 1 };
+$map->{$group} = +{ id => 1 };
 my $key = 'mode';
 $map->{$group}{options}{$key} = 'safe';
 my $id=$map->{$group}{id};
@@ -204,7 +204,7 @@ package Parcel;
 sub price { return 42; }
 sub total {
     my ($key) = @_;
-    my $self = bless {}, "Parcel";
+    my $self = bless +{}, "Parcel";
     my $alias = $self;
     $alias->{items}{$key} = 3;
     my $after = $self->price;

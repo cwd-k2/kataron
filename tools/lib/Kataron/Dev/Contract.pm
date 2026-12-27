@@ -85,7 +85,7 @@ sub bindings ($spec) {
     $rust .= $dispatch;
     $pm .= $attributes;
     $xs .= $ops;
-    return {
+    return +{
         'src/emit/src/schema/wire.rs' => $rust,
         'perl/lib/Kataron/Contract.pm' => $pm."1;\n",
         'perl/xs/magic/contract.h' => $xs,

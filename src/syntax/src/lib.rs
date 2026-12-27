@@ -257,6 +257,21 @@ impl<'a> Expr<'a> {
             other => other,
         }
     }
+
+    /// Inspect the literal inside Perl's disambiguating `+{...}`.
+    /// Keep the original expression for edits and diagnostics. Other unary
+    /// expressions, including plus applied to a list, retain their shape.
+    pub fn without_hashref_plus(self) -> Self {
+        if self.kind() == "unary_expression"
+            && self.get("operator") == "+"
+            && let Some(inner) = self.first()
+            && inner.kind() == "anonymous_hash_expression"
+        {
+            return inner;
+        }
+        self
+    }
+
     pub fn native_class(self) -> bool {
         self.node.kind() == "class_statement"
     }

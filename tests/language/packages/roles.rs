@@ -35,9 +35,9 @@ fn roles_supply_methods_and_attributes_without_changing_ancestry() {
 fn role_edges_transform_the_exported_names() {
     let source = r#"
         package Measure {use Mouse::Role; sub size($self): Int { 42 }}
-        package Sized {use Mouse::Role; with 'Measure' => {-alias=>{size=>'raw'},-excludes=>['size']};}
+        package Sized {use Mouse::Role; with 'Measure' => +{-alias=>+{size=>'raw'},-excludes=>['size']};}
         package Base {use Mouse; sub size($self): Str {'parent'}}
-        package Box {use Mouse; extends 'Base'; with 'Sized' => {-alias=>{raw=>'value'},-excludes=>'raw'};}
+        package Box {use Mouse; extends 'Base'; with 'Sized' => +{-alias=>+{raw=>'value'},-excludes=>'raw'};}
         my $box=Box->new;
         my $v=$box->value;
         my $s=$box->size;

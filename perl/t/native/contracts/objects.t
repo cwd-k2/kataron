@@ -15,7 +15,7 @@ for my ($module, $class) (qw(Moo Endpoint Mouse Service)) {
         require "$class.pm";
         my $value = $class->new(port => 443);
         is $value->port, 443;
-        for my $args ({}, {port => 65536}, {port => 0}, {port => 'no'}) {
+        for my $args (+{}, +{port => 65536}, +{port => 0}, +{port => 'no'}) {
             eval { $class->new(%$args) };
             ok $@, 'reject missing or invalid port';
         }

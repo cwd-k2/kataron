@@ -2,6 +2,10 @@
 
 Try the [first caller](../docs/try-ja.md) or [choose a typing task](../docs/guide-ja.md). Report an [analysis, tooling or interface issue](https://github.com/cwd-k2/kataron/issues/new/choose) in English or Japanese. Include only code you can share. Remove credentials, user data, absolute paths and private module names. Avoid running unfamiliar Perl just to reproduce a static finding.
 
+## Perl hash references
+
+Write every anonymous hash constructor with a leading plus, including empty and nested values. Use `+{}`, `+{ item => +{ id => 1 } }` and `bless +{ id => $id }, $class`. Apply this convention to Perl embedded in other languages, fixtures and documentation as well. Keep blocks, element access such as `$item->{id}`, JSON and exact matches against upstream source unchanged.
+
 ## Turn a report into a regression
 
 1. Record the revision, command, expected judgment and actual diagnostic. Reduce the caller and provider together. Keep scalar versus list context, aliases and `use` statements that change the result.

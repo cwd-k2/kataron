@@ -64,7 +64,7 @@ fn constant_lists_have_distinct_scalar_and_list_results() {
         r#"
 use constant PAIR => 'MUG', 1800;
 use constant COLORS => qw(red blue);
-use constant { FIRST => 'a', SECOND => 2 };
+use constant +{ FIRST => 'a', SECOND => 2 };
 my ($sku,$price)=PAIR;
 my $n=PAIR();
 my ($a,$b)=COLORS;

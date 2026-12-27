@@ -65,11 +65,11 @@ my $known = defined $p->{item}{sku};
 fn direct_positions_specialize_per_call_without_a_signature() {
     let r = analyze(
         r#"
-sub pack_item { return {sku => $_[0], count => $_[1]} }
+sub pack_item { return +{sku => $_[0], count => $_[1]} }
 sub duplicate { [$_[1], $_[1]] }
-sub other { return {sku => $_->[0]} }
-sub dynamic { return {sku => $_[$i]} }
-sub huge { return {sku => $_[999999999]} }
+sub other { return +{sku => $_->[0]} }
+sub dynamic { return +{sku => $_[$i]} }
+sub huge { return +{sku => $_[999999999]} }
 my $cost = pack_item('tea', 2)->{count};
 my $name = pack_item(2, 'tea')->{count};
 my $empty = pack_item('tea')->{count};
@@ -103,8 +103,8 @@ package NumberReader;
 sub row($self, $id: Str): Int { 1 }
 package main;
 sub fetch($source, $id: Int) { $source->row($id) }
-my $reader = bless {}, 'TextReader';
-my $other = bless {}, 'NumberReader';
+my $reader = bless +{}, 'TextReader';
+my $other = bless +{}, 'NumberReader';
 my $text = fetch($reader, 1);
 my $number = fetch($other, 2);
 my $bad: Int = fetch($reader, 3);

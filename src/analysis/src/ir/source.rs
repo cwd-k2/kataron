@@ -2,6 +2,7 @@ use super::{Inst, Op};
 use crate::syntax::Expr;
 
 pub(crate) fn lower(n: Expr<'_>) -> Inst<'_> {
+    let n = n.without_hashref_plus();
     let mut inputs = vec![];
     let op = match n.kind() {
         "block" | "block_statement" => {
@@ -17,13 +18,6 @@ pub(crate) fn lower(n: Expr<'_>) -> Inst<'_> {
                 inputs.push(expr);
             }
             Op::Block
-        }
-        "unary_expression"
-            if n.get("operator") == "+"
-                && n.first()
-                    .is_some_and(|v| v.kind() == "anonymous_hash_expression") =>
-        {
-            return lower(n.first().unwrap());
         }
         "anonymous_hash_expression" | "anonymous_array_expression" => {
             inputs = n.first().map_or_else(Vec::new, Expr::list);

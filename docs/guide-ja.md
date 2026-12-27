@@ -64,8 +64,8 @@ package Stock::Blocked {
 def Availability: Type = Stock::Ready | Stock::Blocked;
 
 sub availability($n: Int): Availability {
-    if ($n > 0) { return bless { units => $n }, 'Stock::Ready'; }
-    return bless { reason => 'empty' }, 'Stock::Blocked';
+    if ($n > 0) { return bless +{ units => $n }, 'Stock::Ready'; }
+    return bless +{ reason => 'empty' }, 'Stock::Blocked';
 }
 sub render($r: Availability): Str {
     return match($r,

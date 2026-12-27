@@ -27,7 +27,7 @@ sub stock {
 }
 
 sub build_stock {
-    my $database = DBI->connect('dbi:SQLite:dbname=:memory:', '', '', {
+    my $database = DBI->connect('dbi:SQLite:dbname=:memory:', '', '', +{
         RaiseError => 1, PrintError => 0, AutoCommit => 1,
     }) // die "connect";
     $database->do('CREATE TABLE stock (sku TEXT PRIMARY KEY, units INTEGER)');

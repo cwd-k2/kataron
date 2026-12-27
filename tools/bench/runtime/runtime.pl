@@ -6,7 +6,7 @@ package Id {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-sub Id($v: Int): Id { bless {value => $v}, 'Id' }
+sub Id($v: Int): Id { bless +{value => $v}, 'Id' }
 sub positive($x: Int): Bool { $x > 0 }
 sub width($s: Str): Int { return length $s }
 sub twice($x: Int): Num { $x * 2 }

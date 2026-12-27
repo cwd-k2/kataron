@@ -20,7 +20,7 @@ sub install ($pkg) {
                     Kataron::Runtime::Plans::attach($ref,$1);
                 } elsif ($kind eq 'SCALAR' && /\AKataronSlot\((\w+)\)\z/
                     && Kataron::Contract::slot_type($1)) {
-                    tie $$ref, 'Kataron::Runtime::Scalar', [$1], {}, 'Kataron::Runtime::Boundary';
+                    tie $$ref, 'Kataron::Runtime::Scalar', [$1], +{}, 'Kataron::Runtime::Boundary';
                 } else { push @rest, $_ }
             }
             return $previous && @rest ? $previous->($target, $ref, @rest) : @rest;

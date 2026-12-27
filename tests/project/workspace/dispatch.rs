@@ -74,7 +74,7 @@ fn projected_member_result_tracks_edits_even_if_the_wrapper_signature_is_open() 
     let mut w = Workspace::default();
     w.insert(
         "model",
-        "package Product; sub new {bless {},shift} sub price {42}".into(),
+        "package Product; sub new {bless +{},shift} sub price {42}".into(),
     );
     w.insert(
         "service",
@@ -90,7 +90,7 @@ fn projected_member_result_tracks_edits_even_if_the_wrapper_signature_is_open() 
     for body in ["'quote'", "1"] {
         w.insert(
             "model",
-            format!("package Product; sub new {{bless {{}},shift}} sub price {{{body}}}"),
+            format!("package Product; sub new {{bless +{{}},shift}} sub price {{{body}}}"),
         );
         s.update(&w, "model");
         compare(&w, &s, &["model", "client"]);
@@ -126,7 +126,7 @@ fn package_layout_edits_wake_bless_and_callers_but_skip_unrelated_bodies() {
     let mut w = Workspace::default();
     let contract = "package Thing; def __PACKAGE__: Type { id: Int }";
     w.insert("Thing.pm", contract.into());
-    w.insert("factory", "sub make { bless { id=>1 }, 'Thing' }".into());
+    w.insert("factory", "sub make { bless +{ id=>1 }, 'Thing' }".into());
     w.insert("client", "my $x=make();".into());
     w.insert("other", "my $text='Thing';".into());
     let mut s = w.snapshot();
@@ -145,9 +145,9 @@ fn identity_misses_and_role_requirements_track_removal_and_repair() {
     w.insert("other", "my $s='Shop::Unit';".into());
     let mut snapshot = w.snapshot();
     for declaration in [
-        "sub new($class): __CLASS__ { bless {}, $class }",
+        "sub new($class): __CLASS__ { bless +{}, $class }",
         "",
-        "sub new($class): __CLASS__ { bless {}, $class }",
+        "sub new($class): __CLASS__ { bless +{}, $class }",
     ] {
         w.insert("unit", format!("package Shop::Unit; {declaration}"));
         snapshot.update(&w, "unit");
@@ -388,7 +388,7 @@ fn reopened_packages_combine_wrappers_and_do_not_retain_dynamic_results() {
 fn role_applications_keep_their_own_transformations_across_sources() {
     let mut w = Workspace::default();
     w.insert("roles","package Left {use Mouse::Role; sub price($self): Int {2}} package Right {use Mouse::Role; sub qty($self): Int {3}}".into());
-    w.insert("a", "package Item; use Mouse; def __PACKAGE__: Type; with 'Left' => {-alias=>{price=>'unit'},-excludes=>'price'};".into());
+    w.insert("a", "package Item; use Mouse; def __PACKAGE__: Type; with 'Left' => +{-alias=>+{price=>'unit'},-excludes=>'price'};".into());
     w.insert(
         "z",
         "package Item; use Mouse; before 'unit' => sub {};".into(),

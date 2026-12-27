@@ -60,7 +60,7 @@ sub paired ($case, $root, $lib, $binary, $pt) {
 sub exercise ($name, $binary, $lib, $pt, $modules, $expected) {
     my $client = abs_path("tests/fixtures/ext/$name.pl");
     my $types = sub ($report) {
-        return { map { $_->{name} => $_->{type} } grep { $_->{file} eq $client } $report->{types}->@* };
+        return +{ map { $_->{name} => $_->{type} } grep { $_->{file} eq $client } $report->{types}->@* };
     };
     my $raw = check($binary, [$client]);
     my $typed = check($binary, [$client], $pt, [$lib], undef, '--strict');

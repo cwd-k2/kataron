@@ -19,7 +19,7 @@ target/debug/kataron check --strict --types example/migration/lib
 (cd perl && perl Makefile.PL && make)
 export KATARON_BIN="$PWD/target/debug/kataron"
 perl -Mblib=perl -Iexample/migration/lib -MBilling::Total \
-  -E 'say Billing::Total::total({cents => 250, units => "003", credit => 50})'
+  -E 'say Billing::Total::total(+{cents => 250, units => "003", credit => 50})'
 ```
 
 `"003"` を `"1e2"` に変えると、入力の検査で失敗します。`credit` を 750 に変えると、計算結果が 0 になるため請求を拒否します。

@@ -85,7 +85,7 @@ SKIP: {
     my $stream = '';
     for my $format (qw(common combined)) {
         my $app = Plack::Middleware::AccessLog->wrap(
-            ParcelDesk::build({}),
+            ParcelDesk::build(+{}),
             format => $format, logger => sub ($line) { $stream .= $line }
         );
         Plack::Test::test_psgi($app, sub ($request) {

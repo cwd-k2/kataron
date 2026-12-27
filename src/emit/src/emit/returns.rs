@@ -38,7 +38,7 @@ fn guard_value(edits: &mut Edits, value: Expr<'_>, check: &str, tuple: bool) {
     // Keep conditions, declarations, and stateful statements in one place.
     let mut values = vec![value];
     while let Some(value) = values.pop() {
-        match value.kind() {
+        match value.without_hashref_plus().kind() {
             "return_expression" => continue, // handled by the exit walk
             "block" => {
                 if let Some(last) = value

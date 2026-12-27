@@ -142,6 +142,7 @@ impl Check<'_> {
         {
             Some(Shape::List(width))
         } else {
+            let rhs = rhs.without_hashref_plus();
             match rhs.kind() {
                 _ if var.kind() == "array"
                     && matches!(

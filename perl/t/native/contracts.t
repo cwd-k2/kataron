@@ -85,11 +85,11 @@ package Yes {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Yes<T: Type>($v: T): Yes<T> { bless {value => $v}, 'Yes' }
+sub Yes<T: Type>($v: T): Yes<T> { bless +{value => $v}, 'Yes' }
 package No {
     def __PACKAGE__: Type;
 }
-sub No(): No { bless {}, 'No' }
+sub No(): No { bless +{}, 'No' }
 def Option<T: Type>: Type = Yes<T> | No;
 def Positive: Type = Int { $_ > 0 };
 sub head<a: Type>($p: Packet<a>): a { return $p->{items}[0] }
@@ -103,14 +103,14 @@ sub apply($f: (Int) -> Int, $x: Int): Int { return $f->($x) }
 for (\&head,\&payload,\&lookup,\&union,\&rollback,\&open_row) {
     ok Kataron::Magic::native($_), 'compound contract is on the CV';
 }
-is head({items=>['a','b']}),'a';
-is Id::unwrap(head({items=>[Id(33)], info=>{notes=>['ok']}})),33;
-for my $bad ({}, {items=>[1,'s']}, {items=>[1],info=>{notes=>[[]]}}) {
+is head(+{items=>['a','b']}),'a';
+is Id::unwrap(head(+{items=>[Id(33)], info=>+{notes=>['ok']}})),33;
+for my $bad (+{}, +{items=>[1,'s']}, +{items=>[1],info=>+{notes=>[[]]}}) {
     eval { head($bad) };
     like $@, qr/argument 1 expected record/;
 }
-is lookup({k=>12}),12;
-eval { lookup({k=>12,other=>'bad'}) };
+is lookup(+{k=>12}),12;
+eval { lookup(+{k=>12,other=>'bad'}) };
 like $@, qr/expected hash/;
 is_deeply payload(Yes(1)),Yes(1);
 eval { payload(Yes('bad')) };
@@ -119,19 +119,19 @@ is union([1]),1;
 eval { union(['bad']) };
 like $@, qr/expected union/;
 is rollback([1,'text'],'later'),'later','failed union arm rolls back generic variables';
-eval { my $v=open_row({x=>1,y=>42}) };
+eval { my $v=open_row(+{x=>1,y=>42}) };
 like $@, qr/return expected record/;
 eval { my $v=refined(1) };
 like $@, qr/return expected/;
 is apply(sub ($n) { $n+1 }, 41),42;
-eval { apply({},1) };
+eval { apply(+{},1) };
 like $@, qr/expected CODE/;
 
 # User Perl can change the surrounding data during nested validation.
 my $tree;
 def Pruned: Type = Int { delete $tree->{rows}; $_ > 0 };
 sub inspect_rows($v: +{ rows: ArrayRef<Pruned> }): Int { 1 }
-$tree = {rows => [1, -1]};
+$tree = +{rows => [1, -1]};
 eval { inspect_rows($tree) };
 like $@, qr/argument 1 expected record/, 'predicate cannot free the array being visited';
 ok !exists $tree->{rows};
@@ -146,12 +146,12 @@ for (0, 1) {
 }
 
 package Local::List {
-    sub TIEARRAY { bless {values => [42, 'bad']}, shift }
+    sub TIEARRAY { bless +{values => [42, 'bad']}, shift }
     sub FETCHSIZE { scalar $_[0]{values}->@* }
     sub FETCH { $_[0]{values}[$_[1]] }
 }
 tie my @tied, 'Local::List';
-eval { head({items => \@tied}) };
+eval { head(+{items => \@tied}) };
 like $@, qr/argument 1 expected record/, 'tied array shares the generic bindings';
 
 is Kataron::Magic::elision(\&fallible), undef, 'invalid branches keep the exit check';

@@ -41,7 +41,11 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
                     return sig;
                 };
                 let args = args.list();
-                if !matches!(args.as_slice(),[obj] | [obj,_] if obj.kind()=="anonymous_hash_expression")
+                let ([obj] | [obj, _]) = args.as_slice() else {
+                    return sig;
+                };
+                let obj = obj.without_hashref_plus();
+                if obj.kind() != "anonymous_hash_expression"
                     || args.get(1).is_some_and(|v| {
                         v.kind() != "scalar"
                             && v.text() != "__PACKAGE__"
@@ -50,7 +54,7 @@ pub(super) fn signature(n: Expr<'_>, ps: &[Expr<'_>]) -> Sig {
                 {
                     return sig;
                 }
-                pending.push(args[0]);
+                pending.push(obj);
             }
             "array_element_expression" if direct => {
                 // Bound the dense parameter vector even for huge literal indices.
@@ -130,6 +134,7 @@ pub(crate) fn named_constructor(n: Expr<'_>) -> Option<ResultSource> {
     let [payload, class] = args.as_slice() else {
         return None;
     };
+    let payload = payload.without_hashref_plus();
     if class.text() != var.text()
         || payload.kind() != "anonymous_hash_expression"
         || payload.children().len() != 1

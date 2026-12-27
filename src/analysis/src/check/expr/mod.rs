@@ -204,7 +204,7 @@ impl Check<'_> {
                     && a.field("arguments").is_some_and(|v| {
                         v.list().iter().skip(1).any(|x| {
                             matches!(
-                                x.kind(),
+                                x.without_hashref_plus().kind(),
                                 "anonymous_array_expression"
                                     | "anonymous_hash_expression"
                                     | "number"
@@ -360,7 +360,7 @@ impl Check<'_> {
             "refgen_expression"
                 if first().is_some_and(|x| {
                     matches!(
-                        x.kind(),
+                        x.without_hashref_plus().kind(),
                         "hash_element_expression"
                             | "array_element_expression"
                             | "anonymous_array_expression"

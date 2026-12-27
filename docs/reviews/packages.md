@@ -6,7 +6,7 @@ This review follows the replacement of generated constructors in revision `dd3e2
 
 | Reproduction | Previous behavior | Corrected boundary |
 | --- | --- | --- |
-| Untyped `bless {id => 'bad'}, 'User'` with a separately declared integer field | The caller could bypass layout validation | Resolve the class in shared layout metadata |
+| Untyped `bless +{id => 'bad'}, 'User'` with a separately declared integer field | The caller could bypass layout validation | Resolve the class in shared layout metadata |
 | Private read through `Box<Int>` | A valid return could be reported as `T` | Substitute the actual receiver arguments |
 | Native field default, write or shadow | Writes could escape checking or remain pure | Use lexical storage and account for the implicit receiver |
 | Handler declared for the wrong class | A handler could replace its input type | Check the input against its arm, retaining contextual types |

@@ -22,7 +22,7 @@ sub annotated ($source, $edit, $raw, $analyze) {
     my $wrong = errors($run->($header =~ s/\): (?:Str|Int)/): ArrayRef<Int>/gr));
     die "Missed wrong return for $name\n" unless
         grep { $_->[3] eq 'TypeMismatch' && $_->[4] =~ /^return:/ } excess($wrong, $expected);
-    return {function => $name, signature => $sigs[0]{type}, unchecked => $updated->{unchecked}};
+    return +{function => $name, signature => $sigs[0]{type}, unchecked => $updated->{unchecked}};
 }
 sub guard ($text, $raw, $analyze) {
     my $pattern = qr/\bunpack\s*(?:\("(?:V|Q<)"\s*,\s*\$b\)|"[Cv]", \$b|"(?:v|V|Q<)",\s+peekAtOffset\(.*?\)(?=;))/;
@@ -47,7 +47,7 @@ sub guard ($text, $raw, $analyze) {
     my $locator = 'unpack "Q<", substr($buffer,  8, 8)';
     $text = replace_once($text, $locator, "scalar($locator) // die \"short locator\"");
     my $final = $test->(67, [5843,5848,5851]);
-    return {edits => $edits+2, after_reads => $reads, after_directory => $directory,
+    return +{edits => $edits+2, after_reads => $reads, after_directory => $directory,
             errors => $final, unchecked => $before->{unchecked}};
 }
 sub run ($options) {

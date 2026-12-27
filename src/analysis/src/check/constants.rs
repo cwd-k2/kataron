@@ -22,6 +22,7 @@ impl Check<'_> {
         let Some(arg) = n.children().into_iter().nth(1) else {
             return;
         };
+        let arg = arg.without_hashref_plus();
         if arg.kind() == "anonymous_hash_expression" {
             for pair in arg
                 .first()

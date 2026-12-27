@@ -187,23 +187,23 @@ fn open_rows_preserve_tails_and_reject_fabrication() {
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes(&format!("{keep} keep({{name=>'x'}});")),
+        codes(&format!("{keep} keep(+{{name=>'x'}});")),
         ["MissingField"]
     );
     assert_eq!(
-        codes(&format!("{keep} keep({{id=>'bad'}});")),
+        codes(&format!("{keep} keep(+{{id=>'bad'}});")),
         ["TypeMismatch"]
     );
     assert_eq!(
         codes(&format!(
-            "{keep} my $v=keep({{id=>1,x=>2}}); $v->{{x}}='bad';"
+            "{keep} my $v=keep(+{{id=>1,x=>2}}); $v->{{x}}='bad';"
         )),
         ["TypeMismatch"]
     );
     assert!(
         codes(
             "sub same<r: Row>($x: +{ id: Int, ..r }, $y: +{ id: Int, ..r }): Int{1}
-       same({id=>1,a=>1},{id=>1,b=>1});"
+       same(+{id=>1,a=>1},+{id=>1,b=>1});"
         )
         .contains(&"RowMismatch")
     );

@@ -94,7 +94,7 @@ sub repair ($case, $root, $included, $clean, $analyze, $record) {
         $report = $analyze->($file, $text);
         same(errors($report), $remaining, "$file repair");
     }
-    same(errors($report), {}, "$case->{archive} repairs");
+    same(errors($report), +{}, "$case->{archive} repairs");
     for my $previous (reverse @undo) {
         write_file($previous->[0], $previous->[1]);
         $record->(@$previous);
@@ -131,7 +131,7 @@ sub exercise ($options, $case) {
     my %out = (archive => basename($case->{archive}), group => $case->{group}, files => scalar @$files);
     my ($original, @edits);
     my $record = sub ($file, $text, $report) {
-        push @edits, [$file, $text, {diagnostics => $report->{diagnostics}}];
+        push @edits, [$file, $text, +{diagnostics => $report->{diagnostics}}];
     };
     my $analyze = sub ($file, $text) {
         write_file($file, $text);
@@ -145,14 +145,14 @@ sub exercise ($options, $case) {
         my $text = $mode eq 'raw' ? $raw : $typed;
         my $clean = $analyze->($path, $text);
         same(errors($clean), \%expected, "$path $mode");
-        same(conversions($clean), {}, "$path $mode unexpected conversion");
+        same(conversions($clean), +{}, "$path $mode unexpected conversion");
         observe($case, $root, $mode, $clean);
         $original //= $clean;
         my @sigs = map { $_->{type} }
             grep { $_->{file} eq $path && $_->{name} eq $name } $clean->{types}->@*;
         die "Missing or ambiguous $name\n" unless @sigs == 1;
         same($sigs[0], $case->{signature}, $name) if $mode eq 'typed';
-        my $row = $out{$mode} = { signature => $sigs[0], errors => $clean->{errors},
+        my $row = $out{$mode} = +{ signature => $sigs[0], errors => $clean->{errors},
                                   unchecked => $clean->{unchecked} };
         if ($options->{baseline}) {
             my $before = check($options->{baseline}, $files);

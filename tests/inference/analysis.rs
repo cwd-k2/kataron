@@ -79,7 +79,7 @@ fn arrays() {
 }
 #[test]
 fn records() {
-    let s = "sub f($c: +{ port?: Int }): Int { $c->{port} // 80 } f({}); f({port=>'bad'});";
+    let s = "sub f($c: +{ port?: Int }): Int { $c->{port} // 80 } f(+{}); f(+{port=>'bad'});";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
 #[test]
@@ -111,7 +111,7 @@ fn nominal() {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-sub UserId($v: Int): UserId { bless {value => $v}, 'UserId' }
+sub UserId($v: Int): UserId { bless +{value => $v}, 'UserId' }
 sub get($id: UserId): Int{1} get(3);get(UserId(4));";
     assert_eq!(codes(s), ["TypeMismatch"], "{:?}", report(s));
 }
@@ -207,7 +207,7 @@ fn workspace_reuses_reports_until_exports_change() {
 fn native_aggregates_and_dynamic_keys() {
     assert!(codes("my %table; $table{foo} = 1; my @xs; $xs[0] = 1;").is_empty());
     assert_eq!(
-        codes("my $r = {x => 1}; my $k = 'x'; $r->{$k}; $r->{missing};"),
+        codes("my $r = +{x => 1}; my $k = 'x'; $r->{$k}; $r->{missing};"),
         ["Unchecked", "UnknownField"]
     );
 }

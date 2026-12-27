@@ -41,7 +41,7 @@ sub compare ($old, $new, $root, $archive) {
     my %sites = (%$left, %$right);
     for my $site (sort by_position keys %sites) {
         my ($path, $line, $col, $arg) = split /\0/, $site;
-        my ($a, $b) = ($left->{$site} // {}, $right->{$site} // {});
+        my ($a, $b) = ($left->{$site} // +{}, $right->{$site} // +{});
         my @same;
         for my $op (sort keys %$a) {
             push @same, ($op) x min($a->{$op}, $b->{$op} // 0);
@@ -51,7 +51,7 @@ sub compare ($old, $new, $root, $archive) {
         for my $i (0 .. max($#from, $#to)) {
             my ($x, $y) = ($from[$i] // '', $to[$i] // '');
             my $state = $x eq $y ? 'unchanged' : !$x ? 'introduced' : !$y ? 'cleared' : 'changed';
-            push @rows, {archive => $archive, file => $path =~ s{^\Q$root\E/}{}r,
+            push @rows, +{archive => $archive, file => $path =~ s{^\Q$root\E/}{}r,
                 line => $line, column => $col, argument => $arg, kind => kind($x || $y),
                 state => $state, before => $x, after => $y,
                 new_hints_on_line => join('; ', @{$added{key($path, $line)} // []})};

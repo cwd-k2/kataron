@@ -57,7 +57,7 @@ fn captures_keep_text_and_match_failure() {
         my ($len) = '15' =~ /^([0-9]+)$/;
         my ($first,$last)='1-7' =~ /^(\d+)-(\d*)$/;
         my $total=$len+$last-$first;
-        my $ref={};my $address=Scalar::Util::refaddr($ref);
+        my $ref=+{};my $address=Scalar::Util::refaddr($ref);
     "#,
     );
     assert!(r.issues().is_empty(), "{:?}", r.issues());

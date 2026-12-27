@@ -12,7 +12,7 @@ sub publish ($server, $open, $file, $text, $report) {
     my $version = ++$open->{$uri}{version};
     delete $open->{$uri}{issues};
     $server->edit($file, $version, $text);
-    $server->request('textDocument/documentSymbol', {textDocument => {uri => $uri}}, sub ($message) {
+    $server->request('textDocument/documentSymbol', +{textDocument => +{uri => $uri}}, sub ($message) {
         return unless ($message->{method} // '') eq 'textDocument/publishDiagnostics';
         my $p = $message->{params};
         my $doc = $open->{$p->{uri}} // return;

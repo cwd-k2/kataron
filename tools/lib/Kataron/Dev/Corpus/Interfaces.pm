@@ -24,7 +24,7 @@ sub exercise ($case, $options) {
         my $client = "$root/$name";
         write_file($client, "use $case->{package} (); my \$ok = $call($case->{valid});\nmy \$bad = $call($case->{invalid});\n");
         my $report = check($binary, [$client, @$source], [$pt], $inc);
-        same(errors($report, sub ($d) { $d->{file} ne $client }), @$source ? $baseline : {}, $call);
+        same(errors($report, sub ($d) { $d->{file} ne $client }), @$source ? $baseline : +{}, $call);
         my @calls = map { [$_->{line}, $_->{code}] } grep { $_->{file} eq $client } $report->{diagnostics}->@*;
         same(\@calls, [[2, $case->{negative}]], $call);
         my @types = map { $_->{type} } grep { $_->{file} eq $client && $_->{name} eq '$ok' } $report->{types}->@*;

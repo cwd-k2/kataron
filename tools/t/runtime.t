@@ -24,9 +24,9 @@ for my ($file, $edge) (
 }
 ok !Kataron::Dev::Architecture::Runtime::xs_edges('perl/xs/keywords.h', '#include "cursor.h"'), 'shared cursor';
 
-my $spec = {version=>1, atoms=>['Int'], field=>[qw(optional value)],
-    policy=>{slots=>['Int'], proof=>['Int'], brands=>['Int'], wrapper_ops=>{goto_expression=>'OP_GOTO'}},
-    nodes=>{pair=>[qw(left right)]}, native=>{}};
+my $spec = +{version=>1, atoms=>['Int'], field=>[qw(optional value)],
+    policy=>+{slots=>['Int'], proof=>['Int'], brands=>['Int'], wrapper_ops=>+{goto_expression=>'OP_GOTO'}},
+    nodes=>+{pair=>[qw(left right)]}, native=>+{}};
 my $first = Kataron::Dev::Contract::bindings($spec);
 $spec->{nodes}{pair} = [qw(right left)];
 my $second = Kataron::Dev::Contract::bindings($spec);
@@ -40,7 +40,7 @@ for my $bad (['a','a'], ['a?', 'b'], ['a*', 'b'], ['bad-field']) {
 }
 
 $spec->{nodes}{pair} = [qw(left right)];
-for my ($key, $bad) (slots=>['Unknown'], proof=>['Int','Int'], brands=>[], wrapper_ops=>{jump=>'not_an_op'}) {
+for my ($key, $bad) (slots=>['Unknown'], proof=>['Int','Int'], brands=>[], wrapper_ops=>+{jump=>'not_an_op'}) {
     local $spec->{policy}{$key} = $bad;
     eval { Kataron::Dev::Contract::bindings($spec) };
     ok $@, "reject invalid $key";

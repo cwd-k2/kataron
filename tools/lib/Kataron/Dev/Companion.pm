@@ -39,7 +39,7 @@ sub run ($options) {
 
     my $features;
     Kataron::Dev::LSP::with_server([$options->{binary}, 'lsp'], "$root",
-        {initializationOptions => {mode => 'companion'}}, sub ($server, $caps) {
+        +{initializationOptions => +{mode => 'companion'}}, sub ($server, $caps) {
             $features = $caps;
             $server->edit($file, 1, $bad);
             $server->published($file, 1, [['TypeMismatch', 3]]);
@@ -47,7 +47,7 @@ sub run ($options) {
             $server->published($file, 2, []);
         });
     local $ENV{PERL5LIB} = join $Config{path_sep}, "$root/lib", grep { defined && length } $ENV{PERL5LIB};
-    Kataron::Dev::LSP::with_server([$navigator, '--stdio'], "$root", {}, sub ($server, $caps) {
+    Kataron::Dev::LSP::with_server([$navigator, '--stdio'], "$root", +{}, sub ($server, $caps) {
         my @overlap = sort grep { /Provider$/ && $caps->{$_} } keys %$features;
         same(\@overlap, [], 'overlapping LSP providers');
         $server->edit($file, 1, $bad);

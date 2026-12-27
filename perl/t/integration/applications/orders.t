@@ -29,7 +29,7 @@ sub request (@args) { finish(start(@args)) }
 
 my $order = 'id=order001&sku=MUG&qty=2';
 ledger('');
-is_deeply request('POST','',$order),[201,{status=>'created',id=>'order001',qty=>2,sku=>'MUG',total=>4200}], 'authoritative price plus delivery';
+is_deeply request('POST','',$order),[201,+{status=>'created',id=>'order001',qty=>2,sku=>'MUG',total=>4200}], 'authoritative price plus delivery';
 my $read = request('GET','id=order001');
 is $read->[1]{total},4200,'new process reads saved order';
 is_deeply request('POST','',$order),$read,'idempotent retry';

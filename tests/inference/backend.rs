@@ -17,7 +17,7 @@ fn receiver_follows_factory_inheritance_and_self_returns() {
     let r = check(
         r#"
 package Base;
-sub new { bless {price=>10},shift }
+sub new { bless +{price=>10},shift }
 sub same { $_[0] }
 sub price { 10 }
 sub via_shift { shift->price }
@@ -167,7 +167,7 @@ package Record;
 use Mojo::Base -base;
 has 'name';
 has [qw(sku title)];
-sub new { bless {sku=>12}, shift }
+sub new { bless +{sku=>12}, shift }
 sub price { 12 }
 package Child;
 use Mojo::Base 'Record', -signatures;
@@ -319,7 +319,7 @@ fn normalized_constructor_keeps_the_invocant_through_mutations() {
         let r = check(&format!(
             r#"package Order;
 sub id {{ 1 }}
-sub new {{ my $cls=shift; {normalize} my $order={{}}; bless $order,$cls; $order->{{sku}}='MUG'; $order->id; return $order; }}
+sub new {{ my $cls=shift; {normalize} my $order=+{{}}; bless $order,$cls; $order->{{sku}}='MUG'; $order->id; return $order; }}
 my $id=Order->new->id;"#
         ));
         assert!(r.issues().is_empty(), "{normalize} {:?}", r.issues());

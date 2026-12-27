@@ -3,7 +3,7 @@ use v5.40;
 use Kataron::Boundary ();
 
 sub TIESCALAR ($class, $type, $vars, $boundary = 'Kataron::Boundary') {
-    bless { type => $type, vars => $vars, boundary => $boundary }, $class;
+    bless +{ type => $type, vars => $vars, boundary => $boundary }, $class;
 }
 sub FETCH ($self) { $self->{value} }
 sub STORE ($self, $value) {

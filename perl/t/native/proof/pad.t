@@ -40,7 +40,7 @@ BEGIN {
 }
 CHECK {
     my $shape = 'Int Int Int : p0 my $x KataronSlot(Int) ; p1 my $y KataronSlot(Int) ; l1 set l0 ; l0';
-    my $pads = [{name=>'$x'}, {name=>'$y'}];
+    my $pads = [+{name=>'$x'}, +{name=>'$y'}];
     for my $wrong ($shape =~ s/l1 set/l0 set/r, $shape =~ s/set l0/set l1/r,
                    $shape =~ s/; l0$/; l1/r, $shape =~ s/\$y KataronSlot\(Int\)/\$y KataronSlot(Num)/r) {
         ok !Kataron::Magic::_apply_proof(\&copy_pair, 'main::copy_pair', $wrong, $pads),
@@ -51,7 +51,7 @@ CHECK {
     is copy_pair(4, 8), 8;
     is $ties, 3, 'a late mismatch leaves both declarations tied';
 
-    my $record = { name => '$v', inferred => 'Int', declared => 'Int', start => 1 };
+    my $record = +{ name => '$v', inferred => 'Int', declared => 'Int', start => 1 };
     ok Kataron::Magic::_apply_proof(\&isolated, 'main::isolated',
         'Int Int : p0 my $v KataronSlot(Int) ; l0', [$record]), 'complete lexical witness matches';
     ok !exists $record->{slot}, 'matching does not mutate input records';

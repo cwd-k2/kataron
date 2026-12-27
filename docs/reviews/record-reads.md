@@ -8,13 +8,13 @@ sub total {
     my $cents = $order->{cents};
     return $cents * ($order->{units} // 1);
 }
-my $r = { cents => 250 };
+my $r = +{ cents => 250 };
 my $copy = $r;
 my $a = total($copy);                         # Int
-my $b = total({ cents => 250, units => 1.5 }); # Num
-my $c = total({ cents => 250, units => 0 });   # Int, zero stays zero
-my $d = total({ price => 250 });               # MissingField: cents
-my $e = total({ cents => 250, units => 'x' }); # TypeMismatch: units
+my $b = total(+{ cents => 250, units => 1.5 }); # Num
+my $c = total(+{ cents => 250, units => 0 });   # Int, zero stays zero
+my $d = total(+{ price => 250 });               # MissingField: cents
+my $e = total(+{ cents => 250, units => 'x' }); # TypeMismatch: units
 ```
 
 ## What travels across the call
@@ -49,7 +49,7 @@ sub price {
     return undef unless defined $r->{cents};
     return $r->{cents} * 2;
 }
-my $order = {cents => 0};
+my $order = +{cents => 0};
 my $copy = $order;
 my $first = price($order);  # Int, including zero
 delete $copy->{cents};
@@ -106,9 +106,9 @@ field update under explicit hypotheses.
 
 ```perl
 sub twice { my $r=shift; return 0 unless defined $r->{n}; $r->{n} * 2 }
-my $r = {n => 'bad'};
+my $r = +{n => 'bad'};
 my $s = $r;
-if (@ARGV) { $s = {n => 5} }
+if (@ARGV) { $s = +{n => 5} }
 my $copy = $s;
 $copy->{n} = 4;
 my $a = twice($s);  # Int

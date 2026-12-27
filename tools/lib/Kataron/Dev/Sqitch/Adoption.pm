@@ -62,7 +62,7 @@ PERL
     # Exercise the rejecting path in the actual lazy default, without
     # relying on the implementation of the planner's constructor.
     checked($^X, '-Ilib', '-MApp::Sqitch::Plan', '-e', <<'PERL');
-my $plan = bless { _plan => { lines => ['bad'] } }, 'App::Sqitch::Plan';
+my $plan = bless +{ _plan => +{ lines => ['bad'] } }, 'App::Sqitch::Plan';
 eval { $plan->_lines };
 die "Bad entry was not rejected: $@" unless $@ =~ /Unexpected entry in plan lines/;
 PERL

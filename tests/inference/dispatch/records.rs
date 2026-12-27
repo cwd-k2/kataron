@@ -7,17 +7,17 @@ fn record_arithmetic_specializes_each_plain_call() {
         sub total { my $r=shift; my $alias=$r; my $p=$alias->{cents}; $p * ($alias->{units} // 1) }
         sub units { my ($r)=@_; $r->{units} // 1 }
         sub half { $_[0]->{cents} / 2 }
-        my $o = {cents=>4}; my $copy = $o;
+        my $o = +{cents=>4}; my $copy = $o;
         my $a = total($copy);
-        my $b = total({cents=>4, units=>1.5});
-        my $c = total({cents=>4, units=>undef});
+        my $b = total(+{cents=>4, units=>1.5});
+        my $c = total(+{cents=>4, units=>undef});
         my $d = units($o);
-        my $e = units({units=>'some'});
+        my $e = units(+{units=>'some'});
         my $f = half($o);
-        my $g = total({cents=>'003'});
-        my $h = total({cents=>4,units=>0});
+        my $g = total(+{cents=>'003'});
+        my $h = total(+{cents=>4,units=>0});
         my $digits = '003';
-        my $j = total({cents=>$digits});
+        my $j = total(+{cents=>$digits});
     "#,
     );
     assert!(r.issues().is_empty(), "{:?}", r.issues());
@@ -46,8 +46,8 @@ fn plain_record_errors_reach_calls_without_rewriting_the_callee() {
     ] {
         let r = analyze(&format!(
             "sub price {{ {body} }}
-          price({{wrong=>1}}); price({{cost=>undef}}); price({{cost=>'bad'}});
-          my $ok = price({{cost=>2}});"
+          price(+{{wrong=>1}}); price(+{{cost=>undef}}); price(+{{cost=>'bad'}});
+          my $ok = price(+{{cost=>2}});"
         ));
         let codes: Vec<_> = r.issues().iter().map(|d| d.code).collect();
         assert_eq!(
@@ -66,15 +66,15 @@ fn readonly_record_call_does_not_relax_shared_writable_storage() {
     let pre = r#"
         use Kataron;
         def Order: Type = +{ cents: Int, units?: Int };
-        my $full = {cents=>4, units=>2};
-        my $short = {cents=>4};
+        my $full = +{cents=>4, units=>2};
+        my $short = +{cents=>4};
         my $copy = $short;
     "#;
     let r = analyze(&format!(
         "{pre}
         sub total[Pure]($o: Order): Int {{ $o->{{cents}} * ($o->{{units}} // 1) }}
         total($full); total($short); total($copy);
-        my $bad={{cents=>4, units=>'bad'}}; total($bad);"
+        my $bad=+{{cents=>4, units=>'bad'}}; total($bad);"
     ));
     assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
     assert_eq!(r.issues()[0].code, "TypeMismatch");
@@ -102,8 +102,8 @@ fn record_reads_respect_rebinding_writes_and_hidden_fields() {
         r#"
         sub total { my $r=shift; $r->{price} * 2 }
         sub update { my $r=shift; $r->{price}=2.5 }
-        my $o = {price=>5}; my $a = $o;
-        $a = {price=>2.5};
+        my $o = +{price=>5}; my $a = $o;
+        $a = +{price=>2.5};
         my $old = total($o);
         my $new = total($a);
         my $s = $o;
@@ -136,7 +136,7 @@ fn record_key_arguments_are_resolved_per_call() {
     let r = analyze(
         r#"
         sub twice { my ($r, $key)=@_; $r->{$key} * 2 }
-        my $o = {cents=>4, rate=>1.5, label=>'bad'};
+        my $o = +{cents=>4, rate=>1.5, label=>'bad'};
         my $a = twice($o, "cents");
         my $b = twice($o, 'rate');
         twice($o, 'label');

@@ -25,8 +25,8 @@ use Billing::Total ();
 
 my $validator = Data::Validator->new(
     cents  => mouse_type(PositiveInt),
-    units  => { isa => mouse_type(PositiveInt),       default => 1 },
-    credit => { isa => mouse_type(PositiveOrZeroInt), default => 0 },
+    units  => +{ isa => mouse_type(PositiveInt),       default => 1 },
+    credit => +{ isa => mouse_type(PositiveOrZeroInt), default => 0 },
 );
 
 # 1. The existing single-result API accepts a hash reference.
@@ -59,7 +59,7 @@ sub mixed ($input) {
 
 my $item = CatalogueItem->new(cents => 250);
 my $basket = Basket->new(units => '003');
-my $order = { cents => $item->cents, units => $basket->units, credit => 50 };
+my $order = +{ cents => $item->cents, units => $basket->units, credit => 50 };
 
 for my ($stage, $total) (
     '1. Data::Validator and Function::Return' => \&original,
@@ -69,36 +69,36 @@ for my ($stage, $total) (
 ) {
     subtest $stage => sub {
         is scalar $total->($order), 700, 'Moo price, Mouse quantity and credit';
-        is scalar $total->({cents => 250}), 250, 'missing units and credit use defaults';
-        is scalar $total->({cents => 1, credit => 0}), 1, 'explicit zero credit';
-        is scalar $total->({cents => 999999, units => 999999}), 999998000001, 'inclusive limit';
-        is scalar $total->({cents => '012', credit => '-0'}), 12, 'decimal input and signed zero';
+        is scalar $total->(+{cents => 250}), 250, 'missing units and credit use defaults';
+        is scalar $total->(+{cents => 1, credit => 0}), 1, 'explicit zero credit';
+        is scalar $total->(+{cents => 999999, units => 999999}), 999998000001, 'inclusive limit';
+        is scalar $total->(+{cents => '012', credit => '-0'}), 12, 'decimal input and signed zero';
         for my ($reason, $input) (
-            'missing price'    => {},
-            'unknown key'      => {cents => 250, unit => 3},
-            'explicit undef'   => {cents => 250, units => undef},
-            'zero units'       => {cents => 250, units => 0},
-            'negative credit'  => {cents => 250, credit => -1},
-            'reference'        => {cents => []},
-            'exponent'         => {cents => '1e2'},
-            'trailing newline' => {cents => "12\n"},
-            'plus sign'        => {cents => '+12'},
-            'fraction'         => {cents => '2.5'},
-            'limit'            => {cents => 1000000},
-            'zero charge'      => {cents => 250, credit => 250},
-            'negative charge'  => {cents => 250, credit => 251},
+            'missing price'    => +{},
+            'unknown key'      => +{cents => 250, unit => 3},
+            'explicit undef'   => +{cents => 250, units => undef},
+            'zero units'       => +{cents => 250, units => 0},
+            'negative credit'  => +{cents => 250, credit => -1},
+            'reference'        => +{cents => []},
+            'exponent'         => +{cents => '1e2'},
+            'trailing newline' => +{cents => "12\n"},
+            'plus sign'        => +{cents => '+12'},
+            'fraction'         => +{cents => '2.5'},
+            'limit'            => +{cents => 1000000},
+            'zero charge'      => +{cents => 250, credit => 250},
+            'negative charge'  => +{cents => 250, credit => 251},
         ) {
             ok !eval { my $amount = $total->($input); 1 }, "reject $reason";
         }
     };
 }
-is_deeply $order, {cents => 250, units => '003', credit => 50}, 'no input coercion';
+is_deeply $order, +{cents => 250, units => '003', credit => 50}, 'no input coercion';
 
 # Prove that the old return hook really ran and that the new path checked
 # the same failing operation. Both calls deliberately request a scalar.
-eval { my $amount = original({cents => 5, credit => 6}) };
+eval { my $amount = original(+{cents => 5, credit => 6}) };
 like $@, qr/Invalid return/, 'original result rejected by Function::Return';
-eval { my $amount = mixed({cents => 5, credit => 6}) };
+eval { my $amount = mixed(+{cents => 5, credit => 6}) };
 like $@, qr/Credit covers/, 'mixed path reaches the typed calculation';
 
 # The other direction is opt-in. Keep both CPAN APIs, deliberately adopt

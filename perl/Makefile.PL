@@ -9,13 +9,13 @@ my @headers = sort glob "$scanner/*.h";
 
 # Limit the installation to modules, including nested runtime packages.
 my %modules;
-find({ no_chdir => 1, wanted => sub {
+find(+{ no_chdir => 1, wanted => sub {
     return unless /\.pm\z/ && -f;
     $modules{$_} = s{^lib/}{\$(INST_LIB)/}r;
 }}, 'lib');
 
 my @tests;
-find({ no_chdir => 1, wanted => sub {
+find(+{ no_chdir => 1, wanted => sub {
     return unless /\.t\z/ && -f;
     return if !$magic && m{^t/native/};
     push @tests, $_;
@@ -32,13 +32,13 @@ WriteMakefile(
     LICENSE => 'mit',
     MIN_PERL_VERSION => 'v5.40.0',
     DEFINE => $magic ? '-DKATARON_MAGIC' : '',
-    depend => {
+    depend => +{
         'Kataron.c' => join(' ', sort glob('xs/*.xsi')),
         'Kataron$(OBJ_EXT)' => join(' ', @headers, sort glob('xs/*.h xs/magic/*.h')),
         'scan$(OBJ_EXT)' => join(' ', @headers),
     },
-    test => { TESTS => join(' ', sort @tests) },
-    TEST_REQUIRES => { 'Test::More' => 0 },
+    test => +{ TESTS => join(' ', sort @tests) },
+    TEST_REQUIRES => +{ 'Test::More' => 0 },
 );
 
 sub MY::postamble {

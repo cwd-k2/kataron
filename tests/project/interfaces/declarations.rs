@@ -40,7 +40,7 @@ fn public_contract_checks_plain_body_in_either_file_order() {
             source,
             r#"package Shop::Catalog; use Exporter 'import';
 our @EXPORT=qw(stock);
-sub product { my $id=shift; return { name=>'tea',price=>$id }; }
+sub product { my $id=shift; return +{ name=>'tea',price=>$id }; }
 sub stock { my ($klass,$sku)=@_; return 'bad'; }
 1;"#
             .into(),
@@ -207,12 +207,12 @@ fn opt_in_exports_do_not_leak_implementation_defaults() {
 fn interface_self_requires_class_evidence_in_the_implementation() {
     for (body, valid) in [
         (
-            "my ($class) = @_; my $h={}; bless $h, $class; return $h",
+            "my ($class) = @_; my $h=+{}; bless $h, $class; return $h",
             true,
         ),
-        ("return bless {}, 'Client'", true),
-        ("return bless {}, 'Other'", false),
-        ("return {}", false),
+        ("return bless +{}, 'Client'", true),
+        ("return bless +{}, 'Other'", false),
+        ("return +{}", false),
         ("return $_[0]", false),
     ] {
         let mut w = Workspace::default();

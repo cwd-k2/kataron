@@ -42,7 +42,7 @@ is_deeply [values %{$request->uploads}], [$file], 'present upload values';
 is_deeply [$request->upload('file')], [$file], 'upload list';
 
 for my $raise (0, 1) {
-    my $db = DBI->connect('dbi:SQLite:dbname=:memory:', '', '', { RaiseError => $raise, PrintError => 0 });
+    my $db = DBI->connect('dbi:SQLite:dbname=:memory:', '', '', +{ RaiseError => $raise, PrintError => 0 });
     my $ok = eval { $db->prepare('SELECT * FROM nonexistent') };
     my $error = $@;
     is $ok, undef, 'no invalid statement handle';

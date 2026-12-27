@@ -12,13 +12,13 @@ package Key {
     def __PACKAGE__: Type { value: Int }
     sub unwrap($self): Int { $self->{value} }
 }
-sub Key($v: Int): Key { bless {value => $v}, 'Key' }
+sub Key($v: Int): Key { bless +{value => $v}, 'Key' }
 package Both {
     def __PACKAGE__<A: Type, B: Type>: Type { value: +{ first: A, second: B } }
     sub value($self): +{ first: A, second: B } { $self->{value} }
 }
-sub Both<A: Type, B: Type>($v: +{ first: A, second: B }): Both<A,B> { bless {value => $v}, 'Both' }
-package Neither { def __PACKAGE__: Type; } sub Neither(): Neither { bless {}, 'Neither' }
+sub Both<A: Type, B: Type>($v: +{ first: A, second: B }): Both<A,B> { bless +{value => $v}, 'Both' }
+package Neither { def __PACKAGE__: Type; } sub Neither(): Neither { bless +{}, 'Neither' }
 def Choice<A: Type, B: Type>: Type = Both<A,B> | Neither;
 def Audit: Effect = axiom();
 def Network: Effect = axiom();

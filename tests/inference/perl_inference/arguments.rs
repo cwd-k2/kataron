@@ -15,7 +15,7 @@ fn object_storage_dispatch_and_super_survive_unrelated_typed_rules() {
     ] {
         let source = r#"
 package Base;
-sub new {my $class=shift; bless {x=>1},$class}
+sub new {my $class=shift; bless +{x=>1},$class}
 sub name($self: Any, $x: Int): Str { "abc" }
 package Leaf;
 PARENT;
@@ -46,9 +46,9 @@ my $bad=$obj->name('wrong');
 #[test]
 fn dynamic_and_overwritten_classes_do_not_inherit_by_shape() {
     for body in [
-        "my $class=shift; $class='Other'; bless {},$class",
-        "my $arg=shift; bless {},shift",
-        "{}",
+        "my $class=shift; $class='Other'; bless +{},$class",
+        "my $arg=shift; bless +{},shift",
+        "+{}",
     ] {
         let r = check(&format!(
             "package A; sub new {{ {body} }} sub label {{ 1 }} package main; my $o=A->new; my $x=$o->label();"
@@ -110,7 +110,7 @@ fn argument_sources_also_drive_constructor_and_polymorphic_results() {
         let r = check(&format!(
             r#"
 package Order;
-sub new {{ my $class = {shift}; bless {{@_}}, $class }}
+sub new {{ my $class = {shift}; bless +{{@_}}, $class }}
 package main;
 my $order=Order->new(cost=>42);
 my $cost=$order->{{cost}};

@@ -21,11 +21,11 @@ def Decision: Type = Depot::Stock::Offer | Depot::Stock::Deferred;
 sub allocate[Pure]($item: Item, $available: Int): Decision {
     my $need = Depot::Stock::Planning::shortage($item);
     if ($need == 0 || $available < $item->{cost}) {
-        return bless { waiting => $need }, 'Depot::Stock::Deferred';
+        return bless +{ waiting => $need }, 'Depot::Stock::Deferred';
     }
     my $limit = int($available / $item->{cost});
     my $buy = $limit < $need ? $limit : $need;
-    return bless {
+    return bless +{
         units => $buy, cost => $buy * $item->{cost}, remaining => $need - $buy
     }, 'Depot::Stock::Offer';
 }

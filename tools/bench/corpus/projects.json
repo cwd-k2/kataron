@@ -96,13 +96,13 @@
          {
             "edit" : [
                "_server_ready(@_)",
-               "_server_ready({host=>'localhost', port=>[]})"
+               "_server_ready(+{host=>'localhost', port=>[]})"
             ],
             "expected" : [
-               [ 119, 78, "TypeMismatch", "argument 2 of _server_ready" ]
+               [ 119, 79, "TypeMismatch", "argument 2 of _server_ready" ]
             ],
             "kind" : "argument",
-            "control" : "_server_ready({host=>'localhost', port=>8080})",
+            "control" : "_server_ready(+{host=>'localhost', port=>8080})",
             "raw" : []
          },
          {
@@ -573,7 +573,7 @@
          "sub unregister {\n    my ($c, $command_name) = @_;",
          "sub unregister($c, $command_name: Str) {"
       ],
-      "client" : "use App::Rad ();\nmy $ctx = {};\nApp::Rad::unregister_command($ctx, 'list');\nApp::Rad::unregister($ctx, 'list');\n",
+      "client" : "use App::Rad ();\nmy $ctx = +{};\nApp::Rad::unregister_command($ctx, 'list');\nApp::Rad::unregister($ctx, 'list');\n",
       "errors" : [],
       "extra" : [],
       "files" : 5,

@@ -4,12 +4,12 @@ package Leaf {
     def __PACKAGE__<T: Type>: Type { value: T }
     sub value($self): T { $self->{value} }
 }
-sub Leaf<T: Type>($v: T): Leaf<T> { bless {value => $v}, 'Leaf' }
+sub Leaf<T: Type>($v: T): Leaf<T> { bless +{value => $v}, 'Leaf' }
 package Branch {
     def __PACKAGE__<T: Type>: Type { value: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> }
     sub value($self): TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>> { $self->{value} }
 }
-sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless {value => $v}, 'Branch' }
+sub Branch<T: Type>($v: TupleRef<Leaf<T> | Branch<T>, Leaf<T> | Branch<T>>): Branch<T> { bless +{value => $v}, 'Branch' }
 def Tree<T: Type>: Type = Leaf<T> | Branch<T>;
 
 sub fold<T: Type, U: Type, E: Effect>[E](

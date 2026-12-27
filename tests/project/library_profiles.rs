@@ -90,13 +90,13 @@ fn contextual_results_and_invalid_calls_survive_editor_repair() {
 use DBI;
 use Plack::Request;
 use Plack::Util ();
-my $req = Plack::Request->new({REQUEST_METHOD=>'POST', PATH_INFO=>'/', SCRIPT_NAME=>'', QUERY_STRING=>''});
+my $req = Plack::Request->new(+{REQUEST_METHOD=>'POST', PATH_INFO=>'/', SCRIPT_NAME=>'', QUERY_STRING=>''});
 my $upload = $req->uploads->get('file');
 my $direct = $req->uploads->{file};
 my @present = values %{$req->uploads};
 my @files = $req->uploads->get_all('file');
 my $bytes = $upload->size if defined $upload;
-my $db = DBI->connect('dbi:SQLite:', '', '', {RaiseError=>1}) // die;
+my $db = DBI->connect('dbi:SQLite:', '', '', +{RaiseError=>1}) // die;
 my $stmt = $db->prepare('select ?') // die;
 my $count = $stmt->execute(1);
 my $name = $req->param('name');
@@ -137,7 +137,7 @@ my $body = $r->finalize;
         ("new_response(200)", "new_response('ok')", "TypeMismatch"),
         ("RaiseError=>1", "RaiseError=>[]", "TypeMismatch"),
         ("prepare('select ?')", "prepare(42)", "TypeMismatch"),
-        ("execute(1)", "execute({})", "TypeMismatch"),
+        ("execute(1)", "execute(+{})", "TypeMismatch"),
         ("finalize", "nonexistent", "Unchecked"),
     ] {
         w.insert("client.pl", client.replacen(source, wrong, 1));

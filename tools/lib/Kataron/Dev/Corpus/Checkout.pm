@@ -7,9 +7,9 @@ use Kataron::Dev::Corpus::Runner qw(check);
 
 # All fixtures use ASCII. Positions here and in LSP are zero-based.
 sub query ($server, $file, $method, $line, $column) {
-    return $server->request("textDocument/$method", {
-        textDocument => {uri => Kataron::Dev::LSP::uri($file)},
-        position => {line => $line, character => $column},
+    return $server->request("textDocument/$method", +{
+        textDocument => +{uri => Kataron::Dev::LSP::uri($file)},
+        position => +{line => $line, character => $column},
     });
 }
 
@@ -30,7 +30,7 @@ sub compare ($binary, $server, $app, $version, $pm, $pt, $expected, $price, $mat
     my $def = query($server, $app, 'definition', 5, 25);
     if ($present) {
         same($def->{uri}, Kataron::Dev::LSP::uri($pt), 'provider');
-        same($def->{range}{start}, {line=>1, character=>4}, 'lookup definition');
+        same($def->{range}{start}, +{line=>1, character=>4}, 'lookup definition');
     } else {
         same($def, undef, 'removed provider');
     }
@@ -56,8 +56,8 @@ sub run ($options) {
         my $change = sub ($event, $text, @args) {
             if (defined $text) { write_file($pt, $text) }
             else { unlink $pt or die $! }
-            $server->send('workspace/didChangeWatchedFiles', {changes => [
-                {uri => Kataron::Dev::LSP::uri($pt), type => $event},
+            $server->send('workspace/didChangeWatchedFiles', +{changes => [
+                +{uri => Kataron::Dev::LSP::uri($pt), type => $event},
             ]});
             $verify->(@args);
         };

@@ -6,7 +6,7 @@ fn ordinary_bless_checks_the_private_layout_and_preserves_subclasses() {
     let source = r#"
         package App::User {
             def __PACKAGE__: Type { id: Int }
-            sub new($class, $id: Int): __CLASS__ { bless {id => $id}, $class }
+            sub new($class, $id: Int): __CLASS__ { bless +{id => $id}, $class }
             sub id($self): Int { $self->{id} }
         }
         package App::Admin;
@@ -126,7 +126,7 @@ fn a_package_identity_can_appear_after_its_client_is_open() {
     );
     w.insert(
         "Shop/Unit.pm",
-        "package Shop::Unit; sub new($class): __CLASS__ { bless {}, $class }".into(),
+        "package Shop::Unit; sub new($class): __CLASS__ { bless +{}, $class }".into(),
     );
     snapshot.update(&w, "Shop/Unit.pm");
     assert_eq!(snapshot.reports(), &w.analyze());
@@ -164,7 +164,7 @@ fn bless_uses_the_declared_layout_even_without_a_type_annotation() {
         "User.pm",
         "package User; def __PACKAGE__: Type { id: Int }".into(),
     );
-    w.insert("main.pl", "my $u=bless {id=>1},'User';".into());
+    w.insert("main.pl", "my $u=bless +{id=>1},'User';".into());
     let mut snap = w.snapshot();
     inferred(&snap.reports()["main.pl"], &[("$u", "Object<User>")]);
     w.insert(
@@ -239,7 +239,7 @@ fn opaque_interfaces_preserve_private_layouts_in_either_order() {
         );
         let api = "package User; def __PACKAGE__: Type; sub copy($self: __PACKAGE__): __CLASS__;";
         w.insert(interface, api.into());
-        w.insert("client.pl", "my $u = bless {id => 'bad'}, 'User';".into());
+        w.insert("client.pl", "my $u = bless +{id => 'bad'}, 'User';".into());
         let reports = w.analyze();
         inferred(&reports["User.pm"], &[]);
         inferred(&reports[interface], &[]);

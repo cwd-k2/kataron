@@ -51,7 +51,7 @@ like $@, qr/argument 1 expected Int/;
 is $a->(4), 6, 'exception unwound only the failed call';
 
 package Local::Once {
-    sub TIESCALAR { bless {reads=>0}, shift }
+    sub TIESCALAR { bless +{reads=>0}, shift }
     sub FETCH { ++$_[0]{reads} == 1 ? 42 : 'oops' }
 }
 tie my $v, 'Local::Once';
@@ -64,7 +64,7 @@ is tied($arg)->{reads}, 1, 'signature binding fetched once';
 
 sub accept($x: Int): Int {$x}
 sub transfer($x: Int = 0): Int { return $x }
-for my $value (undef, 'bad', '7', 7, -1.5, 3.0, 'Inf', 'NaN', [], {}) {
+for my $value (undef, 'bad', '7', 7, -1.5, 3.0, 'Inf', 'NaN', [], +{}) {
     my @ok = map { !!eval { my $result = $_->($value); 1 } } (\&accept, \&transfer);
     is $ok[0], $ok[1], 'native and wrapped Int agree';
 }

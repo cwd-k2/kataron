@@ -16,3 +16,25 @@ fn growing_the_scanner_buffer_preserves_byte_offsets_after_edits() {
     assert_eq!(header.args[39].as_deref(), Some("Int"));
     assert_eq!(header.result.as_deref(), Some("Int"));
 }
+
+#[test]
+fn only_a_plus_on_a_hash_literal_is_transparent_to_shape_checks() {
+    for (source, hash) in [
+        ("+{};", true),
+        ("+{outer => +{n => 1}};", true),
+        ("+$value;", false),
+        ("+(1, 2);", false),
+        ("-42;", false),
+    ] {
+        let doc = Document::new(source.into());
+        let expr = doc.root().first().unwrap().first().unwrap();
+        let inner = expr.without_hashref_plus();
+        if hash {
+            assert_eq!(inner.kind(), "anonymous_hash_expression");
+            assert_eq!(inner.span().start, expr.span().start + 1);
+            assert_eq!(inner.span().end, expr.span().end);
+        } else {
+            assert_eq!(inner.id(), expr.id(), "{source}");
+        }
+    }
+}

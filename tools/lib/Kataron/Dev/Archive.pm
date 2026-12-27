@@ -18,7 +18,7 @@ sub verified ($data, $digest, $name) {
 }
 sub store ($path, $bytes) {
     my $dir = dirname($path);
-    make_path($dir, { mode => 0700 });
+    make_path($dir, +{ mode => 0700 });
     my $tmp = File::Temp->new(DIR => $dir);
     binmode $tmp;
     print {$tmp} $bytes or die $!;

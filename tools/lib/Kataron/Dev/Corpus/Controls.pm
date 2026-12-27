@@ -21,7 +21,7 @@ sub guarded ($args, $root, $files, $expected) {
     die "Missing repair control\n" unless keys %original;
     my ($repaired, $stats) = measure($args, $files);
     write_file($_, $original{$_}) for keys %original;
-    same(errors($repaired), {}, 'repaired');
+    same(errors($repaired), +{}, 'repaired');
     check_coverage($expected, $repaired);
     return $stats;
 }

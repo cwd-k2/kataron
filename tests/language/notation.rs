@@ -30,27 +30,27 @@ fn codes(s: &str) -> Vec<&'static str> {
 fn context_flows_into_fresh_literals_but_does_not_widen_aliases() {
     assert!(codes(include_str!("../../example/types.pl")).is_empty());
     assert!(
-        codes("sub make(): ArrayRef<+{ id: Num, name?: Str }> { return [{id=>1}] }").is_empty()
+        codes("sub make(): ArrayRef<+{ id: Num, name?: Str }> { return [+{id=>1}] }").is_empty()
     );
     assert_eq!(
-        codes("my $a: ArrayRef<+{ id: Int }> = [{id=>1},{}];"),
+        codes("my $a: ArrayRef<+{ id: Int }> = [+{id=>1},+{}];"),
         ["MissingField"]
     );
     assert_eq!(
-        codes("my $a: HashRef<ArrayRef<Int>>={x=>['oops']};"),
+        codes("my $a: HashRef<ArrayRef<Int>>=+{x=>['oops']};"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("my $a: ArrayRef<Int>=[1]; my $b: HashRef<ArrayRef<Num>>={x=>$a};"),
+        codes("my $a: ArrayRef<Int>=[1]; my $b: HashRef<ArrayRef<Num>>=+{x=>$a};"),
         ["TypeMismatch"]
     );
     assert_eq!(
-        codes("my $a: +{ id: Int | Undef, meta?: Str }={};"),
+        codes("my $a: +{ id: Int | Undef, meta?: Str }=+{};"),
         ["MissingField"]
     );
-    assert!(codes("my $a: +{ id: Int | Undef, meta?: Str }={id=>undef};").is_empty());
+    assert!(codes("my $a: +{ id: Int | Undef, meta?: Str }=+{id=>undef};").is_empty());
     assert_eq!(
-        codes("my $a: +{ id: Int | Undef, meta?: Str }={id=>1, meta=>undef};"),
+        codes("my $a: +{ id: Int | Undef, meta?: Str }=+{id=>1, meta=>undef};"),
         ["TypeMismatch"]
     );
 }
@@ -163,7 +163,7 @@ fn type_applications_are_checked_in_declarations_calls_and_proofs() {
     );
     assert_eq!(
         codes(&format!(
-            "{prefix} my $x: Flip<Int, Str>={{first=>1, second=>'oops'}};"
+            "{prefix} my $x: Flip<Int, Str>=+{{first=>1, second=>'oops'}};"
         )),
         ["TypeMismatch"; 2]
     );
@@ -203,7 +203,7 @@ fn aliases_are_scoped_and_expansion_is_bounded() {
     );
     w.insert(
         "app.pl",
-        "use Types qw(Box); my $x: Box<Int>={item=>1};".into(),
+        "use Types qw(Box); my $x: Box<Int>=+{item=>1};".into(),
     );
     let mut snapshot = w.snapshot();
     assert!(snapshot.reports()["app.pl"].issues().is_empty());
