@@ -94,6 +94,7 @@ pub enum Static {
     Kind(String, String),
     EffectFunction(String),
     Evidence(Vec<Judgment>),
+    ProofFunction(Ty),
     Value(Ty),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

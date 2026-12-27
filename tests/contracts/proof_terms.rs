@@ -41,20 +41,28 @@ fn higher_order_introduction_elimination_and_scope() {
         assert_ne!(bad, LOGIC);
         assert_bad(&bad, reason);
     }
+    assert_bad(
+        "def bad<P: Prop>: (P) -> P = sub ($x) { $x };",
+        "outside the proof language",
+    );
+    assert_bad(
+        "def bad<P: Prop>: (P) -> ((P) -> P) = def ($x) { sub ($y) { $y } };",
+        "outside the proof language",
+    );
     let shadow =
-        "def inner<A: Prop,B: Prop>: (A) -> ((B) -> B) = sub ($x) { sub ($x) { (($x)) } };";
+        "def inner<A: Prop,B: Prop>: (A) -> ((B) -> B) = def ($x) { def ($x) { (($x)) } };";
     assert!(app(shadow).analyze()["logic.pl"].issues().is_empty());
     assert_bad(
         &shadow.replace("(B) -> B", "(B) -> A"),
         "proof type mismatch",
     );
     assert_bad(
-        "def bad<A: Prop,B: Prop>: (A,B) -> B = sub ($x,$x) { $x };",
+        "def bad<A: Prop,B: Prop>: (A,B) -> B = def ($x,$x) { $x };",
         "duplicate proof parameter",
     );
     for expr in ["die", "($x, $x)", "do { $x }", "print $x", "$x; $x", "$x++"] {
         assert_bad(
-            &format!("def bad<A: Prop>: (A) -> A = sub ($x) {{ {expr} }};"),
+            &format!("def bad<A: Prop>: (A) -> A = def ($x) {{ {expr} }};"),
             "outside the proof language",
         );
     }
@@ -76,7 +84,7 @@ fn every_chain_of_four_implications_has_one_well_typed_order() {
         let src = format!(
             r#"def chain<A: Prop,B: Prop,C: Prop,D: Prop,E: Prop>:
             ((A) -> B,(B) -> C,(C) -> D,(D) -> E,A) -> E
-            = sub ($f,$g,$h,$k,$x) {{ {term} }};"#
+            = def ($f,$g,$h,$k,$x) {{ {term} }};"#
         );
         let reports = app(&src).analyze();
         let issues = &reports["logic.pl"].issues();
@@ -149,4 +157,15 @@ fn recursive_proofs_are_scoped_and_tampering_fails_at_every_step() {
                 .is_empty()
         );
     }
+}
+
+#[test]
+fn named_static_proofs_share_the_lexical_checker() {
+    let good = "def apply<P: Prop,Q: Prop>($f: (P) -> Q, $p: P): Q { $f->($p) }";
+    assert!(app(good).analyze()["logic.pl"].issues().is_empty());
+    assert_bad(&good.replace("): Q", "): P"), "proof type mismatch");
+    assert_bad(
+        &good.replace("$f->($p)", "die"),
+        "outside the proof language",
+    );
 }

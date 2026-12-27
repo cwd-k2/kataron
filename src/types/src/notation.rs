@@ -71,7 +71,7 @@ impl Ty {
                 super::Static::Kind(..) => "Kind".into(),
                 super::Static::EffectFunction(_) => "Effect -> Effect".into(),
                 super::Static::Evidence(_) => "proof".into(),
-                super::Static::Value(t) => t.notation(),
+                super::Static::ProofFunction(t) | super::Static::Value(t) => t.notation(),
             },
             Named(n) | Var(n) => n.clone(),
             Object(name) => format!("Object<{name}>"),

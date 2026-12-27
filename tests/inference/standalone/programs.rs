@@ -188,7 +188,7 @@ fn static_terms_validation_and_effects() {
         ["Unproven", "TypeMismatch"]
     );
     assert_eq!(
-        codes("def bad<P: Prop>: (P) -> P = sub ($x) { die 'never' };"),
+        codes("def bad<P: Prop>: (P) -> P = def ($x) { die 'never' };"),
         ["InvalidType"]
     );
     assert_eq!(

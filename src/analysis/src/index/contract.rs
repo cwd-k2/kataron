@@ -111,7 +111,20 @@ pub(super) fn collect(
     }
     let mut groups = None;
     let kind = rest.strip_prefix(':').map_or("Type", str::trim);
-    let body = if let Some((param, result)) = rest.strip_prefix('(').and_then(|s| s.split_once(')'))
+    let proof_vars = || {
+        params
+            .iter()
+            .filter_map(|v| v.strip_prefix('?').map(str::to_string))
+            .collect::<Vec<_>>()
+    };
+    let implication = !params.is_empty() && params.iter().all(|p| p.starts_with('?'));
+    let body = if implication && h.body.is_some() && rest.starts_with('(') {
+        Static(Box::new(Term::ProofFunction(named_proof(
+            rest,
+            rhs,
+            &proof_vars(),
+        )?)))
+    } else if let Some((param, result)) = rest.strip_prefix('(').and_then(|s| s.split_once(')'))
         && result.trim() == ": Prop"
         && h.body.is_none()
     {
@@ -187,11 +200,10 @@ pub(super) fn collect(
                 }
                 Static(Box::new(Term::Evidence(expected)))
             }
-            _ if params.iter().all(|p| p.starts_with('?')) && !params.is_empty() => {
-                let vars = params.iter().map(|v| v[1..].into()).collect::<Vec<_>>();
-                let ty = value(kind, names, &vars)?;
-                crate::check::terms::proof(rhs, &ty)?;
-                Static(Box::new(Term::Value(ty)))
+            _ if implication => {
+                let ty = value(kind, names, &proof_vars())?;
+                proof(rhs, &ty)?;
+                Static(Box::new(Term::ProofFunction(ty)))
             }
             _ => {
                 let expected = value(kind, names, &scope)?;

@@ -523,11 +523,12 @@ def positive_is_num: IsSubtype<Positive, Num> = subtype_transitive(
     auto_prove<IsSubtype<Int, Num>>(),
 );
 
-def identity_proof<P: Prop>: (P) -> P = sub ($p) { $p };
+def identity_proof<P: Prop>: (P) -> P = def ($p) { $p };
+def keep_proof<P: Prop>($p: P): P { $p }
 
 def compose_proofs<P: Prop, Q: Prop, R: Prop>:
     ((P) -> Q, (Q) -> R) -> ((P) -> R)
-    = sub ($f, $g) { sub ($p) { $g->($f->($p)) } };
+    = def ($f, $g) { def ($p) { $g->($f->($p)) } };
 
 impl IsPositive(42) = auto_prove();
 impl IsSerializable<Int> = axiom();
@@ -564,7 +565,7 @@ BEGIN {
 
 Use the same declaration grammar at file scope, inside subroutines and in phase blocks. Literal declarations need neither quotes nor `BEGIN`. The example uses `BEGIN` because Perl computes the names and operands.
 
-The checker reads literal declarations. The computed declarations above produce `Unchecked` because the analyzer never executes `BEGIN`. Refinement inference uses selected guards and simple comparisons. Proof lambdas support lexical variables, abstraction and application. Use `kataron materialize input.pl > frozen.pl` on a trusted source file to record scalar splices as literal declarations. The result can be checked with `--strict` and executed with `kataron run`. Computed declarations do not grant evidence to a static editor session. An arbitrary Perl program cannot serve as a proof term. See [type imports](extensions.md), [proof obligations](constraints.md) and [runtime checks](magic.md).
+The checker reads literal declarations. The computed declarations above produce `Unchecked` because the analyzer never executes `BEGIN`. Refinement inference uses selected guards and simple comparisons. Proof lambdas use anonymous `def`. Runtime dictionary methods keep `sub`. Proofs support lexical variables, abstraction and application. Use `kataron materialize input.pl > frozen.pl` on a trusted source file to record scalar splices as literal declarations. The result can be checked with `--strict` and executed with `kataron run`. Computed declarations do not grant evidence to a static editor session. An arbitrary Perl program cannot serve as a proof term. See [type imports](extensions.md), [proof obligations](constraints.md) and [runtime checks](magic.md).
 
 ## Local static definitions
 

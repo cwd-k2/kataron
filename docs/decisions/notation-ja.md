@@ -388,7 +388,7 @@ impl<T: Type> Serializable<ArrayRef<T>> = axiom() where Serializable<T>;
 def nested: Serializable<ArrayRef<Int>> = auto_prove();
 def positive: IsSubtype<Int, Num> = auto_prove();
 impl IsSubtype<Int, Num> = positive;
-def identity_proof<P: Prop>: (P) -> P = sub ($p) { $p };
+def identity_proof<P: Prop>: (P) -> P = def ($p) { $p };
 ```
 
 | 記法 | 役割 |
@@ -400,9 +400,9 @@ def identity_proof<P: Prop>: (P) -> P = sub ($p) { $p };
 | `def p: P = e;`、`impl P = p;` | 証拠に名前を付ける、検査済みの証拠を暗黙の探索へ登録する |
 | `axiom()` | 原始的なラベルや仮定を明示的に信頼する |
 | `auto_prove()`、`auto_prove<P>()` | 期待する命題または明示した命題の証拠を要求する |
-| `sub ($p) { $p }` | 証明位置では制限された証明ラムダ。任意の Perl コードは根拠にならない |
+| `def ($p) { $p }` | 証明位置では制限された証明ラムダ。任意の Perl コードは根拠にならない |
 
-**移行**　上の現行例の証明関数は、次のいずれかで書く方針とする。第11節の辞書メソッドの `sub` はそのまま使う。
+**移行**　証明ラムダは匿名 `def` に移行済み。第11節の辞書メソッドの `sub` はそのまま使う。命題を引数にとる証明は次の両形式で記述できる。
 
 ```perl
 def identity_proof<P: Prop>: (P) -> P = def ($p) { $p };
