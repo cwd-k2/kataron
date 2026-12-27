@@ -1,3 +1,4 @@
 package ParcelDesk::Relay;
 sub cursor[IO | Exn]($path: Str): Int;
 sub deliver[IO | State | Exn]($dir: Str, $url: Str): Int;
+sub publish[IO | Exn]($path: Str, $bytes: Str): Void;

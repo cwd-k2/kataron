@@ -20,6 +20,93 @@ sub install ($root, $path, $text = undef) {
     return $dest;
 }
 
+# Promote two anonymous PSGI handlers into contract-bearing entry points.
+# Preserve their bodies and their original positions in the upstream table.
+sub handler_boundaries ($binary, $root, $files, $before) {
+    my $name = 'lib/Plack/Test/Suite.pm';
+    my $path = "$root/$name";
+    my $source = read_file($path);
+    my @names = qw(seekable_input content_on_get);
+    my $defs = '';
+    my $edited = $source =~ s{^        sub (\{\n            my \$req = Plack::Request->new\(shift\);.*?\n        \})}{
+        my $body = $1;
+        my $handler = shift @names or die "Unexpected handler";
+        $body =~ s/^        //mg;
+        $defs .= "sub $handler $body\n\n";
+        "        \\&$handler"
+    }gmser;
+    die "Missing PSGI callback" if @names;
+    $edited = replace_once($edited, 'our @TEST = (', $defs . 'our @TEST = (');
+    write_file($path, $edited);
+    push @$files, install($root, 'lib/Plack/Test/Suite.pt', <<'PT');
+package Plack::Test::Suite;
+use PSGI::Buffered qw(Environment Response);
+sub seekable_input($env: Environment): Response;
+sub content_on_get($env: Environment): Response;
+PT
+    my $unsafe = check($binary, $files);
+    same($unsafe->{errors}, 1, 'nullable response body');
+    die "Missing response diagnostic" unless grep {
+        $_->{file} eq $path && $_->{code} eq 'TypeMismatch' && $_->{message} =~ /Str \| Undef/
+    } $unsafe->{diagnostics}->@*;
+    write_file($path, replace_once($edited, '[ $req->content ]', q{[ $req->content // die "missing request body" ]}));
+    my $safe = check($binary, $files);
+    same($safe->{errors}, 0, 'guarded response body');
+    # Compare multisets across moved lines. In particular, the old read
+    # and seek obligations on psgi.input must still be reported.
+    my $remaining = sub ($report, $original) {
+        my %seen;
+        for my $d ($report->{diagnostics}->@*) {
+            next if $original && $d->{file} eq $path && ($d->{line} == 660 || $d->{line} == 672)
+                && $d->{message} =~ /^argument 2 of new:/;
+            $seen{key($d->@{qw(file code message)})}++;
+        }
+        return \%seen;
+    };
+    same($safe->{unchecked}, $before->{unchecked} - 2, 'two constructor obligations resolved');
+    same($remaining->($safe, 0), $remaining->($before, 1), 'other caller obligations');
+    checked($^X, "-I$root/lib", 'tools/bench/plack/handlers.pl');
+    unlink pop @$files or die $!;
+    write_file($path, $source);
+    same(check($binary, $files), $before, 'handler rollback');
+    say "Named PSGI callbacks: $safe->{errors} errors, $safe->{unchecked} unchecked";
+}
+
+# Change only the extracted copy. Keep both runs against the same contracts
+# and require full recovery of diagnostics and symbols after restoration.
+sub file_length ($binary, $root, $files, $paired) {
+    my $path = "$root/lib/Plack/Util.pm";
+    my $source = read_file($path);
+    my $guard = <<'PERL';
+my $size = -s $body;
+        return unless defined $size;
+        my $position = tell($body);
+        return if $position < 0;
+        return $size - $position;
+PERL
+    chomp $guard;
+    write_file($path, replace_once($source, 'return (-s $body) - tell($body);', $guard));
+    my $fixed = check($binary, $files);
+    same($fixed->{errors}, 0, 'guarded file length');
+    same($fixed->{unchecked}, $paired->{unchecked}, 'no displaced file length obligation');
+    checked($^X, "-I$root/lib", '-MPlack::Util', '-MFile::Temp', '-e', <<'PERL');
+use strict;
+use warnings;
+my $fh = File::Temp->new;
+print {$fh} "abcdef" or die $!;
+seek($fh, 2, 0) or die $!;
+die unless Plack::Util::content_length($fh) == 4;
+seek($fh, 6, 0) or die $!;
+die unless Plack::Util::content_length($fh) == 0;
+die unless Plack::Util::content_length(['ab', 'c']) == 3;
+die if defined Plack::Util::content_length(undef);
+PERL
+    handler_boundaries($binary, $root, $files, $fixed);
+    write_file($path, $source);
+    same(check($binary, $files), $paired, 'file length rollback');
+    say "Guarded file length: $fixed->{errors} errors, $fixed->{unchecked} unchecked";
+}
+
 sub library ($args, $root) {
     my ($case) = grep { $_->{package} eq 'Plack::Util' } dataset('releases')->@*;
     my $files = extract($case, $root, $args->{archives});
@@ -72,6 +159,7 @@ sub library ($args, $root) {
     same($scoped->{errors}, $before->{errors}, 'no additional strict errors');
     my $adoption = check($binary, $files, [], [], undef, '--baseline', $base, @strict);
     same($adoption->{errors}, scalar @sites, 'new blockers against original baseline');
+    file_length($binary, $root, $files, $paired);
     my $module = "$root/lib/Plack/Request.pm";
     my $original = read_file($module);
     write_file($module, replace_once($original, 'sub method      { $_[0]->env->{REQUEST_METHOD} }',
@@ -109,6 +197,7 @@ sub application ($args, $root) {
         ['lib/ParcelDesk.pm', 'handle($ledger, shift)', 'handle($ledger, {})', 'MissingField', 4],
     ]);
     push @sources, map { install($root, $_) } qw(
+        lib/DBI.pt lib/DBI/db.pt lib/DBI/st.pt
         service.psgi bin/relay.pl lib/HTTP/Tiny.pt lib/PSGI/Writer.pt lib/PSGI/Streaming.pt
         lib/ParcelDesk/Feed.pm lib/ParcelDesk/Feed.pt lib/ParcelDesk/Relay.pm
         lib/ParcelDesk/Relay.pt lib/ParcelDesk/Journal.pm lib/ParcelDesk/Journal.pt

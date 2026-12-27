@@ -115,7 +115,16 @@ impl Workspace {
         if let Some((prev, keys)) = &mut reuse {
             let dirty = prev.shared_changes(&self.docs, &idx, &reports, keys);
             types.retain(|path, _| dirty.contains(*path));
-            reports.retain(|path, _| dirty.contains(path));
+            reports.retain(|path, fresh| {
+                if dirty.contains(path) {
+                    return true;
+                }
+                // Completion sees every qualified export even in an
+                // unchanged consumer. Its body only reads a subset.
+                let prior = prev.reports.get_mut(path).unwrap();
+                prior.package_types = std::mem::take(&mut fresh.package_types);
+                false
+            });
             dependencies = std::mem::take(&mut prev.dependencies);
             for path in &dirty {
                 dependencies.remove(path);

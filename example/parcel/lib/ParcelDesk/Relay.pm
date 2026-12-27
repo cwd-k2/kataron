@@ -15,36 +15,35 @@ sub cursor {
     return $position;
 }
 
-# Never hold the application lock over a network operation. The open file
-# refers to a complete immutable generation even if new events arrive.
+sub publish {
+    my ($path, $bytes) = @_;
+    open my $out, '>:raw', "$path.new" or die "cannot stage snapshot: $!\n";
+    print {$out} $bytes or die "cannot write snapshot: $!\n";
+    close($out) or die "cannot flush snapshot: $!\n";
+    rename("$path.new", $path) or die "cannot commit snapshot: $!\n";
+}
+
+# No read or write transaction spans a network operation.
 sub deliver {
     my ($dir, $url) = @_;
     open my $lock, '>>', "$dir/relay.lock" or die "cannot open relay lock: $!\n";
     flock($lock, 2) or die "cannot lock relay: $!\n";
     my $checkpoint = "$dir/cursor";
     my $done = cursor($checkpoint);
-    return 0 if !$done && !-e "$dir/events";
-    open my $in, '<:raw', "$dir/events" or die "cannot open events: $!\n";
+    my $db = ParcelDesk::Journal::database($dir);
+    my $end = ParcelDesk::Journal::latest($db);
+    die "journal shorter than cursor\n" if $end < $done;
     my $http = HTTP::Tiny->new(timeout => 5, max_redirect => 0);
-    my $number = 0;
-    local $! = 0;
-    while (my $line = <$in>) {
-        $number++;
-        ParcelDesk::Journal::route($line);
-        if ($number > $done) {
-            my $result = $http->post($url, {
-                content => $line,
-                headers => { 'content-type' => 'text/plain', 'idempotency-key' => "parcel-$number" },
-            });
-            die "delivery failed at event $number: $result->{status}\n" unless $result->{success};
-            ParcelDesk::Journal::publish($checkpoint, "$number\n");
-        }
-        $! = 0;
+    for my $number ($done + 1 .. $end) {
+        my $line = ParcelDesk::Journal::event($db, $number);
+        my $result = $http->post($url, {
+            content => $line,
+            headers => { 'content-type' => 'text/plain', 'idempotency-key' => "parcel-$number" },
+        });
+        die "delivery failed at event $number: $result->{status}\n" unless $result->{success};
+        publish($checkpoint, "$number\n");
     }
-    die "event read failed: $!\n" if $!;
-    close($in) or die "cannot close events: $!\n";
-    die "journal shorter than cursor\n" if $number < $done;
-    return $number - $done;
+    return $end - $done;
 }
 
 1;

@@ -1,0 +1,3 @@
+package DBI::st;
+sub execute[IO | State | Exn]($self: __PACKAGE__): Int | Str;
+sub fetchrow_arrayref[IO | State | Exn]($self: __PACKAGE__): ArrayRef<Str> | Undef;

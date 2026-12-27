@@ -14,7 +14,7 @@ local $ENV{PARCEL_DIR} = "$root";
 sub load_app () { Plack::Util::load_psgi('example/parcel/service.psgi') }
 sub client () { Plack::Test->create(Plack::Middleware::Lint->wrap(load_app())) }
 sub bytes ($file) {
-    open my $in, '<:raw', "$root/$file" or die $!;
+    open my $in, '<:raw', "$ENV{PARCEL_DIR}/$file" or die $!;
     local $/;
     return scalar <$in>;
 }
@@ -23,12 +23,12 @@ my $path = '/parcels/PK-2';
 is $client->request(GET('/events'))->content, '', 'empty history';
 is $client->request(POST($path))->code, 201, 'commit registration';
 is $client->request(POST("$path/deliver"))->code, 409, 'reject skip';
-is bytes('events'), "$path\n", 'rejected requests do not commit';
-is client()->request(GET($path))->content, "registered\n", 'fresh application replays disk';
+is $client->request(GET("/archive"))->content, "$path\n", 'rejected requests do not commit';
+is client()->request(GET($path))->content, "registered\n", 'fresh application opens database';
 is client()->request(HEAD($path))->content, '', 'no HEAD body';
 is client()->request(POST("$path/dispatch"))->code, 200, 'next state';
 my $two = "$path\n$path/dispatch\n";
-is bytes('events'), $two, 'ordered paths';
+is $client->request(GET("/archive"))->content, $two, 'ordered paths';
 my $env = GET('http://localhost/events')->to_psgi;
 my $app = load_app();
 my $delayed = $app->($env);
@@ -87,6 +87,18 @@ is bytes('received'), "parcel-1 $path\nparcel-2 $path/dispatch\nparcel-2 $path/d
     'retry uses same delivery key and preserves order';
 undef $server;
 
+my @snapshot;
+my $live = $app->(GET('http://localhost/events')->to_psgi);
+$live->(sub ($head) {
+    is client()->request(POST('/parcels/LIVE'))->code, 201, 'writer can commit inside responder';
+    return Plack::Util::inline_object(
+        write => sub { push @snapshot, $_[0] },
+        close => sub { },
+    );
+});
+is join('', @snapshot), $three, 'stream stays within its initial sequence bound';
+is $client->request(GET('/archive'))->content, "$three/parcels/LIVE\n", 'next request sees concurrent commit';
+
 my @children;
 for (1..3) {
     my $pid = fork // die $!;
@@ -103,13 +115,37 @@ for my $child (@children) {
 for (1..3) {
     is client()->request(GET("/parcels/C-$_"))->content, "registered\n", "writer $_ persisted";
 }
-for my $bad ("$path", "$path/dispatch\n", "$path\n$path\n") {
-    ParcelDesk::Journal::publish("$root/events", $bad);
+my @rivals;
+for (1..3) {
+    my $pid = fork // die $!;
+    if (!$pid) {
+        require POSIX;
+        my $code = client()->request(POST('/parcels/RACE'))->code;
+        POSIX::_exit($code == 201 ? 0 : $code == 409 ? 1 : 2);
+    }
+    push @rivals, $pid;
+}
+my @results = map { waitpid $_, 0; $? } @rivals;
+is_deeply [sort @results], [0, 256, 256], 'one writer wins a duplicate registration';
+my $rows = $client->request(GET('/archive'))->content;
+is scalar(() = $rows =~ m{^/parcels/RACE$}mg), 1, 'one committed transition';
+
+for my $bad ("$path", "$path/dispatch\n", "$path\n$path\n", "$path\n/unknown\n") {
+    my $dir = File::Temp->newdir;
+    local $ENV{PARCEL_DIR} = "$dir";
+    ParcelDesk::Relay::publish("$dir/events", $bad);
     is client()->request(POST($path))->code, 500, 'reject damaged journal';
     is bytes('events'), $bad, 'keep failed generation for recovery';
+    ParcelDesk::Relay::publish("$dir/events", $three);
+    is client()->request(GET('/archive'))->content, $three, 'migration retries without a partial prefix';
+    is client()->request(POST('/parcels/NEW'))->code, 201, 'write after migration';
+    is bytes('events'), $three, 'original file retained unchanged';
+    is client()->request(GET('/archive'))->content, "$three/parcels/NEW\n", 'restart skips migration';
 }
-ParcelDesk::Journal::publish("$root/events", $three);
-ParcelDesk::Journal::publish("$root/cursor", "1\n2\n");
+ParcelDesk::Relay::publish("$root/cursor", "99\n");
+eval { deliver() };
+like $@, qr/journal shorter than cursor/, 'reject checkpoint beyond last commit';
+ParcelDesk::Relay::publish("$root/cursor", "1\n2\n");
 eval { deliver() };
 like $@, qr/trailing cursor data/, 'reject corrupt checkpoint';
 is client()->request(GET($path))->content, "delivered\n", 'restored generation';

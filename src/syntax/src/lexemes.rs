@@ -23,8 +23,7 @@ impl Document {
     pub fn contract_names(&self) -> Vec<Span> {
         let mut names = vec![];
         self.contract_parts(|span, part| {
-            if matches!(part, Part::Name) && self.text[span.clone()].starts_with(char::is_uppercase)
-            {
+            if matches!(part, Part::Name) {
                 names.push(span);
             }
         });

@@ -1702,3 +1702,47 @@ fn callbacks_and_union_results_check_the_returned_tuple_in_place() {
             .any(|d| d.code == "InvalidType")
     );
 }
+
+#[test]
+fn fixed_arity_anchors_only_the_suffix_after_the_last_spread() {
+    let mut w = Workspace::default();
+    w.insert(
+        "app.pl",
+        r#"
+sub triple($x:Str, $y:Str, $z:Int): Int { 1 }
+triple(@ARGV, 'bad');
+triple(@ARGV, 42, @ARGV, 1);
+triple('x', @ARGV, 3, 'no');
+triple('x', @ARGV, 1, 2, 3);
+sub opt($x:Str, $y:Int=0): Int { 1 }
+opt(@ARGV, 'ok');
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let issues = reports["app.pl"].issues();
+    let inputs: Vec<_> = issues
+        .iter()
+        .filter(|i| i.code == "TypeMismatch")
+        .map(|i| i.message.as_str())
+        .collect();
+    assert_eq!(inputs.len(), 3, "{issues:?}");
+    assert_eq!(
+        inputs
+            .iter()
+            .filter(|s| s.contains("argument 3 of triple"))
+            .count(),
+        2
+    );
+    assert_eq!(
+        issues.iter().filter(|i| i.code == "ArityMismatch").count(),
+        1
+    );
+    assert_eq!(
+        issues
+            .iter()
+            .filter(|i| i.message.contains("list expansion"))
+            .count(),
+        5
+    );
+}

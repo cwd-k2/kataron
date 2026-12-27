@@ -1,8 +1,15 @@
 package ParcelDesk::Journal;
 use ParcelDesk qw(Ledger);
 use PSGI::Buffered qw(Environment Response);
-sub route[Exn]($line: Str): Str;
-sub restore[IO | State | Exn]($path: Str, $ledger: Ledger): Str;
+use DBI ();
+use DBI::db ();
+use DBI::st ();
 sub empty_ledger[Pure](): Ledger;
+sub database[IO | State | Exn]($dir: Str): DBI::db;
+sub request[IO | State | Exn]($db: DBI::db, $method: Str, $path: Str): Response;
+sub migrate[IO | State | Exn]($db: DBI::db, $path: Str): Void;
 sub transact[IO | State | Exn]($dir: Str, $env: Environment): Response;
-sub publish[IO | Exn]($path: Str, $bytes: Str): Void;
+sub snapshot[IO | State | Exn]($dir: Str): IO::Handle;
+sub latest[IO | State | Exn]($db: DBI::db): Int;
+sub event[IO | State | Exn]($db: DBI::db, $number: Int): Str;
+sub transaction<a: Type>[IO | State | Exn]($db: DBI::db, $work: [IO | State | Exn]() -> a): a;

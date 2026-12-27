@@ -1,7 +1,7 @@
 package ParcelDesk::Feed;
 use PSGI::Buffered qw(Environment);
 use PSGI::Streaming qw(Stream Download Result Application);
-sub stream[Pure]($path: Str): Stream;
-sub download[IO | Exn]($path: Str): Download;
+sub stream[Pure]($dir: Str): Stream;
+sub download[IO | State | Exn]($dir: Str): Download;
 sub serve[IO | State | Exn]($dir: Str, $env: Environment): Result;
 sub build[Pure]($dir: Str): Application;

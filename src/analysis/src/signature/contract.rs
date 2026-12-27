@@ -8,6 +8,10 @@ fn parser<'a>(s: &'a str, names: &'a Names, vars: &[String]) -> Parser<'a> {
     p.vars = vars.to_vec();
     p
 }
+pub(crate) fn qualified_prefix(source: &str) -> Option<String> {
+    Parser::new(source, &Names::new()).qualified().ok()
+}
+
 pub(crate) fn arity(kind: &str) -> Option<usize> {
     let (input, output) = kind.split_once("->")?;
     if output.trim() != "Type" {

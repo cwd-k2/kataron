@@ -1157,3 +1157,66 @@ fn captured_forwarder_tracks_an_added_changed_and_removed_contract() {
         assert!(!s.rechecked().contains("other.pl"));
     }
 }
+
+#[test]
+fn selected_imports_distinguish_completion_from_body_reads() {
+    let mut w = Workspace::default();
+    let provider =
+        "package K; our @EXPORT_OK=qw(Id Note); def Id: Type = Int; def Note: Type = Str;";
+    w.insert("K.pt", provider.into());
+    w.insert("id.pl", "use K qw(Id); my $n: Id = 1;".into());
+    w.insert("note.pl", "use K qw(Note); my $s: Note = 's';".into());
+    w.insert("qualified.pl", "use K (); my $s: K::Note = 's';".into());
+    w.insert("spaced.pl", "use K (); my $s: K :: Note = 's';".into());
+    let mut s = w.snapshot();
+    for ty in ["Int", "Str"] {
+        w.insert("K.pt", provider.replace("= Str", &format!("= {ty}")));
+        s.update(&w, "K.pt");
+        compare(&w, &s, &["K.pt", "note.pl", "qualified.pl", "spaced.pl"]);
+        assert_eq!(
+            s.reports()["qualified.pl"].issues().len(),
+            usize::from(ty == "Int")
+        );
+    }
+    for text in [provider.replace("Id Note", "Id"), provider.into()] {
+        w.insert("K.pt", text);
+        s.refresh(&w);
+        assert_eq!(s.reports(), &w.analyze());
+    }
+}
+
+#[test]
+fn reexport_symbols_belong_to_the_publishing_package() {
+    let mut w = Workspace::default();
+    for (name, ty) in [("Origin", "Str"), ("Other", "Int")] {
+        w.insert(
+            &format!("{name}.pm"),
+            format!("package {name}; our @EXPORT_OK=qw(Label); def Label: Type = {ty};"),
+        );
+    }
+    w.insert("Facade.pm", "package Facade; use Origin qw(Label); our @EXPORT_OK=qw(Label); package Nested; use Other qw(Label);".into());
+    w.insert(
+        "reader.pl",
+        "use Facade qw(Label); my $label: Label = 'name';".into(),
+    );
+    let mut state = w.snapshot();
+    for ty in ["Str", "Int", "Str"] {
+        w.insert(
+            "Origin.pm",
+            format!("package Origin; our @EXPORT_OK=qw(Label); def Label: Type = {ty};"),
+        );
+        state.refresh(&w);
+        let report = &state.reports()["reader.pl"];
+        assert_eq!(
+            report.package_types("main").unwrap()["Label"].def.file,
+            "Origin.pm"
+        );
+        assert_eq!(
+            report.issues().len(),
+            usize::from(ty == "Int"),
+            "{:?}",
+            report.issues()
+        );
+        assert_eq!(state.reports(), &w.analyze());
+    }
+}

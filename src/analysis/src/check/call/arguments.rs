@@ -3,7 +3,9 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) enum Positions {
     Exact,
-    Prefix(usize),
+    // Values between the first and last unknown expansion have no
+    // stable position even when the callee fixes the total length.
+    Spread { prefix: usize, suffix_start: usize },
 }
 
 impl Check<'_> {
@@ -190,12 +192,30 @@ impl Signature {
 }
 
 impl Positions {
+    pub(super) fn prefix(self, count: usize) -> usize {
+        match self {
+            Self::Exact => count,
+            Self::Spread { prefix, .. } => prefix,
+        }
+    }
+
+    // Each unknown expansion may insert any number of values before
+    // a later argument. Invalidate every possible alias of a write.
+    pub(super) fn writes(self, count: usize, mut slots: BTreeSet<usize>) -> BTreeSet<usize> {
+        if let Self::Spread { prefix, .. } = self
+            && let Some(&last) = slots.last()
+        {
+            slots.extend(prefix..count.min(last.saturating_add(1)));
+        }
+        slots
+    }
+
     // An absent slot in an exact call is missing. Beyond a spread it may
     // be present, and is covered by the unresolved expansion instead.
     pub(super) fn is_determined(self, index: usize) -> bool {
         match self {
             Self::Exact => true,
-            Self::Prefix(n) => index < n,
+            Self::Spread { prefix, .. } => index < prefix,
         }
     }
 
@@ -212,7 +232,8 @@ impl Positions {
             args.extend(items.into_iter().map(|t| (site, t)));
             return;
         }
-        if matches!(self, Self::Prefix(_)) {
+        if let Self::Spread { suffix_start, .. } = self {
+            *suffix_start = args.len();
             return;
         }
         if let Some(target) = resolved
@@ -236,6 +257,9 @@ impl Positions {
                 _ => {}
             }
         }
-        *self = Self::Prefix(args.len());
+        *self = Self::Spread {
+            prefix: args.len(),
+            suffix_start: args.len(),
+        };
     }
 }

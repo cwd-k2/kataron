@@ -23,6 +23,7 @@ impl Snapshot {
             }
         }
         self.hierarchy.changed_keys(hierarchy, &mut keys);
+        self.libraries.changed_exports(libraries, &mut keys);
         let prior = &self.libraries;
         for name in prior.classes.keys().chain(
             libraries
@@ -81,15 +82,6 @@ impl Snapshot {
                 continue;
             }
             roots.insert(path.clone());
-            for doc in [old, new].into_iter().flatten() {
-                if let Some(module) = extension::library(doc.root()) {
-                    roots.extend(
-                        self.dependencies
-                            .readers(&index::imports::module_dependency(module))
-                            .cloned(),
-                    );
-                }
-            }
         }
         // Attaching an interface can change a declaration owned by another
         // file. Include both owners of a replaced or removed definition.
@@ -128,7 +120,7 @@ impl Snapshot {
             roots.iter().map(String::as_str),
             keys.iter().map(String::as_str).chain(added),
             &self.declared,
-            &self.library_files,
+            None,
         )
     }
 }

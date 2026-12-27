@@ -5,8 +5,13 @@ pub(super) struct Application<'s, 'a> {
     pub numeric_context: bool,
     pub parameters: &'a [String],
     pub mutates: BTreeSet<usize>,
-    pub spread: bool,
+    pub positions: Positions,
 }
+enum Alignment<'a> {
+    FromStart(&'a [String]),
+    FromEnd,
+}
+
 impl Check<'_> {
     pub(super) fn apply_call(
         &mut self,
@@ -26,12 +31,45 @@ impl Check<'_> {
             args,
             parameters,
             mutates,
-            spread,
+            positions,
         } = call;
         let name = if name.is_empty() { "callback" } else { name };
-        if spread {
+        if let Positions::Spread {
+            prefix,
+            suffix_start,
+        } = positions
+        {
             let partial = sig.subst(&Bindings::new());
-            self.check_inputs(name, &args, &partial.args, numeric_context, parameters);
+            self.check_inputs(
+                name,
+                &args[..prefix],
+                &partial.args,
+                numeric_context,
+                Alignment::FromStart(parameters),
+            );
+            // Condition on a valid total arity only for type diagnostics.
+            // Never use these positions to discharge a proof or bind a generic.
+            if tail == Tail::Fixed {
+                let count = sig.args.len();
+                if args.len() > count {
+                    self.out.emit(
+                        n.span(),
+                        "ArityMismatch",
+                        format!(
+                            "{name} expects {min}..{count} arguments, got at least {}",
+                            args.len()
+                        ),
+                    );
+                } else if count == min && suffix_start < args.len() && sig.vars.is_empty() {
+                    self.check_inputs(
+                        name,
+                        &args[suffix_start..],
+                        &partial.args,
+                        numeric_context,
+                        Alignment::FromEnd,
+                    );
+                }
+            }
             if let Some(effects) = &sig.effects {
                 self.observe(n, name, effects);
             }
@@ -48,7 +86,7 @@ impl Check<'_> {
                 "Unchecked",
                 "argument count depends on list expansion",
             );
-            self.invalidate_writes(n, &args, mutates);
+            self.invalidate_writes(n, &args, positions.writes(args.len(), mutates));
             return partial.ret;
         }
         if args.len() < min || (tail == Tail::Fixed && args.len() > sig.args.len()) {
@@ -121,7 +159,13 @@ impl Check<'_> {
                 self.out.require(n.span(), goal, &self.given);
             }
         }
-        self.check_inputs(name, &args, &applied.args, numeric_context, parameters);
+        self.check_inputs(
+            name,
+            &args,
+            &applied.args,
+            numeric_context,
+            Alignment::FromStart(parameters),
+        );
         self.invalidate_writes(n, &args, mutates);
         if let Some(t) = inferred {
             self.expect(n, &applied.ret, &t, "derived result");
@@ -181,9 +225,14 @@ impl Check<'_> {
         args: &[(Expr<'_>, Ty)],
         expected: &[Ty],
         numeric_context: bool,
-        parameters: &[String],
+        alignment: Alignment<'_>,
     ) {
-        for (i, ((node, actual), expected)) in args.iter().zip(expected).enumerate() {
+        let offset = match alignment {
+            Alignment::FromStart(_) => 0,
+            Alignment::FromEnd => expected.len() - args.len(),
+        };
+        for (i, ((node, actual), expected)) in args.iter().zip(&expected[offset..]).enumerate() {
+            let i = offset + i;
             if *expected == Interpolated {
                 self.interpolate(*node, actual);
                 continue;
@@ -199,8 +248,13 @@ impl Check<'_> {
             }
             let specialized;
             let expected = if let Constraint(base, p) = expected {
-                specialized = Constraint(base.clone(), order::apply(p, parameters, args));
-                &specialized
+                match alignment {
+                    Alignment::FromStart(parameters) => {
+                        specialized = Constraint(base.clone(), order::apply(p, parameters, args));
+                        &specialized
+                    }
+                    Alignment::FromEnd => base.as_ref(),
+                }
             } else {
                 expected
             };

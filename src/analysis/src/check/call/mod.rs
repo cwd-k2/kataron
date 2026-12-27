@@ -240,10 +240,10 @@ impl Check<'_> {
         &mut self,
         call: Call<'_, '_>,
         plan: Resolution<'_>,
-        mut args: Vec<(Expr<'_>, Ty)>,
+        args: Vec<(Expr<'_>, Ty)>,
         positions: Positions,
     ) -> Ty {
-        let spread = matches!(positions, Positions::Prefix(_));
+        let spread = matches!(positions, Positions::Spread { .. });
         let Call {
             site: n,
             name,
@@ -289,10 +289,9 @@ impl Check<'_> {
                 t
             }
             Target::Checked(mut target) => {
-                if let Positions::Prefix(count) = positions {
-                    // The suffix was evaluated, but no longer has stable parameter indices.
-                    args.truncate(count);
-                } else if plan.numeric_context
+                let prefix = &args[..positions.prefix(args.len())];
+                if !spread
+                    && plan.numeric_context
                     && let Some(class) = plan.owner.as_deref()
                 {
                     self.apply_postconditions(n, class, name, &args, &mut target.sig.ret);
@@ -305,7 +304,7 @@ impl Check<'_> {
                             }
                         }
                     }
-                    self.check_demands(n, req, &args, positions, plan.recursive);
+                    self.check_demands(n, req, prefix, positions, plan.recursive);
                 }
                 let result = self.apply_call(
                     n,
@@ -316,7 +315,7 @@ impl Check<'_> {
                         args,
                         parameters: plan.parameters,
                         mutates: plan.mutates,
-                        spread,
+                        positions,
                     },
                 );
                 if plan.annotated && matches!(result, Record(_)) && !result.uncertain() {

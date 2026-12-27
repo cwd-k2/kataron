@@ -93,7 +93,7 @@ impl Snapshot {
             [changed],
             next.keys().map(String::as_str),
             &self.declared,
-            &self.library_files,
+            Some(&self.library_files),
         );
         // An indirect dependency can bring a paired source or its .pt
         // back into the batch. Relink both sides before checking the body.

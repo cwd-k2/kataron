@@ -3,28 +3,25 @@ use v5.36;
 use ParcelDesk ();
 use ParcelDesk::Journal ();
 
-# Opening a snapshot before starting the response keeps a concurrent
-# rename from splicing two generations into one HTTP response.
+# The immutable prefix ends before the first response callback.
 sub stream {
-    my ($path) = @_;
+    my ($dir) = @_;
     return sub {
         my $respond = shift;
-        open my $in, '<:raw', $path or die "cannot open feed: $!\n";
+        my $db = ParcelDesk::Journal::database($dir);
+        my $end = ParcelDesk::Journal::latest($db);
         my $writer = $respond->([200, ['Content-Type', 'text/plain', 'Cache-Control', 'no-store']]);
-        local $! = 0;
-        while (my $line = <$in>) {
+        for my $number (1 .. $end) {
+            my $line = ParcelDesk::Journal::event($db, $number);
             $writer->write($line);
-            $! = 0;
         }
-        die "feed read failed: $!\n" if $!;
-        close($in) or die "feed close failed: $!\n";
         $writer->close();
     };
 }
 
 sub download {
-    my ($path) = @_;
-    open my $in, '<:raw', $path or die "cannot open archive: $!\n";
+    my ($dir) = @_;
+    my $in = ParcelDesk::Journal::snapshot($dir);
     return [200, ['Content-Type', 'text/plain', 'Cache-Control', 'no-store'], $in];
 }
 
@@ -38,12 +35,16 @@ sub serve {
             push @{$res->[1]}, 'Allow', 'GET, HEAD';
             return $res;
         }
-        my $path = "$dir/events";
-        if ($method eq 'GET' && -f $path) {
-            return download($path) if $archive;
-            return stream($path) if $env->{'psgi.streaming'};
+        my $history = '';
+        if ($method eq 'GET') {
+            return download($dir) if $archive;
+            return stream($dir) if $env->{'psgi.streaming'};
+            my $db = ParcelDesk::Journal::database($dir);
+            my $end = ParcelDesk::Journal::latest($db);
+            for my $number (1 .. $end) {
+                $history .= ParcelDesk::Journal::event($db, $number);
+            }
         }
-        my $history = $method eq 'HEAD' ? '' : ParcelDesk::Journal::restore($path, {});
         return [200, ['Content-Type', 'text/plain', 'Cache-Control', 'no-store'], [$history]];
     }
     my $response = ParcelDesk::Journal::transact($dir, $env);

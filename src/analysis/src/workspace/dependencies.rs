@@ -68,7 +68,9 @@ impl Graph {
         seeds: impl IntoIterator<Item = &'a str>,
         changed_keys: impl IntoIterator<Item = &'a str>,
         previous: &'a Index,
-        libraries: &BTreeMap<String, String>,
+        // A local update has no fresh export table. Only that path
+        // needs to follow whole-module edges on a provider change.
+        libraries: Option<&BTreeMap<String, String>>,
     ) -> Names {
         let mut providers = BTreeMap::<&str, Vec<&str>>::new();
         for (name, f) in previous {
@@ -86,7 +88,7 @@ impl Graph {
                 if let Some(names) = providers.remove(path) {
                     keys.extend(names);
                 }
-                if let Some(module) = libraries.get(path)
+                if let Some(module) = libraries.and_then(|libs| libs.get(path))
                     && let Some(key) = self
                         .readers
                         .get_key_value(&crate::index::imports::module_dependency(module))

@@ -54,8 +54,8 @@ pub struct Report {
     pub(crate) symbols: Vec<Symbol>,
     pub(crate) blocked_imports: std::collections::BTreeSet<(usize, String)>,
     pub(crate) scopes: BTreeMap<usize, Span>,
-    pub(crate) package_types: BTreeMap<String, BTreeMap<String, Symbol>>,
-    pub(crate) imported_types: BTreeMap<String, Symbol>,
+    // Bind once per package. Inference rounds share these immutable imports.
+    pub(crate) package_types: std::sync::Arc<BTreeMap<String, BTreeMap<String, Symbol>>>,
     pub(crate) expressions: Vec<(Span, Ty)>,
     /// Class used for dispatch at the occurrence, separate from storage.
     pub(crate) dispatch: BTreeMap<usize, String>,

@@ -1,9 +1,13 @@
 //! Resolve static Exporter defaults without loading a Perl module.
 use super::*;
 use crate::Symbol;
+use std::collections::BTreeMap;
 // These prefixes cannot occur in a qualified Perl symbol.
 pub(crate) fn module_dependency(module: &str) -> String {
     format!("#module:{module}")
+}
+pub(crate) fn type_dependency(qualified: &str) -> String {
+    format!("#type:{qualified}")
 }
 pub(crate) fn default_dependency(module: &str) -> String {
     format!("#defaults:{module}")
@@ -69,7 +73,7 @@ pub(crate) fn links(
     out: &mut Report,
 ) {
     let root = doc.root();
-    let mut defs = out.package_types.clone();
+    let mut defs = BTreeMap::<&str, BTreeMap<String, Symbol>>::new();
     super::scopes::register_scopes(doc, path, out);
     if let Some(contracts) = root.contracts() {
         for s in out.symbols.iter().filter(|s| {
@@ -81,17 +85,27 @@ pub(crate) fn links(
                     .any(|(r, _, _)| r.contains(&s.span.start))
         }) {
             if !matches!(s.ty, Var(_)) {
-                defs.entry(doc.package_at(s.span.start).into())
+                defs.entry(doc.package_at(s.span.start))
                     .or_default()
                     .insert(s.name.clone(), s.clone());
             }
         }
     }
+    let lookup = |pkg: &str, name: &str| {
+        defs.get(pkg)
+            .and_then(|d| d.get(name))
+            .or_else(|| out.package_types.get(pkg)?.get(name))
+    };
     for (package, n) in root.module_items() {
         let (module, content) = match n.kind() {
             "use_statement" => {
-                idx.read_module(n.get("module"));
-                (n.get("module"), extension::import_list(n))
+                let module = n.get("module");
+                idx.read_module(module);
+                let imports = extension::import_list(n);
+                if imports.is_none() {
+                    idx.read_defaults(module);
+                }
+                (module, imports)
             }
             _ => (
                 package,
@@ -105,13 +119,16 @@ pub(crate) fn links(
             } else {
                 word.into()
             };
+            if n.kind() == "use_statement" {
+                idx.read_type(&key);
+            }
             if out
                 .blocked_imports
                 .contains(&(n.span().start, word.to_string()))
             {
                 continue;
             }
-            if let Some(s) = defs.get(package).and_then(|d| d.get(&key)) {
+            if let Some(s) = lookup(package, &key) {
                 out.symbols.push(Symbol {
                     name: word.into(),
                     span: start..start + word.len(),
@@ -129,10 +146,17 @@ pub(crate) fn links(
             }
         }
     }
+    // An explicit import also exposes qualified names. Read these
+    // from annotation tokens, including lower-case package names.
     for span in doc.contract_names() {
         let pos = span.start;
         let word = &doc.text[span.clone()];
-        if doc.contract_label(span.end) {
+        if (word.contains("::") || doc.text[span.end..].trim_start().starts_with("::"))
+            && let Some(name) = crate::signature::contract::qualified_prefix(&doc.text[pos..])
+        {
+            idx.read_type(&name);
+        }
+        if !word.starts_with(char::is_uppercase) || doc.contract_label(span.end) {
             continue;
         }
         let binder = out
@@ -146,7 +170,7 @@ pub(crate) fn links(
                     .get(&s.span.start)
                     .map_or(usize::MAX, |r| r.len())
             });
-        let Some(s) = binder.or_else(|| defs.get(doc.package_at(pos))?.get(word)) else {
+        let Some(s) = binder.or_else(|| lookup(doc.package_at(pos), word)) else {
             continue;
         };
         if s.def.file == path && pos == s.span.start {

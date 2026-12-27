@@ -1,0 +1,4 @@
+package DBI;
+# Parcel Desk uses SQLite with exceptions enabled for every operation.
+def Options: Type = +{ RaiseError: Int, PrintError: Int, AutoCommit: Int, sqlite_use_immediate_transaction: Int };
+sub connect[IO | State | Exn]($class: Str, $dsn: Str, $user: Str, $password: Str, $options: Options): DBI::db;

@@ -13,12 +13,19 @@ sub reply {
 sub handle {
     my ($ledger, $env) = @_;
     my $request = Plack::Request->new($env);
-    my $method = $request->method;
-    my $path = $request->path;
-    return reply(404, 'unknown route')
-        unless $path =~ m{\A/parcels/([A-Z0-9-]{1,32})(?:/(dispatch|deliver))?\z};
-    my $id = $1;
-    my $action = $2 // '';
+    my $parts = route($request->path);
+    return reply(404, 'unknown route') unless defined $parts;
+    return dispatch($ledger, $request->method, $parts->[0], $parts->[1]);
+}
+
+sub route {
+    my ($path) = @_;
+    return undef unless $path =~ m{\A/parcels/([A-Z0-9-]{1,32})(?:/(dispatch|deliver))?\z};
+    return [$1, $2 // ''];
+}
+
+sub dispatch {
+    my ($ledger, $method, $id, $action) = @_;
     my $state = $ledger->{$id};
     if (!length($action) && ($method eq 'GET' || $method eq 'HEAD')) {
         return reply(404, 'parcel not found') unless defined $state;

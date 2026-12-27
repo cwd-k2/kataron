@@ -26,6 +26,11 @@ impl<'a> Lookup<'a> {
             .borrow_mut()
             .insert(super::imports::module_dependency(module));
     }
+    pub fn read_type(&self, qualified: &str) {
+        self.reads
+            .borrow_mut()
+            .insert(super::imports::type_dependency(qualified));
+    }
     pub fn read_defaults(&self, module: &str) {
         self.reads
             .borrow_mut()

@@ -20,6 +20,43 @@ pub(crate) struct Libraries {
     pub modules: BTreeMap<String, Library>,
 }
 impl Libraries {
+    // Relinking already rebuilt every public interface, including
+    // re-exports. Invalidate a whole import only when its visibility or
+    // resolution could change. A value or source location has its own key.
+    pub(crate) fn changed_exports(&self, next: &Self, keys: &mut BTreeSet<String>) {
+        use index::imports::{default_dependency, module_dependency, type_dependency};
+        for (module, old) in &self.modules {
+            let Some(new) = next.modules.get(module).filter(|new| {
+                old.listed == new.listed
+                    && old.static_exports == new.static_exports
+                    && old.public == new.public
+                    && old.defaults == new.defaults
+                    && old.exports == new.exports
+                    && old.names.keys().eq(new.names.keys())
+            }) else {
+                keys.insert(module_dependency(module));
+                continue;
+            };
+            for name in &old.public {
+                if old.names.get(name) != new.names.get(name)
+                    || old.symbols.get(name) != new.symbols.get(name)
+                {
+                    keys.insert(type_dependency(&format!("{module}::{name}")));
+                    if old.defaults.contains(name) {
+                        keys.insert(default_dependency(module));
+                    }
+                }
+            }
+        }
+        for module in next
+            .modules
+            .keys()
+            .filter(|n| !self.modules.contains_key(*n))
+        {
+            keys.insert(module_dependency(module));
+        }
+    }
+
     pub fn from_docs(docs: &BTreeMap<String, Document>) -> Self {
         let mut libs = Self::default();
         for (path, doc) in docs {
@@ -108,14 +145,6 @@ pub(crate) fn publish(
     names: Names,
     report: &Report,
 ) {
-    let mut symbols = report.imported_types.clone();
-    for sym in report
-        .symbols
-        .iter()
-        .filter(|s| s.declaration && names.contains_key(&s.name))
-    {
-        symbols.insert(sym.name.clone(), sym.clone());
-    }
     let mut lib = Library {
         static_exports: crate::source::is_interface(path)
             || names.keys().any(|n| {
@@ -128,7 +157,6 @@ pub(crate) fn publish(
             })
             || uses(root, pkg).any(|n| n.get("module") == "Exporter"),
         names,
-        symbols,
         ..Default::default()
     };
 
@@ -145,6 +173,20 @@ pub(crate) fn publish(
             if default {
                 lib.defaults.insert(key.into());
             }
+        }
+    }
+    // Re-exports refer to the importing package. Another package in this
+    // file may bind the same short name to a different declaration.
+    if let Some(imports) = report.package_types(pkg) {
+        for key in &lib.public {
+            if let Some(symbol) = imports.get(key) {
+                lib.symbols.insert(key.clone(), symbol.clone());
+            }
+        }
+    }
+    for sym in &report.symbols {
+        if sym.declaration && lib.public.contains(&sym.name) {
+            lib.symbols.insert(sym.name.clone(), sym.clone());
         }
     }
     libs.modules.insert(pkg.into(), lib);
@@ -184,11 +226,10 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
                     declaration: false,
                     ..s.clone()
                 };
-                out.package_types
+                std::sync::Arc::make_mut(&mut out.package_types)
                     .entry(package.into())
                     .or_default()
-                    .insert(name.clone(), sym.clone());
-                out.imported_types.insert(name, sym);
+                    .insert(name, sym);
             }
         };
         for key in &lib.public {

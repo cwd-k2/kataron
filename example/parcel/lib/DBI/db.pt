@@ -1,0 +1,8 @@
+package DBI::db;
+# This client only selects non-null text columns.
+sub selectrow_arrayref[IO | State | Exn]($self: __PACKAGE__, $sql: Str, $attrs: Undef, @bind: Str | Int): ArrayRef<Str> | Undef;
+sub do[IO | State | Exn]($self: __PACKAGE__, $sql: Str, $attrs: Undef, @bind: Str | Int): Int | Str;
+sub begin_work[IO | State | Exn]($self: __PACKAGE__): Bool;
+sub commit[IO | State | Exn]($self: __PACKAGE__): Bool;
+sub prepare[IO | State | Exn]($self: __PACKAGE__, $sql: Str): DBI::st;
+sub rollback[IO | State | Exn]($self: __PACKAGE__): Bool;

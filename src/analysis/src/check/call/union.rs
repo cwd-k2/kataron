@@ -93,10 +93,7 @@ impl<'a> Check<'a> {
             let branch_result = self.finish_call(call, plan, branch, positions);
             result = result.join(branch_result);
         }
-        if let Positions::Prefix(n) = positions {
-            args.truncate(n)
-        }
-        self.invalidate_writes(call.site, &args, writes);
+        self.invalidate_writes(call.site, &args, positions.writes(args.len(), writes));
         result
     }
 }

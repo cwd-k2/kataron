@@ -5,3 +5,5 @@ def Ledger: Type = HashRef<Str>;
 sub reply[State]($status: Int, $text: Str): Response;
 sub handle[State | Exn]($ledger: Ledger, $env: Environment): Response;
 sub build[Pure]($ledger: Ledger): Application;
+sub route[Pure]($path: Str): TupleRef<Str, Str> | Undef;
+sub dispatch[State]($ledger: Ledger, $method: Str, $id: Str, $action: Str): Response;
