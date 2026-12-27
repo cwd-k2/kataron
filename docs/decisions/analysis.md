@@ -1,5 +1,15 @@
 # Analysis decisions
 
+## Keep advanced type and proof features modular
+
+Ordinary Perl inference and everyday uses of `use Kataron` should stay simple. A program that does not request an extension should need no extra annotations, imports or runtime dependencies to accommodate it.
+
+Keep the Rust core responsible for the primitives needed to infer types and check evidence. Prefer a Perl module for specialized types, logical theories and proof tactics. A tactic may construct a proof. The checker must validate its steps against the available premises. Before adding a primitive, identify the general judgment that existing declarations and rules cannot express and explain how the checker can validate it.
+
+Design each extension so callers can explicitly select just the names and rules they need in the smallest useful scope. For example, a module that requests equality reasoning should be able to use it without importing induction tactics. A neighboring module should gain no assumptions through that choice.
+
+This is a design policy for extensions. Today, [provider manifests](../rules/providers.md) share rule names across providers. The [existing proof system](../reference/constraints.md) scopes premises introduced by implication to their derivation. That local scope does not extend to an entire provider.
+
 ## Track lookups when resolving a name
 
 Matching text creates dependencies on comments and unrelated packages. It also misses implicit lookups, such as a parent method. Record every qualified key consulted by resolution. A miss matters because a later definition can mask an inherited one. Keep module reads for imported types even when no value is called.

@@ -9,6 +9,7 @@ Review the affected boundary with each change. At each milestone, step back and 
 - Identify the component that owns the decision, the consumers that need its result and the lifetime of any new state. Check the [architecture](architecture.md) and [repository layout](layout.md) before choosing a location.
 - Fix a defect where the information first becomes wrong or disappears. For example, if a field type disappears after assignment, compare the analysis result with CLI output and editor hover. If analysis lost the type, repair propagation there. Keep display formatting in the clients.
 - Reuse an existing interface when it expresses the required behavior. Split a module when its responsibilities change independently. Introduce a shared abstraction only when its consumers agree on the invariant.
+- For a [type or proof extension](../decisions/analysis.md#keep-advanced-type-and-proof-features-modular), compare a caller that opts in with a neighboring scope that does not. Check that the latter keeps its inferred types, diagnostics and dependencies. Remove the import and verify that an incremental check drops proofs that depended on it and agrees with a fresh check.
 - Test the behavior at its owner and through an affected consumer. Include a counterexample. When a boundary changes, update its documentation and the relevant dependency checks in the same change.
 
 ## Whole-system review
