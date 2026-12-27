@@ -157,13 +157,19 @@ impl Check<'_> {
             // therefore sees the exit condition, not the loop body guard.
             let until = plan.until;
             self.refine(cond, until == post_test);
-            // The loop condition implicitly assigns a bare readline to $_.
-            if cond.kind() == "readline_expression" {
+            if let Some(form) = crate::stdlib::environment::form(cond.kind())
+                && let Some(name) = form.binding
+            {
+                let value = lists::scalar_projection(form.result.clone());
                 let topic = self
                     .env
-                    .entry(Binding::Named("$_".into()))
+                    .entry(Binding::Named(name.into()))
                     .or_insert_with(|| Slot::implicit(Unknown));
-                topic.current = if until == post_test { Str } else { Undef };
+                topic.current = if until == post_test {
+                    value.defined()
+                } else {
+                    Undef
+                };
                 topic.numeric = false;
             }
         }

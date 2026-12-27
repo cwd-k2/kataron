@@ -1,6 +1,7 @@
 //! Perl-provided storage has no lexical declaration. Keep its flow facts
 //! separate from source locations used for navigation and argument inference.
 use super::*;
+use crate::stdlib::environment::{self, Ambient, Form};
 
 impl Slot {
     pub(super) fn implicit(current: Ty) -> Self {
@@ -26,15 +27,32 @@ impl Check<'_> {
         if let Some(s) = self.env.get(key) {
             return s.current.clone();
         }
-        match key {
-            Binding::Named(name) if name == "@ARGV" => Str.array(),
-            _ => Unknown,
-        }
+        self.ambient(key).map_or(Unknown, |spec| spec.read.clone())
     }
-    pub(super) fn readline(&mut self, n: Expr<'_>) -> Ty {
-        let spec = crate::stdlib::lookup("readline").expect("readline contract");
-        self.standard_effects(n, spec, &[]);
-        spec.sig.ret.clone()
+
+    pub(super) fn ambient(&self, key: &Binding) -> Option<&'static Ambient> {
+        let Binding::Named(name) = key else {
+            return None;
+        };
+        if self.env.contains_key(key) {
+            return None;
+        }
+        environment::name(name)
+    }
+
+    pub(super) fn ambient_map(&self, node: Expr<'_>) -> Option<&'static Ambient> {
+        if node.kind() != "hash_element_expression" {
+            return None;
+        }
+        self.ambient(&self.element_binding(node, node.first()?))
+            .filter(|a| a.write.is_some())
+    }
+
+    pub(super) fn host_expression(&mut self, n: Expr<'_>, spec: &Form) -> Ty {
+        if !spec.row.is_empty() {
+            self.observe(n, spec.label, &spec.row);
+        }
+        spec.result.clone()
     }
 }
 
@@ -42,17 +60,9 @@ impl Check<'_> {
 // identifier would merge evidence for unrelated package variables.
 impl Check<'_> {
     pub(super) fn ambient_hash(&self, owner: &Binding, write: bool) -> Option<Ty> {
-        if self.env.contains_key(owner) {
-            return None;
-        }
-        match owner {
-            Binding::Named(name) if name == "%ENV" => Some(Hash(Box::new(if write {
-                Str.join(Num).join(Bool).nullable()
-            } else {
-                Str
-            }))),
-            _ => None,
-        }
+        let spec = self.ambient(owner)?;
+        let dest = spec.write.as_ref()?;
+        Some(if write { dest } else { &spec.read }.clone())
     }
 
     pub(super) fn ambient_guard(&mut self, condition: Expr<'_>, truth: bool) {

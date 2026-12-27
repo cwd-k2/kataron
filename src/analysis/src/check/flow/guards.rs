@@ -26,16 +26,6 @@ impl Check<'_> {
     // A successful child status proves a scalar capture produced text,
     // including the empty string. Never reuse $? across another statement.
     fn successful_capture(&self, test: Expr<'_>, truth: bool) -> Option<Binding> {
-        match (test.get("operator"), truth) {
-            ("==", true) | ("!=", false)
-                if matches!(
-                    (test.get("left"), test.get("right")),
-                    ("$?", "0") | ("0", "$?")
-                ) => {}
-            ("!", true) if test.first()?.text() == "$?" => {}
-            ("", false) if test.text() == "$?" => {}
-            _ => return None,
-        }
         let mut capture = test.preceding_expression()?;
         if self.standard_input(capture) == Some(Evaluation::EditText) {
             let args = self.program.instruction(capture);
@@ -44,12 +34,18 @@ impl Check<'_> {
             };
             capture = *only;
         }
-        if capture.get("operator") != "="
-            || !matches!(
-                capture.field("right")?.kind(),
-                "command_string" | "command_heredoc_token"
-            )
-        {
+        if capture.get("operator") != "=" {
+            return None;
+        }
+        let status = crate::stdlib::environment::form(capture.field("right")?.kind())?.zero?;
+        let zero = match (test.get("operator"), truth) {
+            ("==", true) | ("!=", false) => matches!((test.get("left"),test.get("right")),
+                (key,"0") | ("0",key) if key==status),
+            ("!", true) => test.first()?.text() == status,
+            ("", false) => test.text() == status,
+            _ => false,
+        };
+        if !zero {
             return None;
         }
         let lhs = capture.field("left")?;
@@ -205,17 +201,6 @@ impl Check<'_> {
             self.apply_guard(cond);
             if let Some(&key) = self.body.tests.cache_tests.get(&cond.id()) {
                 self.body.flow.facts.cache = Some(key);
-            }
-            if cond.get("operator") == "=~"
-                && cond
-                    .field("right")
-                    .is_some_and(|r| r.get("content").starts_with(r"^(\d+)\.(\d+)"))
-            {
-                self.body
-                    .flow
-                    .facts
-                    .version_sources
-                    .insert(cond.get("left").into());
             }
             if let Some((arg, domain, p)) = self.decision(cond) {
                 if let Some(slot) = self.env.get_mut(&self.program.binding(arg))

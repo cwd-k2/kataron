@@ -168,3 +168,9 @@ cargo test --locked -p kataron --lib stdlib
 cargo test --locked --test perl_inference standard_library
 prove -Itools/lib tools/t/stdlib.t
 ```
+
+### Perl が供給する変数と式
+
+`Kataron/Perl/Environment.pt` で、暗黙の変数、ハッシュの読み書き、構文から得る戻り型と作用を指定します。字句束縛は同名の暗黙変数に優先します。例えば `my @ARGV = (7)` の後の `shift @ARGV` は `Int` です。
+
+`<>` は `readline` のシグネチャを共有し、ループ中の `$_` にスカラー結果の定義済み部分を渡します。コマンド出力は直後に終了状態の成功を確認した場合だけ定義済みと判断します。解析中にコマンドを実行することはありません。

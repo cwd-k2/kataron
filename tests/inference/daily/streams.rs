@@ -169,3 +169,25 @@ my $e=-f qx{echo foo};
     assert!(r.issues().is_empty(), "{:?}", r.issues());
     types(&r, &[("@a", "Array<Str>"), ("@d", "Array<Str>")]);
 }
+
+#[test]
+fn source_bindings_take_precedence_over_ambient_names() {
+    let report = analyze(
+        r#"
+my $outer=$ENV{HOME};
+{ my %ENV=(HOME=>42); my $inner=$ENV{HOME}; }
+{ my @ARGV=(7); my $first=shift @ARGV; }
+my $again=$ARGV[0];
+"#,
+    );
+    assert!(report.issues().is_empty(), "{:?}", report.issues());
+    types(
+        &report,
+        &[
+            ("$outer", "Str | Undef"),
+            ("$inner", "Int"),
+            ("$first", "Int"),
+            ("$again", "Str | Undef"),
+        ],
+    );
+}

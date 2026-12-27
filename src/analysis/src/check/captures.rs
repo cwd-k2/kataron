@@ -5,22 +5,35 @@ use regex_syntax::hir::{Class, Hir, HirKind, Look};
 
 // Use the parsed pattern for both captures and the entire subject.
 // A sign alone or a zero-width digit repetition cannot justify arithmetic.
-fn integer_guard(tree: &Hir) -> bool {
+fn numeric_guard(tree: &Hir) -> Option<&'static str> {
     let HirKind::Concat(parts) = tree.kind() else {
-        return false;
+        return None;
     };
     let [start, body @ .., end] = parts.as_slice() else {
-        return false;
+        return None;
     };
     if !matches!(start.kind(), HirKind::Look(Look::Start))
         || !matches!(end.kind(), HirKind::Look(Look::End))
     {
-        return false;
+        return None;
     }
     let digits = match body {
         [first, rest @ ..] if optional_sign(first) => rest,
         _ => body,
     };
+    // A prefix match cannot prove that the rest of the text is numeric.
+    let mut parts = digits.split(|h| matches!(h.kind(), HirKind::Literal(l) if &*l.0==b"."));
+    if !digit_run(parts.next()?) {
+        return None;
+    }
+    match parts.next() {
+        None => Some("signed decimal"),
+        Some(fraction) if digit_run(fraction) && parts.next().is_none() => Some("decimal fraction"),
+        _ => None,
+    }
+}
+
+fn digit_run(digits: &[Hir]) -> bool {
     digits.iter().all(decimal)
         && digits
             .iter()
@@ -140,13 +153,13 @@ impl Check<'_> {
             if let Some(subject) = cond.field("left").filter(|v| v.kind() == "scalar")
                 && let Some(slot) = self.env.get_mut(&self.program.binding(subject))
             {
-                if integer_guard(&tree) {
+                if let Some(guard) = numeric_guard(&tree) {
                     if self.body.params.positions.contains_key(&slot.def.start) {
                         self.out
                             .guarded_uses
                             .entry(slot.def.start)
                             .or_default()
-                            .insert("signed decimal".into());
+                            .insert(guard.into());
                     }
                     slot.numeric = true;
                     slot.current = match &slot.current {

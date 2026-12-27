@@ -287,9 +287,6 @@ impl Check<'_> {
                 }
                 t => t,
             },
-            "readline_expression" => {
-                return (list_projection(self.readline(n)), true);
-            }
             "slice_expression" => return (self.slice(n), true),
             "map_grep_expression" => self.map_list(n),
             "sort_expression" => self.sorted(n),

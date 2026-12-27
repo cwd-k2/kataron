@@ -80,9 +80,12 @@ impl Check<'_> {
                 | "undef_expression" => (),
                 "bareword" if self.constant(node.text()).is_some() => (),
                 "quoted_word_list" => (),
-                "scalar" if matches!(node.text(), "$^O" | "$]") => (),
+                "scalar"
+                    if self
+                        .ambient(&self.program.binding(node))
+                        .is_some_and(|s| s.constant) => {}
                 "hash_element_expression"
-                    if node.first().is_some_and(|base| base.text() == "$ENV")
+                    if self.ambient_map(node).is_some_and(|s| s.constant)
                         && node
                             .field("key")
                             .and_then(crate::extension::literal)

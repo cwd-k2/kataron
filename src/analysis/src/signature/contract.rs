@@ -95,6 +95,14 @@ pub fn value(s: &str, names: &Names, vars: &[String]) -> Parse<Ty> {
     proven(ty, &req)
 }
 
+pub(crate) fn interface_result(s: &str) -> Parse<Ty> {
+    let names = Names::new();
+    let mut p = parser(s, &names, &[]);
+    let t = p.interface_result()?;
+    p.end()?;
+    proven(input(t)?, &p.obligations)
+}
+
 fn proven(ty: Ty, req: &[Judgment]) -> Parse<Ty> {
     if let Some(g) = req.first() {
         return Err(format!("type requires proof of {}", g.notation()));

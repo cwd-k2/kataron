@@ -93,9 +93,6 @@ impl Check<'_> {
             Op::String(_) => Str,
             Op::Undef => Undef,
             Op::Bool(_) => Bool,
-            Op::Read("$^O") => Str,
-            Op::Read("$]") => Num,
-            Op::Read("$^T" | "$." | "$?") => Int,
             Op::Read(name) if name.starts_with("$$") => {
                 self.dereference(n.first().and_then(Expr::first))
             }
@@ -298,6 +295,9 @@ impl Check<'_> {
         {
             return ty;
         }
+        if let Some(form) = crate::stdlib::environment::form(n.kind()) {
+            return self.host_expression(n, form);
+        }
         match n.kind() {
             "stub_expression" if n.text() == "()" => Tuple(vec![]),
             "anonymous_subroutine_expression" => self.closure(n, &[]),
@@ -321,12 +321,6 @@ impl Check<'_> {
             "quoted_word_list" => Tuple(n.get("content").split_whitespace().map(|_| Str).collect()),
             "hash" => self.read(n),
             "arraylen" | "arraylen_deref_expression" => self.last_index(n),
-            "readline_expression" => self.readline(n),
-            "heredoc_token" => Str,
-            "command_string" | "command_heredoc_token" => {
-                self.observe(n, "command output", &Effects::label("IO"));
-                builtins::contexts(Str.nullable(), Str.array())
-            }
             "array" | "array_deref_expression" => {
                 self.array_type(n);
                 Int

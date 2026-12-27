@@ -6,7 +6,6 @@ pub(in crate::check) struct Facts {
     comparisons: Vec<(String, String, bool)>,
     pub(in crate::check) fields: BTreeMap<(usize, String), Ty>,
     pub(in crate::check) cache: Option<&'static str>,
-    pub(in crate::check) version_sources: BTreeSet<String>,
 }
 fn comparison(s: &str) -> Option<(&str, &str, &str)> {
     ["<=", ">=", "==", "!=", "<", ">"]
@@ -53,7 +52,6 @@ impl Facts {
         }
     }
     pub fn invalidate(&mut self, name: &str) {
-        self.version_sources.retain(|s| !s.starts_with(name));
         self.comparisons.retain(|(a, b, _)| a != name && b != name)
     }
     // The caller holds one arm. A terminating alternative contributes
@@ -80,8 +78,6 @@ impl Facts {
         if self.cache != other.cache {
             self.cache = None;
         }
-        self.version_sources
-            .retain(|k| other.version_sources.contains(k));
         self.comparisons
             .retain(|edge| other.comparisons.contains(edge))
     }

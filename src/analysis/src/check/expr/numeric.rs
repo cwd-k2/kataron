@@ -56,7 +56,13 @@ impl Check<'_> {
     }
 
     pub(in crate::check) fn numeric_text(&self, n: Expr<'_>) -> bool {
-        if self.call_numeric(n) == NumericUse::Always || n.text() == r#""$]""# {
+        if self.call_numeric(n) == NumericUse::Always
+            || n.text()
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .and_then(crate::stdlib::environment::name)
+                .is_some_and(|a| a.constant && matches!(a.read, Num | Int))
+        {
             return true;
         }
         if n.kind() == "scalar" {
@@ -84,7 +90,7 @@ impl Check<'_> {
         }
         if n.kind() == "conditional_expression"
             && n.field("consequent")
-                .is_some_and(|e| e.first().is_some_and(|base| base.text() == "$ENV"))
+                .is_some_and(|e| self.ambient_map(e).is_some_and(|a| a.numeric_counter))
             && n.field("alternative").is_some_and(|e| e.kind() == "number")
         {
             return true;
@@ -102,8 +108,7 @@ impl Check<'_> {
             return parts
                 .decimal
                 .is_some_and(|s| delim.get("content").contains(s))
-                && (self.numeric_text(input)
-                    || self.body.flow.facts.version_sources.contains(input.text()));
+                && self.numeric_text(input);
         }
         if let Some((i, formats)) = self
             .standard_plan(n)
@@ -204,7 +209,7 @@ impl Check<'_> {
                         || self.numeric_text(site)
                         || site.kind() == "postinc_expression" && *t == Undef
                         || site.kind() == "hash_element_expression"
-                            && site.first().is_some_and(|base| base.text() == "$ENV")
+                            && self.ambient_map(site).is_some_and(|a| a.numeric_counter)
                             && self.body.tests.counters.contains(site.text())
                         || op == "+"
                             && n.get("left") == "0"

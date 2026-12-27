@@ -1,0 +1,15 @@
+package Kataron::Perl::Environment;
+
+# Ambient names participate only when no source binding wins.
+def platform: Rule = rule(['ambient', 'Str', 'constant', '$^O']);
+def version: Rule = rule(['ambient', 'Num', 'constant', '$]']);
+def counters: Rule = rule(['ambient', 'Int', 'variable', '$^T', '$.', '$?']);
+def arguments: Rule = rule(['ambient', 'Array<Str>', 'variable', '@ARGV']);
+def process: Rule = rule(['map', '%ENV', 'Str', 'Str | Num | Bool | Undef'], ['constant_key'], ['numeric_counter']);
+
+# A syntax form can borrow an existing contract or declare its own.
+def input: Rule = rule(['expression', 'readline_expression'],
+    ['contract', 'readline'], ['loop_binding', '$_']);
+def command: Rule = rule(['expression', 'command_string', 'command_heredoc_token'],
+    ['result', 'command output', 'IO', 'Context<Str | Undef, Array<Str>>'], ['defined_when_zero', '$?']);
+def literal: Rule = rule(['expression', 'heredoc_token'], ['result', 'literal text', 'Pure', 'Str']);
