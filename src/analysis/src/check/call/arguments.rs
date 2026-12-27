@@ -36,6 +36,7 @@ impl Check<'_> {
                 || matches!(x.kind(), "hash" | "conditional_expression"))
                 && name != "scalar"
             {
+                let list = self.list_value(x);
                 if let Some(row) = self.argument_row(x) {
                     args.extend(
                         row.prefix
@@ -50,7 +51,6 @@ impl Check<'_> {
                     }
                     continue;
                 }
-                let list = self.list_value(x);
                 positions.expand(args, x, list, resolved);
                 continue;
             }

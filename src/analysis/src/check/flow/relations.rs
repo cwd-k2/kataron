@@ -113,6 +113,9 @@ impl Check<'_> {
     }
 
     pub(in crate::check) fn relate(&mut self, var: Expr<'_>, rhs: Expr<'_>) {
+        if var.kind() == "array" && self.copy_positions(var, rhs) {
+            return;
+        }
         let relation = match (var.kind(), rhs.get("operator")) {
             ("scalar", _) if self.numeric_evidence(rhs) == NumericUse::IfNonempty => {
                 Some(Relation::NumericIfNonempty)

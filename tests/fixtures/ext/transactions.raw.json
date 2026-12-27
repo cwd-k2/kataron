@@ -1,0 +1,20 @@
+{
+  "$bound": "Bool",
+  "$changed": "Unchecked",
+  "$closed": "Bool",
+  "$committed": "Bool",
+  "$db": "Object<DBI::db>",
+  "$eof": "Unchecked",
+  "$error": "Str | Undef",
+  "$finished": "Bool",
+  "$insert": "Object<DBI::st>",
+  "$lookup": "Object<DBI::st>",
+  "$names": "Unchecked",
+  "$rolled_back": "Bool",
+  "$row": "Unchecked",
+  "$rows": "Unchecked",
+  "$started": "Bool",
+  "$units": "Unchecked",
+  "$written": "Unchecked",
+  "$zero": "Unchecked"
+}

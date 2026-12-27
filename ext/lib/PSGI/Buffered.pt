@@ -1,0 +1,10 @@
+package PSGI::Buffered;
+our @EXPORT_OK = qw(Environment Response Application);
+def Environment: Type = +{
+    REQUEST_METHOD: Str, PATH_INFO: Str, QUERY_STRING: Str, SCRIPT_NAME: Str,
+    HTTP_COOKIE?: Str, psgi.streaming?: Bool, psgi.url_scheme?: Str, SERVER_PROTOCOL?: Str,
+    SERVER_PORT?: Str | Int, REMOTE_ADDR?: Str, REMOTE_HOST?: Str,
+    REQUEST_URI?: Str, REMOTE_USER?: Str, CONTENT_TYPE?: Str, CONTENT_LENGTH?: Str | Int
+};
+def Response: Type = TupleRef<Int, ArrayRef<Str>, ArrayRef<Str>>;
+def Application: Type = [IO | State | Exn](Environment) -> Response;

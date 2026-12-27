@@ -1,0 +1,12 @@
+package HTTP::Headers::Fast;
+# String-valued HTTP fields. Scalar reads join repeated fields.
+sub new[State | Exn]($class: Str, @pairs: Str): __PACKAGE__;
+sub header[State | Exn]($self: __PACKAGE__, $field: Str, $value: Str = undef): Context<Str | Undef, Array<Str>>;
+sub push_header[State | Exn]($self: __PACKAGE__, $field: Str, $value: Str): Void;
+sub remove_header[State]($self: __PACKAGE__, @fields: Str): Context<Int, Array<Str>>;
+sub header_field_names[Pure]($self: __PACKAGE__): Context<Int, Array<Str>>;
+sub psgi_flatten[State]($self: __PACKAGE__): ArrayRef<Str>;
+sub as_string[Pure]($self: __PACKAGE__): Str;
+sub clone[State | Exn]($self: __PACKAGE__): __PACKAGE__;
+sub clear[State]($self: __PACKAGE__): Void;
+sub content_type[State]($self: __PACKAGE__, $value: Str = undef): Context<Str, Array<Str>>;

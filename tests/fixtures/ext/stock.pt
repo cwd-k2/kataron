@@ -1,0 +1,5 @@
+package main;
+use DBI::db qw(Database);
+use PSGI::Buffered qw(Environment Response Application);
+sub stock[IO | State | Exn]($database: Database, $env: Environment): Response;
+sub build_stock[IO | State | Exn](): Application;

@@ -15,7 +15,8 @@ sub request {
     my $row = $db->selectrow_arrayref(
         'SELECT state FROM events WHERE parcel = ? ORDER BY seq DESC LIMIT 1', undef, $id);
     if (defined $row) {
-        $ledger->{$id} = $row->[0] // die "missing state\n";
+        my $state = $row->[0] // die "missing state\n";
+        $ledger->{$id} = "$state";
     }
     my $response = ParcelDesk::dispatch($ledger, $method, $id, $parts->[1]);
     if ($method eq 'POST' && ($response->[0] == 200 || $response->[0] == 201)) {
@@ -61,7 +62,7 @@ sub database {
     die "invalid database directory\n" if $dir =~ /[;\0]/;
     my $db = DBI->connect("dbi:SQLite:dbname=$dir/parcel.sqlite", '', '', {
         RaiseError => 1, PrintError => 0, AutoCommit => 1, sqlite_use_immediate_transaction => 1,
-    });
+    }) // die "cannot open database\n";
     my $ready = "SELECT name FROM sqlite_master WHERE type='table' AND name='events'";
     return $db if $db->selectrow_arrayref($ready, undef);
     # A competing opener may finish migration while we wait for the writer.
@@ -91,7 +92,7 @@ sub transact {
 sub snapshot {
     my ($dir) = @_;
     my $db = database($dir);
-    my $rows = $db->prepare('SELECT path FROM events ORDER BY seq');
+    my $rows = $db->prepare('SELECT path FROM events ORDER BY seq') // die "cannot prepare archive\n";
     $rows->execute();
     open my $out, '+>', undef or die "cannot stage archive: $!\n";
     while (my $row = $rows->fetchrow_arrayref()) {

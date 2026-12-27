@@ -1,0 +1,18 @@
+package Plack::Response;
+use HTTP::Headers::Fast ();
+use PSGI::Buffered qw(Application Response);
+# Buffered responses with text chunks. Streaming and file bodies need other contracts.
+def Body: Type = Str | ArrayRef<Str>;
+def Fields: Type = ArrayRef<Str> | HashRef<Str> | HTTP::Headers::Fast;
+sub new[IO | State | Exn]($class: Str, $status: Int = undef, $headers: Fields = undef, $body: Body = undef): __PACKAGE__;
+sub status[State]($self: __PACKAGE__, $status: Int = undef): Int | Undef;
+sub code[State]($self: __PACKAGE__, $status: Int = undef): Int | Undef;
+sub body[State]($self: __PACKAGE__, $value: Body = undef): Body | Undef;
+sub content[State]($self: __PACKAGE__, $value: Body = undef): Body | Undef;
+sub headers[IO | State | Exn]($self: __PACKAGE__, $fields: Fields = undef): HTTP::Headers::Fast;
+sub header[IO | State | Exn]($self: __PACKAGE__, $field: Str, $value: Str = undef): Context<Str | Undef, Array<Str>>;
+sub location[IO | State | Exn]($self: __PACKAGE__, $value: Str = undef): Context<Str | Undef, Array<Str>>;
+sub redirect[IO | State | Exn]($self: __PACKAGE__, $url: Str, $status: Int = undef): Context<Str | Undef, Array<Str>>;
+sub finalize[IO | State | Exn]($self: __PACKAGE__): Response;
+sub to_app[Pure]($self: __PACKAGE__): Application;
+sub content_type[IO | State | Exn]($self: __PACKAGE__, $value: Str = undef): Context<Str, Array<Str>>;

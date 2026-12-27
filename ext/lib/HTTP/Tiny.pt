@@ -4,7 +4,9 @@ def Form: Type = HashRef<Any> | ArrayRef<Any>;
 def Options: Type = HashRef<Any>;
 def Headers: Type = HashRef<Str | Int | ArrayRef<Str>>;
 # Normal HTTP statuses are captured text. A transport error synthesizes 599.
-def Response: Type = +{ success: Bool | Str, status: Str | Int, reason: Str, url: Str, content: Str, headers: Headers, protocol?: Str, redirects?: ArrayRef<HashRef<Any>> };
+# HEAD, 204 and 304 can omit content. Earlier responses do not own the history.
+def Hop: Type = +{ success: Bool | Str, status: Str | Int, reason: Str, url: Str, content?: Str, headers: Headers, protocol?: Str };
+def Response: Type = Hop & +{ redirects?: ArrayRef<Hop> };
 
 sub new($class: Str, @options: Any): __PACKAGE__;
 sub get($self: __PACKAGE__, $url: Str, $options: Options = undef): Response;

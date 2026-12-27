@@ -1,0 +1,20 @@
+{
+  "$bound": "Bool | Int | Undef",
+  "$changed": "Int | Str | Undef",
+  "$closed": "Bool | Int | Undef",
+  "$committed": "Bool | Int | Undef",
+  "$db": "Object<DBI::db> | Undef",
+  "$eof": "ArrayRef<Num | Str | Undef> | Undef",
+  "$error": "Str | Undef",
+  "$finished": "Bool | Int | Undef",
+  "$insert": "Object<DBI::st> | Undef",
+  "$lookup": "Object<DBI::st> | Undef",
+  "$names": "ArrayRef<Num | Str | Undef> | Undef",
+  "$rolled_back": "Bool | Int | Undef",
+  "$row": "HashRef<Num | Str | Undef> | Undef",
+  "$rows": "ArrayRef<ArrayRef<Num | Str | Undef>> | Undef",
+  "$started": "Bool | Int | Undef",
+  "$units": "Num | Str | Undef",
+  "$written": "Int | Str | Undef",
+  "$zero": "Int | Str | Undef"
+}

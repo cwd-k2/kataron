@@ -37,7 +37,13 @@ impl Check<'_> {
         } else {
             rhs
         };
-        let source = self.env.get(&self.program.binding(from));
+        // List assignment copies slots into independent array storage.
+        // Only taking a reference shares the container itself. References
+        // held by the elements retain their ordinary shallow-copy semantics.
+        let source = self
+            .env
+            .get(&self.program.binding(from))
+            .filter(|_| to.kind() != "array" || rhs.kind() != "array");
         let mut ids = source.map(|s| s.origins.clone()).unwrap_or_default();
         ids.insert(slot.def.start);
         let referent = if matches!(slot.current, Record(_))

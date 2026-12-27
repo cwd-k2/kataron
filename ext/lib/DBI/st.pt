@@ -1,9 +1,21 @@
 package DBI::st;
-our @EXPORT_OK = qw(Statement Cell);
+our @EXPORT_OK = qw(Statement Cell Count Success);
 def Statement: Type = __PACKAGE__;
 # Standard scalar columns. Drivers returning objects need a local definition.
 def Cell: Type = Str | Num | Undef;
-
+# Includes the true zero "0E0", unknown count -1 and failure.
+def Count: Type = Int | Str | Undef;
+def Success: Type = Bool | Int | Undef;
+sub bind_param[IO | Exn | State]($self: __PACKAGE__, $index: Int | Str, $value: Cell, $type: Int | Undef = undef): Success;
+sub execute[IO | Exn | State]($self: __PACKAGE__, @values: Cell): Count;
+sub rows[IO | Exn | State]($self: __PACKAGE__): Int;
 sub fetchrow_array[IO | Exn | State]($self: __PACKAGE__): Context<Cell, Array<Cell>>;
 sub fetchrow_arrayref[IO | Exn | State]($self: __PACKAGE__): ArrayRef<Cell> | Undef;
+sub fetch[IO | Exn | State]($self: __PACKAGE__): ArrayRef<Cell> | Undef;
 sub fetchrow_hashref[IO | Exn | State]($self: __PACKAGE__, $name: Str = undef): HashRef<Cell> | Undef;
+# Array rows only. A hash slice changes the shape of every row.
+sub fetchall_arrayref[IO | Exn | State]($self: __PACKAGE__, $slice: Undef = undef, $limit: Int = undef): ArrayRef<ArrayRef<Cell>> | Undef;
+sub finish[IO | Exn | State]($self: __PACKAGE__): Success;
+sub err[State]($self: __PACKAGE__): Int | Str | Undef;
+sub errstr[State]($self: __PACKAGE__): Str | Undef;
+sub state[State]($self: __PACKAGE__): Str | Undef;

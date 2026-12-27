@@ -1,5 +1,6 @@
 package DBI;
 use DBI::db qw(Database);
-# Handle creation can fail even when subsequent method calls are checked.
-sub connect[IO | Exn | State]($class: Str, $dsn: Str | Undef = undef, @options: Any): Database | Undef;
-sub connect_cached[IO | Exn | State]($class: Str, $dsn: Str | Undef = undef, @options: Any): Database | Undef;
+# Usual positional form. Driver-specific options remain open.
+def Options: Type = +{ RaiseError?: Bool | Int, PrintError?: Bool | Int, AutoCommit?: Bool | Int, dbi_connect_method?: Str };
+sub connect[IO | Exn | State]($class: Str, $dsn: Str | Undef = undef, $user: Str | Undef = undef, $password: Str | Undef = undef, $attr: Options | Undef = undef): Database | Undef;
+sub connect_cached[IO | Exn | State]($class: Str, $dsn: Str | Undef = undef, $user: Str | Undef = undef, $password: Str | Undef = undef, $attr: Options | Undef = undef): Database | Undef;

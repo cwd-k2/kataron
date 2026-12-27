@@ -1,0 +1,12 @@
+package Hash::MultiValue;
+# T is supplied by the producing API, for example parameters or uploads.
+def __PACKAGE__<T: Type>: Type;
+sub get[Pure]($self: __PACKAGE__, $name: Str): T | Undef;
+sub get_all[Pure]($self: __PACKAGE__, $name: Str): Context<T | Undef, Array<T>>;
+sub get_one[Exn]($self: __PACKAGE__, $name: Str): T;
+sub keys[Pure]($self: __PACKAGE__): Context<Int, Array<Str>>;
+sub values[Pure]($self: __PACKAGE__): Context<Int, Array<T>>;
+sub flatten[Pure]($self: __PACKAGE__): Context<Int, Array<Str | T>>;
+sub as_hashref[Pure]($self: __PACKAGE__): HashRef<T>;
+sub as_hashref_multi[Pure]($self: __PACKAGE__): HashRef<ArrayRef<T>>;
+sub as_hashref_mixed[Pure]($self: __PACKAGE__): HashRef<T | ArrayRef<T>>;

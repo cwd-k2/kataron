@@ -1,0 +1,11 @@
+{
+  "$failed": "Bool { $_ }",
+  "$failure": "Result::Err<Str>",
+  "$folder": "Object<Path::Class::Dir>",
+  "$item": "Object<Path::Class::File>",
+  "$label": "Str",
+  "$leaf": "Str",
+  "$nested": "Object<Path::Class::File>",
+  "$success": "Result::Ok<Int>",
+  "$value": "Int"
+}

@@ -28,6 +28,7 @@ my %commands = (
     scripts      => ['Corpus::Scripts', 'baseline=s'],
     libraries    => ['Corpus::Libraries', qw(baseline=s lsp survey runs=i requirements-audit=s)],
     interfaces   => ['Corpus::Interfaces'],
+    bundle       => ['Bundle', qw(output=s profile=s)],
     catalog      => ['Corpus::Catalog'],
     database     => ["Database"],
     boundary     => ['Corpus::Checkout'],
@@ -42,7 +43,7 @@ if (!exists $commands{$command}) {
         my %values = (s => 'PATH', i => 'COUNT', f => 'MS');
         say join ' ', $name, map {
             my ($flag, $type) = split /=/;
-            defined $type ? "--$flag $values{$type}" : "--$flag";
+            $flag eq 'profile' ? '--profile NAME[,NAME]' : defined $type ? "--$flag $values{$type}" : "--$flag";
         } @opts;
     }
     exit($command =~ /^(?:help|--help)$/ ? 0 : 2);

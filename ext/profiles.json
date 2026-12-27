@@ -1,0 +1,46 @@
+{
+  "Core": {
+    "revision": "0.1.0",
+    "interfaces": [
+      "HTTP/Status.pt",
+      "HTTP/Tiny.pt",
+      "Module/Runtime.pt",
+      "Mojo/URL.pt",
+      "Mojo/Util.pt"
+    ]
+  },
+  "Database": {
+    "revision": "0.1.0",
+    "interfaces": [
+      "DBI.pt",
+      "DBI/db.pt",
+      "DBI/st.pt"
+    ]
+  },
+  "Web": {
+    "revision": "0.1.0",
+    "interfaces": [
+      "HTTP/Headers/Fast.pt",
+      "Hash/MultiValue.pt",
+      "PSGI/Buffered.pt",
+      "Plack/Middleware/ContentLength.pt",
+      "Plack/Middleware/Head.pt",
+      "Plack/Request.pt",
+      "Plack/Request/Upload.pt",
+      "Plack/Response.pt",
+      "Plack/Util.pt"
+    ]
+  },
+  "Utilities": {
+    "revision": "0.1.0",
+    "interfaces": [
+      "Locale/TextDomain.pt",
+      "Path/Class.pt",
+      "Path/Class/Dir.pt",
+      "Path/Class/File.pt",
+      "Result/Err.pt",
+      "Result/Ok.pt",
+      "results.pt"
+    ]
+  }
+}

@@ -1746,3 +1746,68 @@ opt(@ARGV, 'ok');
         5
     );
 }
+
+#[test]
+fn argument_copies_preserve_positions_without_sharing_array_mutations() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Rows.pt",
+        r#"
+package Rows;
+sub copy($kind: Str, $id: Int, $note: Str = undef): Void;
+sub relay($kind: Str, $id: Int, @items: Str): Void;
+"#
+        .into(),
+    );
+    w.insert(
+        "Rows.pm",
+        r#"
+package Rows;
+sub copy {
+    my $kind = shift;
+    my ($id, $note, $absent) = my @copy = @_;
+    my @second = @copy;
+    my $taken = shift @second;
+    my ($next) = @second;
+    my ($retained) = @copy;
+    $copy[0] = 'changed';
+    my ($after) = @copy;
+    my ($source) = @_;
+}
+sub relay {
+    my @args;
+    my ($tag, $count, $item) = @args = @_;
+    my ($again, $size, @tail) = @args;
+    my $n = (@args = @_);
+}
+"#
+        .into(),
+    );
+    let reports = w.analyze();
+    let report = &reports["Rows.pm"];
+    assert!(report.issues().is_empty(), "{:?}", report.issues());
+    for (name, expected) in [
+        ("$id", "Int"),
+        ("$note", "Str | Undef"),
+        ("$absent", "Undef"),
+        ("$taken", "Int"),
+        ("$next", "Str | Undef"),
+        ("$retained", "Int"),
+        ("$source", "Int"),
+        ("$tag", "Str"),
+        ("$count", "Int"),
+        ("$item", "Str | Undef"),
+        ("$again", "Str"),
+        ("$size", "Int"),
+        ("@tail", "Array<Str>"),
+        ("$n", "Int"),
+    ] {
+        inferred(report, name, expected);
+    }
+    let after = report
+        .symbols()
+        .iter()
+        .find(|s| s.declaration && s.name == "$after")
+        .unwrap();
+    assert!(after.notation().contains("Str"));
+}

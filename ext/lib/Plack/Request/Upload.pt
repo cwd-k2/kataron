@@ -1,0 +1,11 @@
+package Plack::Request::Upload;
+use HTTP::Headers::Fast ();
+# Objects returned by the multipart parser.
+sub filename[Pure]($self: __PACKAGE__): Str;
+sub headers[Pure]($self: __PACKAGE__): HTTP::Headers::Fast;
+sub size[Pure]($self: __PACKAGE__): Int;
+sub tempname[Pure]($self: __PACKAGE__): Str;
+sub path[Pure]($self: __PACKAGE__): Str;
+sub basename[IO | State | Exn]($self: __PACKAGE__): Str;
+sub content_type[State | Exn]($self: __PACKAGE__): Context<Str, Array<Str>>;
+sub type[State | Exn]($self: __PACKAGE__): Context<Str, Array<Str>>;

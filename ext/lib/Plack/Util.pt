@@ -1,0 +1,11 @@
+package Plack::Util;
+sub TRUE[Pure](): Bool;
+sub FALSE[Pure](): Bool;
+sub class_to_file($class: Str): Str;
+sub header_push[State]($headers: ArrayRef<Str>, $key: Str, $value: Str): Int;
+sub header_exists($headers: ArrayRef<Str>, $key: Str): Bool | Int;
+sub header_get[Pure]($headers: ArrayRef<Str>, $name: Str): Context<Str | Undef, Array<Str>>;
+sub header_set[State]($headers: ArrayRef<Str>, $name: Str, $value: Str): Void;
+sub header_remove[State]($headers: ArrayRef<Str>, $name: Str): Void;
+sub status_with_no_entity_body[Pure]($status: Int): Bool;
+sub encode_html[Pure]($value: Str): Str;

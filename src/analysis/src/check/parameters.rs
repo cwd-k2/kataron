@@ -56,10 +56,45 @@ impl Slot {
 }
 
 impl Check<'_> {
-    pub(super) fn argument_row(&self, site: Expr<'_>) -> Option<ArgumentRow<'_>> {
-        if !crate::ir::is_arguments(site) {
+    // A list assignment returns its targets in list context. Consult the
+    // destination only after evaluation, never by replaying the initializer.
+    fn evaluated_array(&self, site: Expr<'_>) -> Option<&Slot> {
+        let mut array = crate::ir::ungroup(site);
+        if array.kind() == "assignment_expression" && array.get("operator") == "=" {
+            let target = array.field("left")?;
+            array = target.field("variable").unwrap_or(target);
+        }
+        if array.kind() != "array" {
             return None;
         }
-        self.env.get(&Binding::Named("@_".into()))?.argument_row()
+        self.env.get(&self.program.binding(array))
+    }
+
+    pub(super) fn argument_row(&self, site: Expr<'_>) -> Option<ArgumentRow<'_>> {
+        self.evaluated_array(site)?.argument_row()
+    }
+
+    // A list copy owns its length and slots. Share immutable position
+    // evidence until either array is modified, without copying flow guards.
+    pub(super) fn copy_positions(&mut self, target: Expr<'_>, source: Expr<'_>) -> bool {
+        let Some(slot) = self.evaluated_array(source) else {
+            return false;
+        };
+        let Some(row) = slot.argument_row() else {
+            return false;
+        };
+        let minimum = row.minimum;
+        let shape = slot.shape.clone();
+        let key = self.program.binding(target);
+        if self.binding_bound(&key).is_some() {
+            return false;
+        }
+        let Some(copy) = self.env.get_mut(&key) else {
+            return false;
+        };
+        copy.shape = shape;
+        copy.relation = Relation::default();
+        copy.require_length(minimum);
+        true
     }
 }

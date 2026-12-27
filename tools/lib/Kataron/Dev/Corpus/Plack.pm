@@ -1,5 +1,7 @@
 package Kataron::Dev::Corpus::Plack;
 use v5.36;
+use Cwd qw(abs_path);
+use Kataron::Dev::Bundle qw(inventory);
 use File::Path qw(make_path);
 use File::Temp;
 use Kataron::Dev::IO qw(checked json read_file same write_file);
@@ -210,10 +212,34 @@ sub application ($args, $root) {
         ['lib/ParcelDesk/Relay.pm', 'max_redirect => 0', 'max_redirect => "bad"'],
         ['service.psgi', 'Feed::build($dir)', 'Feed::build(123)'],
     ]);
+
+    # Exercise the very same application without its narrower library
+    # declarations. Only mutate this temporary copy, never the checkout.
+    my $profiles = inventory();
+    my $lib = abs_path('ext/lib');
+    my @installed;
+    for my $profile (qw(Web Database)) {
+        for my $file ($profiles->{$profile}{interfaces}->@*) {
+            next if $file eq 'Plack/Middleware/ContentLength.pt';
+            push @installed, "$lib/$file";
+            my $local = "$root/lib/$file";
+            unlink $local or die "$local: $!" if -f $local;
+        }
+    }
+    @sources = grep { -f } @sources;
+    local $ENV{PERL5LIB} = $lib;
+    my $journal = 'lib/ParcelDesk/Journal.pm';
+    verify_client($binary, $root, \@sources, [
+        [$journal, 'RaiseError => 1', 'RaiseError => []'],
+        [$journal, 'prepare(\'SELECT path FROM events ORDER BY seq\')', 'prepare(42)'],
+        [$journal, '$ledger->{$id} = "$state"', '$ledger->{$id} = $state'],
+        ['lib/ParcelDesk.pm', "'Cache-Control', 'no-store'", "'Cache-Control', []"],
+    ], \@installed);
 }
 
-sub verify_client ($binary, $root, $sources, $faults) {
-    my $clean = check($binary, $sources);
+sub verify_client ($binary, $root, $sources, $faults, $installed = []) {
+    my $analyze = sub { check($binary, $sources, $installed) };
+    my $clean = $analyze->();
     checked($binary, qw(check --no-project-rules --strict), "$root");
     die "Incomplete client types\n" if grep { $_->{type} =~ /Any|Unchecked|Unknown/ } $clean->{types}->@*;
     say "Strict application: $clean->{files} files, ", scalar $clean->{types}->@*, " declarations";
@@ -224,12 +250,12 @@ sub verify_client ($binary, $root, $sources, $faults) {
         my $good = read_file($path);
         my $bad = replace_once($good, $old, $new);
         write_file($path, $bad);
-        my $report = check($binary, $sources);
+        my $report = $analyze->();
         my @errors = grep { $_->{file} eq $path && $_->{code} eq ($code // 'TypeMismatch') }
             $report->{diagnostics}->@*;
         same(scalar @errors, $count // 1, "detect $new");
         write_file($path, $good);
-        same(check($binary, $sources), $clean, 'application repair');
+        same($analyze->(), $clean, 'application repair');
         push @edits, [$path,$good,$clean], [$path,$bad,$report], [$path,$good,$clean];
     }
     replay($binary, "$root", \@edits);
@@ -241,6 +267,7 @@ sub run ($args) {
     library($args, "$lib");
     application($args, File::Temp->newdir);
     checked($^X, "-I$lib/lib", "-I$app/lib", 'tools/bench/plack/requests.pl');
+    checked($^X, "-I$lib/lib", "-Itools/lib", "tools/bench/plack/profiles.pl", "$lib/lib");
     checked($^X, "-I$lib/lib", "-I$app/lib", 'tools/bench/plack/service.pl');
 }
 1;
