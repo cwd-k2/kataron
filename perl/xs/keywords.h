@@ -22,7 +22,7 @@ static void kt_declaration(pTHX_ const char *word, size_t len, const kt_part *p)
     skip(&lhs);
     skip(&rhs);
     SV *code = sv_2mortal(newSVpvs(""));
-    if (len == 3 && n && p->key < p->end) {
+    if (p->kind == 'd' && len == 3 && n && p->key < p->end) {
         if (peek(&lhs) == '(') {
             size_t args = lhs.i;
             if (group(&lhs, '(', ")") > 0 && take(&lhs, ':')) {
@@ -38,14 +38,20 @@ static void kt_declaration(pTHX_ const char *word, size_t len, const kt_part *p)
         } else if (starts(&rhs, "def")) {
             rhs.i += 3;
             skip(&rhs);
-            if (peek(&rhs) == '(') {
+            /* Only value predicates have an executable lambda. */
+            size_t stop = lhs.n;
+            while (stop > first && space(s[stop-1])) stop--;
+            if (peek(&rhs) == '(' && stop >= first + 4 && memEQ(s+stop-4,"Prop",4)) {
                 sv_catpvf(code, "sub %.*s ",n,s+first);
                 sv_catpvn(code,s+rhs.i,rhs.n-rhs.i);
             }
-        } else if (starts(&rhs, "+{") && s[first] >= 'a' && s[first] <= 'z') {
-            sv_catpvf(code, "sub %.*s () { ",n,s+first);
-            sv_catpvn(code,s+rhs.i,rhs.n-rhs.i);
-            sv_catpvs(code," } ");
+        } else if (starts(&rhs, "+{") && take(&lhs, ':') && s[first] >= 'a' && s[first] <= 'z') {
+            skip(&lhs);
+            if (!starts(&lhs, "Type")) {
+                sv_catpvf(code, "sub %.*s () { ",n,s+first);
+                sv_catpvn(code,s+rhs.i,rhs.n-rhs.i);
+                sv_catpvs(code," } ");
+            }
         }
     }
     /* Preserve newlines in skipped declarations, even across chunks. */
@@ -83,7 +89,7 @@ static int kt_keyword(pTHX_ char *word, STRLEN len, OP **op)
         parts = (kt_part *)SvPVX(buf);
     }
     if (count <= 0) return kt_next(aTHX_ word,len,op);
-    if (parts[0].kind == 'd') {
+    if (parts[0].kind == 'd' || parts[0].kind == 'f') {
         kt_declaration(aTHX_ word,len,parts);
         *op = newOP(OP_NULL,0);
         return KEYWORD_PLUGIN_STMT;

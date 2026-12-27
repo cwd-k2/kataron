@@ -61,7 +61,7 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
     let mut result = vec![];
     loop {
         let key = p.qualified()?;
-        p.need("<")?;
+        let close = p.arguments()?;
         let goal = match key.as_str() {
             "IsSubtype" => {
                 let a = p.contract()?;
@@ -86,7 +86,7 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
                     let ctor = ["ArrayRef", "HashRef", "ScalarRef"].iter().any(|n| {
                         p.s.trim_start()
                             .strip_prefix(n)
-                            .is_some_and(|tail| tail.trim_start().starts_with([',', '>']))
+                            .is_some_and(|tail| tail.trim_start().starts_with([',', '>', ')']))
                     });
                     args.push(if ctor {
                         Named(p.name()?)
@@ -125,7 +125,7 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
         } else {
             result.push(goal)
         }
-        p.need(">")?;
+        p.need(close)?;
         if !p.eat("&") && !p.eat(",") {
             break;
         }

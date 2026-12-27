@@ -92,4 +92,16 @@ package Model {
 die if Model->can('new') || Model->can('id');
 say Model::data(42);
 PL
+runs(<<'PL', "42\n", 'static type functions never install Perl subs');
+use Kataron;
+def optional($t: Type): Type {
+    return $t | Undef;
+}
+def Alias = def ($t: Type) { optional($t) };
+def box = +{ value: Int };
+def Answer = Int;
+die if main->can('optional') || main->can('Alias') || main->can('box');
+my $n: Answer = 42;
+say $n;
+PL
 done_testing;

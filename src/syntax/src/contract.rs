@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Default, Debug)]
 pub struct Header {
+    /// Opening brace relative to the start of a named static definition.
+    pub body: Option<usize>,
     pub binders: Vec<String>,
     pub effects: Option<String>,
     pub result: Option<String>,
@@ -114,6 +116,11 @@ fn probe(src: &str, at: usize, word: &str, parts: &mut Vec<Part>) -> Option<Edit
                     e.header.premises.push(p.trim().into())
                 }
             }
+            b'f' => {
+                e.header.body = Some(base + part.key - at);
+                e.erase.push(at..e.end);
+                continue;
+            }
             b'd' | b'w' => {
                 e.end = range.end;
                 e.erase.push(at..e.end);
@@ -182,7 +189,7 @@ fn mask(src: &str, edits: &[Edit]) -> String {
     String::from_utf8(buf).expect("whole characters masked")
 }
 pub(super) fn lower(src: &str) -> Option<(String, Contracts)> {
-    if !src.contains([':', '<', '[']) && !src.contains("impl ") {
+    if !src.contains([':', '<', '[']) && !src.contains("impl ") && !src.contains("def") {
         return None;
     }
     let mut edits = vec![];

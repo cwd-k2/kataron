@@ -190,9 +190,12 @@ impl Emitter<'_> {
             return Err("executable nesting limit".into());
         }
         let start = n.span().start;
-        if let Some((span, text, _)) = n.contracts().and_then(|c| c.terms.get(&start))
+        if let Some((span, text, header)) = n.contracts().and_then(|c| c.terms.get(&start))
             && n.kind() == "expression_statement"
         {
+            if header.body.is_some() {
+                return Ok(());
+            }
             let code = self.term(text, span.start)?;
             self.edits.at(start, code);
             return Ok(());

@@ -589,3 +589,42 @@ The inner `Item` captures `T`. Only parameters declared by the alias itself
 take explicit arguments. Package bodies and declarations directly inside
 top-level compilation phases still supply package names. Prefix `where`
 groups add binders and premises to their declarations.
+
+## Type functions
+
+A type definition can omit its result classification when its body
+determines a type or a type function. The following works inline in
+`.pl` and `.pm`. The definitions can also live in a separate `.pt` package.
+
+```kataron
+use v5.40;
+use Kataron;
+def Id = Int;
+def Optional<T: Type> = T | Undef;
+def optional($t: Type): Type { $t | Undef }
+def Maybe = optional;
+def Box = def<T: Type> { +{ value: T } };
+def twice($f: Type -> Type, $t: Type): Type {
+    my $once = $f->($t);
+    return $f->($once);
+}
+def Matrix = twice(ArrayRef, Id);
+def A = twice<Maybe, Int>;
+def B = twice(def ($t: Type) { Box($t) }, Int);
+def Pair<T: Type>($u: Type) { TupleRef<T, $u> }
+my $pair: Pair<Int>(Str) = [42, 'ok'];
+my $matrix: Matrix = [[42]];
+my $boxed: B = +{ value => +{ value => 42 } };
+my $maybe: Optional(Int) = undef;
+```
+
+`A` reduces to `Int | Undef`. Both `Box<Int>` and `Box(Int)` apply one
+argument group. `Pair<Int>(Str)` has two groups and cannot be written as
+`Pair(Int, Str)`. A nullary function such as `def item(): Type = Int;`
+requires `item()`. Use `def Alias = item;` to preserve the function itself.
+
+Type functions support typed parameters, immutable `my` bindings, a final
+expression or a final `return`. Higher-order arguments accept unconstrained
+type functions of the expected arity. A function can discard its input.
+Its classification supplies no inverse. Static evaluation never calls Perl
+subroutines. General value computations and branching are outside this subset.

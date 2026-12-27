@@ -304,3 +304,77 @@ fn lexical_defs_are_private_and_ordered() {
     assert_eq!(r.issues().len(), 1, "{:?}", r.issues());
     assert!(r.issues()[0].message.contains("P::Private"));
 }
+
+#[test]
+fn static_type_functions_share_application_and_erase_before_perl() {
+    let src = r#"use v5.40;
+use Kataron;
+def Id = Int;
+def Optional<T: Type> = T | Undef;
+def optional($t: Type): Type { $t | Undef }
+def Maybe = optional;
+def Box = def<T: Type> { +{ value: T } };
+def twice($f: Type -> Type, $t: Type): Type {
+    my $once = $f->($t);
+    return $f->($once);
+}
+def Matrix = twice(ArrayRef, Id);
+def Nested = twice<def ($t: Type) { Box($t) }, Int>;
+def A = twice(Maybe, Int);
+def B = twice(Optional, Int);
+def Group<T: Type>($b: Type) { TupleRef<T, $b> }
+def Pair = Group(Int)<Str>;
+def zero(): Type = Int;
+def N = zero();
+my $m: Matrix = [[42]];
+my $x: Nested = +{ value => +{ value => 42 } };
+my $v: Optional(Int) = undef;
+say $x->{value}->{value};
+"#;
+    let mut w = Workspace::default();
+    w.insert("app.pl", src.into());
+    let r = &w.analyze()["app.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, expected) in [
+        ("Matrix", "ArrayRef<ArrayRef<Int>>"),
+        ("Nested", "+{ value: +{ value: Int } }"),
+        ("A", "Int | Undef"),
+        ("B", "Int | Undef"),
+        ("Pair", "TupleRef<Int, Str>"),
+        ("N", "Int"),
+    ] {
+        let symbol = r
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap();
+        assert_eq!(symbol.notation(), expected);
+    }
+    assert_eq!(command::ok("run --strict", src), "42\n");
+}
+
+#[test]
+fn static_type_functions_reject_wrong_groups_and_runtime_code() {
+    for bad in [
+        "def F<T: Type>($b: Type) { T | $b } def A = F(Int, Str);",
+        "def F<T: Type, U: Type> = T | U; def A = F<Int>(Str);",
+        "def F = Int; def A = F();",
+        "def F = def ($t: Type) { $t = Int; $t };",
+        "def F($t: Type) { my $x = $t; my $x = Int; $x }",
+        "def F($t: Type) { say $t; Int }",
+        "def F($t: Type) { $unbound }",
+        "def F: Type -> Type = def<A: Type, B: Type> { A };",
+        "def F = sub ($x) { $x };",
+        "sub runtime($x) { die 'must not run' } def F = runtime(Int);",
+        "def F = Type;",
+    ] {
+        let mut w = Workspace::default();
+        w.insert("bad.pl", bad.into());
+        let r = &w.analyze()["bad.pl"];
+        assert!(
+            r.issues().iter().any(|d| d.code == "InvalidType"),
+            "{bad}: {:?}",
+            r.issues()
+        );
+    }
+}

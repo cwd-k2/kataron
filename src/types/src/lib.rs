@@ -16,17 +16,37 @@ pub type Bindings = BTreeMap<String, Ty>;
 pub type Names = BTreeMap<String, Definition>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Definition {
+    /// Cumulative parameter counts. [] is a value, [0] a nullary function.
+    pub group_ends: Vec<usize>,
     pub requires: Vec<Judgment>,
     pub params: Vec<String>,
     pub body: Ty,
 }
+impl Definition {
+    pub fn new(params: Vec<String>, body: Ty, requires: Vec<Judgment>) -> Self {
+        let group_ends = (!params.is_empty())
+            .then_some(params.len())
+            .into_iter()
+            .collect();
+        Self {
+            group_ends,
+            params,
+            body,
+            requires,
+        }
+    }
+
+    pub fn groups(&self) -> impl Iterator<Item = &[String]> {
+        self.group_ends.iter().scan(0, |start, &end| {
+            let group = &self.params[*start..end];
+            *start = end;
+            Some(group)
+        })
+    }
+}
 impl From<Ty> for Definition {
     fn from(body: Ty) -> Self {
-        Self {
-            requires: vec![],
-            params: vec![],
-            body,
-        }
+        Self::new(vec![], body, vec![])
     }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

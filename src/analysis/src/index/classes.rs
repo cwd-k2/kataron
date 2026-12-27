@@ -26,11 +26,7 @@ fn identity(pkg: &str, params: Vec<String>) -> Definition {
     } else {
         Generic(pkg.into(), params.iter().cloned().map(Var).collect())
     };
-    Definition {
-        params,
-        body,
-        requires: vec![],
-    }
+    Definition::new(params, body, vec![])
 }
 pub(crate) fn declare(path: &str, root: Expr<'_>, names: &mut Names) {
     for (pkg, n) in root.module_items() {

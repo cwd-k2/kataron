@@ -41,6 +41,7 @@ struct Parser<'a> {
     vars: Vec<String>,
     names: &'a Names,
     depth: u8,
+    locals: Vec<(String, Ty)>,
     obligations: Vec<Judgment>,
 }
 pub fn value(s: &str, names: &Names) -> Parse<Ty> {
@@ -95,6 +96,7 @@ impl<'a> Parser<'a> {
             vars: vec![],
             names,
             depth: 0,
+            locals: vec![],
             obligations: vec![],
         }
     }

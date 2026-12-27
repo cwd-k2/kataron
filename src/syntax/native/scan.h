@@ -5,7 +5,7 @@
 #include <stddef.h>
 /* kind uses the opening delimiter for groups, ':'/'_' for parameters,
  * 'v' for storage, 'r' for the return/where tail, 'd' for declarations,
- * and 'w'/'}' for a where block. key locates the bound variable (SIZE_MAX
+ * 'f' for static functions (key at the opening brace), and 'w'/'}' for a where block. key locates the bound variable (SIZE_MAX
  * for the whole binding) or the '=' separating a declaration's sides. */
 typedef struct {
     size_t kind, start, end, key;

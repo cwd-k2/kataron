@@ -21,11 +21,7 @@ impl Ty {
                     _ => return,
                 };
                 map.entry(key.clone()).or_insert_with(|| {
-                    Constructor(Box::new(Definition {
-                        params,
-                        body,
-                        requires: vec![],
-                    }))
+                    Constructor(Box::new(Definition::new(params, body, vec![])))
                 });
                 for (arg, v) in args.iter().zip(values) {
                     arg.bind(v, map)

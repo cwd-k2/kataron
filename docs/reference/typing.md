@@ -3,7 +3,12 @@
 The [language reference](syntax.md) gives executable examples. The following sketch summarizes the binding structure.
 
 ```text
-alias       = "def" name binders? ":" kind "=" expression premises? ";"
+alias       = "def" name binders? (":" kind)? "=" expression premises? ";"
+typeFn      = "def" name? staticGroup+ (":" "Type")? staticBody
+            | "def" name staticGroup+ (":" "Type")? "=" type premises? ";"
+staticGroup = binders | "(" (staticParam ("," staticParam)*)? ")"
+staticParam = (name | scalar) ":" kind
+staticBody  = "{" ("my" scalar "=" type ";")* "return"? type ";"? "}"
 packageType = "def" "__PACKAGE__" binders? ":" "Type" (";" | "{" fields? "}" ";"?)
 union       = type "|" type ("|" type)*
 method      = "method" name binders? effects? "(" parameters ")" result? premises? block
@@ -19,7 +24,8 @@ callback    = binders? effects? "(" types? ")" "->" type
 effects     = "[" effect_expression "]"
 record      = "+{" fields? "}"
 field       = name "?"? ":" type
-application = name "<" arguments ">"
+application = name ("<" arguments ">" | "(" arguments? ")")+
+            | scalar "->" "(" arguments ")"
 refinement  = type "{" condition "}"
 ```
 

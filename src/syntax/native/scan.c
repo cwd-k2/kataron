@@ -128,6 +128,23 @@ int kt_scan(const char *word, size_t len, const char *src, size_t size,
             *end = c->i;
             return 1;
         }
+        /* Only a parameter group permits a named static function body.
+         * Stop before '=' so refinements and dictionaries on the RHS
+         * keep the ordinary expression boundary. */
+        if (WORD("def") && head.i > start) {
+            skip(&head);
+            if (peek(&head) == '(' || peek(&head) == '<') {
+                TRY(until(&head, "={;}", 1));
+                if (take(&head, '{')) {
+                    size_t open = head.i - 1;
+                    TRY(until(&head, "}", 0));
+                    c->i = head.i + 1;
+                    part(c, 'f', start, open);
+                    *end = c->i;
+                    return 1;
+                }
+            }
+        }
         TRY(until(c, ";}", 0));
         const char *eq = memchr(src+start, '=', c->i-start);
         if (!eq) return KT_DECLINE;

@@ -272,3 +272,29 @@ fn projected_getters_read_private_layouts_only_inside_the_owner() {
             .any(|d| d.code == "UnknownField")
     );
 }
+
+#[test]
+fn static_type_bodies_work_inline_and_in_interfaces() {
+    let source = "package Shapes; our @EXPORT_OK = qw(Box); def box($t: Type): Type { +{ value: $t } } def Box = box;";
+    for path in ["Shapes.pt", "Shapes.pm"] {
+        let mut w = Workspace::default();
+        w.insert(path, source.into());
+        w.insert(
+            "app.pl",
+            "use Shapes qw(Box); my $x: Box(Int) = +{ value => 42 };".into(),
+        );
+        let mut snapshot = w.snapshot();
+        for report in snapshot.reports().values() {
+            assert!(report.issues().is_empty(), "{path}: {:?}", report.issues());
+        }
+        w.insert(path, source.replace("value: $t", "value: Str"));
+        snapshot.update(&w, path);
+        let r = &snapshot.reports()["app.pl"];
+        assert_eq!(r.issues(), w.analyze()["app.pl"].issues());
+        assert!(
+            r.issues().iter().any(|d| d.code == "TypeMismatch"),
+            "{path}: {:?}",
+            r.issues()
+        );
+    }
+}

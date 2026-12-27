@@ -1,8 +1,10 @@
 //! Static contracts. Binders are kinded before entering the common type
 //! algebra. Effects and rows use the same substitutions as inferred calls.
 mod effects;
+mod functions;
 mod goals;
 pub(crate) use effects::effect;
+pub(crate) use functions::type_definition;
 pub(crate) use goals::goals;
 
 use super::*;
@@ -33,6 +35,9 @@ pub(crate) fn arity(kind: &str) -> Option<usize> {
     params.iter().all(|s| *s == "Type").then_some(params.len())
 }
 pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
+    parameter_list(groups, false)
+}
+fn parameter_list(groups: &[String], sigils: bool) -> Parse<Vec<String>> {
     let mut vars = vec![];
     for g in groups {
         for param in super::parts(g, ",") {
@@ -50,10 +55,13 @@ pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
                 "Row" => "..",
                 k => return Err(format!("unsupported parameter kind {k}")),
             };
-            if !crate::source::identifier(name)
-                || vars
-                    .iter()
-                    .any(|v: &String| v.trim_start_matches(['!', '.', '^', '?']) == name)
+            if !crate::source::identifier(if sigils {
+                name.strip_prefix('$').unwrap_or(name)
+            } else {
+                name
+            }) || vars
+                .iter()
+                .any(|v: &String| v.trim_start_matches(['!', '.', '^', '?']) == name)
             {
                 return Err(format!("invalid or duplicate parameter {name}"));
             }
@@ -290,8 +298,15 @@ impl Parser<'_> {
         } else if self.s.trim_start().starts_with(['<', '[', '(']) {
             self.callback()?
         } else {
-            let name = self.qualified()?;
-            if self.vars.contains(&name) {
+            let scalar = self.eat("$");
+            let name = if scalar {
+                format!("${}", self.name()?)
+            } else {
+                self.qualified()?
+            };
+            if let Some((_, ty)) = self.locals.iter().rev().find(|(n, _)| *n == name) {
+                ty.clone()
+            } else if self.vars.contains(&name) {
                 Var(name)
             } else if let Some(key) = self
                 .vars
@@ -299,7 +314,13 @@ impl Parser<'_> {
                 .find(|v| v.starts_with('^') && v.trim_start_matches('^') == name)
                 .cloned()
             {
-                self.need("<")?;
+                let close = if scalar {
+                    self.need("->")?;
+                    self.need("(")?;
+                    ")"
+                } else {
+                    self.arguments()?
+                };
                 let mut args = vec![];
                 for i in 0..key.len() - name.len() {
                     if i > 0 {
@@ -307,7 +328,7 @@ impl Parser<'_> {
                     }
                     args.push(self.contract()?);
                 }
-                self.need(">")?;
+                self.need(close)?;
                 Apply(key, args)
             } else if crate::prelude::NOMINALS.contains(name.as_str()) {
                 Named(name)
@@ -317,11 +338,11 @@ impl Parser<'_> {
                 name.as_str(),
                 "ArrayRef" | "Array" | "HashRef" | "Hash" | "ScalarRef" | "Tuple" | "TupleRef"
             ) {
-                self.need("<")?;
+                let close = self.arguments()?;
                 let mut args = vec![];
                 loop {
                     args.push(input(self.contract()?)?);
-                    if self.eat(">") {
+                    if self.eat(close) {
                         break;
                     }
                     self.need(",")?;
@@ -344,14 +365,13 @@ impl Parser<'_> {
                 if matches!(def.body, EffectSet(_) | Static(_)) {
                     return Err(format!("{name} is an effect"));
                 }
-                if def.params.is_empty()
+                if def.group_ends.is_empty()
                     || (matches!(name.as_str(), "__PACKAGE__" | "__CLASS__")
-                        && !self.s.trim_start().starts_with('<'))
+                        && !self.s.trim_start().starts_with(['<', '(']))
                 {
                     self.obligations.extend(def.requires.clone());
                     def.body.clone()
                 } else {
-                    self.need("<")?;
                     // A local alias may close over a surrounding signature.
                     // Only its own formal parameters consume arguments.
                     let mut bindings: Bindings = self
@@ -359,26 +379,32 @@ impl Parser<'_> {
                         .iter()
                         .map(|v| (v.clone(), Ty::rigid(v)))
                         .collect();
-                    for (i, v) in def.params.iter().enumerate() {
-                        if i > 0 {
-                            self.need(",")?
+                    for group in def.groups() {
+                        let close = self.arguments()?;
+                        if group.is_empty() && close != ")" {
+                            return Err("expected ()".into());
                         }
-                        let arg = if v.starts_with('^') {
-                            self.constructor(v.bytes().take_while(|b| *b == b'^').count())?
-                        } else if v.starts_with('!') {
-                            EffectSet(self.effect_union()?)
-                        } else if v.starts_with("..") {
-                            let row = self.name()?;
-                            if !self.vars.contains(&format!("..{row}")) {
-                                return Err(format!("unbound row {row}"));
+                        for (i, v) in group.iter().enumerate() {
+                            if i > 0 {
+                                self.need(",")?
                             }
-                            Open(Fields::new(), row)
-                        } else {
-                            input(self.contract()?)?
-                        };
-                        bindings.insert(v.clone(), arg);
+                            let arg = if v.starts_with('^') {
+                                self.constructor(v.bytes().take_while(|b| *b == b'^').count())?
+                            } else if v.starts_with('!') {
+                                EffectSet(self.effect_union()?)
+                            } else if v.starts_with("..") {
+                                let row = self.name()?;
+                                if !self.vars.contains(&format!("..{row}")) {
+                                    return Err(format!("unbound row {row}"));
+                                }
+                                Open(Fields::new(), row)
+                            } else {
+                                input(self.contract()?)?
+                            };
+                            bindings.insert(v.clone(), arg);
+                        }
+                        self.need(close)?;
                     }
-                    self.need(">")?;
                     self.obligations
                         .extend(def.requires.iter().map(|g| g.subst(&bindings)));
                     let t = def.instantiate(&bindings)?;
@@ -425,52 +451,6 @@ impl Parser<'_> {
         } else {
             Ok(base)
         }
-    }
-    fn constructor(&mut self, arity: usize) -> Parse<Ty> {
-        let name = self.qualified()?;
-        let f = if name == "def" {
-            self.need("<")?;
-            let (s, rest) = self.s.split_once('>').ok_or("expected >")?;
-            let params = parameters(&[s.into()])?;
-            self.s = rest;
-            self.need("{")?;
-            let old = self.vars.len();
-            self.vars.extend(params.clone());
-            let body = self.contract()?;
-            self.vars.truncate(old);
-            self.need("}")?;
-            Definition {
-                params,
-                body,
-                requires: vec![],
-            }
-        } else if matches!(name.as_str(), "ArrayRef" | "HashRef" | "ScalarRef") {
-            let t = Var("A".into());
-            Definition {
-                requires: vec![],
-                params: vec!["A".into()],
-                body: match name.as_str() {
-                    "ArrayRef" => t.array(),
-                    "HashRef" => Hash(Box::new(t)),
-                    _ => ScalarRef(Box::new(t)),
-                },
-            }
-        } else {
-            self.names
-                .get(&name)
-                .ok_or_else(|| format!("unknown constructor {name}"))?
-                .clone()
-        };
-        if f.params.len() != arity
-            || !f.requires.is_empty()
-            || f.params.iter().any(|p| p.starts_with(['!', '.', '^', '?']))
-            || matches!(f.body, Static(_) | EffectSet(_))
-        {
-            return Err(format!(
-                "expected an unconstrained constructor of arity {arity}"
-            ));
-        }
-        Ok(Constructor(Box::new(f)))
     }
     fn callback(&mut self) -> Parse<Ty> {
         let vars = if self.eat("<") {

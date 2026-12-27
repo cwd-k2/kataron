@@ -29,7 +29,11 @@ pub(super) fn collect(
     names: &mut Names,
     out: &mut Report,
 ) -> Result<(), String> {
-    let (lhs, rhs) = text.split_once('=').ok_or("expected =")?;
+    let (lhs, rhs) = if let Some(at) = h.body {
+        text.split_at(at)
+    } else {
+        text.split_once('=').ok_or("expected =")?
+    };
     let rhs = rhs.trim();
     if let Some(target) = lhs.strip_prefix("impl") {
         if rhs.starts_with("axiom()") {
@@ -57,11 +61,7 @@ pub(super) fn collect(
             } else {
                 names.insert(
                     key,
-                    Definition {
-                        params: vars,
-                        requires,
-                        body: Static(Box::new(Term::Value(expected))),
-                    },
+                    Definition::new(vars, Static(Box::new(Term::Value(expected))), requires),
                 );
             }
         } else if let Some((name, arg)) = target.strip_suffix(')').and_then(|s| s.split_once('(')) {
@@ -109,38 +109,42 @@ pub(super) fn collect(
     for premise in &h.premises {
         requires.extend(goals(premise, names, &scope)?);
     }
-    let body = if let Some((param, rest)) = rest.strip_prefix('(').and_then(|s| s.split_once(')')) {
-        if rest.trim() != ": Prop" {
-            return Err("expected : Prop".into());
-        }
+    let mut groups = None;
+    let kind = rest.strip_prefix(':').map_or("Type", str::trim);
+    let body = if let Some((param, result)) = rest.strip_prefix('(').and_then(|s| s.split_once(')'))
+        && result.trim() == ": Prop"
+        && h.body.is_none()
+    {
         predicate(param, rhs, names)?
+    } else if kind == "Type" || arity(kind).is_some() {
+        let (rhs, suffix) = if h.body.is_some() {
+            (rhs, None)
+        } else {
+            rhs.rsplit_once(" where ")
+                .map_or((rhs, None), |(a, b)| (a, Some(b)))
+        };
+        let fun = type_definition(params, rest, rhs, names, outer, h.body.is_some())?;
+        groups = Some(fun.group_ends);
+        params = fun.params;
+        if let Some(p) = suffix {
+            scope.truncate(outer.len());
+            scope.extend_from_slice(&params);
+            requires.extend(goals(p, names, &scope)?);
+        }
+        requires.extend(fun.requires);
+        fun.body
     } else {
-        let kind = rest
-            .strip_prefix(':')
-            .ok_or("expected a classification after :")?
-            .trim();
         match kind {
-            k if arity(k).is_some() || k == "Effect -> Effect" => {
+            "Effect -> Effect" => {
                 let (params_text, tail) = rhs
                     .strip_prefix("def<")
                     .and_then(|s| s.split_once('>'))
                     .ok_or("expected anonymous def")?;
                 params = parameters(&[params_text.into()])?;
-                scope.truncate(outer.len());
-                scope.extend_from_slice(&params);
-                if params.len() != arity(kind).unwrap_or(1)
-                    || params
-                        .iter()
-                        .any(|p| p.starts_with('!') != kind.starts_with("Effect"))
-                {
+                if params.len() != 1 || !params[0].starts_with('!') {
                     return Err("kind mismatch".into());
                 }
-                let body = braces(tail)?;
-                if kind.starts_with("Effect") {
-                    Static(Box::new(Term::EffectFunction(body.into())))
-                } else {
-                    value(body, names, &scope)?
-                }
+                Static(Box::new(Term::EffectFunction(braces(tail)?.into())))
             }
             "Kind" => {
                 let (k, p) = rhs.split_once('{').ok_or("missing kind refinement")?;
@@ -158,17 +162,6 @@ pub(super) fn collect(
                     .and_then(|r| r.split_once(')'))
                     .ok_or("expected parameter")?;
                 predicate(param, braces(tail)?, names)?
-            }
-            "Type" => {
-                let (rhs, suffix) = rhs
-                    .rsplit_once(" where ")
-                    .map_or((rhs, None), |(a, b)| (a, Some(b)));
-                if let Some(p) = suffix {
-                    requires.extend(goals(p, names, &scope)?)
-                }
-                let (ty, pending) = constrained(rhs, names, &scope)?;
-                requires.extend(pending);
-                ty
             }
             "Effect" => EffectSet(if rhs == "axiom()" {
                 Effects::label(name)
@@ -207,14 +200,11 @@ pub(super) fn collect(
             }
         }
     };
-    let previous = names.insert(
-        name.into(),
-        Definition {
-            params,
-            body: body.clone(),
-            requires,
-        },
-    );
+    let mut def = Definition::new(params, body.clone(), requires);
+    if let Some(ends) = groups {
+        def.group_ends = ends;
+    }
+    let previous = names.insert(name.into(), def);
     if let Some(frame) = local {
         out.scopes.insert(site.start, span.end..frame.end);
         frame.record(span, name, &body, previous);

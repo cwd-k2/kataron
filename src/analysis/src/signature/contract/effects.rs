@@ -55,9 +55,9 @@ impl Parser<'_> {
                 return Err("effect nesting limit".into());
             }
             self.depth += 1;
-            self.need("<")?;
+            let close = self.arguments()?;
             let bound = self.effect_union()?;
-            self.need(">")?;
+            self.need(close)?;
             let mut local = self.names.clone();
             local.remove(&key);
             local.insert(params[0][1..].into(), EffectSet(bound).into());
@@ -79,7 +79,7 @@ impl Parser<'_> {
         }) = self.names.get(&key)
         {
             if !params.is_empty() {
-                self.need("<")?;
+                let close = self.arguments()?;
                 let mut bindings = Bindings::new();
                 for (i, name) in params.iter().enumerate() {
                     if !name.starts_with('!') {
@@ -90,7 +90,7 @@ impl Parser<'_> {
                     }
                     bindings.insert(name.clone(), EffectSet(self.effect_union()?));
                 }
-                self.need(">")?;
+                self.need(close)?;
                 return row
                     .subst(&bindings)
                     .ok_or_else(|| "unbound effect variable".into());
