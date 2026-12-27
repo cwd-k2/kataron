@@ -1,5 +1,7 @@
 # Forwarding, event delivery and edit costs
 
+This review records the text journal at e472bf9. See the [storage review](ownership.md) for the replacement and new measurements.
+
 ## Starting point
 
 ```mermaid

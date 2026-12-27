@@ -6,7 +6,7 @@ The [construction review](../reviews/construction.md) covers normal hook exits, 
 
 The [gradual adoption review](../reviews/gradual.md) covers a seven-method Sqitch module, its untyped caller, optional and repeated arguments, and comparing moved findings. The selected module passes with a guard in the caller. Whole-application strict checking remains open.
 
-The [Plack review](../reviews/plack.md) and [streaming follow-up](../reviews/streaming.md) cover 21 strict library routines and an 18-file client with two PSGI entries and an HTTP worker. Seven new caller obligations and a separate file-size mismatch remain in the distribution.
+The [Plack review](../reviews/plack.md) and [streaming follow-up](../reviews/streaming.md) cover the first 21 strict library routines and the original text journal. The [storage and dependency review](../reviews/ownership.md) covers the 21-file client with SQLite, two PSGI entries and a delivery worker. In a temporary Plack copy a guarded size query and two named handlers remove the file-size mismatch and resolve two of seven new constructor and utility obligations. The upstream distribution remains unchanged.
 
 ## External libraries
 
