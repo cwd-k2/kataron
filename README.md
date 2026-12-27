@@ -2,7 +2,7 @@
 
 Kataron checks Perl programs, infers types across local modules and provides a language server. Add annotations to the boundaries that matter. The checker and editor never load the application.
 
-**Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [目的別ガイドと ADT](docs/guide-ja.md) · [Plain Perl example](example/first/)
+**Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [目的別ガイドと ADT](docs/guide-ja.md) · [手元のデータで試す](example/tools/) · [Plain Perl example](example/first/)
 
 ## What works today
 
@@ -105,7 +105,7 @@ For [gradual adoption](docs/reference/tools.md#strict-checks-in-a-mixed-project)
 - [External type declarations](docs/reference/extensions.md) can live beside Perl files or on Perl's search path. The [optional collection](ext/) is available with `-Iext/lib`.
 - The [inventory example](docs/reference/extensions.md#object-systems) follows a Moo constructor through validation, conversion and generated readers in plain Perl.
 - [Depot](example/depot/) handles purchasing, stock reservations, shipping and refunds with strict checking across the entire application.
-- [Examples](example/) include daily scripts, [checkout and order handling](example/checkout/) and [library declarations](example/ext/lib/Math/Trig.pt).
+- [Command-line examples](example/tools/) measure Git changes, summarize Plack logs and reconcile payments. [More examples](example/) cover language features and complete applications.
 - [Current support](docs/current/status.md) and the [roadmap](docs/roadmap/overview.md) describe scope and limitations.
 
 ## Development

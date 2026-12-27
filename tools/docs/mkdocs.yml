@@ -41,6 +41,7 @@ nav:
       - Compilation phases: development/phases.md
       - Verification: development/verification.md
   - Reviews:
+      - Command-line examples and real input: reviews/field-tools.md
       - Preview and analysis boundaries: reviews/preview.md
       - Package contracts and system diagrams: reviews/packages.md
       - Local verification and analysis boundaries: reviews/local.md

@@ -1,0 +1,3 @@
+package AccessLog;
+def Entry: Type = +{ status: Str, bytes: Int | Undef };
+sub parse[Pure]($line: Str): Entry | Undef;

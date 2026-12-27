@@ -1,5 +1,24 @@
 # Examples
 
+## Try your own data
+
+From the repository root with Perl 5.36+, run either command without installing Kataron.
+
+```sh
+git diff --numstat HEAD~1 HEAD | perl example/tools/review.pl
+perl -Iexample/tools/access/lib example/tools/access/summary.pl < example/tools/access/sample.log
+```
+
+| Task | What the checker can catch | Entry point |
+| --- | --- | --- |
+| Measure a Git diff and enforce a line budget | Adding a path to a line count | [Plain Perl](tools/review.pl) |
+| Count responses by status, keeping unknown sizes separate | A [contract](tools/access/lib/AccessLog.pt) that incorrectly promises a byte count | [Access log summary](tools/access/summary.pl) |
+| Match split payments to invoices and list discrepancies | Reading a third column after checking for only two | [Typed reconciliation](tools/reconcile/check.pl) |
+
+[入力形式・出力例・壊して試す手順](tools/) · [What we verified](../docs/reviews/field-tools.md)
+
+## Learn one feature at a time
+
 Start with [first](first/) and the [walkthrough](../docs/try-ja.md) to try an external contract without changing Perl source.
 
 Run these commands from the repository root after [installing Kataron](../README.md#install-and-run).
@@ -9,11 +28,7 @@ kataron check --strict --rules example/extension/kataron.rules.json example
 perl example/generics.pl
 ```
 
-The [daily scripts](daily/) cover TSV input, command-line options, JSON and collections. [Checkout](checkout/) demonstrates a multi-file application with inventory, shipping, validation and HTTP requests.
-
-[Parcel desk](parcel/) includes an in-memory Plack app, a persistent PSGI service and an HTTP delivery worker. All annotations live in adjacent declarations.
-
-[Depot](depot/) is a complete warehouse application with purchasing, reservations, delivery events, payments, returns and a transactional journal.
+The [daily scripts](daily/) isolate TSV input, command-line options, JSON and collections. The table below lists the small language examples.
 
 | Program | Demonstrates | Output |
 | --- | --- | --- |
@@ -41,3 +56,9 @@ kataron run --strict --root example/extension example/extension/server.pl
 The [proof examples](../docs/reference/constraints.md#worked-proofs) include a four-bit adder built from NAND gates and a river-crossing puzzle. Both ship as self-contained rule manifests.
 
 The optional [object adapter](extension/objects.pl) also needs Moo and Mouse.
+
+## Run a complete workflow
+
+- [Checkout](checkout/) combines inventory, shipping, validation and HTTP requests.
+- [Parcel desk](parcel/) includes an in-memory Plack app, a persistent PSGI service and an HTTP delivery worker. All annotations live in adjacent declarations.
+- [Depot](depot/) handles purchasing, reservations, delivery events, payments, returns and a transactional journal.

@@ -69,6 +69,8 @@ The [generated writer review](../audit/objects.md#generated-writers-and-mapped-e
 
 ## Daily scripts
 
+The [command-line tools review](../reviews/field-tools.md) compares ordinary Perl, an external log parser contract and an annotated invoice reconciliation script. It includes producer checks, invalid input and edits that must fail static checking.
+
 Run `kataron check --strict --no-project-rules --types tests/fixtures/daily example/daily`. Nine ordinary Perl programs, [their annotated counterparts](https://github.com/cwd-k2/kataron/tree/main/example/daily) and the typed cost calculation must produce zero errors, zero hints and no declaration containing `Unchecked`. The test suite also checks inferred types and deliberately incorrect programs. A clean exit alone cannot establish useful coverage.
 
 | Input | Evidence checked |

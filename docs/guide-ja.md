@@ -5,8 +5,8 @@
 | 防ぎたい失敗 | 使う機能 | 動く例 |
 | --- | --- | --- |
 | 既存 API の呼び出し間違い | 隣に置く `.pt`、関数単位の strict | [最初の一関数](try-ja.md) |
-| ゼロと欠損の混同 | `T \| Undef`、`defined`、`//` | [ports.pl](https://github.com/cwd-k2/kataron/blob/main/example/ports.pl) |
-| 項目の欠落や綴り間違い | レコード、必須・省略可能なフィールド | [types.pl](https://github.com/cwd-k2/kataron/blob/main/example/types.pl) |
+| ゼロと欠損の混同 | `T \| Undef`、`defined`、`//` | [ログの応答サイズ](https://github.com/cwd-k2/kataron/tree/main/example/tools/access) |
+| 項目の欠落や綴り間違い | レコード、必須・省略可能なフィールド | [請求と入金の照合](https://github.com/cwd-k2/kataron/tree/main/example/tools/reconcile) |
 | 同じ表現の ID の取り違え | パッケージごとの名目的な型 | [result.pl](https://github.com/cwd-k2/kataron/blob/main/example/result.pl) |
 | 成功・失敗の組み合わせ漏れ | 代数的データ型（ADT）、和型、`match` | [補充の判断](https://github.com/cwd-k2/kataron/blob/main/example/depot/lib/Depot/Stock/Allocation.pm) |
 | 操作の途中で要素型を失う | 型引数とコールバック | [generics.pl](https://github.com/cwd-k2/kataron/blob/main/example/generics.pl) |
@@ -15,6 +15,8 @@
 | 外部から壊れた値が入る | 検証・絞り込み・実行時契約 | [制約と証明](reference/constraints.md) |
 
 ## 試し方
+
+[手元のデータで試す](https://github.com/cwd-k2/kataron/tree/main/example/tools) には Git の差分、Plack のアクセスログ、請求と入金の TSV を使う手順があります。実際にコードを壊して、どの診断が出るか確認できます。
 
 静的検査には CLI だけを使えます。以下のコードはそれぞれ独立した例です。既存コードへの導入は [日本語の導入手順](try-ja.md) から始められます。型注釈付きの例を通常の Perl で動かす場合は、Perl 5.40 以降で同じインタープリター向けに拡張をビルドします。
 
