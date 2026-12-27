@@ -84,3 +84,17 @@ impl<I: Copy> Application<I> {
             .run(self.inputs.iter().copied().map(observe).collect())
     }
 }
+
+/// Both projections see the same snapshot. No writes are authorized here.
+#[derive(Clone, Debug)]
+pub(crate) struct Change {
+    pub(super) store: Application<usize>,
+    pub(super) result: Application<usize>,
+}
+
+impl Change {
+    pub(crate) fn apply(&self, values: &[Value]) -> Result<(Ty, Ty), String> {
+        let run = |op: &Application<usize>| op.run(|i| values[i].clone())?.ty();
+        Ok((run(&self.store)?, run(&self.result)?))
+    }
+}

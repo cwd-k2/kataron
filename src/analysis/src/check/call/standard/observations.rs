@@ -1,6 +1,7 @@
 //! Read existing facts only. Unknown numeric inputs leave the declared
 //! result intact. Failure of an effect guard must retain the effect.
 use super::*;
+use crate::extension::literal;
 use crate::{
     stdlib::{SiteFunction, SiteInput},
     types::reduction::Value,
@@ -65,5 +66,24 @@ impl Check<'_> {
         })?
         .map_err(|reason| self.out.emit(site.span(), "Unchecked", reason))
         .ok()
+    }
+}
+
+impl Check<'_> {
+    pub(super) fn minimum_bytes(&self, input: Expr<'_>) -> usize {
+        if let Some(&n) = self.body.tests.byte_bounds.get(&input.id()) {
+            return n;
+        }
+        if input.kind() == "scalar"
+            && let Some(slot) = self.env.get(&self.program.binding(input))
+        {
+            if let Some(relations::Shape::Text(s)) = slot.shape.as_deref()
+                && s.is_ascii()
+            {
+                return s.len();
+            }
+            return slot.minimum_length();
+        }
+        literal(input).filter(|s| s.is_ascii()).map_or(0, str::len)
     }
 }

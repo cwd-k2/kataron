@@ -89,7 +89,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `check/call/provider.rs` | Apply project rules before and after argument typing, merge emitted effects and publish the selected function signature |
 | `check/call/resolve.rs` | Resolve methods, functions and callbacks and retain the selected declaration's call requirements |
 | `check/call/special.rs` | Handle calls with their own evaluation contexts, including validation and pattern matching |
-| `check/call/template.rs` | Project output slots from layout fields and byte evidence with a bounded expansion |
+| `stdlib/layout/project.rs` | Project output slots from layout fields and byte evidence with a bounded expansion |
 | `check/constants.rs` | Resolve package constants in declaration order. Check closed expressions through ordinary operator inference |
 | `check/effects.rs` | Body traces, effect propagation and call instantiation evidence |
 | `check/expected.rs` | Contextual checking of fresh literals and invariant checks for existing references |

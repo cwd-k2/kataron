@@ -87,9 +87,8 @@ sub directory($path: Str): DirHandle {
 ```perl
 def replace_array_range: Rule = rule(['builtin', 'splice'],
     ['array', '1'], ['number', '2', 'offset', '0'], ['number', '3', 'count', 'end'], ['rest', '4', 'added'],
-    ['compute', 'removed', 'Kataron::Operations::range', 'source', 'offset', 'count'],
-    ['compute', 'updated', 'Kataron::Operations::replace', 'source', 'offset', 'count', 'added'],
-    ['store', 'updated'], ['yield', 'removed'], ['context', 'Kataron::Operations::final_item']);
+    ['store', 'Kataron::Operations::replace', 'source', 'offset', 'count', 'added'],
+    ['yield', 'Kataron::Operations::range', 'source', 'offset', 'count'], ['context', 'Kataron::Operations::final_item']);
 ```
 
 書き込み先を先に確保し、位置、長さ、置換列を一度ずつ評価します。途中で終了した場合は、それまでの効果だけを残します。評価後の配列を `source` に取り、同じ列から [Kataron の型演算](type-operators.md) で取り出す列と更新後の列を別々に計算します。`store` で参照先を更新し、`yield` でリスト結果、`context` でスカラー結果を選びます。末尾がなければ `Undef` です。
@@ -99,21 +98,23 @@ def replace_array_range: Rule = rule(['builtin', 'splice'],
 ### バイナリの書式
 
 ```perl
+def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::complete', 'Kataron::Operations::fixed']);
+def block: Rule = rule(['format', 'one', 'Kataron::Perl::Layout::single_count', 'Kataron::Perl::Layout::empty_ok', 'Kataron::Operations::counted']);
 def binary_grammar: Rule = rule(['layout', 'binary', '*', '()']);
-def octets: Rule = rule(['field', 'binary', 'cC', 'Int', 'each', '1', 'Kataron::Operations::fixed']);
-def shorts: Rule = rule(['field', 'binary', 'sS', 'Int', 'each', '2', 'Kataron::Operations::fixed', '<>']);
-def shorts_ordered: Rule = rule(['field', 'binary', 'nv', 'Int', 'each', '2', 'Kataron::Operations::fixed']);
-def longs: Rule = rule(['field', 'binary', 'lL', 'Int', 'each', '4', 'Kataron::Operations::fixed', '<>']);
-def longs_ordered: Rule = rule(['field', 'binary', 'NV', 'Int', 'each', '4', 'Kataron::Operations::fixed']);
-def quads: Rule = rule(['field', 'binary', 'qQ', 'Int', 'each', '8', 'Kataron::Operations::fixed', '<>']);
-def strings: Rule = rule(['field', 'binary', 'aAZ', 'Str', 'one', '1', 'Kataron::Operations::counted']);
-def nibbles: Rule = rule(['field', 'binary', 'hH', 'Str', 'one', '2', 'Kataron::Operations::counted']);
-def bits: Rule = rule(['field', 'binary', 'bB', 'Str', 'one', '8', 'Kataron::Operations::counted']);
+def octets: Rule = rule(['field', 'binary', 'cC', 'Int', 'each', '1']);
+def shorts: Rule = rule(['field', 'binary', 'sS', 'Int', 'each', '2', '<>']);
+def shorts_ordered: Rule = rule(['field', 'binary', 'nv', 'Int', 'each', '2']);
+def longs: Rule = rule(['field', 'binary', 'lL', 'Int', 'each', '4', '<>']);
+def longs_ordered: Rule = rule(['field', 'binary', 'NV', 'Int', 'each', '4']);
+def quads: Rule = rule(['field', 'binary', 'qQ', 'Int', 'each', '8', '<>']);
+def strings: Rule = rule(['field', 'binary', 'aAZ', 'Str', 'one', '1']);
+def nibbles: Rule = rule(['field', 'binary', 'hH', 'Str', 'one', '2']);
+def bits: Rule = rule(['field', 'binary', 'bB', 'Str', 'one', '8']);
 def binary_fields: Rule = rule(['builtin', 'unpack'],
-    ['bytes', '2'], ['scan', 'binary', '1'], ['context', 'measured'], ['singleton']);
+    ['scan', 'binary', '1', '2'], ['context', 'measured'], ['singleton']);
 ```
 
-`bytes` はリテラルや長さの検査から得た入力長を渡します。`scan` は表にある文字、修飾子、繰り返し記号を使います。`each` は項ごとに、`one` は指定された単位数全体に対して一度出力します。`fixed` は幅を加え、`counted` は単位数を密度で割って切り上げたバイト数を加えます。`context measured` は入力長から決まる先頭の候補を使います。`unpack('B8C','XY')` はリストで `Tuple<Str, Int>`、スカラーで `Str` です。同じ単一値を保証できる場合は `singleton` が文脈の区別を外します。
+`scan` は書式とデータの位置を取り、リテラルや長さの検査から得た情報を使います。`format` で出力数、出力に必要な最小バイト数、次の位置を計算する関数を指定します。`each` は項ごとに、`one` は指定された単位数全体に対して一度出力します。`fixed` は幅を加え、`counted` は単位数を密度で割って切り上げたバイト数を加えます。`context measured` は入力長から決まる先頭の候補を使います。`unpack('B8C','XY')` はリストで `Tuple<Str, Int>`、スカラーで `Str` です。同じ単一値を保証できる場合は `singleton` が文脈の区別を外します。
 
 この2種類の数え方に収まる書式は表への追記で拡張できます。入力が短いと数値が欠けて後続の文字列が前に詰まることがあります。動的な書式、未対応の組み合わせ、256項を超える固定展開には `Unchecked` を報告します。
 

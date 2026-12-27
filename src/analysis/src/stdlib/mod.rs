@@ -3,7 +3,7 @@
 pub(crate) mod api;
 pub(crate) mod layout;
 mod projection;
-pub(crate) use projection::Observation;
+pub(crate) use projection::{Change, Observation};
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -48,18 +48,18 @@ pub(crate) enum Evaluation {
     Location,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Emission {
-    Each,
-    One,
+#[derive(Clone, Debug)]
+pub(crate) struct Format {
+    count: Arc<Function>,
+    threshold: Arc<Function>,
+    advance: Arc<Function>,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Field {
     pub ty: Ty,
-    pub emission: Emission,
     pub width: usize,
-    pub advance: Arc<Function>,
+    pub format: Format,
     pub modifiers: &'static str,
 }
 #[derive(Clone, Debug, Default)]
@@ -100,11 +100,8 @@ pub(crate) enum Step {
     OnPair,
     Number(usize, isize),
     Rest(usize),
-    Compute(Arc<Function>, Vec<usize>),
-    Store(usize),
-    Yield(usize),
-    Bytes(usize),
-    Scan(Alphabet, usize),
+    Publish(Change),
+    Scan(Arc<Alphabet>, usize, usize),
     Context(Projection),
     Singleton,
     TextPath,

@@ -1,0 +1,8 @@
+package Kataron::Perl::Layout;
+our @EXPORT_OK = qw(repeat_count single_count complete empty_ok);
+
+# An unknown repeat count represents the rest of the input.
+def repeat_count($count: Int): Int = $count;
+def single_count($count: Int): Int = 1;
+def complete($end: Int): Int = $end;
+def empty_ok($end: Int): Int = 0;

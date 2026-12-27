@@ -2,7 +2,7 @@
 //! The sequence state enforces ordered reads and one publication.
 use super::inputs::{argument, input};
 use super::*;
-use crate::{prelude::OPERATORS, types::reduction::Kind};
+use crate::types::reduction::Kind;
 use Evaluation as E;
 use Step::*;
 use std::collections::BTreeSet;
@@ -14,17 +14,15 @@ fn transform(name: &str) -> Result<Arc<Function>, String> {
 enum Shape {
     Value,
     Sequence,
-    Measured,
     Array,
     Values,
-    Stored,
     Context,
 }
 
 pub(super) fn compile(
     spec: &mut Builtin,
     program: &[Words],
-    tables: &BTreeMap<&str, Alphabet>,
+    tables: &BTreeMap<&str, Arc<Alphabet>>,
 ) -> Result<(), String> {
     let p = &mut spec.plan;
     let pos = |s: &str| {
@@ -47,10 +45,11 @@ pub(super) fn compile(
         _ => Shape::Value,
     };
     let mut next = 1;
-    let mut registers = BTreeMap::new();
+    let mut store = None;
+    let mut operands = BTreeMap::new();
     let bind = |vars: &mut BTreeMap<&'static str, (usize, Kind)>, name: &'static str, kind| {
         if !source::identifier(name) || vars.insert(name, (vars.len(), kind)).is_some() {
-            return Err(format!("invalid register {name}"));
+            return Err(format!("invalid operand {name}"));
         }
         Ok(())
     };
@@ -97,7 +96,7 @@ pub(super) fn compile(
         {
             continue;
         }
-        if !matches!(*op, "bind" | "number" | "compute") && !seen.insert(op) {
+        if !matches!(*op, "bind" | "number") && !seen.insert(op) {
             return Err(format!("duplicate operation {op}"));
         }
         let step = match words.as_slice() {
@@ -223,7 +222,7 @@ pub(super) fn compile(
                 } else {
                     default.parse().map_err(|_| "invalid index default")?
                 };
-                bind(&mut registers, var, Kind::Int)?;
+                bind(&mut operands, var, Kind::Int)?;
                 next += 1;
                 Number(next - 1, default)
             }
@@ -233,55 +232,35 @@ pub(super) fn compile(
                     && next + 1 == spec.sig.args.len()
                     && spec.max.is_none() =>
             {
-                bind(&mut registers, "source", Kind::Seq)?;
-                bind(&mut registers, var, Kind::Seq)?;
+                bind(&mut operands, "source", Kind::Seq)?;
+                bind(&mut operands, var, Kind::Seq)?;
                 shape = Shape::Values;
                 Rest(next)
             }
-            ["compute", var, name, args @ ..] if shape == Shape::Values => {
-                let f = OPERATORS
-                    .get(*name)
-                    .ok_or_else(|| format!("unknown operator {name}"))?;
-                if args.len() != f.inputs.len() {
-                    return Err(format!("wrong arity for {name}"));
+            [action @ ("store" | "yield"), op, args @ ..] if shape == Shape::Values => {
+                let f = projection::Application::bind(op, args, Kind::Seq, |name| {
+                    let &(i, kind) = operands
+                        .get(name)
+                        .ok_or_else(|| format!("unknown operand {name}"))?;
+                    Ok((kind, i))
+                })?;
+                if *action == "store" {
+                    store = Some(f);
+                    continue;
                 }
-                let mut indices = vec![];
-                for (arg, kind) in args.iter().zip(&f.inputs) {
-                    let &(index, actual) = registers
-                        .get(*arg)
-                        .ok_or_else(|| format!("unbound {arg}"))?;
-                    if *kind != actual {
-                        return Err(format!("{name} requires {kind:?} for {arg}"));
-                    }
-                    indices.push(index);
-                }
-                bind(&mut registers, var, f.output)?;
-                Compute(f.clone(), indices)
-            }
-            ["store", var] if shape == Shape::Values => {
-                let &(i, Kind::Seq) = registers.get(*var).ok_or("unbound storage value")? else {
-                    return Err("expected sequence for storage".into());
-                };
-                shape = Shape::Stored;
-                Store(i)
-            }
-            ["yield", var] if shape == Shape::Stored => {
-                let &(i, Kind::Seq) = registers.get(*var).ok_or("unbound result")? else {
-                    return Err("expected result sequence".into());
-                };
                 shape = Shape::Sequence;
-                Yield(i)
+                Publish(Change {
+                    store: store.take().ok_or("missing store")?,
+                    result: f,
+                })
             }
-            ["bytes", i] if shape == Shape::Value => {
-                shape = Shape::Measured;
-                Bytes(pos(i)?)
-            }
-            ["scan", table, i] if shape == Shape::Measured && pos(i)? < spec.min => {
+            ["scan", table, i, input] if shape == Shape::Value && pos(i)? < spec.min => {
                 shape = Shape::Sequence;
                 measured = true;
                 Scan(
                     tables.get(table).ok_or("unknown alphabet")?.clone(),
                     pos(i)?,
+                    pos(input)?,
                 )
             }
             ["transform", op] if shape == Shape::Sequence => {
@@ -294,11 +273,7 @@ pub(super) fn compile(
                     "measured" if measured => Projection::Measured,
                     "declared" => Projection::Declared,
                     name => {
-                        let f = OPERATORS.get(name).ok_or("unknown scalar projection")?;
-                        if f.inputs != [Kind::Seq] || f.output != Kind::Type {
-                            return Err("expected Seq -> Type".into());
-                        }
-                        Projection::Computed(f.clone())
+                        Projection::Computed(projection::operator(name, &[Kind::Seq], Kind::Type)?)
                     }
                 })
             }

@@ -52,7 +52,6 @@ impl Check<'_> {
         mut frame: Frame,
     ) -> Option<Ty> {
         let name = spec.name;
-        let mut measured = (None, 0);
         let mut head = None;
         let mut hit = false;
         let mut values = vec![];
@@ -117,10 +116,9 @@ impl Check<'_> {
                     values.push(Value::Seq(seq));
                     values.push(Value::Seq(added));
                 }
-                Step::Compute(ref op, ref slots) => {
-                    let input = slots.iter().map(|&i| values[i].clone()).collect();
-                    match op.run(input) {
-                        Ok(value) => values.push(value),
+                Step::Publish(ref change) => {
+                    let (updated, list) = match change.apply(&values) {
+                        Ok(pair) => pair,
                         Err(reason) => {
                             if let Some(dest) = frame.destination.take() {
                                 self.commit_array(dest, Unknown);
@@ -130,11 +128,9 @@ impl Check<'_> {
                             self.out.emit(site.span(), "Unchecked", reason);
                             return Some(Unknown);
                         }
-                    }
-                }
-                Step::Store(i) => {
+                    };
                     if let Some(dest) = frame.destination.take() {
-                        self.commit_array(dest, values[i].clone().ty().expect("checked store"));
+                        self.commit_array(dest, updated);
                     } else {
                         self.escaped(aggregate_base(args[0]), false);
                         self.out.emit(
@@ -143,9 +139,6 @@ impl Check<'_> {
                             format!("cannot track {name} destination"),
                         );
                     }
-                }
-                Step::Yield(i) => {
-                    let list = values[i].clone().ty().expect("checked result");
                     if list.uncertain() {
                         self.out.emit(
                             site.span(),
@@ -155,18 +148,16 @@ impl Check<'_> {
                     }
                     frame.list = Some(list);
                 }
-                Step::Bytes(i) => {
-                    if let Some(&input) = args.get(i) {
-                        measured = (
-                            literal(input).filter(|s| s.is_ascii()).map(str::len),
-                            self.minimum_bytes(input),
-                        );
-                    }
-                }
-                Step::Scan(ref alphabet, i) => {
-                    let Some((first, list)) = literal(args[i])
-                        .and_then(|fmt| template::fields(alphabet, fmt, measured.0, measured.1))
-                    else {
+                Step::Scan(ref alphabet, i, data) => {
+                    let input = args.get(data).copied();
+                    let exact = input
+                        .and_then(literal)
+                        .filter(|s| s.is_ascii())
+                        .map(str::len);
+                    let minimum = input.map_or(0, |x| self.minimum_bytes(x));
+                    let Some((first, list)) = literal(args[i]).and_then(|fmt| {
+                        crate::stdlib::layout::fields(alphabet, fmt, exact, minimum)
+                    }) else {
                         self.unknown_effect();
                         self.out.emit(
                             site.span(),

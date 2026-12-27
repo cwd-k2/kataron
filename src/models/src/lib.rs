@@ -22,6 +22,7 @@ pub const API_BINDINGS: &str = include_str!("../../../ext/stdlib/Kataron/Provide
 pub const STATIC_LIBRARY: &[&str] = &[
     include_str!("../../../ext/stdlib/Kataron/Perl/Scalar.pt"),
     include_str!("../../../ext/stdlib/Kataron/Perl/Sequence.pt"),
+    include_str!("../../../ext/stdlib/Kataron/Perl/Layout.pt"),
     include_str!("../../../ext/stdlib/Kataron/Meta/Type.pt"),
     include_str!("../../../ext/stdlib/Kataron/Meta/Row.pt"),
     include_str!("../../../ext/stdlib/Kataron/Meta/Seq.pt"),

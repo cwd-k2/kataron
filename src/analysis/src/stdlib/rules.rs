@@ -17,11 +17,26 @@ pub(super) fn standard(lib: &mut Library) -> Result<(), String> {
 }
 
 fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
+    use crate::types::reduction::Kind::Int;
+    let mut formats = BTreeMap::new();
+    for Clause { head, body } in clauses {
+        if let (["format", id, count, threshold, advance], []) = (head.as_slice(), body.as_slice())
+        {
+            let format = Format {
+                count: projection::operator(count, &[Int], Int)?,
+                threshold: projection::operator(threshold, &[Int], Int)?,
+                advance: projection::operator(advance, &[Int; 3], Int)?,
+            };
+            if formats.insert(*id, format).is_some() {
+                return Err(format!("duplicate format {id}"));
+            }
+        }
+    }
     let mut tables = BTreeMap::<&str, Alphabet>::new();
     let mut rules = BTreeMap::new();
     for Clause { head, body } in clauses {
         match (head.as_slice(), body.as_slice()) {
-            (["nominal", _, ..], []) => {}
+            (["nominal", _, ..] | ["format", _, _, _, _], []) => {}
             (["declare", row, ty, targets @ ..], []) if !targets.is_empty() => {
                 let sig = Sig {
                     implicit_args: false,
@@ -53,26 +68,19 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
                     return Err(format!("invalid or duplicate grammar {table}"));
                 }
             }
-            (["field", table, codes, ty, mode, width, next, flags @ ..], []) => {
+            (["field", table, codes, ty, mode, width, flags @ ..], []) => {
                 let width = positive(width)?;
-                let emission = match *mode {
-                    "each" => Emission::Each,
-                    "one" => Emission::One,
-                    _ => return Err(format!("invalid emission {mode}")),
-                };
+                let format = formats
+                    .get(mode)
+                    .ok_or_else(|| format!("unknown format {mode}"))?;
+                if codes.is_empty() {
+                    return Err("missing field code".into());
+                }
                 let modifiers = match flags {
                     [] => "",
                     [marks] if marks.chars().all(|c| c.is_ascii_punctuation()) => *marks,
                     _ => return Err("invalid field modifier".into()),
                 };
-                let advance = crate::prelude::OPERATORS
-                    .get(*next)
-                    .ok_or("unknown layout operator")?;
-                if advance.inputs != [crate::types::reduction::Kind::Int; 3]
-                    || advance.output != crate::types::reduction::Kind::Int
-                {
-                    return Err("layout requires three indices and an index result".into());
-                }
                 let alphabet = tables.entry(*table).or_default();
                 let ty = signature::value(ty, &Names::new())?;
                 for code in codes.chars() {
@@ -83,9 +91,8 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
                                 code,
                                 Field {
                                     ty: ty.clone(),
-                                    emission,
+                                    format: format.clone(),
                                     width,
-                                    advance: advance.clone(),
                                     modifiers,
                                 },
                             )
@@ -121,6 +128,10 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
             return Err("empty or ambiguous layout".into());
         }
     }
+    let tables = tables
+        .into_iter()
+        .map(|(name, t)| (name, Arc::new(t)))
+        .collect();
     for (name, program) in rules {
         let spec = lib
             .get_mut(name)

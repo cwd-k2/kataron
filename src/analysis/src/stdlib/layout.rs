@@ -1,6 +1,8 @@
 //! Parse a literal format against its declared alphabet. This layer has
 //! no access to expression types, byte evidence, or inference state.
 use super::{Alphabet, Field};
+mod project;
+pub(crate) use project::fields;
 
 pub(crate) enum Count {
     Fixed(usize),
@@ -32,7 +34,7 @@ impl Field {
             .into_iter()
             .map(|n| Int(isize::try_from(n).ok()))
             .collect();
-        let Int(Some(n)) = self.advance.run(input).ok()? else {
+        let Int(Some(n)) = self.format.advance.run(input).ok()? else {
             return None;
         };
         usize::try_from(n).ok().filter(|&end| end >= position)

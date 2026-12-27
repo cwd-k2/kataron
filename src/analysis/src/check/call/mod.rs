@@ -21,7 +21,6 @@ mod removal;
 mod resolve;
 mod special;
 mod standard;
-mod template;
 mod union;
 use super::*;
 use crate::{
