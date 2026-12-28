@@ -312,7 +312,7 @@ impl Rules {
         for row in db.rows("emits") {
             let label = row[0].text()?;
             let declaration = vec!["effect".into(), label.into()];
-            if !matches!(label, "IO" | "Exn") && !self.base.contains(&declaration) {
+            if !crate::stdlib::policy::ambient(label) && !self.base.contains(&declaration) {
                 return Err(format!("undeclared emitted effect {label}"));
             }
             let proof = db.proof(&vec!["emits".into(), label.into()])?;

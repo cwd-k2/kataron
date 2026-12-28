@@ -8,11 +8,9 @@ pub(super) fn input<'a>(words: &[&'a str], spec: &Builtin) -> Result<Option<E<'a
     let array = |s: &str| s.strip_prefix('@').is_some_and(source::identifier);
     Ok(Some(match words {
         ["text_list"] => E::TextList,
-        ["probe", "defined" | "present"] => E::Probe {
-            defined: words[1] == "defined",
+        ["operand", mode @ ("slot" | "scalar")] if spec.max == Some(1) => E::Operand {
+            slot: *mode == "slot",
         },
-        ["reference_kind"] => E::ReferenceKind,
-        ["measure_text"] => E::MeasureText,
         ["edit_text"] => E::EditText,
         ["label"] => E::Label,
         ["list"] => E::List,

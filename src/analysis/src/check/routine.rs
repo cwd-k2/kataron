@@ -335,7 +335,7 @@ impl Check<'_> {
                 || !self.body.flow.writes.is_disjoint(&self.field_sites))
         {
             f.mutates.insert(0);
-            self.observe(name, "field write", &Effects::label("State"));
+            self.observe(name, "field write", &Event::Write.effects());
         }
         for (&i, ty) in &self.body.params.constraints {
             if let Some(arg) = f.sig.args.get_mut(i) {

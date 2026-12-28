@@ -31,7 +31,7 @@ pub(crate) enum Iteration {
 }
 
 pub(crate) fn iteration(n: crate::syntax::Expr<'_>) -> Option<&'static Iteration> {
-    let operators = ENVIRONMENT.iterations.get(n.kind())?;
+    let operators = ENVIRONMENT.as_ref().ok()?.iterations.get(n.kind())?;
     let text = n.text();
     let op = text
         .strip_prefix("CORE::")
@@ -41,14 +41,18 @@ pub(crate) fn iteration(n: crate::syntax::Expr<'_>) -> Option<&'static Iteration
     operators.get(op)
 }
 
-static ENVIRONMENT: LazyLock<Environment> =
-    LazyLock::new(|| link(kataron_models::ENVIRONMENT).expect("invalid host environment"));
+static ENVIRONMENT: LazyLock<Result<Environment, String>> =
+    LazyLock::new(|| link(kataron_models::ENVIRONMENT));
+
+pub(super) fn error() -> Option<&'static str> {
+    ENVIRONMENT.as_ref().err().map(String::as_str)
+}
 
 pub(crate) fn name(key: &str) -> Option<&'static Ambient> {
-    ENVIRONMENT.names.get(key)
+    ENVIRONMENT.as_ref().ok()?.names.get(key)
 }
 pub(crate) fn form(kind: &str) -> Option<&'static Form> {
-    ENVIRONMENT.forms.get(kind).map(Arc::as_ref)
+    ENVIRONMENT.as_ref().ok()?.forms.get(kind).map(Arc::as_ref)
 }
 
 fn link(source: &'static str) -> Result<Environment, String> {

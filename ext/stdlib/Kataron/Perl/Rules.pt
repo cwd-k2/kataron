@@ -6,21 +6,22 @@ def public_names: Rule = rule(['nominal', 'IO::Handle', 'DirHandle', 'Validation
 # applies without a suffix. Following pairs override it by suffix.
 def option_destinations: Rule = rule(['library', 'Getopt::Long::GetOptions'],
     ['write_pairs', '=:', '_-|!?+', 'Int', 'i', 'Int', 'o', 'Int', 's', 'Str', 'f', 'Num']);
-def defined_value: Rule = rule(['builtin', 'defined'], ['probe', 'defined']);
-def present_slot: Rule = rule(['builtin', 'exists'], ['probe', 'present']);
-def reference_kind: Rule = rule(['builtin', 'ref'], ['reference_kind']);
+def defined_value: Rule = rule(['builtin', 'defined'], ['operand', 'slot'], ['fact', 'defined']);
+def present_slot: Rule = rule(['builtin', 'exists'], ['operand', 'slot'], ['fact', 'present']);
+def reference_kind: Rule = rule(['builtin', 'ref'], ['operand', 'scalar'], ['fact', 'reference_kind']);
 def caller_frame: Rule = rule(['builtin', 'caller'], ['list_result', 'Kataron::Perl::Sequence::caller_fields', 'list', 'arity', 'local_frame']);
 def object_creation: Rule = rule(['builtin', 'bless'], ['inputs', 'scalar'],
     ['reference', '1'], ['class', '2', 'current'], ['tag', '1'], ['instance', '1'], ['declared_when', 'Kataron::Perl::Scalar::shared_input', 'fresh:1']);
 def process_exit: Rule = rule(['builtin', 'exit'], ['terminate']);
 def core_dump: Rule = rule(['builtin', 'dump'], ['label'], ['core_only'], ['terminate']);
 def shared_value: Rule = rule(['builtin', 'lock'], ['location', 'Kataron::Perl::Sequence::array_reference'], ['weak']);
-def text_length: Rule = rule(['builtin', 'length'], ['measure_text'], ['result', 'Kataron::Perl::Scalar::length_result', 'first_or_topic', 'result']);
+def text_length: Rule = rule(['builtin', 'length'], ['operand', 'scalar'], ['fact', 'text_length'], ['result', 'Kataron::Perl::Scalar::length_result', 'first_or_topic', 'result']);
 def force_scalar_context: Rule = rule(['builtin', 'scalar'], ['single_value']);
 def context_test: Rule = rule(['builtin', 'wantarray'], ['test_context']);
 def decimal_format: Rule = rule(['builtin', 'sprintf'], ['numeric_literal', '1', '%d', '%u', '%f', '%i']);
 def separator: Rule = rule(['builtin', 'split'], ['text_at', '2'], ['partition', '1', '2'],
-    ['decimal_separator', '.'], ['exponent_separator', 'e', 'E', '[eE]', '[Ee]']);
+    ['numeric_parts', '.', '[.]'], ['normalized_prefix', '2', 'e', 'E', '[eE]', '[Ee]'],
+    ['captured_literal']);
 def substring: Rule = rule(['builtin', 'substr'],
     ['minimum', 'Kataron::Perl::Scalar::slice_minimum', 'arity', 'minimum:1', 'integer:2', 'integer:3'],
     ['result', 'Kataron::Perl::Scalar::slice_result', 'integer:2', 'result'],
@@ -91,3 +92,24 @@ def cached_tests: Rule = rule(['builtin', '-r', '-w', '-x', '-o', '-R', '-W', '-
     ['sentinel', '_'], ['text_path'], ['cache', 'file', 'Str'], ['on_hit', 'result', 'Kataron::Meta::Type::defined_type', 'result']);
 def uncached_tests: Rule = rule(['builtin', '-T', '-B', '-l'], ['sentinel', '_'], ['text_path']);
 def terminal: Rule = rule(['builtin', '-t'], ['sentinel', '_']);
+
+# The first word after binary selects the operand constraints.
+def addition: Rule = rule(['binary', 'coercion', '+'], ['apply', 'Kataron::Perl::Scalar::arithmetic_result', 'defined_int:1', 'defined_int:2']);
+def arithmetic: Rule = rule(['binary', 'numeric', '-', '*', '%'], ['apply', 'Kataron::Perl::Scalar::arithmetic_result', 'defined_int:1', 'defined_int:2']);
+def fractional: Rule = rule(['binary', 'numeric', '/', '**'], ['fixed', 'Num']);
+def order_number: Rule = rule(['binary', 'order', '<=>'], ['apply', 'Kataron::Perl::Scalar::ordering_result', 'integral:1', 'integral:2']);
+def compare_number: Rule = rule(['binary', 'order', '>=', '<=', '<', '>'], ['fixed', 'Bool']);
+def identity: Rule = rule(['binary', 'identity', '==', '!='], ['fixed', 'Bool']);
+def compare_text: Rule = rule(['binary', 'text_equality', 'eq', 'ne'], ['fixed', 'Bool']);
+def order_text: Rule = rule(['binary', 'any', 'cmp'], ['fixed', 'Int']);
+def text_result: Rule = rule(['binary', 'any', '.', 'x'], ['fixed', 'Str']);
+def predicates: Rule = rule(['binary', 'any', 'lt', 'gt', 'le', 'ge', '=~', '!~', 'xor'], ['fixed', 'Bool']);
+def bitwise_result: Rule = rule(['binary', 'integers_only', '<<', '>>', '&', '|', '^'], ['fixed', 'Int']);
+def if_missing: Rule = rule(['binary', 'any', '//'], ['apply', 'Kataron::Perl::Scalar::fallback_result', 'type:1', 'type:2', 'undef:1', 'stable:1']);
+def if_false: Rule = rule(['binary', 'any', '||', 'or'], ['apply', 'Kataron::Perl::Scalar::alternative_result', 'type:1', 'type:2']);
+def if_true: Rule = rule(['binary', 'any', '&&', 'and'], ['apply', 'Kataron::Meta::Type::join_types', 'type:1', 'type:2']);
+
+def shared_write: Rule = rule(['event', 'write', 'State']);
+def load_module: Rule = rule(['event', 'require', 'IO', 'Exn']);
+def raise_error: Rule = rule(['event', 'raise', 'Exn']);
+def implicit_labels: Rule = rule(['ambient_effects', 'IO', 'Exn']);

@@ -782,18 +782,39 @@ fn edited_builtin_plans_are_linked_for_diagnostics_only() {
     w.insert("user.pl", "my $n: Int = length('ab');".into());
     let mut state = w.snapshot();
     assert!(state.reports()[path].issues().is_empty());
-    let broken = original.replace("'measure_text'", "'measure_audit'");
-    w.insert(path, broken.clone());
-    state.update(&w, path);
-    assert_eq!(state.reports(), &w.analyze());
-    let issue = &state.reports()[path].issues()[0];
-    assert_eq!(issue.code, "InvalidRule");
-    assert_eq!(&broken[issue.span.clone()], "measure_audit");
-    assert!(issue.message.contains("length"));
+    for (broken, token) in [
+        (
+            original.replace("'text_length'", "'measure_audit'"),
+            "measure_audit",
+        ),
+        (
+            original.replace(
+                "['operand', 'scalar'], ['fact', 'text_length']",
+                "['unknown_action']",
+            ),
+            "unknown_action",
+        ),
+        (
+            original.replace("'first_or_topic', 'result'", "'integer:2', 'result'"),
+            "result",
+        ),
+    ] {
+        w.insert(path, broken.clone());
+        state.update(&w, path);
+        assert_eq!(state.reports(), &w.analyze());
+        let issue = &state.reports()[path].issues()[0];
+        assert_eq!(issue.code, "InvalidRule");
+        assert_eq!(&broken[issue.span.clone()], token);
+        assert!(issue.message.contains("length"));
+    }
     w.insert(
         path,
-        "package Kataron::Perl::Rules; def fake: Rule = rule(['builtin','length'], ['core_only']);"
-            .into(),
+        original
+            .replace("['fact', 'text_length']", "['core_only']")
+            .replace(
+                ", ['result', 'Kataron::Perl::Scalar::length_result', 'first_or_topic', 'result']",
+                "",
+            ),
     );
     state.update(&w, path);
     assert_eq!(state.reports(), &w.analyze());

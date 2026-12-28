@@ -28,7 +28,7 @@ impl Check<'_> {
             }
         }
         if !writes.is_empty() {
-            self.observe(site, "captured write", &Effects::label("State"));
+            self.observe(site, "captured write", &Event::Write.effects());
         }
         writes
     }

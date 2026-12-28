@@ -14,10 +14,13 @@ pub(super) fn lower(source: &'static str, lib: &mut Library<'static>) -> Result<
         lib,
         &mut "",
     )
+    .map(drop)
 }
 
-pub(super) fn standard(lib: &mut Library<'static>) -> Result<(), String> {
-    link(CLAUSES.as_ref().map_err(Clone::clone)?, lib, &mut "")
+pub(super) fn standard(lib: &mut Library<'static>) -> Result<Policy<'static>, String> {
+    let policy = link(CLAUSES.as_ref().map_err(Clone::clone)?, lib, &mut "")?;
+    policy.complete()?;
+    Ok(policy)
 }
 
 /// Compile an edited policy against the bundled capabilities in isolation.
@@ -27,7 +30,7 @@ pub(crate) fn validate_source(source: &str) -> Result<(), (crate::Span, String)>
     let mut validate = || {
         let clauses = crate::syntax::literal_rules::collect(source)?;
         let mut library = declarations()?;
-        link(&clauses, &mut library, &mut at)
+        link(&clauses, &mut library, &mut at)?.complete()
     };
     validate().map_err(|error| {
         // The reader borrows each token directly from the input document.
@@ -40,7 +43,12 @@ pub(crate) fn validate_source(source: &str) -> Result<(), (crate::Span, String)>
     })
 }
 
-fn link<'a>(clauses: &[Clause<'a>], lib: &mut Library<'a>, at: &mut &'a str) -> Result<(), String> {
+fn link<'a>(
+    clauses: &[Clause<'a>],
+    lib: &mut Library<'a>,
+    at: &mut &'a str,
+) -> Result<Policy<'a>, String> {
+    let mut policy = Policy::default();
     use crate::types::reduction::Kind::{Int, Product};
     let mut names = std::collections::BTreeSet::new();
     let mut formats = BTreeMap::new();
@@ -61,6 +69,7 @@ fn link<'a>(clauses: &[Clause<'a>], lib: &mut Library<'a>, at: &mut &'a str) -> 
     for Clause { name, head, body } in clauses {
         *at = name;
         match (head.as_slice(), body.as_slice()) {
+            (["binary" | "event" | "ambient_effects", ..], _) => policy.add(head, body)?,
             (["nominal", types @ ..], []) if !types.is_empty() => {
                 for &ty in types {
                     *at = ty;
@@ -172,7 +181,7 @@ fn link<'a>(clauses: &[Clause<'a>], lib: &mut Library<'a>, at: &mut &'a str) -> 
             .ok_or_else(|| format!("unknown builtin {name}"))?;
         plan::compile(spec, program, &tables, at).map_err(|e| format!("{name}: {e}"))?;
     }
-    Ok(())
+    Ok(policy)
 }
 
 fn effect(name: &str) -> Result<Effects, String> {

@@ -29,7 +29,7 @@ impl Check<'_> {
         }
         // List assignment returns the assigned slots in list context.
         values.resize(vars.len(), Undef);
-        self.observe(site, "local", &Effects::label("State"));
+        self.observe(site, "local", &Event::Write.effects());
         for (i, var) in vars.iter().enumerate() {
             let key = self.program.binding(*var);
             let value = values[i].clone();

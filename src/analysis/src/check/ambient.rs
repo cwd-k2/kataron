@@ -81,8 +81,8 @@ impl Check<'_> {
         // right operand may have modified process state.
         let instruction = self.program.instruction(test);
         if matches!(
-            self.standard_input(test),
-            Some(crate::stdlib::Evaluation::Probe { defined: true })
+            self.standard_fact(test),
+            Some(crate::stdlib::Fact::Probe { defined: true })
         ) && let [only] = instruction.inputs.as_slice()
         {
             test = crate::ir::ungroup(*only);

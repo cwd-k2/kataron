@@ -6,11 +6,20 @@ use crate::{stdlib::Removal, types::reduction::Value};
 
 impl Removal<'_> {
     // Both projections must succeed before publishing either result.
-    fn split(self, items: Vec<Ty>) -> Option<(Ty, Vec<Ty>)> {
-        let xs = Value::Seq(Tuple(items));
-        let [Value::Type(item), Value::Seq(Tuple(rest))] =
-            self.project.run(vec![xs]).ok()?.product().ok()?
+    fn project_sequence(self, source: Ty) -> Option<(Ty, Ty)> {
+        let [Value::Type(item), Value::Seq(rest)] = self
+            .project
+            .run(vec![Value::Seq(source)])
+            .ok()?
+            .product()
+            .ok()?
         else {
+            return None;
+        };
+        Some((item, rest))
+    }
+    fn split(self, items: Vec<Ty>) -> Option<(Ty, Vec<Ty>)> {
+        let (item, Tuple(rest)) = self.project_sequence(Tuple(items))? else {
             return None;
         };
         Some((item, rest))
@@ -30,9 +39,10 @@ fn vivifying_removal(ty: &Ty, removal: Removal) -> Option<(Ty, Ty)> {
     for arm in alternatives {
         match arm {
             Undef => (),
-            Array(item) => {
-                result = result.join(*item.clone());
-                storage = storage.join(arm.clone());
+            Array(_) => {
+                let (removed, remaining) = removal.project_sequence(arm.clone())?;
+                result = result.join(removed);
+                storage = storage.join(remaining);
             }
             TupleRef(items) => {
                 let (item, items) = removal.split(items.clone())?;
@@ -214,17 +224,11 @@ impl Check<'_> {
                 let mut result = Never;
                 let mut remaining = Never;
                 for t in alternatives {
-                    if let Array(item) = t {
-                        result = result.join(item.clone().nullable());
-                        remaining = remaining.join(Array(item));
-                        continue;
-                    }
-                    let Tuple(items) = t else { unreachable!() };
-                    let Some((item, items)) = removal.split(items) else {
+                    let Some((item, rest)) = removal.project_sequence(t) else {
                         return self.unresolved_removal(n, &key);
                     };
                     result = result.join(item);
-                    remaining = remaining.join(Tuple(items));
+                    remaining = remaining.join(rest);
                 }
                 if let Some(slot) = self.env.get_mut(&key) {
                     slot.current = remaining;
@@ -237,7 +241,15 @@ impl Check<'_> {
                 }
                 *t
             }
-            Array(t) => t.nullable(),
+            source @ Array(_) => {
+                let Some((item, rest)) = removal.project_sequence(source) else {
+                    return self.unresolved_removal(n, &key);
+                };
+                if let Some(slot) = self.env.get_mut(&key) {
+                    slot.current = rest
+                }
+                item
+            }
             Unknown if array.is_none_or(crate::ir::is_arguments) => Unknown,
             Unknown => {
                 self.out

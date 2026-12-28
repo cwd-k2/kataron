@@ -23,7 +23,7 @@ impl Check<'_> {
                     .iter()
                     .any(|id| self.body.params.input_position(id).is_some())
             }) {
-                self.observe(n, "argument element write", &Effects::label("State"));
+                self.observe(n, "argument element write", &Event::Write.effects());
             }
             if path.len() == 1 {
                 let key = node

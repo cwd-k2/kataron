@@ -13,8 +13,8 @@ impl Check<'_> {
     ) -> Option<Instance> {
         let test = self.program.instruction(cond);
         let arm = self.program.instruction(yes);
-        if self.standard_input(cond) == Some(crate::stdlib::Evaluation::ReferenceKind)
-            && self.standard_input(yes) == Some(crate::stdlib::Evaluation::ReferenceKind)
+        if self.standard_fact(cond) == Some(crate::stdlib::Fact::ReferenceKind)
+            && self.standard_fact(yes) == Some(crate::stdlib::Fact::ReferenceKind)
             && let [v] = test.inputs.as_slice()
             && v.text() == "$_[0]"
             && let [arg] = arm.inputs.as_slice()
@@ -115,8 +115,8 @@ impl Check<'_> {
         }
     }
     pub(in crate::check) fn referent(site: Expr<'_>) -> Option<Expr<'_>> {
-        if crate::stdlib::candidate(site.get("function"))?.plan.eval
-            != crate::stdlib::Evaluation::ReferenceKind
+        if crate::stdlib::candidate(site.get("function"))?.plan.fact
+            != Some(crate::stdlib::Fact::ReferenceKind)
         {
             return None;
         }
@@ -276,7 +276,7 @@ impl Check<'_> {
                     "TypeMismatch",
                     format!("{} is a read-only setter", call.name),
                 );
-                sig.effects = Some(Effects::label("Exn"));
+                sig.effects = Some(Event::Raise.effects());
             }
             Some(Constructor) => {
                 instance = Some(&Instance::Invocant);
@@ -297,7 +297,7 @@ impl Check<'_> {
                     .receiver(*receiver, storage)
                     .map_or_else(|| storage.clone(), Object);
                 mutates.insert(0);
-                sig.effects = Some(Effects::label("State"));
+                sig.effects = Some(Event::Write.effects());
             }
             Some(Read) => (),
             Some(_) => {
@@ -307,7 +307,7 @@ impl Check<'_> {
         // Even when a provider cannot bound all callback effects, a
         // generated setter or a lazy cache fill can still write the receiver.
         if matches!(f.generated, Some(Property | Read | Write)) && mutates.contains(&0) {
-            self.observe(call.site, call.name, &Effects::label("State"));
+            self.observe(call.site, call.name, &Event::Write.effects());
         }
         if dispatch.modifier.active() {
             sig.effects = None;

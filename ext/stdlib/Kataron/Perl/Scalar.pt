@@ -1,6 +1,6 @@
 package Kataron::Perl::Scalar;
 use Kataron::Meta::Type qw(defined_type);
-our @EXPORT_OK = qw(modulo nonempty_result strict_result reference_result length_result slice_result slice_minimum
+our @EXPORT_OK = qw(arithmetic_result ordering_result fallback_result alternative_result modulo nonempty_result strict_result reference_result length_result slice_result slice_minimum
     current_code reads_clock replaces_text shared_input shared_array);
 
 # Perl's integer remainder has the sign of the divisor in ordinary mode.
@@ -67,3 +67,19 @@ def shared_array($inside: Bool, $arity: Int, $args: Bool): Bool {
     my $private = intrinsic::and($inside, intrinsic::or($arity == 0, $args));
     intrinsic::not($private)
 }
+
+def arithmetic_result($a: Bool, $b: Bool): Type {
+    if (intrinsic::and($a, $b)) { Int } else { Num }
+}
+
+def ordering_result($a: Bool, $b: Bool): Type {
+    if (intrinsic::and($a, $b)) { Int } else { Int | Undef }
+}
+
+def fallback_result($a: Type, $b: Type, $missing: Bool, $stable: Bool): Type {
+    if ($missing) { $b } else {
+        if ($stable) { $a } else { intrinsic::join(defined_type($a), $b) }
+    }
+}
+
+def alternative_result($a: Type, $b: Type): Type = intrinsic::join(defined_type($a), $b);

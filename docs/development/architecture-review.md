@@ -2,7 +2,7 @@
 
 See the [review of responsibility and data flow](../reviews/architecture-ja.md) for a worked example.
 The [builtin migration audit](../reviews/builtin-boundaries-ja.md) compares three revisions and records counterexamples for storage updates, argument evaluation and name resolution.
-The [Rust semantics review](../reviews/rust-semantics-ja.md) records which decisions still live in Rust, with examples of divergent static and runtime results.
+The [Rust semantics review](../reviews/rust-semantics-ja.md) records the original counterexamples, subsequent corrections and remaining host responsibilities.
 
 Review the affected boundary with each change. At each milestone, step back and review how the whole system has evolved. During a long milestone, do this when a feature spanning several components lands. Review sooner if unrelated changes keep touching the same files or a workaround starts spreading.
 

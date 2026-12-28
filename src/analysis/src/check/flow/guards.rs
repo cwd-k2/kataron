@@ -313,8 +313,8 @@ impl Check<'_> {
             slot.current = slot.current.defined();
         }
         let ir = self.program.instruction(cond);
-        let (var, present) = match (self.standard_input(cond), ir.op) {
-            (Some(Evaluation::Probe { defined }), _)
+        let (var, present) = match (self.standard_fact(cond), ir.op) {
+            (Some(crate::stdlib::Fact::Probe { defined }), _)
                 if ir
                     .inputs
                     .first()
@@ -343,7 +343,7 @@ impl Check<'_> {
                 }
                 return;
             }
-            (Some(Evaluation::Probe { defined }), _)
+            (Some(crate::stdlib::Fact::Probe { defined }), _)
                 if truth
                     && ir
                         .inputs
@@ -353,7 +353,9 @@ impl Check<'_> {
                 self.assume_element(ir.inputs[0], defined);
                 return;
             }
-            (Some(Evaluation::Probe { defined: true }), _) => (ir.inputs.first().copied(), truth),
+            (Some(crate::stdlib::Fact::Probe { defined: true }), _) => {
+                (ir.inputs.first().copied(), truth)
+            }
             (_, Op::Read(_)) if truth => (Some(cond), true),
             (_, Op::Unary("!" | "not")) => {
                 if let Some(arg) = ir.inputs.first() {

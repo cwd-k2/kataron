@@ -78,6 +78,7 @@ fn all_declared_calls_resolve_with_and_without_core_qualification() {
     for (key, b) in LIB
         .as_ref()
         .unwrap()
+        .calls
         .iter()
         .filter(|(k, _)| !k.contains("::"))
     {
@@ -144,6 +145,7 @@ fn all_declared_calls_resolve_with_and_without_core_qualification() {
     for (name, b) in LIB
         .as_ref()
         .unwrap()
+        .calls
         .iter()
         .filter(|(name, _)| name.starts_with('-'))
     {
@@ -256,7 +258,7 @@ fn pure_sequence_operators_keep_return_and_write_separate() {
 #[test]
 fn omitted_and_unresolved_counts_have_distinct_evidence() {
     use Ty::*;
-    let Evaluation::Array(edit) = LIB.as_ref().unwrap()["splice"].plan.eval else {
+    let Evaluation::Array(edit) = LIB.as_ref().unwrap().calls["splice"].plan.eval else {
         panic!("expected array edit")
     };
     let run = |args| array_edit(edit, Tuple(vec![Int, Str]), args, Tuple(vec![])).unwrap();
@@ -279,4 +281,30 @@ fn success_projections_require_the_declared_observations_and_positions() {
     }
     rules::lower("package Sample; def ok: Rule = rule(['builtin', 'next'], ['container'], ['bind', 'K', 'key'], ['bind', 'V', 'value'], ['on_success', 'Kataron::Perl::Sequence::entry', 'value', 'key'], ['key_at', '2']);", &mut lib).unwrap();
     assert_eq!(lib["next"].plan.key_at, Some(1));
+}
+
+#[test]
+fn binary_and_event_policy_is_closed_and_typed() {
+    use Ty::*;
+    use policy::{Event, binary};
+    let source = kataron_models::STANDARD_RULES;
+    for bad in [
+        source.replace("'defined_int:2'", "'defined_int:3'"),
+        source.replace("'defined_int:2'", "'type:2'"),
+        source.replace("'identity', '=='", "'identity', '+'"),
+        source.replace("'raise', 'Exn'", "'write', 'Exn'"),
+        source.replace("'fact', 'text_length'", "'fact', 'defined'"),
+        source.replace("'require', 'IO', 'Exn'", "'require'"),
+    ] {
+        assert!(rules::validate_source(&bad).is_err());
+    }
+    assert_eq!(binary("//", Unknown, Str, &[]), Unknown);
+    assert_eq!(binary("//", Int.nullable(), Str, &[]), Int.join(Str));
+    assert_eq!(binary("<=>", Num, Int, &[]), Int.nullable());
+    assert_eq!(binary("&", Str, Int, &[]), Unknown);
+    assert_eq!(binary("+", Int.nullable(), Int, &[]), Int);
+    assert_eq!(
+        Event::Require.effects().labels,
+        ["IO".to_owned(), "Exn".to_owned()].into()
+    );
 }

@@ -39,6 +39,7 @@ use crate::{
     Location, Report, Symbol,
     index::{self, Index, NumericUse, qualify},
     ir::{Binding, Op, Program},
+    stdlib::policy::Event,
     syntax::Expr,
     types::{Bindings, Effects, Names, Ty, Ty::*, Verdict},
 };

@@ -19,43 +19,4 @@ pub(super) fn negate(t: Ty, given: &[Judgment]) -> Ty {
     }
 }
 
-pub(super) fn binary(op: &str, a: Ty, b: Ty, given: &[Judgment]) -> Ty {
-    match op {
-        "//" => {
-            if a == Undef {
-                b
-            } else if a == Unknown {
-                Unknown
-            } else if a.defined() == a {
-                a
-            } else {
-                a.defined().join(b)
-            }
-        }
-        "||" | "or" => a.defined().join(b),
-        "&&" | "and" => a.join(b),
-        "<<" | ">>" | "&" | "|" | "^" if a == Int && b == Int => Int,
-        "/" | "**" => Num,
-        "+" | "-" | "*" | "%" => {
-            // Undef still triggers the operand diagnostic. If execution
-            // continues, Perl converts it to integer zero.
-            if integral(&a.defined(), given) && integral(&b.defined(), given) {
-                Int
-            } else {
-                Num
-            }
-        }
-        "<=>" => {
-            if integral(&a, given) && integral(&b, given) {
-                Int
-            } else {
-                Int.nullable()
-            }
-        }
-        "cmp" => Int,
-        "." | "x" => Str,
-        "==" | "!=" | ">=" | "<=" | "<" | ">" | "eq" | "ne" | "lt" | "gt" | "le" | "ge" | "=~"
-        | "!~" | "xor" => Bool,
-        _ => Unknown,
-    }
-}
+pub(super) use crate::stdlib::policy::binary;

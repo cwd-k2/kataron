@@ -69,6 +69,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | --- | --- |
 | `prelude.rs` | Collect semantic clauses and provide nominal names before linking signatures |
 | `signature/contract/reduction.rs` | Compile typed static expressions and check both branches |
+| `application.rs` | Bind typed inputs to the shared static reducer and distinguish unavailable observations from errors |
+| `stdlib/policy.rs` | Link binary operator constraints, static result projections and event effects |
 | `rules/operators.rs` | Check static operator applications against call evidence |
 | `stdlib/layout.rs` | Parse counts, repeated groups and modifiers against the supplied alphabet |
 | `stdlib/` | Lower the bundled Perl declarations and literal facts and rules to an immutable table |
@@ -96,7 +98,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `check/constants.rs` | Resolve package constants in declaration order. Check closed expressions through ordinary operator inference |
 | `check/effects.rs` | Body traces, effect propagation and call instantiation evidence |
 | `check/expected.rs` | Contextual checking of fresh literals and invariant checks for existing references |
-| `check/expr/` and `check/rules.rs` | Expression traversal, stores, container access and operator results |
+| `check/expr/` and `check/rules.rs` | Expression traversal, stores, container access, operand evidence and unary negation |
 | `check/field.rs` | Suggest unambiguous literal field edits without changing the type judgment. The LSP translates the byte span into a UTF-16 edit |
 | `check/file.rs` | Traverse statements in source order, restore package scopes and publish indexed definitions |
 | `check/lists.rs` | Evaluate sequences and project values by Perl context |

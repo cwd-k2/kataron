@@ -102,8 +102,8 @@ impl Check<'_> {
         };
         let condition = ungroup(*test);
         let op = self.program.instruction(condition);
-        let (input, defined) = match (op.op.evaluation(), op.inputs.as_slice()) {
-            (Some(crate::stdlib::Evaluation::Probe { defined: true }), [value]) => {
+        let (input, defined) = match (op.op.fact(), op.inputs.as_slice()) {
+            (Some(crate::stdlib::Fact::Probe { defined: true }), [value]) => {
                 (ungroup(*value), true)
             }
             _ => (condition, false),

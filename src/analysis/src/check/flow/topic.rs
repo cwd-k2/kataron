@@ -115,7 +115,7 @@ impl Check<'_> {
         if *writes == Never || *elem == Never {
             return;
         }
-        self.observe(site, "aliased list write", &Effects::label("State"));
+        self.observe(site, "aliased list write", &Event::Write.effects());
         for &input in inputs {
             self.apply_topic_write(input, writes, elem);
         }

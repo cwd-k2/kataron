@@ -72,7 +72,8 @@ pub(super) fn compile<'a>(
                 ("result", None) => (Kind::Type, I::Result),
                 ("list", None) if fields.is_some() => (Kind::Seq, I::List),
                 ("first_or_topic", None)
-                    if matches!(eval, E::Arguments | E::MeasureText) && spec.max == Some(1) =>
+                    if matches!(eval, E::Operand { slot: false } | E::Arguments)
+                        && spec.max == Some(1) =>
                 {
                     (Kind::Type, I::FirstOrTopic)
                 }
@@ -114,6 +115,28 @@ pub(super) fn compile<'a>(
             }
             ["single_value"] if spec.max == Some(1) => {
                 p.single_value = true;
+                continue;
+            }
+            ["fact", fact] if spec.max == Some(1) => {
+                *at = fact;
+                p.fact = Some(match (*fact, eval) {
+                    ("defined" | "present", E::Operand { slot: true })
+                        if spec.sig.ret == Ty::Bool =>
+                    {
+                        Fact::Probe {
+                            defined: *fact == "defined",
+                        }
+                    }
+                    ("text_length", E::Operand { slot: false })
+                        if spec.sig.ret == Ty::Int.nullable() =>
+                    {
+                        Fact::TextLength
+                    }
+                    ("reference_kind", E::Operand { slot: false }) if spec.sig.ret == Ty::Str => {
+                        Fact::ReferenceKind
+                    }
+                    _ => return Err(format!("invalid fact {fact}")),
+                });
                 continue;
             }
             ["core_only"] => {
@@ -184,12 +207,25 @@ pub(super) fn compile<'a>(
                 });
                 continue;
             }
-            ["decimal_separator", point] => {
-                p.partition.as_mut().ok_or("missing partition")?.decimal = Some(point);
+            ["numeric_parts", patterns @ ..] if !patterns.is_empty() => {
+                p.partition
+                    .as_mut()
+                    .ok_or("missing partition")?
+                    .numeric_parts = patterns.to_vec();
                 continue;
             }
-            ["exponent_separator", values @ ..] if !values.is_empty() => {
-                p.partition.as_mut().ok_or("missing partition")?.exponents = values.to_vec();
+            ["normalized_prefix", count, patterns @ ..] if !patterns.is_empty() => {
+                p.partition
+                    .as_mut()
+                    .ok_or("missing partition")?
+                    .normalized_prefix = Some((positive(count)?, patterns.to_vec()));
+                continue;
+            }
+            ["captured_literal"] => {
+                p.partition
+                    .as_mut()
+                    .ok_or("missing partition")?
+                    .captured_literal = true;
                 continue;
             }
             ["text_at", i] => {

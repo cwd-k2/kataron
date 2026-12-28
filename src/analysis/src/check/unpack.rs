@@ -85,12 +85,15 @@ impl Check<'_> {
         let groups = r.and_then(captures::groups).unwrap_or_default();
         let copied = r.map_or_else(Vec::new, Expr::list);
         let mut numeric = self.numeric_slots(&copied);
-        let decimal_parts = r
+        let normalized = r
             .and_then(|n| self.partition(n))
-            .is_some_and(|(parts, sep, input)| {
-                parts.exponents.contains(&sep.get("content"))
-                    && crate::extension::literal(input).is_none()
-            });
+            .and_then(|(parts, sep, input)| {
+                let (count, patterns) = parts.normalized_prefix.as_ref()?;
+                (patterns.contains(&sep.get("content"))
+                    && crate::extension::literal(input).is_none())
+                .then_some(*count)
+            })
+            .unwrap_or(0);
         for (i, site) in vars.into_iter().enumerate() {
             let var = site.field("variable").unwrap_or(site);
             if matches!(var.kind(), "array" | "hash") {
@@ -173,7 +176,7 @@ impl Check<'_> {
             }
             // Only paired components produced by a scientific-notation
             // split can use the subsequent sign/decimal normalization.
-            if decimal_parts && i < 2 && var.kind() == "scalar" && self.bound(var).is_none() {
+            if i < normalized && var.kind() == "scalar" && self.bound(var).is_none() {
                 self.env
                     .get_mut(&self.program.binding(var))
                     .unwrap()

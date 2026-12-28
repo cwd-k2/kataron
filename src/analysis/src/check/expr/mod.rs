@@ -345,13 +345,12 @@ impl Check<'_> {
                 }) =>
             {
                 // Loading runs arbitrary module code, even for literal paths.
-                self.observe(n, "require", &Effects::label("IO"));
-                self.observe(n, "require", &Effects::label("Exn"));
+                self.observe(n, "require", &Event::Require.effects());
                 self.unknown_effect();
                 Bool
             }
             "require_version_expression" => {
-                self.observe(n, "Perl version", &Effects::label("Exn"));
+                self.observe(n, "Perl version", &Event::Raise.effects());
                 Bool
             }
             "refgen_expression"

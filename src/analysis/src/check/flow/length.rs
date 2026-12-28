@@ -81,7 +81,7 @@ impl Check<'_> {
             "arraylen" | "arraylen_deref_expression" => {
                 self.last_index_binding(node).map(Measure::Last)
             }
-            _ if self.standard_input(node) == Some(crate::stdlib::Evaluation::MeasureText) => {
+            _ if self.standard_fact(node) == Some(crate::stdlib::Fact::TextLength) => {
                 let value = node.first().filter(|x| x.kind() == "scalar")?;
                 Some(Measure::Text(self.program.binding(value)))
             }

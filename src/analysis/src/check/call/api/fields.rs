@@ -35,10 +35,9 @@ impl Check<'_> {
             self.guard_predicate(cond);
             return;
         }
-        let field = match self.standard_input(cond) {
+        let field = match self.standard_fact(cond) {
             Some(
-                crate::stdlib::Evaluation::ReferenceKind
-                | crate::stdlib::Evaluation::Probe { defined: true },
+                crate::stdlib::Fact::ReferenceKind | crate::stdlib::Fact::Probe { defined: true },
             ) => self.program.instruction(cond).inputs.first().copied(),
             _ => Some(cond),
         };

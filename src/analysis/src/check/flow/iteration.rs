@@ -5,10 +5,9 @@ use super::*;
 impl Check<'_> {
     // A captured, nonempty literal delimiter is itself in the split result.
     fn captured_separator(&self, list: Expr<'_>) -> bool {
-        let Some((_, pattern, input)) = self
-            .partition(list)
-            .filter(|_| list.field("arguments").is_some_and(|a| a.list().len() == 2))
-        else {
+        let Some((_, pattern, input)) = self.partition(list).filter(|(parts, _, _)| {
+            parts.captured_literal && list.field("arguments").is_some_and(|a| a.list().len() == 2)
+        }) else {
             return false;
         };
         matches!(self.env.get(&self.program.binding(input)).and_then(|s|s.shape.as_deref()),Some(relations::Shape::Contains(lit)) if pattern.text()==format!("/({lit})/"))

@@ -120,8 +120,8 @@ impl<'a> ParameterSetup<'a> {
             return None;
         };
         if !matches!(
-            check.op.evaluation(),
-            Some(crate::stdlib::Evaluation::Probe { defined: true })
+            check.op.fact(),
+            Some(crate::stdlib::Fact::Probe { defined: true })
         ) || var.kind() != "scalar"
         {
             return None;

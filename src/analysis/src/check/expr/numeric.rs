@@ -105,9 +105,12 @@ impl Check<'_> {
                 .is_some_and(|s| s.numeric);
         }
         if let Some((parts, delim, input)) = self.partition(n) {
+            let pattern = delim.get("content");
+            let escaped = pattern.strip_prefix('\\').filter(|s| s.len() == 1);
             return parts
-                .decimal
-                .is_some_and(|s| delim.get("content").contains(s))
+                .numeric_parts
+                .iter()
+                .any(|&s| escaped == Some(s) || (s.starts_with('[') && s == pattern))
                 && self.numeric_text(input);
         }
         if let Some((i, formats)) = self
@@ -123,7 +126,9 @@ impl Check<'_> {
         crate::extension::literal(n).is_some_and(numeric_literal)
     }
     pub(super) fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
-        if matches!(op, "eq" | "ne")
+        use crate::stdlib::policy::{Domain::*, domain};
+        let constraint = domain(op);
+        if constraint == TextEquality
             && let Some(left) = n.field("left").filter(|_| {
                 n.field("right")
                     .and_then(crate::extension::literal)
@@ -136,14 +141,12 @@ impl Check<'_> {
         {
             self.body.params.text_cases.insert(*pos);
         }
-        if matches!(
-            op,
-            "+" | "-" | "*" | "/" | "%" | "**" | "<=>" | "==" | "!=" | "<" | ">" | "<=" | ">="
-        ) {
+        if matches!(constraint, Numeric | Coercion | Identity | Order) {
+            let equality = constraint == Identity;
             if let (Some(left), Some(right)) = (n.field("left"), n.field("right")) {
                 // Numeric equality also compares reference identities. A
                 // pair of unknowns supplies no evidence for a Num parameter.
-                let equality = matches!(op, "==" | "!=");
+
                 if a == Unknown
                     && !self.numeric_text(left)
                     && (!equality || matches!(b, Int | Num | Bool))
@@ -151,19 +154,19 @@ impl Check<'_> {
                     self.constrain(left, &Num)
                 }
                 if b == Unknown
-                    && !(op == "+" && left.text() == "0")
+                    && !(constraint == Coercion && left.text() == "0")
                     && !self.numeric_text(right)
                     && (!equality || matches!(a, Int | Num | Bool))
                 {
                     self.constrain(right, &Num)
                 }
             }
-            let code_identity = matches!(op, "==" | "!=")
+            let code_identity = equality
                 && (["left", "right"]
                     .iter()
                     .any(|f| n.get(f).starts_with(r"\&"))
                     || matches!((a.defined(), b.defined()), (Fn(_), Fn(_))));
-            let identity = matches!(op, "==" | "!=")
+            let identity = equality
                 && ["left", "right"].iter().all(|field| {
                     n.field(field).is_some_and(|site| {
                         self.external(site.get("function"))
@@ -171,7 +174,7 @@ impl Check<'_> {
                             && site.field("arguments").is_some_and(|a| a.list().len() == 1)
                     })
                 });
-            let comparison = matches!(op, "==" | "!=" | "<=>" | "<" | ">" | "<=" | ">=");
+            let comparison = matches!(constraint, Identity | Order);
             for (t, field) in [(&a, "left"), (&b, "right")] {
                 // Blessed values admit address comparisons and may overload
                 // ordering. Neither operation makes them numeric operands.
@@ -179,7 +182,7 @@ impl Check<'_> {
                     || *t == Unknown
                     || *t == Bool
                     || matches!(t,Union(arms) if arms.iter().all(|arm| matches!(arm, Int | Num | Bool)))
-                    || matches!(op, "==" | "!=")
+                    || equality
                         && matches!(t,Union(ts) if ts.iter().all(|v|matches!(v,Fn(_)|Object(_)|Int|Num|Bool|Array(_)|TupleRef(_)|ScalarRef(_)|Record(_)|Open(..)|Hash(_))))
                     || matches!(
                         t,
@@ -190,7 +193,7 @@ impl Check<'_> {
                             | Record(_)
                             | Open(..)
                             | Hash(_)
-                    ) && matches!(op, "==" | "!=")
+                    ) && equality
                 {
                     continue;
                 }
@@ -211,7 +214,7 @@ impl Check<'_> {
                         || site.kind() == "hash_element_expression"
                             && self.ambient_map(site).is_some_and(|a| a.numeric_counter)
                             && self.body.tests.counters.contains(site.text())
-                        || op == "+"
+                        || constraint == Coercion
                             && n.get("left") == "0"
                             && field == "right"
                             && crate::extension::literal(site).is_none()

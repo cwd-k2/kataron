@@ -73,7 +73,7 @@ impl Check<'_> {
     }
 
     pub(super) fn write_last_index(&mut self, n: Expr<'_>) {
-        self.observe(n, "array resize", &Effects::label("State"));
+        self.observe(n, "array resize", &Event::Write.effects());
         self.body.flow.facts = Default::default();
         let Some(key) = self
             .last_index_binding(n)

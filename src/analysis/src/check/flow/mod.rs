@@ -442,8 +442,8 @@ impl Check<'_> {
         let prior_returns = self.body.result.count();
         let present = if !inverted
             && matches!(
-                self.standard_input(cond),
-                Some(crate::stdlib::Evaluation::Probe { defined: true })
+                self.standard_fact(cond),
+                Some(crate::stdlib::Fact::Probe { defined: true })
             ) {
             self.program
                 .instruction(cond)

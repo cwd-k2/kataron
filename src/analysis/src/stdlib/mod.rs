@@ -6,7 +6,9 @@ pub(crate) mod dispatch;
 pub(crate) mod environment;
 mod json;
 pub(crate) mod layout;
+pub(crate) mod policy;
 mod projection;
+use policy::Policy;
 pub(crate) mod providers;
 pub(crate) use projection::array_edit;
 mod rules;
@@ -22,6 +24,15 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
+// Facts describe what a successful call means for subsequent control flow.
+// They never cause another evaluation of the arguments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fact {
+    Probe { defined: bool },
+    ReferenceKind,
+    TextLength,
+}
+
 // Exactly one input convention per call. Subsequent steps consume values
 // and evidence, never Perl expressions with unevaluated side effects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,11 +40,9 @@ pub(crate) enum Evaluation<'a> {
     #[default]
     Arguments,
     TextList,
-    Probe {
-        defined: bool,
+    Operand {
+        slot: bool,
     },
-    ReferenceKind,
-    MeasureText,
     Inputs {
         list: bool,
     },
@@ -129,8 +138,9 @@ pub(crate) enum Step<'a> {
 pub(crate) struct Partition<'a> {
     pub pattern: usize,
     pub source: usize,
-    pub decimal: Option<&'a str>,
-    pub exponents: Vec<&'a str>,
+    pub numeric_parts: Vec<&'a str>,
+    pub normalized_prefix: Option<(usize, Vec<&'a str>)>,
+    pub captured_literal: bool,
 }
 
 #[derive(Clone)]
@@ -161,6 +171,7 @@ pub(crate) struct Inputs {
 #[derive(Clone, Default)]
 pub(crate) struct Plan<'a> {
     pub eval: Evaluation<'a>,
+    pub fact: Option<Fact>,
     pub inputs: Inputs,
     pub pairs: Option<Pairs<'a>>,
     pub steps: Vec<Step<'a>>,
@@ -205,14 +216,24 @@ fn declarations() -> Result<Library<'static>, String> {
     Ok(library)
 }
 
-static LIB: LazyLock<Result<Library<'static>, String>> = LazyLock::new(|| {
+struct Linked {
+    calls: Library<'static>,
+    policy: Policy<'static>,
+}
+static LIB: LazyLock<Result<Linked, String>> = LazyLock::new(|| {
     let mut library = declarations()?;
-    rules::standard(&mut library)?;
-    Ok(library)
+    let policy = rules::standard(&mut library)?;
+    Ok(Linked {
+        calls: library,
+        policy,
+    })
 });
 
 pub(crate) fn bundled_error() -> Option<&'static str> {
-    LIB.as_ref().err().map(String::as_str)
+    LIB.as_ref()
+        .err()
+        .map(String::as_str)
+        .or_else(environment::error)
 }
 
 pub(crate) use rules::validate_source;
@@ -221,14 +242,14 @@ pub(crate) fn lookup(name: &str) -> Option<&'static Builtin<'static>> {
     if name.contains("::") {
         return None;
     }
-    LIB.as_ref().ok()?.get(name)
+    LIB.as_ref().ok()?.calls.get(name)
 }
 
 pub(crate) fn module(key: &str) -> Option<&'static Builtin<'static>> {
     if !key.contains("::") {
         return None;
     }
-    LIB.as_ref().ok()?.get(key)
+    LIB.as_ref().ok()?.calls.get(key)
 }
 
 pub(crate) fn candidate(name: &str) -> Option<&'static Builtin<'static>> {
@@ -237,12 +258,18 @@ pub(crate) fn candidate(name: &str) -> Option<&'static Builtin<'static>> {
 
 impl crate::ir::Op<'_> {
     pub(crate) fn evaluation(self) -> Option<Evaluation<'static>> {
+        Some(self.candidate_plan()?.eval)
+    }
+    pub(crate) fn fact(self) -> Option<Fact> {
+        self.candidate_plan()?.fact
+    }
+    fn candidate_plan(self) -> Option<&'static Plan<'static>> {
         let name = match self {
             Self::Builtin(name) => name,
             Self::Call(name) => name.strip_prefix("CORE::")?,
             _ => return None,
         };
-        candidate(name).map(|b| b.plan.eval)
+        candidate(name).map(|b| &b.plan)
     }
 }
 

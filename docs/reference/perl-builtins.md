@@ -42,7 +42,7 @@ def output: Rule = rule(['builtin', 'print', 'say'], ['text_list']);
 | `Network.pt` | ソケット、送受信 |
 | `Process.pt` | プロセス、シグナル、待機 |
 | `System.pt` | OS 固有の操作、IPC、DBM |
-| `Rules.pt` | 引数の扱い、分岐による絞り込み、条件付きの結果・エフェクト、ファイルテスト |
+| `Rules.pt` | 二項演算、引数の扱い、分岐による絞り込み、条件付きの結果・エフェクト、ファイルテスト |
 
 通常の `.pt` と同じく `= undef` は引数を省略できることを表します。Perl が実行時に選ぶ既定値は演算ごとに異なります。`Any` は宣言上の上限です。解析時には規則と呼び出し側の情報により、さらに絞り込めます。
 
@@ -58,13 +58,31 @@ sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 
 | 対象 | 操作 | 結果 |
 | --- | --- | --- |
-| `length` | `measure_text`, `result length_result` | 定義済みなら `Int`、未定義なら `Undef`。判断できなければ両方を残します。 |
+| `length` | `operand scalar`, `fact text_length`, `result length_result` | 定義済みなら `Int`、未定義なら `Undef`。判断できなければ両方を残します。 |
 | `keys` | `container`, `bind K key`, `key_sequence` | 配列なら `Int`、ハッシュなら `Str` を `K` に代入します。スカラー文脈では個数を返します。 |
-| `exists`, `defined` | `probe present`, `probe defined` | キーの存在と値が定義済みであることを区別します。 |
+| `exists`, `defined` | `operand slot`, `fact present` または `fact defined` | キーの存在と値が定義済みであることを区別します。 |
 | `gmtime`, `localtime` | `effect_when IO none reads_clock` | 時刻を指定しない場合に `IO` を加えます。 |
 | `substr` | `minimum slice_minimum`, `result slice_result`, `effect_when State escape:1 replaces_text` | 部分列の最小長を引き継ぎ、4引数のときだけ書き込みを追跡します。 |
 | `shift`, `pop` | `remove front` または `remove back`, `declared_when shared_array` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
 | `bless` | `reference`, `class`, `tag`, `instance`, `declared_when shared_input` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
+
+引数をどう読むかは `operand` で指定します。`fact` は解決済みの呼び出しと評価済みの引数を結び付けます。`ref` の `reference_kind` と `length` の `text_length` は同じスカラー入力を使います。後の分岐でこの情報を参照しても引数を再評価しません。`split` では区切りの指定と、数値として扱える部分、正規化の候補にできる先頭の個数、捕捉したリテラルの有無を分けています。
+
+## 二項演算と処理に伴う作用
+
+`binary` はオペランドに課す条件と対象の演算子を指定します。結果には固定型か静的関数の適用を指定します。次は同梱する規則の抜粋です。
+
+```text
+def fractional: Rule = rule(['binary', 'numeric', '/', '**'], ['fixed', 'Num']);
+def order_number: Rule = rule(['binary', 'order', '<=>'],
+    ['apply', 'Kataron::Perl::Scalar::ordering_result', 'integral:1', 'integral:2']);
+```
+
+`integral:1` は現在の前提で左辺が `Int` の部分型だといえるかを表す `Bool` です。`ordering_result` は両辺にその根拠があるとき `Int`、それ以外では `Int | Undef` を返します。算術の `defined_int` は定義済み部分について問い合わせます。元のオペランドに対する診断は独立に行います。短絡評価、参照の同一性やオーバーロードを許す文脈、診断位置は解析器が扱います。
+
+`event` は外から見える書き込み、モジュール読み込み、例外発生に伴う作用を設定します。`require` は `IO` と `Exn` を観測し、モジュール本体が起こす未確定の作用も残します。`ambient_effects` が規則から個別宣言なしで参照できるラベルを定めます。例外の捕捉、プロセスの終了、局所的な更新かどうかは制御フローで判断します。
+
+`Kataron::Perl::Rules` のソースを検査すると、同梱した宣言と静的関数に対して操作名、引数の位置と分類、更新先を検査します。編集中の規則は診断専用で、解析中の他のファイルには適用されません。宣言や関数も変更した場合は再ビルドしてから標準ライブラリ全体を検査してください。
 
 ## 公開型と成功時の絞り込み
 

@@ -17,6 +17,10 @@ impl Check<'_> {
         self.body.tests.standard.get(&site.id()).copied()
     }
 
+    pub(in crate::check) fn standard_fact(&self, site: Expr<'_>) -> Option<stdlib::Fact> {
+        self.standard_plan(site)?.fact
+    }
+
     pub(in crate::check) fn standard_input(&self, site: Expr<'_>) -> Option<Eval<'static>> {
         self.standard_plan(site).map(|plan| plan.eval)
     }
@@ -220,7 +224,7 @@ impl Check<'_> {
                 result = self.evaluate_locations(site, spec, args, list)?;
             }
             Eval::EditText => self.edit_text(site, args)?,
-            Eval::Probe { .. } if matches!(args,[arg] if arg.kind()=="hash_element_expression") => {
+            Eval::Operand { slot: true } if matches!(args,[arg] if arg.kind()=="hash_element_expression") => {
                 if self.probe_element(args[0]) == Never {
                     return None;
                 }
@@ -232,7 +236,7 @@ impl Check<'_> {
                 }
                 frame.list = Some(list);
             }
-            Eval::Arguments | Eval::ReferenceKind | Eval::MeasureText | Eval::Probe { .. } => {
+            Eval::Arguments | Eval::Operand { .. } => {
                 for (i, &arg) in args.iter().enumerate() {
                     let actual = if spec.max.is_some() || plan.text.is_some() {
                         self.scalar(arg)
