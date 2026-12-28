@@ -2,7 +2,7 @@
 
 ## Perl standard library
 
-Edit [Operations.pt](stdlib/Kataron/Operations.pt) and the [Meta modules](stdlib/Kataron/Meta/) for pure type transformations. The analyzer links the embedded source directly. See [type operators](../docs/reference/type-operators.md).
+Define general type transformations in [Meta](stdlib/Kataron/Meta/) and Perl-specific policies in [Perl](stdlib/Kataron/Perl/). The analyzer links the embedded source directly. See [type operators](../docs/reference/type-operators.md).
 
 [stdlib/Kataron/Perl/](stdlib/Kataron/Perl/) supplies the default builtin signatures in `.pt` files. `Rules.pt` binds ordered operations to these declarations and supplies field tables through static `Rule` values. See the [builtin reference](../docs/reference/perl-builtins.md) for coverage and tests.
 

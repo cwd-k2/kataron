@@ -220,7 +220,7 @@ mod tests {
             "package Test; def bad: Rule = rule(['fallback','value','x']);",
             "package Test; def bad: Rule = rule(['method','missing','A::x']);",
             "package Test; def bad: Rule = rule(['model','value'],['method_reference','2']);",
-            "package Test; def bad: Rule = rule(['model','value'],['result','Kataron::Operations::range','type:1']);",
+            "package Test; def bad: Rule = rule(['model','value'],['result','Kataron::Meta::Seq::range','type:1']);",
         ] {
             assert!(link(sig, source).is_err(), "{source}");
         }

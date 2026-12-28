@@ -10,12 +10,26 @@ impl Field {
         Some(n)
     }
 
-    fn threshold(&self, end: Option<usize>) -> Option<usize> {
-        let end = end.and_then(|n| isize::try_from(n).ok());
-        let Value::Int(Some(n)) = self.format.threshold.run(vec![Value::Int(end)]).ok()? else {
+    pub(crate) fn advance(
+        &self,
+        position: usize,
+        count: Option<isize>,
+    ) -> Option<(Option<usize>, usize)> {
+        use Value::Int;
+        let inputs = vec![
+            Int(Some(position.try_into().ok()?)),
+            Int(Some(self.width.try_into().ok()?)),
+            Int(count),
+        ];
+        let [Int(end), Int(Some(needed))] = self.format.advance.run(inputs).ok()?.product().ok()?
+        else {
             return None;
         };
-        usize::try_from(n).ok()
+        let end = end.map(usize::try_from).transpose().ok()?;
+        if end.is_some_and(|next| next < position) || (count.is_some() && end.is_none()) {
+            return None;
+        }
+        Some((end, usize::try_from(needed).ok()?))
     }
 }
 
@@ -72,7 +86,7 @@ pub(crate) fn fields(
             return Some((item.clone().nullable(), item.array()));
         }
     };
-    let mut pos = 0usize;
+    let mut pos = Some(0);
     let mut result = Projection::default();
     while !fmt.is_empty() {
         let (field, count) = next(alphabet, &mut fmt)?;
@@ -84,7 +98,7 @@ pub(crate) fn fields(
             if units.is_some() || !result.slots.is_empty() {
                 return None;
             }
-            let needed = field.threshold(Some(field.end(0, 1)?))?;
+            let (_, needed) = field.advance(0, Some(1))?;
             let first = if minimum >= needed {
                 field.ty.clone()
             } else {
@@ -97,15 +111,13 @@ pub(crate) fn fields(
             return None;
         }
         for _ in 0..outputs {
-            let end = match count {
-                Count::Fixed(n) => Some(field.end(pos, n)?),
-                Count::Remaining => None,
-            };
-            let needed = field.threshold(end)?;
+            // The rest marker is terminal. Its unknown consumed length
+            // cannot affect a later field, but the threshold still applies.
+            let (end, needed) = field.advance(pos?, units)?;
             if bytes.is_some_and(|n| n < needed) {
                 break;
             }
-            pos = end.unwrap_or(pos);
+            pos = end;
             result.push(field.ty.clone(), minimum >= needed);
         }
     }

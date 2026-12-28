@@ -69,6 +69,15 @@ impl Value {
             Self::Goal(_) => Kind::Goal,
         }
     }
+    pub fn product<const N: usize>(self) -> Result<[Value; N]> {
+        let Self::Product(items) = self else {
+            return Err("expected product".into());
+        };
+        items
+            .try_into()
+            .map_err(|_| format!("expected {N} results"))
+    }
+
     pub fn ty(self) -> Result<Ty> {
         match self {
             Self::Type(t) | Self::Seq(t) => Ok(t),

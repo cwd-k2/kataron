@@ -15,6 +15,8 @@ fn reject_malformed_or_conflicting_standard_definitions() {
         assert!(load(bad, &mut lib).is_err(), "{bad}");
     }
     for bad in [
+        "package Sample; def invalid: Rule = rule(['format', 'bad', 'Kataron::Perl::Layout::single_count', 'Kataron::Meta::Seq::range']);",
+        "package Sample; def invalid: Rule = rule(['builtin', 'output'], ['remove', 'front', '@_', '@ARGV', 'Kataron::Meta::Seq::final_item']);",
         "package Sample; def missing: Rule = rule(['builtin', 'absent'], ['list']); ",
         "package Sample; def bad_slot: Rule = rule(['builtin', 'output'], ['text_at', '2']); ",
         "package Sample; def unknown: Rule = rule(['builtin', 'output'], ['typo']); ",
@@ -28,8 +30,8 @@ fn reject_malformed_or_conflicting_standard_definitions() {
         "package Sample; def no_input: Rule = rule(['builtin', 'output'], ['store']); ",
         "package Sample; def unfinished: Rule = rule(['builtin', 'output'], ['list']); ",
         "package Sample; def no_evidence: Rule = rule(['builtin', 'output'], ['on_hit', 'result', 'Kataron::Meta::Type::defined_type', 'result']); ",
-        "package Sample; def block: Rule = rule(['format', 'one', 'Kataron::Perl::Layout::single_count', 'Kataron::Perl::Layout::empty_ok', 'Kataron::Operations::counted']); def overlap: Rule = rule(['field', 'layout', 'xx', 'Str', 'one', '2']); ",
-        "package Sample; def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::complete', 'Kataron::Operations::fixed']); def zero: Rule = rule(['field', 'layout', 'x', 'Str', 'each', '0']); ",
+        "package Sample; def block: Rule = rule(['format', 'one', 'Kataron::Perl::Layout::single_count', 'Kataron::Perl::Layout::counted']); def overlap: Rule = rule(['field', 'layout', 'xx', 'Str', 'one', '2']); ",
+        "package Sample; def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::fixed']); def zero: Rule = rule(['field', 'layout', 'x', 'Str', 'each', '0']); ",
     ] {
         assert!(rules::lower(bad, &mut lib.clone()).is_err(), "{bad}");
     }
@@ -44,12 +46,12 @@ fn composition_is_independent_of_the_declared_name() {
     )
     .unwrap();
     let program = "package Sample;
-        def decode: Rule = rule(['builtin', 'decode'], ['scan', 'custom', '1', '2'], ['transform', 'Kataron::Operations::reversed'], ['context', 'Kataron::Operations::final_item']);
-        def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::complete', 'Kataron::Operations::fixed']);
+        def decode: Rule = rule(['builtin', 'decode'], ['scan', 'custom', '1', '2'], ['transform', 'Kataron::Meta::Seq::reverse_seq'], ['context', 'Kataron::Meta::Seq::final_item']);
+        def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::fixed']);
         def custom: Rule = rule(['field', 'custom', 'Y', 'Bool', 'each', '3']);
     ";
     for invalid in [
-        "package Sample; def a: Rule = rule(['builtin', 'decode'], ['scan', 'custom', '1', '2'], ['context', 'Kataron::Operations::final_item']); ",
+        "package Sample; def a: Rule = rule(['builtin', 'decode'], ['scan', 'custom', '1', '2'], ['context', 'Kataron::Meta::Seq::final_item']); ",
         "package Sample; def a: Rule = rule(['builtin', 'decode'], ['array', '1'], ['number', '1']); ",
     ] {
         assert!(rules::lower(invalid, &mut lib.clone()).is_err());
@@ -64,7 +66,7 @@ fn composition_is_independent_of_the_declared_name() {
         panic!("unexpected plan")
     };
     assert_eq!(fields.fields[&'Y'].ty, Ty::Bool);
-    assert_eq!(fields.fields[&'Y'].end(2, 1), Some(5));
+    assert_eq!(fields.fields[&'Y'].advance(2, Some(1)), Some((Some(5), 5)));
 }
 
 // Exercise name resolution, not runtime behavior. Never execute the generated
@@ -147,14 +149,14 @@ fn link_requires_evidence_for_each_operand_role() {
     let mut lib = Library::new();
     load("package Sample; sub edit[State]($array: Any, $offset: Any = undef, $length: Any = undef, @items: Any): Context<Any, Array<Any>>; sub options[IO](@pairs: Any): Bool;", &mut lib).unwrap();
     for bad in [
-        "package Sample; def wrong_roles: Rule = rule(['builtin', 'edit'], ['array_edit', 'Kataron::Operations::range'], ['context', 'declared']);",
+        "package Sample; def wrong_roles: Rule = rule(['builtin', 'edit'], ['array_edit', 'Kataron::Meta::Seq::range'], ['context', 'declared']);",
         "package Sample; def unknown_resource: Rule = rule(['builtin', 'edit'], ['inputs', 'list'], ['output', '1', 'replace', 'Missing']); ",
         "package Sample; def missing_type: Rule = rule(['builtin', 'options'], ['write_pairs', '=', '-', 'Int', 'i']); ",
         "package Sample; def duplicate_suffix: Rule = rule(['builtin', 'options'], ['write_pairs', '=', '-', 'Int', 'i', 'Int', 'i', 'Num']); ",
     ] {
         assert!(rules::lower(bad, &mut lib.clone()).is_err(), "{bad}");
     }
-    rules::lower("package Sample; def valid: Rule = rule(['builtin', 'edit'], ['array_edit', 'Kataron::Perl::Sequence::splice_result'], ['context', 'Kataron::Operations::final_item']); ",&mut lib).unwrap();
+    rules::lower("package Sample; def valid: Rule = rule(['builtin', 'edit'], ['array_edit', 'Kataron::Perl::Sequence::splice_result'], ['context', 'Kataron::Meta::Seq::final_item']); ",&mut lib).unwrap();
 }
 
 #[test]
@@ -167,8 +169,8 @@ fn layout_uses_declared_delimiters_and_advance_function() {
     .unwrap();
     rules::lower("package Sample;
         def grammar: Rule = rule(['layout', 'custom', '!', '{}']);
-        def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::complete', 'Kataron::Operations::fixed']);
-        def custom_policy: Rule = rule(['format', 'pads', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::empty_ok', 'Kataron::Operations::fixed']);
+        def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::fixed']);
+        def custom_policy: Rule = rule(['format', 'pads', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::counted']);
         def padded: Rule = rule(['field', 'custom', 'P', 'Str', 'pads', '2']);
         def letter: Rule = rule(['field', 'custom', 'Y', 'Bool', 'each', '3', '+']);
         def decoder: Rule = rule(['builtin', 'decode'],['scan', 'custom', '1', '2'],['context', 'measured']);
@@ -188,11 +190,15 @@ fn layout_uses_declared_delimiters_and_advance_function() {
     let (field, layout::Count::Remaining) = layout::next(alphabet, &mut input).unwrap() else {
         panic!("unrecognized modifier")
     };
-    assert_eq!(field.end(4, 1), Some(7));
+    assert_eq!(field.advance(4, Some(1)), Some((Some(7), 7)));
     assert_eq!(input, "");
     let project = |fmt| layout::fields(alphabet, fmt, Some(0), 0);
     assert_eq!(project("Y2"), Some((Ty::Undef, Ty::Tuple(vec![]))));
     assert_eq!(project("P2"), Some((Ty::Str, Ty::Tuple(vec![Ty::Str; 2]))));
+    let padded = &alphabet.fields[&'P'];
+    assert_eq!(padded.advance(4, None), Some((None, 0)));
+    assert_eq!(padded.advance(4, Some(0)), Some((Some(4), 0)));
+    assert_eq!(padded.advance(4, Some(3)), Some((Some(6), 0)));
     assert_eq!(project("P257"), None);
     assert_eq!(project("P9999999999999999999999999"), None);
 }
@@ -218,7 +224,7 @@ fn pure_sequence_operators_keep_return_and_write_separate() {
             Index(Some(count)),
         ];
         assert_eq!(
-            ops["Kataron::Operations::range"]
+            ops["Kataron::Meta::Seq::range"]
                 .run(inputs.clone())
                 .unwrap()
                 .ty()
@@ -227,7 +233,7 @@ fn pure_sequence_operators_keep_return_and_write_separate() {
         );
         inputs.push(Seq(Tuple(vec![Num])));
         assert_eq!(
-            ops["Kataron::Operations::replace"]
+            ops["Kataron::Meta::Seq::replace"]
                 .run(inputs)
                 .unwrap()
                 .ty()

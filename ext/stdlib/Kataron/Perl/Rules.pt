@@ -25,15 +25,15 @@ def substring: Rule = rule(['builtin', 'substr'],
     ['minimum', 'Kataron::Perl::Scalar::slice_minimum', 'arity', 'minimum:1', 'integer:2', 'integer:3'],
     ['result', 'Kataron::Perl::Scalar::slice_result', 'integer:2', 'result'],
     ['effect_when', 'State', 'escape:1', 'Kataron::Perl::Scalar::replaces_text', 'arity']);
-def reverse_sequence: Rule = rule(['builtin', 'reverse'], ['list'], ['transform', 'Kataron::Operations::reversed'], ['context', 'declared']);
+def reverse_sequence: Rule = rule(['builtin', 'reverse'], ['list'], ['transform', 'Kataron::Meta::Seq::reverse_seq'], ['context', 'declared']);
 def edit_strings: Rule = rule(['builtin', 'chomp', 'chop'], ['edit_text']);
 def clock: Rule = rule(['builtin', 'gmtime', 'localtime'], ['effect_when', 'IO', 'none', 'Kataron::Perl::Scalar::reads_clock', 'arity']);
 def current_code: Rule = rule(['builtin', '__SUB__'], ['result', 'Kataron::Perl::Scalar::current_code']);
 
 # Each fixed field consumes the given number of bytes per emitted item.
 # A counted string emits once, even on short input. H/h count half bytes.
-def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::complete', 'Kataron::Operations::fixed']);
-def block: Rule = rule(['format', 'one', 'Kataron::Perl::Layout::single_count', 'Kataron::Perl::Layout::empty_ok', 'Kataron::Operations::counted']);
+def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::fixed']);
+def block: Rule = rule(['format', 'one', 'Kataron::Perl::Layout::single_count', 'Kataron::Perl::Layout::counted']);
 def binary_grammar: Rule = rule(['layout', 'binary', '*', '()']);
 def octets: Rule = rule(['field', 'binary', 'cC', 'Int', 'each', '1']);
 def shorts: Rule = rule(['field', 'binary', 'sS', 'Int', 'each', '2', '<>']);
@@ -55,17 +55,17 @@ def remove_slot: Rule = rule(['builtin', 'delete'], ['delete_slot', 'Kataron::Me
 def append: Rule = rule(['builtin', 'push'], ['insert', 'back', 'Kataron::Meta::Seq::concat']);
 def prepend: Rule = rule(['builtin', 'unshift'], ['insert', 'front', 'Kataron::Perl::Sequence::prepend']);
 def pop: Rule = rule(['builtin', 'pop'],
-    ['remove', 'back', '@_', '@ARGV', 'Kataron::Operations::final_item', 'Kataron::Perl::Sequence::init'],
+    ['remove', 'back', '@_', '@ARGV', 'Kataron::Perl::Sequence::remove_last'],
     ['declared_when', 'Kataron::Perl::Scalar::shared_array', 'inside', 'arity', 'arguments:1']);
 def shift: Rule = rule(['builtin', 'shift'],
-    ['remove', 'front', '@_', '@ARGV', 'Kataron::Perl::Sequence::first_item', 'Kataron::Perl::Sequence::tail'],
+    ['remove', 'front', '@_', '@ARGV', 'Kataron::Perl::Sequence::remove_first'],
     ['declared_when', 'Kataron::Perl::Scalar::shared_array', 'inside', 'arity', 'arguments:1']);
 
 # Only the destination is captured before the remaining inputs.
 # Pure operations read the same snapshot after argument evaluation.
 def replace_array_range: Rule = rule(['builtin', 'splice'],
     ['array_edit', 'Kataron::Perl::Sequence::splice_result'],
-    ['context', 'Kataron::Operations::final_item']);
+    ['context', 'Kataron::Meta::Seq::final_item']);
 
 def output: Rule = rule(['builtin', 'print', 'say'], ['text_list']);
 def stream_handles: Rule = rule(['builtin', 'open', 'sysopen', 'socket', 'accept'],
@@ -81,8 +81,8 @@ def receive_buffers: Rule = rule(['builtin', 'read', 'sysread', 'recv', 'msgrcv'
 # The bare _ refers to the most recent successful test on this path.
 # A fresh lookup is fallible even when its path is unchanged.
 def file_metadata: Rule = rule(['builtin', 'stat'], ['sentinel', '_'],
-    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Operations::present'], ['on_hit', 'success']);
-def link_metadata: Rule = rule(['builtin', 'lstat'], ['sentinel', '_'], ['on_success', 'Kataron::Operations::present']);
+    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Meta::Seq::map_defined'], ['on_hit', 'success']);
+def link_metadata: Rule = rule(['builtin', 'lstat'], ['sentinel', '_'], ['on_success', 'Kataron::Meta::Seq::map_defined']);
 def boolean_tests: Rule = rule(['declare', 'IO', 'Bool | Undef', '-r', '-w', '-x', '-o', '-R', '-W', '-X', '-O', '-e', '-z', '-f', '-d', '-p', '-S', '-b', '-c', '-t', '-u', '-g', '-k', '-T', '-B', '-l']);
 def size_test: Rule = rule(['declare', 'IO', 'Int | Undef', '-s']);
 def age_tests: Rule = rule(['declare', 'IO', 'Num | Undef', '-M', '-A', '-C']);

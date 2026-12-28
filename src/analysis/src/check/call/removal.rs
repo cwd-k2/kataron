@@ -8,10 +8,9 @@ impl Removal {
     // Both projections must succeed before publishing either result.
     fn split(self, items: Vec<Ty>) -> Option<(Ty, Vec<Ty>)> {
         let xs = Value::Seq(Tuple(items));
-        let Value::Type(item) = self.item.run(vec![xs.clone()]).ok()? else {
-            return None;
-        };
-        let Value::Seq(Tuple(rest)) = self.remaining.run(vec![xs]).ok()? else {
+        let [Value::Type(item), Value::Seq(Tuple(rest))] =
+            self.project.run(vec![xs]).ok()?.product().ok()?
+        else {
             return None;
         };
         Some((item, rest))

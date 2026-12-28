@@ -1,6 +1,6 @@
 package Kataron::Meta::Seq;
 use Kataron::Meta::Type qw(defined_type nullable);
-our @EXPORT_OK = qw(sequence take drop concat reverse_seq at elements size map_types map_defined map_nullable);
+our @EXPORT_OK = qw(sequence take drop concat reverse_seq at elements size map_types map_defined map_nullable range replace final_item);
 
 def sequence($t: Type): Seq<Type> = intrinsic::sequence($t);
 def take($xs: Seq<Type>, $n: Int): Seq<Type> = intrinsic::take($xs, $n);
@@ -13,3 +13,15 @@ def size($xs: Seq<Type>): Int = intrinsic::length($xs);
 def map_types($f: Type -> Type, $xs: Seq<Type>): Seq<Type> = intrinsic::map($f, $xs);
 def map_defined($xs: Seq<Type>): Seq<Type> = map_types(defined_type, $xs);
 def map_nullable($xs: Seq<Type>): Seq<Type> = map_types(nullable, $xs);
+
+def range($xs: Seq<Type>, $offset: Int, $count: Int): Seq<Type> {
+    take(drop($xs, $offset), $count)
+}
+
+def replace($xs: Seq<Type>, $offset: Int, $count: Int, $new: Seq<Type>): Seq<Type> {
+    my $left = take($xs, $offset);
+    my $right = drop(drop($xs, $offset), $count);
+    concat(concat($left, $new), $right)
+}
+
+def final_item($xs: Seq<Type>): Type = at($xs, -1);

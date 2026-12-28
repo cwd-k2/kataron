@@ -17,15 +17,13 @@ pub(super) fn standard(lib: &mut Library) -> Result<(), String> {
 }
 
 fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
-    use crate::types::reduction::Kind::Int;
+    use crate::types::reduction::Kind::{Int, Product};
     let mut formats = BTreeMap::new();
     for Clause { head, body } in clauses {
-        if let (["format", id, count, threshold, advance], []) = (head.as_slice(), body.as_slice())
-        {
+        if let (["format", id, count, advance], []) = (head.as_slice(), body.as_slice()) {
             let format = Format {
                 count: projection::operator(count, &[Int], Int)?,
-                threshold: projection::operator(threshold, &[Int], Int)?,
-                advance: projection::operator(advance, &[Int, Int, Int], Int)?,
+                advance: projection::operator(advance, &[Int, Int, Int], Product(vec![Int, Int]))?,
             };
             if formats.insert(*id, format).is_some() {
                 return Err(format!("duplicate format {id}"));
@@ -36,7 +34,7 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
     let mut rules = BTreeMap::new();
     for Clause { head, body } in clauses {
         match (head.as_slice(), body.as_slice()) {
-            (["nominal", _, ..] | ["format", _, _, _, _], []) => {}
+            (["nominal", _, ..] | ["format", _, _, _], []) => {}
             (["declare", row, ty, targets @ ..], []) if !targets.is_empty() => {
                 let sig = Sig {
                     implicit_args: false,

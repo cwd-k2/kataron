@@ -27,20 +27,6 @@ pub(crate) fn parse<'a>(alphabet: &Alphabet, text: &'a str) -> Option<Layout<'a>
     Some(Layout::Fields(fmt))
 }
 
-impl Field {
-    pub(crate) fn end(&self, position: usize, count: usize) -> Option<usize> {
-        use crate::types::reduction::Value::Int;
-        let input = [position, self.width, count]
-            .into_iter()
-            .map(|n| Int(isize::try_from(n).ok()))
-            .collect();
-        let Int(Some(n)) = self.format.advance.run(input).ok()? else {
-            return None;
-        };
-        usize::try_from(n).ok().filter(|&end| end >= position)
-    }
-}
-
 pub(crate) fn next<'a>(alphabet: &'a Alphabet, fmt: &mut &str) -> Option<(&'a Field, Count)> {
     let code = fmt.chars().next()?;
     let field = alphabet.fields.get(&code)?;

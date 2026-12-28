@@ -495,10 +495,10 @@ fn result_operators_are_linked_even_without_a_call_site() {
     ]});
     assert!(Rules::parse([forged.to_string().as_bytes()]).is_err());
     for (name, source, expected) in [
-        ("Kataron::Operations::final_item", "type", true),
-        ("Kataron::Operations::final_item", "literal", false),
-        ("Kataron::Operations::final_item", "integer", false),
-        ("Kataron::Operations::range", "type", false),
+        ("Kataron::Meta::Seq::final_item", "type", true),
+        ("Kataron::Meta::Seq::final_item", "literal", false),
+        ("Kataron::Meta::Seq::final_item", "integer", false),
+        ("Kataron::Meta::Seq::range", "type", false),
         ("Local::absent", "type", false),
         ("Local::size", "type", false),
     ] {

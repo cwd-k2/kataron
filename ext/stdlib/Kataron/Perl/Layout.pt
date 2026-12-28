@@ -1,8 +1,18 @@
 package Kataron::Perl::Layout;
-our @EXPORT_OK = qw(repeat_count single_count complete empty_ok);
+our @EXPORT_OK = qw(repeat_count single_count fixed counted);
 
 # An unknown repeat count represents the rest of the input.
 def repeat_count($count: Int): Int = $count;
 def single_count($count: Int): Int = 1;
-def complete($end: Int): Int = $end;
-def empty_ok($end: Int): Int = 0;
+
+# Return the next byte position and the minimum input length for this output.
+def fixed($position: Int, $width: Int, $count: Int): (Int, Int) {
+    my $end = $position + $width;
+    ($end, $end)
+}
+
+def counted($position: Int, $density: Int, $count: Int): (Int, Int) {
+    # Arithmetic preserves an unknown count. Even then the field emits.
+    my $bytes = ($count + ($density - 1)) / $density;
+    ($position + $bytes, 0)
+}

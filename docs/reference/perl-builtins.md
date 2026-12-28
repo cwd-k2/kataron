@@ -87,7 +87,7 @@ sub directory($path: Str): DirHandle {
 ```perl
 def replace_array_range: Rule = rule(['builtin', 'splice'],
     ['array_edit', 'Kataron::Perl::Sequence::splice_result'],
-    ['context', 'Kataron::Operations::final_item']);
+    ['context', 'Kataron::Meta::Seq::final_item']);
 ```
 
 書き込み先を先に確保し、位置、長さ、置換列を一度ずつ評価します。途中で終了した場合は、それまでの効果だけを残します。評価後の配列を `source` に取り、同じ列から [Kataron の型演算](type-operators.md) で取り出す列と更新後の列を別々に計算します。`splice_result` が更新後の列と取り出す列の組を返します。前者で参照先を更新し、後者をリスト結果として `context` でスカラー結果を選びます。末尾がなければ `Undef` です。
@@ -96,13 +96,13 @@ def replace_array_range: Rule = rule(['builtin', 'splice'],
 
 `push` と `unshift` では、追加する項をリスト文脈で一度だけ評価します。長さ不明の列を展開すると位置は未確定となり、配列参照は1項を占めます。更新は `concat` または `prepend` で計算します。
 
-`shift` と `pop` は既定の対象と、返す項・残す列の関数を規則で指定します。例えば `shift` は `first_item` と `tail` を同じ列に適用します。引数列の必要個数、別名の更新、固定長の契約は解析側で検査します。
+`shift` と `pop` は既定の対象と、列に適用する関数を規則で指定します。`remove_first` と `remove_last` はそれぞれ一度の適用で返す項と残す列の組を計算します。引数列の必要個数、別名の更新、固定長の契約は解析側で検査します。
 
 ### バイナリの書式
 
 ```perl
-def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::complete', 'Kataron::Operations::fixed']);
-def block: Rule = rule(['format', 'one', 'Kataron::Perl::Layout::single_count', 'Kataron::Perl::Layout::empty_ok', 'Kataron::Operations::counted']);
+def units: Rule = rule(['format', 'each', 'Kataron::Perl::Layout::repeat_count', 'Kataron::Perl::Layout::fixed']);
+def block: Rule = rule(['format', 'one', 'Kataron::Perl::Layout::single_count', 'Kataron::Perl::Layout::counted']);
 def binary_grammar: Rule = rule(['layout', 'binary', '*', '()']);
 def octets: Rule = rule(['field', 'binary', 'cC', 'Int', 'each', '1']);
 def shorts: Rule = rule(['field', 'binary', 'sS', 'Int', 'each', '2', '<>']);
@@ -117,7 +117,7 @@ def binary_fields: Rule = rule(['builtin', 'unpack'],
     ['scan', 'binary', '1', '2'], ['context', 'measured'], ['singleton']);
 ```
 
-`scan` は書式とデータの位置を取り、リテラルや長さの検査から得た情報を使います。`format` で出力数、出力に必要な最小バイト数、次の位置を計算する関数を指定します。`each` は項ごとに、`one` は指定された単位数全体に対して一度出力します。`fixed` は幅を加え、`counted` は単位数を密度で割って切り上げたバイト数を加えます。`context measured` は入力長から決まる先頭の候補を使います。`unpack('B8C','XY')` はリストで `Tuple<Str, Int>`、スカラーで `Str` です。同じ単一値を保証できる場合は `singleton` が文脈の区別を外します。
+`scan` は書式とデータの位置を取り、リテラルや長さの検査から得た情報を使います。`format` で出力数を計算する関数と、次の位置と出力に必要な最小バイト数を組で返す関数を指定します。`*` では残りの単位数が不明です。`counted` はこの場合も最小バイト数を 0 とし、次の位置は未確定のまま保ちます。`each` は項ごとに、`one` は指定された単位数全体に対して一度出力します。`fixed` は幅を加え、`counted` は単位数を密度で割って切り上げたバイト数を加えます。`context measured` は入力長から決まる先頭の候補を使います。`unpack('B8C','XY')` はリストで `Tuple<Str, Int>`、スカラーで `Str` です。同じ単一値を保証できる場合は `singleton` が文脈の区別を外します。
 
 この2種類の数え方に収まる書式は表への追記で拡張できます。入力が短いと数値が欠けて後続の文字列が前に詰まることがあります。動的な書式、未対応の組み合わせ、256項を超える固定展開には `Unchecked` を報告します。
 
@@ -125,9 +125,9 @@ def binary_fields: Rule = rule(['builtin', 'unpack'],
 
 ```perl
 def file_metadata: Rule = rule(['builtin', 'stat'], ['sentinel', '_'],
-    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Operations::present'], ['on_hit', 'success']);
+    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Meta::Seq::map_defined'], ['on_hit', 'success']);
 def link_metadata: Rule = rule(['builtin', 'lstat'],
-    ['sentinel', '_'], ['on_success', 'Kataron::Operations::present']);
+    ['sentinel', '_'], ['on_success', 'Kataron::Meta::Seq::map_defined']);
 ```
 
 `IO.pt` のリスト型は失敗時に欠け得る13項です。`on_success` は `if (my @s=stat($path))` の成功分岐で各項の `Undef` を除きます。`stat(_)` の `_` は引用符なしの特別な引数です。`cache` と `on_hit` は成功が証明された経路でだけこの型を再利用します。通常の関数呼び出しや、証拠の異なる経路の合流では再利用をやめます。`lstat` は同じ成功規則を使い、通常のファイルのキャッシュからは成功を仮定しません。

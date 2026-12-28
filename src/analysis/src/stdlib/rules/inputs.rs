@@ -17,15 +17,12 @@ pub(super) fn input(words: &[&'static str], spec: &Builtin) -> Result<Option<E>,
         ["label"] => E::Label,
         ["list"] => E::List,
         ["sentinel", key] => E::Sentinel(key),
-        ["remove", "front" | "back", local, global, item, remaining]
-            if array(local) && array(global) =>
-        {
+        ["remove", "front" | "back", local, global, project] if array(local) && array(global) => {
             E::Remove(Removal {
                 front: words[1] == "front",
                 local,
                 global,
-                item: projection::operator(item, &[Seq], Type)?,
-                remaining: projection::operator(remaining, &[Seq], Seq)?,
+                project: projection::operator(project, &[Seq], Product(vec![Type, Seq]))?,
             })
         }
         _ if min == 0 => return Ok(None),

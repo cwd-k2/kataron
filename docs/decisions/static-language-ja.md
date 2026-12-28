@@ -118,7 +118,7 @@ flowchart TD
 
 ## 実装状況
 
-静的な整数演算、比較、条件分岐、型と値の関数、字句束縛、証明ラムダ、静的モジュールの読み込みを実装した。組み込みの呼び出し規則は `Kataron::Perl::Rules`、構文の初期設定は `Kataron::Perl::Syntax`、9演算は `Kataron::Operations` に置く。いずれも `.pt` を直接読む。プロジェクトの規則も `Rule` と `Goal` で書ける。Perl の登録 DSL と専用の生成器は撤去した。
+静的な整数演算、比較、条件分岐、型と値の関数、字句束縛、証明ラムダ、静的モジュールの読み込みを実装した。組み込みの呼び出し規則は `Kataron::Perl::Rules`、構文の初期設定は `Kataron::Perl::Syntax`、共通の列演算は `Kataron::Meta::Seq`、Perl の列操作と書式の計算は `Kataron::Perl::Sequence` と `Kataron::Perl::Layout` に置く。いずれも `.pt` を直接読む。プロジェクトの規則も `Rule` と `Goal` で書ける。Perl の登録 DSL と専用の生成器は撤去した。
 
 `Meta::Type`、`Meta::Seq`、`Meta::Row`、`Meta::Effect` が型、列、行、作用の演算を提供する。`Meta::Rule` は事実と呼び出し結果の規則を、`Meta::Theory` は証明目標を組み立てる。規則の構築と登録を分け、関数を呼んだだけでは証明環境を変更しない。
 
@@ -128,7 +128,7 @@ flowchart TD
 
 1. **束縛を修正する。** 入れ子、シャドーイング、外側の型引数、別ファイルへの非公開、編集後の再解決を CLI と LSP で揃える。
 2. **静的な記法を共通化する。** 関数形式の `def`、式形式、匿名 `def` を同じ核へ落とす。証明ラムダの構文と例を移し、実行時の辞書メソッドには `sub` を保つ。`.pt` の静的本体を許し、実行可能な Perl 文を拒否する。直接実行時にも静的宣言を Perl の呼び出しとして残さない。
-3. **現行の9演算を移す。** `range`、`replace`、`final_item`、`short_frame`、`reversed`、`present`、`optional`、`fixed`、`counted`。有限列・長さ不明の列・空列・負の位置で新旧の結果を照合する。
+3. **旧ライブラリの9演算を移す。** `range`、`replace`、`final_item`、`short_frame`、`reversed`、`present`、`optional`、`fixed`、`counted`。有限列・長さ不明の列・空列・負の位置で新旧の結果を照合する。
 4. **登録 DSL を撤去する。** `Kataron::TypeLibrary`、`Rules::For`、`Rules::Types` と記号オブジェクト、専用の生成器、DSL 自身を解析する規則・型宣言をまとめて取り除く。利用例と診断も置き換える。
 5. **組み込みとプロバイダを移す。** `say`、`splice`、`unpack`、`stat`、`dump`、`lock` などの文脈・作用・失敗経路を回帰検査する。規則、事実、ゴール、エフェクトの移行後に `Kataron::Rules` の生成 API を撤去する。実行時アダプタは独立に検証する。
 

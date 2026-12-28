@@ -27,7 +27,7 @@ say $x;
 |---|---|
 | `Kataron::Meta::Type` | `Optional`、`defined_type`、`nullable`、`join_types`、`open_code` |
 | `Kataron::Meta::Row` | `field` |
-| `Kataron::Meta::Seq` | `sequence`、`take`、`drop`、`concat`、`reverse_seq`、`at`、`elements`、`size`、`map_types`、`map_defined`、`map_nullable` |
+| `Kataron::Meta::Seq` | `sequence`、`take`、`drop`、`concat`、`reverse_seq`、`at`、`elements`、`size`、`map_types`、`map_defined`、`map_nullable`、`range`、`replace`、`final_item` |
 | `Kataron::Meta::Effect` | `union_effects`、`common_effects`、`without_effects` |
 | `Kataron::Meta::Rule` | `fact`、`binary_fact`、`result_for` |
 | `Kataron::Meta::Theory` | `unary_goal`、`binary_goal` |
@@ -42,7 +42,7 @@ say $x;
 
 ## 標準の演算
 
-[Operations.pt](https://github.com/cwd-k2/kataron/blob/main/ext/stdlib/Kataron/Operations.pt) は9演算を定義します。削除列の計算と更新後の列の計算は独立しています。
+[Meta/Seq.pt](https://github.com/cwd-k2/kataron/blob/main/ext/stdlib/Kataron/Meta/Seq.pt) は列の取り出しと置換を定義します。両方の結果が必要なときは、同じ引数から組を返せます。
 
 ```kataron
 def range($xs: Seq<Type>, $offset: Int, $count: Int): Seq<Type> {
@@ -55,12 +55,12 @@ def replace($xs: Seq<Type>, $offset: Int, $count: Int, $new: Seq<Type>): Seq<Typ
 }
 ```
 
-`final_item`、`short_frame`、`reversed`、`present`、`optional` は列の射影や変換、`fixed` と `counted` はバイト位置を計算します。これらの関数自体には、Perl の変数を更新したり証明を登録したりする権限がありません。
+`Perl/Sequence.pt` は `splice_result`、`remove_first`、`remove_last` で取り出した値と残す列を計算します。`Perl/Layout.pt` の `fixed` と `counted` は次のバイト位置と出力に必要な入力長を返します。これらの関数自体には、Perl の変数を更新したり証明を登録したりする権限がありません。
 
 ```mermaid
 flowchart TD
   M["Meta の静的定義"] --> L["静的モジュールの名前解決"]
-  O["Operations.pt"] --> L
+  O["Perl の静的定義"] --> L
   L --> F["検査済みの静的関数"]
   P["組み込み呼び出し規則"] --> A["引数の評価と観測"]
   A --> R["純粋な簡約"]

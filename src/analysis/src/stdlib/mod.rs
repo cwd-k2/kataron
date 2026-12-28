@@ -57,14 +57,12 @@ pub(crate) struct Removal {
     pub front: bool,
     pub local: &'static str,
     pub global: &'static str,
-    pub item: &'static Function,
-    pub remaining: &'static Function,
+    pub project: &'static Function,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Format {
     count: &'static Function,
-    threshold: &'static Function,
     advance: &'static Function,
 }
 

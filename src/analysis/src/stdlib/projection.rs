@@ -113,12 +113,7 @@ pub(crate) fn array_edit(
     args.extend(indices.into_iter().map(Value::Int));
     args.resize(function.inputs.len() - 1, Value::Int(None));
     args.push(Value::Seq(added));
-    let Value::Product(items) = function.run(args)? else {
-        return Err("expected product".into());
-    };
-    let [Value::Seq(after), Value::Seq(result)] =
-        <[Value; 2]>::try_from(items).map_err(|_| "expected two results")?
-    else {
+    let [Value::Seq(after), Value::Seq(result)] = function.run(args)?.product()? else {
         return Err("expected two sequences".into());
     };
     Ok((after, result))
