@@ -137,6 +137,28 @@ flowchart TD
 
 The optional `ext/lib/` collection follows the same discovery rules as other `.pt` files. The models crate embeds the static sources. The analysis crate links `Kataron/Provider/*.pt` to return types, callback positions, imports, dispatch and postconditions. Analysis applies these facts to concrete expressions and gives explicit source signatures precedence. Model data cannot supply runtime proofs.
 
+### Static application
+
+A function value pairs a checked signature with its body and lexical
+environment. Structural bodies substitute type parameters and preserve
+their original binding scope. Computed bodies use indexed operands.
+An application consumes one group. An additional group returns a closure.
+Calls, mapping and branches share the reduction budget of the computation.
+
+```mermaid
+flowchart TD
+    A["Structural type abstraction"] --> V["Function value"]
+    B["Named or anonymous computation"] --> V
+    V --> C["Check argument group"]
+    C --> D["Substitute structural body"]
+    C --> E["Reduce computed body"]
+    D --> R["Static value"]
+    E --> R
+    R -->|Function| C
+    R -->|Type| T["Contract"]
+    R -->|Rule or goal| G["Registration checks"]
+```
+
 ## Module ownership
 
 The [module index](modules.md) maps implementation decisions to files. Use the

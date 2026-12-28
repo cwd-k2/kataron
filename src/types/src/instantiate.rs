@@ -1,5 +1,6 @@
 //! Instantiation uses a fresh substitution for each call.
 use super::*;
+use crate::reduction::{Function, Value as Operand};
 impl Ty {
     pub fn bind(&self, actual: &Self, map: &mut Bindings) {
         match (self, actual) {
@@ -21,7 +22,9 @@ impl Ty {
                     _ => return,
                 };
                 map.entry(key.clone()).or_insert_with(|| {
-                    Constructor(Box::new(Definition::new(params, body, vec![])))
+                    let def = Definition::new(params, body, vec![]);
+                    Function::structural(def)
+                        .map_or(Unknown, |f| Ty::constant(Operand::Function(f)))
                 });
                 for (arg, v) in args.iter().zip(values) {
                     arg.bind(v, map)
@@ -110,20 +113,14 @@ impl Ty {
                 if matches!(map.get(name), Some(Var(v)) if v == name) {
                     return Apply(name.clone(), args.iter().map(|t| t.subst(map)).collect());
                 }
-                let Some(Constructor(f)) = map.get(name) else {
+                let Some(Operand::Function(f)) = map.get(name).and_then(Ty::as_constant) else {
                     return Unknown;
                 };
-                if args.len() != f.params.len() {
-                    return Unknown;
+                let args = args.iter().map(|t| Operand::Type(t.subst(map))).collect();
+                match f.run(args) {
+                    Ok(Operand::Type(t)) => t,
+                    _ => Unknown,
                 }
-                let mut bindings = f.lexical_bindings();
-                bindings.extend(
-                    f.params
-                        .iter()
-                        .cloned()
-                        .zip(args.iter().map(|t| t.subst(map))),
-                );
-                f.instantiate(&bindings).unwrap_or(Unknown)
             }
             EffectSet(es) => es.subst(map).map_or(Unknown, EffectSet),
             Open(fs, r) => {

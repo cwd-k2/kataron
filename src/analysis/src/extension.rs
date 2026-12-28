@@ -441,7 +441,9 @@ impl Libraries {
         for (pkg, lib) in &self.modules {
             for name in &lib.public {
                 if let crate::types::Ty::Static(term) = &lib.names[name].body
-                    && let crate::types::Static::Function(f) = term.as_ref()
+                    && let crate::types::Static::Constant(crate::types::reduction::Value::Function(
+                        f,
+                    )) = term.as_ref()
                 {
                     ops.insert(format!("{pkg}::{name}"), f.clone());
                 }

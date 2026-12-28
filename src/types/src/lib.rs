@@ -86,7 +86,6 @@ pub enum Ty {
     /// Only legal as a predicate argument or a substitution.
     EffectSet(Effects),
     Apply(String, Vec<Ty>),
-    Constructor(Box<Definition>),
     Static(Box<Static>),
     Union(Vec<Ty>),
     Fn(Box<Sig>),
@@ -95,7 +94,6 @@ pub enum Ty {
 pub enum Static {
     Rule(kataron_logic::Clause),
     Goal(kataron_logic::Row),
-    Function(std::sync::Arc<reduction::Function>),
     Constant(reduction::Value),
     Predicate(Ty, String),
     Proposition(Vec<Judgment>),

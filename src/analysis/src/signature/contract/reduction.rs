@@ -1,4 +1,4 @@
-//! Elaborate first-order static terms. Both branches are checked here.
+//! Elaborate typed static terms. Both branches are checked here.
 //! Reduction itself is independent of the source language and the workspace.
 use super::*;
 use crate::syntax::literal_rules::{self, Literal};
@@ -7,11 +7,12 @@ use crate::types::reduction::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 
-fn lookup<'a>(names: &'a Names, name: &str) -> Option<&'a Term> {
-    match &names.get(name)?.body {
-        Static(v) if matches!(**v, Term::Constant(_) | Term::Function(_)) => Some(v),
-        _ => None,
-    }
+pub(crate) fn classification(text: &str) -> Option<Kind> {
+    let names = Names::new();
+    let mut parser = Parser::new(text, &names);
+    let kind = parser.value_kind().ok()?;
+    parser.end().ok()?;
+    Some(kind)
 }
 
 pub(crate) fn reduction(
@@ -20,97 +21,17 @@ pub(crate) fn reduction(
     rhs: &str,
     names: &Names,
     block: bool,
-) -> Parse<Option<Ty>> {
-    let rhs = rhs.trim();
-    let alias = header.is_empty() && !block;
-    if alias && let Some(term) = lookup(names, rhs) {
-        return Ok(Some(Static(Box::new(term.clone()))));
-    }
-    let lambda = rhs
-        .strip_prefix("def")
-        .map(str::trim_start)
-        .filter(|s| s.starts_with('('));
-    let head = lambda
-        .unwrap_or(header)
-        .split('{')
-        .next()
-        .unwrap_or_default();
-    let value_inputs = head.split([':', ',', ')']).any(|k| {
-        matches!(
-            k.trim(),
-            "Int" | "Bool" | "Seq<Type>" | "Str" | "Rule" | "Goal"
-        )
-    });
-    // A Type-only parameter list can still return a computed value.
-    // Inspect the first expression, including named and anonymous blocks.
-    let first = if block || lambda.is_some() {
-        lambda
-            .unwrap_or(rhs)
-            .split_once('{')
-            .map_or(rhs, |(_, body)| body.trim_start())
-    } else {
-        rhs
-    };
-    let first = first.strip_prefix("return ").unwrap_or(first).trim_start();
-    let starts_value = first.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '-' | '\''))
-        || first.starts_with("if ")
-        || first.starts_with("if(")
-        || first.starts_with("rule(")
-        || first.starts_with("goal(")
-        || qualified_prefix(first)
-            .is_some_and(|n| lookup(names, &n).is_some() || n.starts_with("intrinsic::"));
-    if !value_inputs && !starts_value {
-        return Ok(None);
-    }
-    if header.starts_with(':')
-        && !matches!(
-            header[1..].trim(),
-            "Int" | "Bool" | "Str" | "Type" | "Seq<Type>" | "Rule" | "Goal"
-        )
-    {
-        return Ok(None);
-    }
-    let mut p = Parser::new(lambda.unwrap_or(header), names);
-    let mut builder = Builder::default();
-    let function = p.eat("(");
-    if function && !p.eat(")") {
-        loop {
-            p.need("$")?;
-            let name = p.name()?;
-            p.need(":")?;
-            let kind = p.value_kind()?;
-            if builder.slots.insert(name, builder.kinds.len()).is_some()
-                || builder.kinds.len() >= 16
-            {
-                return Err("invalid or duplicate static parameter".into());
-            }
-            builder.kinds.push(kind);
-            if p.eat(")") {
-                break;
-            }
-            p.need(",")?;
-            if p.eat(")") {
-                break;
-            }
-        }
-    }
-    let expected = p.eat(":").then(|| p.value_kind()).transpose()?;
-    if lambda.is_none() {
-        p.end()?;
-        p.s = rhs;
-    } else if !alias {
-        return Err("unexpected lambda header".into());
-    }
-    let f = p.value_body(builder, block || lambda.is_some())?;
+    outer: &[String],
+) -> Parse<Ty> {
+    let mut p = parser(header, names, outer);
+    let function = p.s.trim_start().starts_with(['(', '<']);
+    let f = p.abstraction_value(Builder::default(), Some(rhs), block)?;
     p.end()?;
-    if expected.is_some_and(|k| k != f.output) {
-        return Err("wrong static result classification".into());
-    }
     let term = if function {
-        Term::Function(f)
+        Term::Constant(Value::Function(f))
     } else {
         match f.run(vec![])? {
-            Value::Type(t) => return Ok(Some(t)),
+            Value::Type(t) => return Ok(t),
             Value::Rule(mut c) => {
                 if c.name.is_empty() {
                     c.name = name.into();
@@ -123,7 +44,7 @@ pub(crate) fn reduction(
             value => Term::Constant(value),
         }
     };
-    Ok(Some(Static(Box::new(term))))
+    Ok(Static(Box::new(term)))
 }
 
 #[derive(Default)]
@@ -146,7 +67,7 @@ impl Builder {
             Literal::Parameter(name) => {
                 let i = *self
                     .slots
-                    .get(name)
+                    .get(&format!("${name}"))
                     .ok_or_else(|| format!("unbound static atom {name}"))?;
                 let index = if let Some(pos) = args.iter().position(|&x| x == i) {
                     pos
@@ -166,36 +87,33 @@ impl Builder {
         }
     }
     fn emit(&mut self, action: Action, operands: Vec<usize>) -> Parse<usize> {
-        let template_inputs;
-        let (inputs, output, cost): (&[Kind], _, _) = match &action {
-            Action::Construct(f) => {
-                template_inputs = vec![Kind::Type; f.params.len()];
-                (&template_inputs, Kind::Type, 1)
-            }
+        let (inputs, output, cost) = match &action {
             Action::Template(t) => {
-                template_inputs = vec![Kind::Str; operands.len()];
                 let output = if t.goal { Kind::Goal } else { Kind::Rule };
-                (&template_inputs, output, 1)
+                (vec![Kind::Str; operands.len()], output, 1)
             }
-            Action::Literal(v) => (&[], v.kind(), 1),
+            Action::Literal(v) => (vec![], v.kind(), 1),
             Action::Primitive(op) => {
                 let (args, out) = op.signature();
                 (args, out, 1)
             }
-            Action::Map(f) => (&[Kind::Seq], Kind::Seq, f.cost + 1),
-            Action::Call(f) => (&f.inputs, f.output, f.cost),
+            Action::Close(f) => (self.kinds.clone(), f.kind(), f.cost),
+            Action::Apply => {
+                let Kind::Arrow(sig) = &self.kinds[operands[0]] else {
+                    return Err("expected a static function".into());
+                };
+                let mut inputs = vec![Kind::Arrow(sig.clone())];
+                inputs.extend(sig.inputs.iter().cloned());
+                (inputs, sig.output.clone(), 1)
+            }
             Action::Branch(a, b) => {
                 if a.output != b.output {
                     return Err("branches have different classifications".into());
                 }
-                (&[Kind::Bool], a.output, a.cost + b.cost)
+                (vec![Kind::Bool], a.output.clone(), a.cost + b.cost)
             }
         };
-        if !operands
-            .iter()
-            .map(|&i| self.kinds[i])
-            .eq(inputs.iter().copied())
-        {
+        if !operands.iter().map(|&i| &self.kinds[i]).eq(inputs.iter()) {
             return Err(format!("expected operands {inputs:?}"));
         }
         self.cost += cost;
@@ -207,35 +125,145 @@ impl Builder {
         self.code.push(Instruction { action, operands });
         Ok(index)
     }
+    fn finish(self, captured: usize, result: usize) -> Arc<Function> {
+        let inputs = self.kinds[captured..self.kinds.len() - self.code.len()].to_vec();
+        Function::program(
+            inputs,
+            self.kinds[result].clone(),
+            self.code,
+            result,
+            self.cost + 1,
+        )
+    }
 }
 
-impl Parser<'_> {
-    fn value_kind(&mut self) -> Parse<Kind> {
-        Ok(match self.name()?.as_str() {
-            "Rule" => Kind::Rule,
-            "Goal" => Kind::Goal,
-            "Int" => Kind::Int,
-            "Bool" => Kind::Bool,
-            "Str" => Kind::Str,
-            "Type" => Kind::Type,
-            "Seq" => {
-                self.need("<")?;
-                self.need("Type")?;
-                self.need(">")?;
-                Kind::Seq
-            }
-            k => return Err(format!("unsupported classification {k}")),
-        })
+impl<'a> Parser<'a> {
+    pub(super) fn computed_value(&mut self) -> Parse<Value> {
+        let mut b = Builder::default();
+        let result = self.expression(&mut b, 0, true)?;
+        b.finish(0, result).run(vec![])
     }
-    fn value_body(&mut self, mut b: Builder, block: bool) -> Parse<Arc<Function>> {
-        let inputs = b.kinds.clone();
+
+    fn value_kind(&mut self) -> Parse<Kind> {
+        if self.depth >= 32 {
+            return Err("classification nesting limit".into());
+        }
+        self.depth += 1;
+        let mut inputs = vec![];
+        if self.eat("(") {
+            if !self.eat(")") {
+                loop {
+                    inputs.push(self.value_kind()?);
+                    if self.eat(")") {
+                        break;
+                    }
+                    self.need(",")?;
+                }
+            }
+        } else {
+            inputs.push(match self.name()?.as_str() {
+                "Rule" => Kind::Rule,
+                "Goal" => Kind::Goal,
+                "Int" => Kind::Int,
+                "Bool" => Kind::Bool,
+                "Str" => Kind::Str,
+                "Type" => Kind::Type,
+                "Seq" => {
+                    self.need("<")?;
+                    self.need("Type")?;
+                    self.need(">")?;
+                    Kind::Seq
+                }
+                k => return Err(format!("unsupported classification {k}")),
+            });
+        }
+        let kind = if self.eat("->") {
+            Kind::arrow(inputs, self.value_kind()?)
+        } else if inputs.len() == 1 {
+            inputs.remove(0)
+        } else {
+            return Err("expected -> after input classifications".into());
+        };
+        self.depth -= 1;
+        Ok(kind)
+    }
+
+    // One group creates one closure. A nested group captures the preceding
+    // registers, exactly as an explicit anonymous definition would.
+    fn abstraction_value(
+        &mut self,
+        mut b: Builder,
+        rhs: Option<&'a str>,
+        block: bool,
+    ) -> Parse<Arc<Function>> {
+        if self.depth >= 32 {
+            return Err("static nesting limit".into());
+        }
+        self.depth += 1;
+        let captured = b.kinds.len();
+        if self.s.trim_start().starts_with(['(', '<']) {
+            let close = self.arguments()?;
+            if close != ")" || !self.eat(close) {
+                loop {
+                    let sigil = self.eat("$");
+                    let mut name = self.name()?;
+                    if sigil {
+                        name.insert(0, '$')
+                    }
+                    self.need(":")?;
+                    let kind = self.value_kind()?;
+                    if b.slots
+                        .insert(name, b.kinds.len())
+                        .is_some_and(|i| i >= captured)
+                        || b.kinds.len() - captured >= 16
+                    {
+                        return Err("invalid or duplicate static parameter".into());
+                    }
+                    b.kinds.push(kind);
+                    if self.eat(close) {
+                        break;
+                    }
+                    self.need(",")?;
+                    if self.eat(close) {
+                        break;
+                    }
+                }
+            }
+        } else if rhs.is_none() {
+            return Err("expected static parameters".into());
+        }
+        let result = if self.s.trim_start().starts_with(['(', '<']) {
+            let nested = self.abstraction_value(b.branch(), rhs, block)?;
+            b.emit(Action::Close(nested), (0..b.kinds.len()).collect())?
+        } else {
+            let expected = self.eat(":").then(|| self.value_kind()).transpose()?;
+            if let Some(rhs) = rhs {
+                self.end()?;
+                self.s = rhs;
+            }
+            let result = self.value_body(&mut b, block)?;
+            if expected.is_some_and(|k| k != b.kinds[result]) {
+                return Err("wrong static result classification".into());
+            }
+            result
+        };
+        self.depth -= 1;
+        Ok(b.finish(captured, result))
+    }
+
+    fn branch_body(&mut self, mut b: Builder) -> Parse<Arc<Function>> {
+        let result = self.value_body(&mut b, true)?;
+        Ok(b.finish(0, result))
+    }
+
+    fn value_body(&mut self, b: &mut Builder, block: bool) -> Parse<usize> {
         if block {
             self.need("{")?;
             while self.keyword("my") {
                 self.need("$")?;
-                let name = self.name()?;
+                let name = format!("${}", self.name()?);
                 self.need("=")?;
-                let slot = self.expression(&mut b, 0, false)?;
+                let slot = self.expression(b, 0, false)?;
                 self.need(";")?;
                 if b.slots.insert(name, slot).is_some() {
                     return Err("duplicate static binding".into());
@@ -243,18 +271,12 @@ impl Parser<'_> {
             }
             self.keyword("return");
         }
-        let result = self.expression(&mut b, 0, false)?;
+        let result = self.expression(b, 0, false)?;
         if block {
             self.eat(";");
             self.need("}")?;
         }
-        Ok(Arc::new(Function {
-            inputs,
-            output: b.kinds[result],
-            result,
-            cost: b.cost + 1,
-            code: b.code,
-        }))
+        Ok(result)
     }
     fn expression(&mut self, b: &mut Builder, precedence: u8, angle: bool) -> Parse<usize> {
         use Primitive::*;
@@ -263,7 +285,16 @@ impl Parser<'_> {
         }
         self.depth += 1;
         let mut left = self.atom_value(b)?;
+        while self.eat("->")
+            || self.s.trim_start().starts_with('(')
+            || matches!(b.kinds[left], Kind::Arrow(_)) && self.s.trim_start().starts_with('<')
+        {
+            let mut args = vec![left];
+            args.extend(self.value_args(b)?);
+            left = b.emit(Action::Apply, args)?;
+        }
         let ops = [
+            ("|", 0, Join),
             ("==", 1, Eq),
             ("!=", 1, Ne),
             ("<=", 1, Le),
@@ -297,12 +328,12 @@ impl Parser<'_> {
             return Ok(v);
         }
         if self.eat("$") {
-            let name = self.name()?;
+            let name = format!("${}", self.name()?);
             return b
                 .slots
                 .get(&name)
                 .copied()
-                .ok_or_else(|| format!("unbound static variable ${name}"));
+                .ok_or_else(|| format!("unbound static variable {name}"));
         }
         if self.eat("'") {
             let (s, rest) = self.s.split_once('\'').ok_or("missing quote")?;
@@ -348,45 +379,40 @@ impl Parser<'_> {
             self.need("(")?;
             let cond = self.expression(b, 0, false)?;
             self.need(")")?;
-            let yes = self.value_body(b.branch(), true)?;
+            let yes = self.branch_body(b.branch())?;
             self.need("else")?;
-            let no = self.value_body(b.branch(), true)?;
+            let no = self.branch_body(b.branch())?;
             return b.emit(Action::Branch(yes, no), vec![cond]);
         }
-        if name == "intrinsic::map" {
-            self.need("(")?;
-            let func = self.qualified()?;
-            let Some(Term::Function(f)) = lookup(self.names, &func) else {
-                return Err("expected static function".into());
-            };
-            if f.inputs != [Kind::Type] || f.output != Kind::Type {
-                return Err("expected Type -> Type".into());
+        if name == "def" {
+            if let Some(f) = self.structural_lambda()? {
+                return b.emit(Action::Literal(Value::Function(f)), vec![]);
             }
-            self.need(",")?;
-            let seq = self.expression(b, 0, false)?;
-            self.need(")")?;
-            return b.emit(Action::Map(f.clone()), vec![seq]);
+            let f = self.abstraction_value(b.branch(), None, true)?;
+            return b.emit(Action::Close(f), (0..b.kinds.len()).collect());
         }
-        let action = match lookup(self.names, &name) {
-            Some(Term::Function(f)) => Action::Call(f.clone()),
-            Some(Term::Constant(value)) => return b.emit(Action::Literal(value.clone()), vec![]),
-            _ => {
-                if let Some(op) = name.strip_prefix("intrinsic::").and_then(Primitive::parse) {
-                    Action::Primitive(op)
-                } else if self.s.trim_start().starts_with(['(', '<'])
-                    && let Some(f) = functions::static_constructor(&name, self.names)
-                {
-                    Action::Construct(Arc::new(f))
-                } else {
-                    self.s = start;
-                    let ty = self.contract()?;
-                    if !self.obligations.is_empty() {
-                        return Err("unresolved static operand constraints".into());
-                    }
-                    return b.emit(Action::Literal(Value::Type(ty)), vec![]);
-                }
-            }
-        };
+        if let Some(&slot) = b.slots.get(&name) {
+            return Ok(slot);
+        }
+        if let Some(op) = name.strip_prefix("intrinsic::").and_then(Primitive::parse) {
+            let args = self.value_args(b)?;
+            return b.emit(Action::Primitive(op), args);
+        }
+        if let Some(value) = self.names.get(&name).and_then(|d| d.body.as_constant()) {
+            return b.emit(Action::Literal(value.clone()), vec![]);
+        }
+        if let Some(f) = functions::static_constructor(&name, self.names) {
+            return b.emit(Action::Literal(Value::Function(f)), vec![]);
+        }
+        self.s = start;
+        let ty = self.contract()?;
+        if !self.obligations.is_empty() {
+            return Err("unresolved static operand constraints".into());
+        }
+        b.emit(Action::Literal(Value::Type(ty)), vec![])
+    }
+
+    fn value_args(&mut self, b: &mut Builder) -> Parse<Vec<usize>> {
         let close = self.arguments()?;
         let mut args = vec![];
         if !self.eat(close) {
@@ -398,6 +424,6 @@ impl Parser<'_> {
                 self.need(",")?;
             }
         }
-        b.emit(action, args)
+        Ok(args)
     }
 }

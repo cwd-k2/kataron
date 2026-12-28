@@ -84,7 +84,7 @@ impl Rules {
             match v {
                 Static::Rule(c) => manifest.rules.push(c.clone()),
                 Static::Goal(g) => manifest.goals.push(g.clone()),
-                Static::Function(f) => {
+                Static::Constant(crate::types::reduction::Value::Function(f)) => {
                     let id = format!("{pkg}::{name}");
                     if let Some(standard) = crate::prelude::OPERATORS.get(&id) {
                         if standard != f {

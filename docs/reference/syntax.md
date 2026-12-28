@@ -630,6 +630,28 @@ type functions of the expected arity. A function can discard its input.
 Its classification supplies no inverse. Static evaluation never calls Perl
 subroutines. See also [static values](#static-values).
 
+## Higher-order static values
+
+A function classification describes one argument group. Arrows associate to
+the right. A later group closes over the earlier parameters, so applying
+only the first group can produce another function. Both the named and
+anonymous forms use lexical capture.
+
+```kataron
+def add($a: Int)($b: Int): Int { $a + $b }
+def twice_int($f: Int -> Int, $x: Int): Int { $f->($f->($x)) }
+def plus_two = add<2>;
+def Answer = twice_int(plus_two, 38);
+def Same = twice_int(def ($n: Int) { $n + 2 }, 38);
+```
+
+Both results are 42. The classification of `add` is `Int -> Int -> Int`.
+Writing `add(2, 38)` would require `(Int, Int) -> Int`. Function arguments
+can themselves consume functions, as in `(Int -> Int) -> Int`. A computed
+type may appear directly in an annotation. A function or integer cannot
+occupy a type position. The reducer checks closures, calls and both
+branches before running a selected expression.
+
 ## Static values
 
 Static modules and inline definitions share a bounded reducer. An `Int`

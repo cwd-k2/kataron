@@ -29,7 +29,7 @@ fn application<'a>(scope: &'a Operators, t: &'a Term) -> Result<Option<Applicati
     if function
         .inputs
         .iter()
-        .any(|k| matches!(k, Kind::Bool | Kind::Rule | Kind::Goal))
+        .any(|k| matches!(k, Kind::Bool | Kind::Arrow(_) | Kind::Rule | Kind::Goal))
     {
         return Err("unsupported observation".into());
     }
@@ -84,7 +84,9 @@ pub(super) fn result(scope: &Operators, t: &Term, names: &Names) -> Result<Ty> {
     let mut values = vec![];
     for (arg, kind) in args.iter().zip(&f.inputs) {
         values.push(match kind {
-            Kind::Rule | Kind::Goal | Kind::Bool => return Err("unsupported observation".into()),
+            Kind::Arrow(_) | Kind::Rule | Kind::Goal | Kind::Bool => {
+                return Err("unsupported observation".into());
+            }
             Kind::Type => Value::Type(decode(arg, names)?),
             Kind::Int => Value::Int(Some(
                 arg.text()?.parse().map_err(|_| "expected integer index")?,

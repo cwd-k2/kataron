@@ -26,7 +26,7 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
             let format = Format {
                 count: projection::operator(count, &[Int], Int)?,
                 threshold: projection::operator(threshold, &[Int], Int)?,
-                advance: projection::operator(advance, &[Int; 3], Int)?,
+                advance: projection::operator(advance, &[Int, Int, Int], Int)?,
             };
             if formats.insert(*id, format).is_some() {
                 return Err(format!("duplicate format {id}"));

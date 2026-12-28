@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, String>;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Kind {
+    Arrow(Arc<Signature>),
     Type,
     Seq,
     Int,
@@ -22,6 +23,7 @@ pub enum Kind {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
+    Function(Arc<Function>),
     Type(Ty),
     Seq(Ty),
     Int(Option<isize>),
@@ -30,9 +32,26 @@ pub enum Value {
     Rule(kataron_logic::Clause),
     Goal(kataron_logic::Row),
 }
+impl Ty {
+    pub fn constant(value: Value) -> Self {
+        Self::Static(Box::new(crate::Static::Constant(value)))
+    }
+
+    pub fn as_constant(&self) -> Option<&Value> {
+        if let Self::Static(term) = self
+            && let crate::Static::Constant(value) = term.as_ref()
+        {
+            Some(value)
+        } else {
+            None
+        }
+    }
+}
+
 impl Value {
     pub fn kind(&self) -> Kind {
         match self {
+            Self::Function(f) => f.kind(),
             Self::Type(_) => Kind::Type,
             Self::Seq(_) => Kind::Seq,
             Self::Int(_) => Kind::Int,
@@ -55,9 +74,8 @@ pub enum Action {
     Literal(Value),
     Template(Template),
     Primitive(Primitive),
-    Call(Arc<Function>),
-    Construct(Arc<crate::Definition>),
-    Map(Arc<Function>),
+    Apply,
+    Close(Arc<Function>),
     Branch(Arc<Function>, Arc<Function>),
 }
 
@@ -66,25 +84,119 @@ pub struct Instruction {
     pub action: Action,
     pub operands: Vec<usize>,
 }
+
 #[derive(Debug, PartialEq, Eq)]
-pub struct Function {
+pub struct Signature {
     pub inputs: Vec<Kind>,
     pub output: Kind,
-    pub code: Vec<Instruction>,
-    pub result: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Body {
+    Code(Vec<Instruction>, usize),
+    Structural(crate::Definition),
+}
+
+/// Every callable has one argument group. A later group is a returned closure.
+/// Captured registers precede formal parameters in the checked body.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Function {
+    signature: Arc<Signature>,
+    body: Arc<Body>,
+    captures: Vec<Value>,
     pub cost: usize,
 }
 
+impl std::ops::Deref for Function {
+    type Target = Signature;
+    fn deref(&self) -> &Signature {
+        &self.signature
+    }
+}
+
 impl Function {
-    pub fn run(&self, mut values: Vec<Value>) -> Result<Value> {
-        if !values
-            .iter()
-            .map(Value::kind)
-            .eq(self.inputs.iter().copied())
+    pub fn program(
+        inputs: Vec<Kind>,
+        output: Kind,
+        code: Vec<Instruction>,
+        result: usize,
+        cost: usize,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            signature: Arc::new(Signature { inputs, output }),
+            body: Arc::new(Body::Code(code, result)),
+            captures: vec![],
+            cost,
+        })
+    }
+
+    pub fn structural(def: crate::Definition) -> Option<Arc<Self>> {
+        if !def.requires.is_empty()
+            || def.group_ends != [def.params.len()]
+            || def.params.iter().any(|p| p.starts_with(['!', '.', '?']))
+            || matches!(def.body, Ty::Static(_) | Ty::EffectSet(_))
         {
+            return None;
+        }
+        Some(Arc::new(Self {
+            signature: Arc::new(Signature {
+                inputs: def
+                    .params
+                    .iter()
+                    .map(|param| {
+                        let arity = param.bytes().take_while(|b| *b == b'^').count();
+                        if arity == 0 {
+                            Kind::Type
+                        } else {
+                            Kind::arrow(vec![Kind::Type; arity], Kind::Type)
+                        }
+                    })
+                    .collect(),
+                output: Kind::Type,
+            }),
+            body: Arc::new(Body::Structural(def)),
+            captures: vec![],
+            cost: 1,
+        }))
+    }
+
+    pub fn kind(&self) -> Kind {
+        Kind::Arrow(self.signature.clone())
+    }
+
+    pub fn run(&self, args: Vec<Value>) -> Result<Value> {
+        self.evaluate(args, &mut 65536, 0)
+    }
+
+    // Higher-order calls, sequence traversals and branches share a single budget.
+    fn evaluate(&self, args: Vec<Value>, fuel: &mut usize, depth: usize) -> Result<Value> {
+        if depth >= 64 || *fuel == 0 {
+            return Err("static expansion limit".into());
+        }
+        *fuel -= 1;
+        if !args.iter().map(Value::kind).eq(self.inputs.iter().cloned()) {
             return Err(format!("expected operands {:?}", self.inputs));
         }
-        for instruction in &self.code {
+        let (code, result) = match self.body.as_ref() {
+            Body::Code(code, result) => (code, result),
+            Body::Structural(def) => {
+                let mut bindings = def.lexical_bindings();
+                for (name, arg) in def.params.iter().zip(args) {
+                    bindings.insert(
+                        name.clone(),
+                        match arg {
+                            Value::Type(ty) => ty,
+                            value => Ty::constant(value),
+                        },
+                    );
+                }
+                return Ok(Value::Type(def.instantiate(&bindings)?));
+            }
+        };
+        let mut values = self.captures.clone();
+        values.extend(args);
+        for instruction in code {
+            *fuel = fuel.checked_sub(1).ok_or("static expansion limit")?;
             let args: Vec<_> = instruction
                 .operands
                 .iter()
@@ -93,76 +205,69 @@ impl Function {
             let value = match &instruction.action {
                 Action::Literal(v) => v.clone(),
                 Action::Template(t) => t.build(&args)?,
-                Action::Primitive(op) => op.eval(args)?,
-                Action::Call(f) => f.run(args)?,
-                Action::Construct(f) => {
-                    if f.params.len() != args.len()
-                        || !f.requires.is_empty()
-                        || !f.captures.is_empty()
-                        || f.group_ends.len() != 1
-                    {
-                        return Err("expected closed unconstrained constructor".into());
-                    }
-                    let mut bindings = crate::Bindings::new();
-                    for (param, arg) in f.params.iter().zip(args) {
-                        let Value::Type(ty) = arg else {
-                            return Err("expected type argument".into());
-                        };
-                        bindings.insert(param.clone(), ty);
-                    }
-                    Value::Type(f.instantiate(&bindings)?)
-                }
-                Action::Map(f) => {
-                    let Some(Value::Seq(xs)) = args.into_iter().next() else {
-                        return Err("expected sequence".into());
+                Action::Primitive(op) => op.eval(args, fuel, depth + 1)?,
+                Action::Apply => {
+                    let mut args = args.into_iter();
+                    let Some(Value::Function(f)) = args.next() else {
+                        return Err("expected a function".into());
                     };
-                    let map = |t| f.run(vec![Value::Type(t)])?.ty();
-                    Value::Seq(match xs {
-                        Ty::Tuple(items) => {
-                            Ty::Tuple(items.into_iter().map(map).collect::<Result<_>>()?)
-                        }
-                        Ty::Array(item) => map(*item)?.array(),
-                        _ => return Err("expected sequence".into()),
-                    })
+                    f.evaluate(args.collect(), fuel, depth + 1)?
                 }
+                Action::Close(f) => Value::Function(Arc::new(Self {
+                    signature: f.signature.clone(),
+                    body: f.body.clone(),
+                    captures: args,
+                    cost: f.cost,
+                })),
                 Action::Branch(yes, no) => {
                     let [Value::Bool(condition)] = args.as_slice() else {
                         return Err("expected a known condition".into());
                     };
                     let branch = if *condition { yes } else { no };
-                    branch.run(values.clone())?
+                    branch.evaluate(values.clone(), fuel, depth + 1)?
                 }
             };
+            if matches!(&value, Value::Type(t) | Value::Seq(t) if !t.within_budget()) {
+                return Err("type expansion limit".into());
+            }
             values.push(value);
         }
-        Ok(values.swap_remove(self.result))
+        Ok(values.swap_remove(*result))
     }
-}
 
-// Preserve iterator evidence only if the output is a permutation of
-// the original sequence. Never infer this from a library operator name.
-impl Function {
+    // Iterator evidence depends on the checked computation, never a library name.
     pub fn permutes_input(&self) -> bool {
-        if self.inputs != [Kind::Seq] {
+        let Body::Code(code, result) = self.body.as_ref() else {
+            return false;
+        };
+        if !self.captures.is_empty() || self.inputs != [Kind::Seq] {
             return false;
         }
-        let mut reg = self.result;
+        let mut reg = *result;
         while reg > 0 {
-            let instruction = &self.code[reg - 1];
-            match &instruction.action {
-                Action::Primitive(Primitive::Reverse) => (),
-                Action::Call(f) if f.permutes_input() => (),
+            let instruction = &code[reg - 1];
+            match (&instruction.action, instruction.operands.as_slice()) {
+                (Action::Primitive(Primitive::Reverse), [arg]) => reg = *arg,
+                (Action::Apply, [callee, arg])
+                    if *callee > 0
+                        && matches!(&code[*callee-1].action, Action::Literal(Value::Function(f)) if f.permutes_input()) =>
+                {
+                    reg = *arg
+                }
                 _ => return false,
             }
-            reg = instruction.operands[0];
         }
         true
     }
 }
 
 impl Kind {
-    pub fn label(self) -> &'static str {
+    pub fn arrow(inputs: Vec<Kind>, output: Kind) -> Self {
+        Self::Arrow(Arc::new(Signature { inputs, output }))
+    }
+    pub fn label(&self) -> String {
         match self {
+            Self::Arrow(signature) => return signature.notation(),
             Self::Type => "Type",
             Self::Seq => "Seq<Type>",
             Self::Int => "Int",
@@ -171,14 +276,15 @@ impl Kind {
             Self::Rule => "Rule",
             Self::Goal => "Goal",
         }
+        .into()
     }
 }
-impl Function {
+impl Signature {
     pub fn notation(&self) -> String {
         let args = self
             .inputs
             .iter()
-            .map(|k| k.label())
+            .map(Kind::label)
             .collect::<Vec<_>>()
             .join(", ");
         format!("({args}) -> {}", self.output.label())

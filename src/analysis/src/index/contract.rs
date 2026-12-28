@@ -129,33 +129,50 @@ pub(super) fn collect(
         && h.body.is_none()
     {
         predicate(param, rhs, names)?
-    } else if params.is_empty()
-        && let Some(term) = reduction(name, rest, rhs, names, h.body.is_some())?
-    {
-        if let Static(t) = &term
-            && matches!(**t, Term::Rule(_) | Term::Goal(_))
-            && (local.is_some() || !requires.is_empty())
-        {
-            return Err("expected an unconditional module-level rule binding".into());
-        }
-        term
-    } else if kind == "Type" || arity(kind).is_some() {
-        let (rhs, suffix) = if h.body.is_some() {
+    } else if !implication && classification(kind).is_some() {
+        let (expr, suffix) = if h.body.is_some() {
             (rhs, None)
         } else {
             rhs.rsplit_once(" where ")
                 .map_or((rhs, None), |(a, b)| (a, Some(b)))
         };
-        let fun = type_definition(params, rest, rhs, names, outer, h.body.is_some())?;
-        abstraction = Some((fun.group_ends, fun.captures));
-        params = fun.params;
-        if let Some(p) = suffix {
-            scope.truncate(outer.len());
-            scope.extend_from_slice(&params);
-            requires.extend(goals(p, names, &scope)?);
+        // Structural contracts retain open variables and proof obligations.
+        // Computations use the same function value at application sites.
+        match type_definition(params.clone(), rest, expr, names, outer, h.body.is_some()) {
+            Ok(fun) => {
+                abstraction = Some((fun.group_ends, fun.captures));
+                params = fun.params;
+                if let Some(p) = suffix {
+                    scope.truncate(outer.len());
+                    scope.extend_from_slice(&params);
+                    requires.extend(goals(p, names, &scope)?);
+                }
+                requires.extend(fun.requires);
+                fun.body
+            }
+            Err(e) if !h.binders.is_empty() || suffix.is_some() || !requires.is_empty() => {
+                return Err(e);
+            }
+            Err(e) => {
+                let term = reduction(
+                    name,
+                    raw[name.len()..].trim(),
+                    rhs,
+                    names,
+                    h.body.is_some(),
+                    outer,
+                )
+                .map_err(|err| if err == e { e } else { format!("{e} ({err})") })?;
+                if let Static(t) = &term
+                    && matches!(**t, Term::Rule(_) | Term::Goal(_))
+                    && local.is_some()
+                {
+                    return Err("expected an unconditional module-level rule binding".into());
+                }
+                params.clear();
+                term
+            }
         }
-        requires.extend(fun.requires);
-        fun.body
     } else {
         match kind {
             "Effect -> Effect" => {

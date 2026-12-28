@@ -543,3 +543,82 @@ say answer();
         w.analyze()
     );
 }
+
+#[test]
+fn static_functions_are_values_across_groups_and_classifications() {
+    let src = r#"use v5.40;
+use Kataron;
+use Kataron::Meta::Seq qw(sequence at);
+use Kataron::Meta::Type qw(nullable);
+def add($a: Int)($b: Int): Int { $a + $b }
+def Twice($f: Int -> Int, $x: Int): Int { $f->($f->($x)) }
+def X = Twice(add(2), 38);
+def Plus = def ($a: Int) { def ($b: Int) { $a + $b } };
+def Y = Plus<1>(41);
+def App($f: (Int -> Int) -> Int, $x: Int): Int { $f->(add($x)) }
+def W = App(def ($fn: Int -> Int) { $fn->(40) }, 2);
+def Q = Twice(def ($n: Int) { $n + 2 }, 38);
+def F($f: Type -> Type, $t: Type): Type { $f->($t) }
+def A = F(nullable, Int);
+def Pick<T: Type>($i: Int): Type { if ($i == 1) { T } else { Str } }
+def Selected = Pick<Int>(1);
+def Map($f: Type -> Type, $xs: Seq<Type>): Seq<Type> { intrinsic::map($f, $xs) }
+def Items = sequence(TupleRef<Int, Str>);
+def Z = at(Map(ArrayRef, Items), 0);
+def B = at(Map(def ($t: Type) { $t | Undef }, Items), 0);
+def C = at(Map(def<T: Type> { +{ value: T } }, Items), 1);
+def D = at(Map(nullable, Items), 1);
+my $x: Pick(Int)<1> = 42;
+say $x;
+"#;
+    let mut w = Workspace::default();
+    w.insert("app.pl", src.into());
+    let r = &w.analyze()["app.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (name, expected) in [
+        ("X", "42"),
+        ("Y", "42"),
+        ("W", "42"),
+        ("Q", "42"),
+        ("A", "Int | Undef"),
+        ("Selected", "Int"),
+        ("Z", "ArrayRef<Int>"),
+        ("B", "Int | Undef"),
+        ("C", "+{ value: Str }"),
+        ("D", "Str | Undef"),
+    ] {
+        let s = r
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == name)
+            .unwrap();
+        assert_eq!(s.notation(), expected, "{name}");
+    }
+    assert_eq!(command::ok("run --strict", src), "42\n");
+}
+
+#[test]
+fn higher_order_checks_all_groups_before_reducing() {
+    for bad in [
+        "def X = add(20,22);",
+        "def X = add(20)(Str);",
+        "def X = add(20)(22)(1);",
+        "def X = twice(ArrayRef, 1);",
+        "def X = twice(add, 1);",
+        "def X = twice(def ($n: Int) { Str }, 1);",
+        "def X = if (1 == 1) { add(1) } else { ArrayRef };",
+        "def X: Int -> Int = def ($a: Str) { 1 };",
+        "def X = intrinsic::map(add(1), intrinsic::sequence(TupleRef<Int>));",
+        "def X = twice(sub { 0 }, 1);",
+        "my $x: add(20)(22) = 42;",
+    ] {
+        let mut w = Workspace::default();
+        w.insert("bad.pl", format!("def add($x: Int)($y: Int): Int = $x + $y; def twice($f: Int -> Int, $x: Int) = $f->($f->($x)); {bad}"));
+        let r = &w.analyze()["bad.pl"];
+        assert!(
+            r.issues().iter().any(|d| d.code == "InvalidType"),
+            "{bad}: {:?}",
+            r.issues()
+        );
+    }
+}

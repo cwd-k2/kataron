@@ -45,8 +45,9 @@ pub(super) fn link(arity: usize, max: Option<usize>, body: &mut &[Words]) -> Res
             return Err(format!("expected {action}"));
         }
         projection::Application::bind(op, args, Seq, |arg| {
-            let &(i, kind) = operands
+            let (i, kind) = operands
                 .get(arg)
+                .cloned()
                 .ok_or_else(|| format!("unknown operand {arg}"))?;
             Ok((kind, i))
         })

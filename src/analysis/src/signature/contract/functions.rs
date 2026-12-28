@@ -1,6 +1,7 @@
 //! One type abstraction for named, anonymous and inline definitions.
 //! The same ordered parameter groups drive classification and application.
 use super::*;
+use crate::types::reduction::{Function, Kind, Value};
 
 pub(crate) fn type_definition(
     params: Vec<String>,
@@ -65,10 +66,17 @@ fn builtin_constructor(name: &str) -> Option<Definition> {
     Some(Definition::new(vec!["A".into()], body, vec![]))
 }
 
-pub(super) fn static_constructor(name: &str, names: &Names) -> Option<Definition> {
-    builtin_constructor(name)
-        .or_else(|| names.get(name).cloned())
-        .filter(|f| plain(f) && f.requires.is_empty() && f.captures.is_empty())
+pub(super) fn static_constructor(
+    name: &str,
+    names: &Names,
+) -> Option<std::sync::Arc<crate::types::reduction::Function>> {
+    let def = builtin_constructor(name).or_else(|| {
+        names
+            .get(name)
+            .filter(|d| !d.group_ends.is_empty())
+            .cloned()
+    })?;
+    Function::structural(def)
 }
 
 fn plain(def: &Definition) -> bool {
@@ -208,20 +216,40 @@ impl Parser<'_> {
         false
     }
 
+    pub(super) fn structural_lambda(&mut self) -> Parse<Option<std::sync::Arc<Function>>> {
+        let mut nested = parser(self.s, self.names, &self.vars);
+        nested.depth = self.depth;
+        let Ok(def) = nested.lambda() else {
+            return Ok(None);
+        };
+        let f = Function::structural(def).ok_or("expected unconstrained lambda")?;
+        self.s = nested.s;
+        Ok(Some(f))
+    }
+
     pub(super) fn constructor(&mut self, arity: usize) -> Parse<Ty> {
+        let start = self.s;
         let name = self.qualified()?;
         let f = if name == "def" {
-            self.lambda()?
+            if let Some(f) = self.structural_lambda()? {
+                Some(f)
+            } else {
+                self.s = start;
+                match self.computed_value()? {
+                    Value::Function(f) => Some(f),
+                    _ => None,
+                }
+            }
+        } else if let Some(Value::Function(f)) =
+            self.names.get(&name).and_then(|d| d.body.as_constant())
+        {
+            Some(f.clone())
         } else {
-            builtin_constructor(&name)
-                .or_else(|| self.names.get(&name).cloned())
-                .ok_or_else(|| format!("unknown constructor {name}"))?
+            static_constructor(&name, self.names)
         };
-        if f.params.len() != arity || !f.requires.is_empty() || !plain(&f) {
-            return Err(format!(
-                "expected an unconstrained constructor of arity {arity}"
-            ));
-        }
-        Ok(Constructor(Box::new(f)))
+        let f = f
+            .filter(|f| f.inputs == vec![Kind::Type; arity] && f.output == Kind::Type)
+            .ok_or_else(|| format!("expected an unconstrained constructor of arity {arity}"))?;
+        Ok(Ty::constant(Value::Function(f)))
     }
 }

@@ -9,7 +9,7 @@ pub(crate) use effects::effect;
 pub(crate) use functions::type_definition;
 pub(crate) use goals::goals;
 pub(crate) use proof::{named_proof, proof};
-pub(crate) use reduction::reduction;
+pub(crate) use reduction::{classification, reduction};
 
 use super::*;
 use crate::syntax::Header;
@@ -24,19 +24,12 @@ pub(crate) fn qualified_prefix(source: &str) -> Option<String> {
 }
 
 pub(crate) fn arity(kind: &str) -> Option<usize> {
-    let (input, output) = kind.split_once("->")?;
-    if output.trim() != "Type" {
+    use crate::types::reduction::Kind;
+    let Kind::Arrow(sig) = classification(kind)? else {
         return None;
-    }
-    let input = input.trim();
-    let params = super::parts(
-        input
-            .strip_prefix('(')
-            .and_then(|v| v.strip_suffix(')'))
-            .unwrap_or(input),
-        ",",
-    );
-    params.iter().all(|s| *s == "Type").then_some(params.len())
+    };
+    (sig.output == Kind::Type && sig.inputs.iter().all(|k| *k == Kind::Type))
+        .then_some(sig.inputs.len())
 }
 pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
     parameter_list(groups, false)
@@ -313,6 +306,7 @@ impl Parser<'_> {
         } else if self.s.trim_start().starts_with(['<', '[', '(']) {
             self.callback()?
         } else {
+            let start = self.s;
             let scalar = self.eat("$");
             let name = if scalar {
                 format!("${}", self.name()?)
@@ -345,6 +339,15 @@ impl Parser<'_> {
                 }
                 self.need(close)?;
                 Apply(key, args)
+            } else if matches!(
+                self.names.get(&name).and_then(|d| d.body.as_constant()),
+                Some(crate::types::reduction::Value::Function(_))
+            ) {
+                self.s = start;
+                let crate::types::reduction::Value::Type(ty) = self.computed_value()? else {
+                    return Err(format!("expected a type from {name}"));
+                };
+                ty
             } else if crate::prelude::NOMINALS.contains(name.as_str()) {
                 Named(name)
             } else if let Some(t) = primitive(&name) {

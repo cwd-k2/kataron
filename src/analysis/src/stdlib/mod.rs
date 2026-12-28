@@ -279,10 +279,10 @@ fn load(source: &'static str, lib: &mut Library) -> Result<&'static str, String>
                     .iter()
                     .take_while(|p| p.kind() == "mandatory_parameter")
                     .count();
-                let max = (!params
+                let max = params
                     .last()
-                    .is_some_and(|p| p.kind() == "slurpy_parameter"))
-                .then_some(params.len());
+                    .is_none_or(|p| p.kind() != "slurpy_parameter")
+                    .then_some(params.len());
                 insert(lib, name, sig, min, max)?;
             }
             _ => {

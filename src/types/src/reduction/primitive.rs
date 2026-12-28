@@ -6,13 +6,15 @@ use crate::Ty::{self, *};
 macro_rules! primitives {
     ($($tag:ident $name:literal ($($arg:ident),*) -> $ret:ident),+ $(,)?) => {
         #[derive(Debug,Clone,Copy,PartialEq,Eq)]
-        pub enum Primitive {$($tag),+}
+        pub enum Primitive {Map,$($tag),+}
         impl Primitive {
             pub fn parse(name:&str)->Option<Self>{
-                match name {$($name=>Some(Self::$tag),)+ _=>None}
+                match name {"map"=>Some(Self::Map),$($name=>Some(Self::$tag),)+ _=>None}
             }
-            pub fn signature(self)->(&'static [Kind],Kind){
-                match self {$(Self::$tag=>(&[$(Kind::$arg),*],Kind::$ret)),+}
+            pub fn signature(self)->(Vec<Kind>,Kind){
+                match self {
+                    Self::Map => (vec![Kind::arrow(vec![Kind::Type], Kind::Type),Kind::Seq],Kind::Seq),
+                    $(Self::$tag=>(vec![$(Kind::$arg),*],Kind::$ret)),+}
             }
         }
     }
@@ -68,7 +70,7 @@ fn position(i: isize, len: usize) -> Option<usize> {
 }
 
 impl Primitive {
-    pub fn eval(self, args: Vec<Value>) -> Result<Value> {
+    pub(super) fn eval(self, args: Vec<Value>, fuel: &mut usize, depth: usize) -> Result<Value> {
         use Primitive::*;
         use Value::{Int, Seq, Str, Type};
         if self == OpenCode {
@@ -78,6 +80,14 @@ impl Primitive {
         let a = args.next().ok_or("missing operand")?;
         let b = args.next();
         Ok(match (self, a, b) {
+            (Map, Value::Function(f), Some(Seq(xs))) => {
+                let mut map = |t| f.evaluate(vec![Type(t)], fuel, depth)?.ty();
+                Seq(match xs {
+                    Tuple(items) => Tuple(items.into_iter().map(map).collect::<Result<_>>()?),
+                    Array(item) => map(*item)?.array(),
+                    _ => return Err("expected sequence".into()),
+                })
+            }
             (Sequence, Type(TupleRef(xs) | Tuple(xs)), _) => Seq(Tuple(xs)),
             (Sequence, Type(t @ Array(_)), _) => Seq(t),
             (Take | Drop, Seq(Tuple(mut xs)), Some(Int(i))) => {

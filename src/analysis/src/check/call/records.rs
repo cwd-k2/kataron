@@ -175,7 +175,7 @@ impl Check<'_> {
                         call.name
                     ),
                 );
-            } else if value != Bool && !keys.is_some_and(|keys| keys.get(key) == Some(&true)) {
+            } else if value != Bool && keys.is_none_or(|keys| keys.get(key) != Some(&true)) {
                 self.compare_value(
                     *site,
                     &Num,
