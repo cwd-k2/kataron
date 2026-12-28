@@ -164,8 +164,8 @@ impl Workspace {
         }
         let result = inspect(&Checked {
             libraries: &libraries,
-            // Diagnostic spans refer to the original buffers, including rejected interfaces.
-            docs: &self.docs,
+            docs,
+            sources: &self.docs,
             reports: &reports,
             resolved: &idx,
             batch: &batch,

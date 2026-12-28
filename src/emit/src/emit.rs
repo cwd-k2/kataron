@@ -70,7 +70,7 @@ impl Output<'_> {
             }) {
                 return Err(format!(
                     "{file}:{} [{}] {}",
-                    self.checked.docs[file].position(d.span.start).0 + 1,
+                    self.checked.source_position(file, d.span.start).0 + 1,
                     d.code,
                     d.message
                 ));

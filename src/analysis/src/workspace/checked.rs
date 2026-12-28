@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 pub struct Checked<'a> {
     pub docs: &'a BTreeMap<String, Document>,
+    pub(super) sources: &'a BTreeMap<String, Document>,
     pub reports: &'a Reports,
     pub(super) libraries: &'a crate::extension::Libraries,
     pub(super) resolved: &'a Index,
@@ -25,6 +26,12 @@ pub struct Routine<'a> {
 }
 
 impl<'a> Checked<'a> {
+    /// Diagnostic offsets refer to the original buffers. Rejected interfaces
+    /// have empty documents in the view used for binding and inference.
+    pub fn source_position(&self, file: &str, offset: usize) -> (usize, usize) {
+        self.sources[file].position(offset)
+    }
+
     pub fn annotations(&self, file: &str) -> &index::Annotations {
         &self.batch.scopes[file].explicit.annotations
     }
