@@ -112,7 +112,7 @@ pub(crate) fn bind<'a>(
     for (pkg, terms) in pending {
         let names = packages.entry(pkg.into()).or_default();
         let start = out.symbols.len();
-        bind_package(path, terms, names, out);
+        bind_package(path, pkg, terms, names, out);
         owned.extend(
             out.symbols[start..]
                 .iter()
@@ -134,7 +134,13 @@ pub(crate) fn bind<'a>(
 // retry local definitions or let a declaration assume its own conclusion.
 type Declaration<'a> = (&'a crate::Span, &'a str, &'a crate::syntax::Header);
 
-fn bind_package(path: &str, mut terms: Vec<Declaration<'_>>, names: &mut Names, out: &mut Report) {
+fn bind_package(
+    path: &str,
+    pkg: &str,
+    mut terms: Vec<Declaration<'_>>,
+    names: &mut Names,
+    out: &mut Report,
+) {
     // Bound repeated work on malformed editor input. Reversing the pending
     // list resolves a chain written in reverse order in one additional pass.
     let mut budget = terms.len().saturating_mul(32);
@@ -143,7 +149,15 @@ fn bind_package(path: &str, mut terms: Vec<Declaration<'_>>, names: &mut Names, 
         budget = budget.saturating_sub(terms.len());
         let mut deferred = Vec::new();
         for (span, text, h) in terms {
-            if let Err(reason) = contract::collect((path, None), span, text, h, names, out) {
+            if let Err(reason) = contract::collect(
+                path,
+                contract::Site::Package(pkg),
+                span,
+                text,
+                h,
+                names,
+                out,
+            ) {
                 deferred.push(((span, text, h), reason));
             }
         }

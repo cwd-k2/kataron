@@ -55,11 +55,14 @@ impl Template {
             kataron_logic::ground(&head)?;
             Ok(Value::Goal(head))
         } else {
-            Ok(Value::Rule(Clause {
-                name: self.label.clone(),
-                head,
-                body: rows.collect::<Result<_>>()?,
-            }))
+            Ok(Value::Rule {
+                owner: None,
+                clause: Clause {
+                    name: self.label.clone(),
+                    head,
+                    body: rows.collect::<Result<_>>()?,
+                },
+            })
         }
     }
 }

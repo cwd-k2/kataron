@@ -24,9 +24,22 @@ Each bracketed list represents a relation and its arguments. The first
 list of a rule is its conclusion. Subsequent lists are premises in order.
 A rule with no premises is a fact. Atoms are single-quoted strings without
 escapes. A leading `?` introduces a logic variable. Each variable in the
-conclusion must be bound by a premise. A goal must be ground. Rule names
-identify proof steps. Give a stable explicit label as the first argument
-of `rule` when multiple packages might otherwise reuse a name.
+conclusion must be bound by a premise. A goal must be ground.
+
+## Rule identity
+
+The first module-level `def` that binds a fresh rule gives it a proof
+identifier such as `Demo::Theory::train` or `main::train`. Imports, aliases,
+re-exports and functions returning that bound value preserve its identifier.
+A function constructing a fresh rule leaves the choice to its caller's
+binding. The relation in the head stays unchanged. For example, both
+[train rules](../../example/README.md#proofs) contribute to `train`.
+
+An explicit first argument such as `rule('api/v1', ['ready', 'yes'])`
+sets a shared identifier independent of the binding name. The prefix
+`identifier::` is reserved for package bindings and generated clauses.
+Loading the same identifier and clause twice is harmless. Different
+clauses with the same identifier conflict in a proof environment.
 
 ## Parameterized rules
 
@@ -44,9 +57,7 @@ list. Its contents are never parsed as source. The same checks for logic
 variables, reserved observations and ground goals apply after reduction.
 Only an unconditional module-level binding registers the resulting clause
 or goal. A bound rule or goal can be passed to another static function.
-The first binding supplies the default proof label. Passing a rule through
-a function preserves that identity. A product of clauses does not register
-its members.
+A product of clauses does not register its members.
 
 ## Recursive type inference
 
@@ -145,7 +156,11 @@ def ok: Printable<Int> = auto_prove();
 
 `Readable<Int>` remains unproved. A neighboring package receives neither
 fact. Default exports follow the ordinary import rules. Qualified name
-availability alone grants no premises. Select prerequisite rules as well
+availability alone grants no premises. Importing the same short name from
+two packages is ambiguous and selects neither binding. Use empty import
+lists and bind the qualified values explicitly, for example
+`def north = North::allow;` and `def south = South::allow;`.
+Select prerequisite rules as well
 as the rule that consumes them. The checker uses the same package at the
 obligation site during proof generation and replay.
 
@@ -162,7 +177,12 @@ target/debug/kataron check --strict --rules example/extension/kataron.rules.pt e
 ```
 
 The theory contains two goals. Each certificate records an ordered list
-of judgments, rule names and indices of earlier premises.
+of judgments, rule identifiers and indices of earlier premises.
+Replay looks up the exact identifier in the current proof environment.
+It never tries a short name or substitutes another rule proving the same
+judgment. To exchange proofs with a version 2 JSON theory, use the same
+identifiers in its `name` fields. Regenerate certificates and caches that
+used implicit short names.
 
 Replay loads the supplied theory and reconstructs each substitution from cited premises without searching for a proof. It rejects forward references, fabricated inputs, incorrect conclusions and missing or duplicated goals. A finite witness can verify even if unrelated recursive clauses exhaust the search budget. Source-dependent conclusions are replayed internally with the current observations. Passing source paths selects [source proofs](../reference/constraints.md#checking-certificates). Uppercase project queries also receive a local `[want, goal]` input during generation and replay.
 

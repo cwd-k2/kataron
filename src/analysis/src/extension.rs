@@ -232,6 +232,7 @@ pub(crate) fn uses<'a>(root: Expr<'a>, package: &'a str) -> impl Iterator<Item =
 }
 pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut Report) -> Names {
     let mut local = Names::new();
+    let mut ambiguous = BTreeSet::new();
     for n in uses(root, package) {
         let module = n.get("module");
         let Some(lib) = libs.modules.get(module) else {
@@ -244,11 +245,11 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
         };
         let mut bind = |key: &str, name: String| {
             if local.contains_key(&name) {
-                if !name.contains("::") {
+                if !name.contains("::") && ambiguous.insert(name.clone()) {
                     out.emit(
                         n.span(),
                         "DuplicateDefinition",
-                        format!("duplicate type {name}"),
+                        format!("ambiguous static import {name}"),
                     )
                 }
                 return;
@@ -292,6 +293,14 @@ pub(crate) fn imports(root: Expr<'_>, package: &str, libs: &Libraries, out: &mut
                     format!("no exported symbol {module}::{key}"),
                 )
             }
+        }
+    }
+    // An ambiguous import grants no premise and has no navigation target.
+    // Keep the qualified exports available regardless of import order.
+    for name in ambiguous {
+        local.remove(&name);
+        if let Some(symbols) = Arc::make_mut(&mut out.package_types).get_mut(package) {
+            symbols.remove(&name);
         }
     }
     local

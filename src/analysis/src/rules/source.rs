@@ -56,7 +56,7 @@ fn pattern(t: &Ty, bound: &mut bool) -> Result<Term> {
     }
 }
 
-fn clauses(text: &str, instance: Vec<(String, Vec<Ty>)>) -> Result<Vec<Clause>> {
+fn clauses(pkg: &str, text: &str, instance: Vec<(String, Vec<Ty>)>) -> Result<Vec<Clause>> {
     let mut bound = false;
     let mut rows = vec![];
     for (name, args) in instance {
@@ -72,7 +72,7 @@ fn clauses(text: &str, instance: Vec<(String, Vec<Ty>)>) -> Result<Vec<Clause>> 
         let want = vec!["want".into(), Term::List(head.clone())];
         for (i, row) in rows.iter().enumerate() {
             clauses.push(Clause {
-                name: format!("request {i} {text}"),
+                name: format!("{pkg}::request {i} {text}"),
                 head: vec!["want".into(), Term::List(row.clone())],
                 body: vec![want.clone()],
             });
@@ -80,7 +80,7 @@ fn clauses(text: &str, instance: Vec<(String, Vec<Ty>)>) -> Result<Vec<Clause>> 
         rows.insert(0, want);
     }
     clauses.push(Clause {
-        name: text.to_owned(),
+        name: format!("{pkg}::{text}"),
         head,
         body: rows,
     });
@@ -88,6 +88,7 @@ fn clauses(text: &str, instance: Vec<(String, Vec<Ty>)>) -> Result<Vec<Clause>> 
 }
 
 fn implementation(
+    pkg: &str,
     text: &str,
     h: &crate::syntax::Header,
     names: &crate::types::Names,
@@ -128,7 +129,7 @@ fn implementation(
             rows.push((n, args));
         }
     }
-    clauses(text, rows)
+    clauses(pkg, text, rows)
 }
 impl Rules {
     pub(crate) fn with_source(
@@ -145,7 +146,7 @@ impl Rules {
             .iter()
             .find_map(|(path, b)| {
                 b.constants()
-                    .find(|(_, _, _, t)| matches!(t, Value::Rule(_) | Value::Goal(_)))
+                    .find(|(_, _, _, t)| matches!(t, Value::Rule { .. } | Value::Goal(_)))
                     .map(|(_, _, span, _)| (path, span.clone()))
             })
             .or_else(|| (!providers.is_empty()).then(|| (docs.first_key_value().unwrap().0, 0..0)))
@@ -159,11 +160,8 @@ impl Rules {
                 return None;
             }
             for (file, bound) in bindings {
-                if let Err(error) = local.attach(bound, super::modules::Registration::Source) {
-                    let at = bound
-                        .constants()
-                        .next()
-                        .map_or(0..0, |(_, _, s, _)| s.clone());
+                if let Err((at, error)) = local.attach(bound, super::modules::Registration::Source)
+                {
                     reports
                         .entry(file.clone())
                         .or_default()
@@ -176,7 +174,6 @@ impl Rules {
         }
         for (path, doc) in docs {
             if let Some(contracts) = doc.root().contracts() {
-                let mut types = None;
                 for (span, text, h) in contracts.terms.values() {
                     if text.starts_with("impl")
                         && text
@@ -186,14 +183,16 @@ impl Rules {
                         if text.contains('$') {
                             continue;
                         }
-                        let names = types.get_or_insert_with(|| {
-                            bindings[path]
-                                .packages
-                                .values()
-                                .flat_map(|names| names.clone())
-                                .collect()
-                        });
-                        match implementation(text, h, names).and_then(|clauses| {
+                        let pkg = doc.package_at(span.start);
+                        let Some(names) = bindings[path].packages.get(pkg) else {
+                            reports.entry(path.clone()).or_default().emit(
+                                span.clone(),
+                                "InvalidRule",
+                                format!("unknown package {pkg}"),
+                            );
+                            continue;
+                        };
+                        match implementation(pkg, text, h, names).and_then(|clauses| {
                             rules
                                 .get_or_insert_with(|| self.clone())
                                 .extend(clauses, vec![])

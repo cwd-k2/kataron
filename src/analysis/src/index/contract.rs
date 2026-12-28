@@ -40,14 +40,57 @@ pub fn head<'a>(raw: &'a str, h: &Header) -> Result<(&'a str, Vec<String>, &'a s
     }
     Ok((name, parameters(&groups)?, rest))
 }
+
+pub(super) enum Site<'a> {
+    Package(&'a str),
+    Local(super::lexical::Frame<'a>),
+}
+
+impl Site<'_> {
+    // Only the first binding of a fresh rule chooses its identity. Imports,
+    // re-exports and applications returning a bound rule preserve it.
+    fn bind(&self, name: &str, mut value: Value) -> Result<Ty, String> {
+        match (self, &mut value) {
+            (Self::Local(_), Value::Rule { .. } | Value::Goal(_)) => {
+                return Err("expected an unconditional module-level rule binding".into());
+            }
+            (Self::Package(pkg), Value::Rule { clause, owner }) if owner.is_none() => {
+                if clause.name.is_empty() {
+                    clause.name = crate::source::qualify(pkg, name);
+                } else if clause
+                    .name
+                    .split_once("::")
+                    .is_some_and(|(prefix, _)| crate::source::identifier(prefix))
+                {
+                    return Err("qualified rule names are reserved for package bindings".into());
+                }
+                clause.validate()?;
+                *owner = Some((*pkg).to_owned());
+            }
+            _ => (),
+        }
+        Ok(match value {
+            Value::Int(None) => return Err("integer overflow or undefined operation".into()),
+            Value::Type(t) => t,
+            Value::Effect(e) => EffectSet(e),
+            v => Ty::constant(v),
+        })
+    }
+}
+
 pub(super) fn collect(
-    (path, local): (&str, Option<super::lexical::Frame>),
+    path: &str,
+    binding: Site<'_>,
     span: &Span,
     text: &str,
     h: &Header,
     names: &mut Names,
     out: &mut Report,
 ) -> Result<(), String> {
+    let local = match &binding {
+        Site::Package(_) => None,
+        Site::Local(frame) => Some(frame),
+    };
     let (lhs, rhs) = if let Some(at) = h.body {
         text.split_at(at)
     } else {
@@ -112,16 +155,14 @@ pub(super) fn collect(
     let (name, mut params, rest) = definition_head(raw, h)?;
     out.static_heads.insert(span.start, name.into());
     if !crate::source::identifier(name)
-        || local
-            .as_ref()
-            .map_or_else(|| names.contains_key(name), |frame| frame.contains(name))
+        || local.map_or_else(|| names.contains_key(name), |frame| frame.contains(name))
         || signature::value(name, &Names::new()).is_ok()
     {
         return Err(format!("invalid or duplicate name {name}"));
     }
     let start = span.start + lhs.find(raw).unwrap_or(0);
     let site = start..start + name.len();
-    let outer = local.as_ref().map_or(&[][..], |frame| frame.vars);
+    let outer = local.map_or(&[][..], |frame| frame.vars);
     let mut scope = outer.to_vec();
     scope.extend_from_slice(&params);
     let mut requires = vec![];
@@ -180,7 +221,6 @@ pub(super) fn collect(
             }
             Err(e) => {
                 let term = reduction(
-                    name,
                     raw[name.len()..].trim(),
                     rhs,
                     names,
@@ -188,13 +228,8 @@ pub(super) fn collect(
                     outer,
                 )
                 .map_err(|err| if err == e { e } else { format!("{e} ({err})") })?;
-                if local.is_some()
-                    && matches!(term.as_constant(), Some(Value::Rule(_) | Value::Goal(_)))
-                {
-                    return Err("expected an unconditional module-level rule binding".into());
-                }
                 params.clear();
-                term
+                binding.bind(name, term)?
             }
         }
     } else {
@@ -253,7 +288,7 @@ pub(super) fn collect(
         def.group_ends = ends;
     }
     let previous = names.insert(name.into(), def);
-    if let Some(frame) = local {
+    if let Site::Local(frame) = binding {
         out.scopes.insert(site.start, span.end..frame.end);
         frame.record(span, name, &body, previous);
     }

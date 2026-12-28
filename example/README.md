@@ -112,6 +112,7 @@ kataron verify --strict target/logic.json example/proofs/logic.pl
 | [premises.pl](language/premises.pl) | `axiom` で信頼する前提、前置 `where` で共有する規則、後置 `where` を要求する関数、`auto_prove` | `42` |
 | [logic.pl](proofs/logic.pl) | 匿名 `def` による証明項、含意と仮定のスコープ、連言・選言、部分型の変性 | 証明書5件を再検査 |
 | [Theory.pt](modules/lib/Demo/Theory.pt) | `Meta::Rule` と `Meta::Theory`。都市と列車の事実から訪問可能な都市を導出 | 目標2件 |
+| [Connection.pt](modules/lib/Demo/Connection.pt) | 別パッケージで同じ規則名 `train` を使い、大阪から神戸への列車を追加 | `Theory.pt` と合わせて目標3件 |
 | [adder.json](proofs/adder.json) · [river.json](proofs/river.json) | 既存の配布形式で NAND から4ビット加算器を組み立て、川渡りを7手で解く | 目標2件と1件 |
 | [server.pl](extension/server.pl) · [NetworkTypes.pm](extension/NetworkTypes.pm) | 通常の `.pm` で公開した絞り込み型と包含関係 | `443 ↵ 8080` |
 | [constraints.pl](extension/constraints.pl) | 再帰的な型制約、関数の変性、呼び出し先への前提の引き渡し | `value: 42 ↵ 42` |
@@ -122,10 +123,13 @@ kataron verify --strict target/logic.json example/proofs/logic.pl
 プロジェクトの目標を検証するときは、ソースの代わりに `--rules` で規則を渡します。[workflow.sh](cli/workflow.sh) は上の証明書と全規則ファイルを順に生成・再検査します。
 
 ```sh
-rules=example/modules/lib/Demo/Theory.pt
-kataron prove --rules "$rules" > target/trains.json
-kataron verify --rules "$rules" target/trains.json
+first=example/modules/lib/Demo/Theory.pt
+second=example/modules/lib/Demo/Connection.pt
+kataron prove --no-project-rules --rules "$first" --rules "$second" > target/trains.json
+kataron verify --no-project-rules --rules "$second" --rules "$first" target/trains.json
 ```
+
+証明書には京都発の規則が `Demo::Theory::train`、大阪発の規則が `Demo::Connection::train` と記録されます。`verify` に渡す順序を逆にしても `{"verified":3}` が返ります。
 
 <a id="runtime"></a>
 ## 実行時検査とオブジェクト

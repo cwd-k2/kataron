@@ -74,7 +74,8 @@ impl Rules {
             let bound = bindings
                 .get(pkg)
                 .ok_or_else(|| format!("unresolved or cyclic rule module {pkg}"))?;
-            self.attach(bound, Registration::Provider)?;
+            self.attach(bound, Registration::Provider)
+                .map_err(|(_, error)| format!("{pkg}: {error}"))?;
         }
         Ok(())
     }
@@ -83,40 +84,44 @@ impl Rules {
         &mut self,
         bound: &index::Bindings<'_>,
         registration: Registration,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), (crate::Span, String)> {
         // Explicit rule bundles are global. Source libraries with export
         // lists expose proof predicates through their ordinary bindings.
         let mut libraries = BTreeSet::new();
         if matches!(registration, Registration::Source) {
             libraries.extend(bound.libraries());
         }
-        let mut clauses = vec![];
-        let mut goals = vec![];
-        for (pkg, name, _, v) in bound.constants() {
-            match v {
-                Value::Rule(c) if libraries.contains(pkg) && super::theory::predicate(c) => {
-                    super::theory::validate(c)?;
+        for (pkg, name, span, v) in bound.constants() {
+            let result = match v {
+                // An alias must not promote a selected rule to a global assumption.
+                Value::Rule { owner, .. } if owner.as_deref() != Some(pkg) => continue,
+                Value::Rule { clause, .. }
+                    if libraries.contains(pkg) && theory::predicate(clause) =>
+                {
+                    theory::validate(clause)
                 }
-                Value::Rule(c) => clauses.push(c.clone()),
-                Value::Goal(g) => goals.push(g.clone()),
+                Value::Rule { clause, .. } => self.extend([clause.clone()], []),
+                Value::Goal(g) => self.extend([], [g.clone()]),
                 Value::Function(f) => {
-                    let id = format!("{pkg}::{name}");
+                    let id = crate::source::qualify(pkg, name);
                     if let Some(standard) = crate::prelude::OPERATORS.get(&id) {
                         if standard != f {
-                            return Err(format!("reserved standard operator {id}"));
+                            return Err((span.clone(), format!("reserved standard operator {id}")));
                         }
                         continue;
                     }
                     if let Some(old) = self.operators.insert(id.clone(), f.clone())
                         && old != *f
                     {
-                        return Err(format!("conflicting static operator {id}"));
+                        return Err((span.clone(), format!("conflicting static operator {id}")));
                     }
+                    continue;
                 }
-                _ => (),
-            }
+                _ => continue,
+            };
+            result.map_err(|e| (span.clone(), e))?;
         }
-        self.extend(clauses, goals)
+        Ok(())
     }
 
     pub(super) fn provider_imports(

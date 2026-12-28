@@ -30,7 +30,7 @@ impl Rules {
                 if name.contains("::") {
                     continue;
                 }
-                let Some(Value::Rule(c)) = def.body.as_constant() else {
+                let Some(Value::Rule { clause: c, .. }) = def.body.as_constant() else {
                     continue;
                 };
                 if !predicate(c) || self.program.get(&c.name) == Some(c) {

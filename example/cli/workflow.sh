@@ -38,7 +38,14 @@ test "$(kataron run --strict "$tmp/formatted.pl")" = 42
 # Source evidence needs the original declarations. Project goals use a rule file.
 kataron prove --strict example/proofs/logic.pl > "$tmp/source.json"
 kataron verify --strict "$tmp/source.json" example/proofs/logic.pl
-for rules in example/modules/lib/Demo/Theory.pt example/extension/kataron.rules.pt \
+# Both packages define train. Resolve each step again in reverse module order.
+first=example/modules/lib/Demo/Theory.pt
+second=example/modules/lib/Demo/Connection.pt
+kataron prove --no-project-rules --rules "$first" --rules "$second" > "$tmp/trains.json"
+kataron verify --no-project-rules --rules "$second" --rules "$first" "$tmp/trains.json"
+grep -q 'Demo::Theory::train' "$tmp/trains.json"
+grep -q 'Demo::Connection::train' "$tmp/trains.json"
+for rules in example/extension/kataron.rules.pt \
              example/proofs/adder.json example/proofs/river.json
 do
     kataron prove --no-project-rules --rules "$rules" > "$tmp/goals.json"

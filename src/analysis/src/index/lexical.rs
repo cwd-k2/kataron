@@ -94,9 +94,15 @@ impl<'a> Environment<'a> {
             changes: &mut self.changes,
             locals,
         };
-        if let Err(e) =
-            contract::collect((path, Some(frame)), span, text, h, self.names.to_mut(), out)
-        {
+        if let Err(e) = contract::collect(
+            path,
+            contract::Site::Local(frame),
+            span,
+            text,
+            h,
+            self.names.to_mut(),
+            out,
+        ) {
             out.emit(span.clone(), "InvalidType", e);
         }
     }

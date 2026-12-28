@@ -35,7 +35,12 @@ pub enum Value {
     Int(Option<isize>),
     Str(String),
     Bool(bool),
-    Rule(kataron_logic::Clause),
+    Rule {
+        clause: kataron_logic::Clause,
+        // A template has no owner until the first module binding. Copies
+        // retain that origin independently of any explicit proof label.
+        owner: Option<String>,
+    },
     Goal(kataron_logic::Row),
 }
 impl Ty {
@@ -65,7 +70,7 @@ impl Value {
             Self::Int(_) => Kind::Int,
             Self::Str(_) => Kind::Str,
             Self::Bool(_) => Kind::Bool,
-            Self::Rule(_) => Kind::Rule,
+            Self::Rule { .. } => Kind::Rule,
             Self::Goal(_) => Kind::Goal,
         }
     }

@@ -388,3 +388,112 @@ fn editing_a_static_function_does_not_recheck_unrelated_theories() {
     s.update(&w, "Math.pt");
     compare(&w, &s, &["Math.pt", "use.pl"]);
 }
+
+#[test]
+fn switching_equal_facts_invalidates_old_certificates_without_leaking_aliases() {
+    let mut w = Workspace::default();
+    for pkg in ["North", "South"] {
+        w.insert(
+            &format!("{pkg}.pt"),
+            format!(
+                "package {pkg}; our @EXPORT_OK = qw(allow); def allow = rule(['Allowed','Int']);"
+            ),
+        );
+    }
+    w.insert(
+        "Public.pt",
+        "package Public; use North qw(allow); our @EXPORT_OK = qw(allow);".into(),
+    );
+    let client = "package Client; use Public qw(allow); def keep($r: Rule) = $r; def copy = keep(allow); def ok: Allowed<Int> = auto_prove();";
+    w.insert("client.pl", client.into());
+    w.insert(
+        "neighbor.pl",
+        "use North (); def nope: Allowed<Int> = auto_prove();".into(),
+    );
+    let mut s = w.snapshot();
+    let original = s.reports();
+    assert_eq!(original["neighbor.pl"].issues()[0].code, "Unproven");
+    assert!(original["client.pl"].issues().is_empty(), "{original:?}");
+    assert_eq!(
+        original["client.pl"].evidence()[0].steps[0].rule.as_deref(),
+        Some("North::allow")
+    );
+    let proofs = original
+        .iter()
+        .map(|(p, r)| (p.clone(), r.evidence().to_vec()))
+        .collect();
+    assert!(
+        w.verify_sources(&proofs).unwrap()["client.pl"]
+            .issues()
+            .is_empty()
+    );
+    for (pkg, expected) in [("South", "South::allow"), ("North", "North::allow")] {
+        w.insert(
+            "Public.pt",
+            format!("package Public; use {pkg} qw(allow); our @EXPORT_OK = qw(allow);"),
+        );
+        s.update(&w, "Public.pt");
+        assert_eq!(s.reports(), &w.analyze());
+        assert_eq!(
+            s.reports()["client.pl"].evidence()[0].steps[0]
+                .rule
+                .as_deref(),
+            Some(expected)
+        );
+        let replay = w.verify_sources(&proofs).unwrap();
+        if pkg == "South" {
+            assert_eq!(replay["client.pl"].issues()[0].code, "InvalidProof");
+        } else {
+            assert!(replay["client.pl"].issues().is_empty());
+        }
+    }
+}
+
+#[test]
+fn ambiguous_imports_grant_no_premises_but_qualified_bindings_select_both() {
+    let mut w = Workspace::default();
+    for (pkg, ty) in [("North", "Int"), ("South", "Str")] {
+        w.insert(
+            &format!("{pkg}.pt"),
+            format!(
+                "package {pkg}; our @EXPORT_OK = qw(allow); def allow = rule(['Allowed','{ty}']);"
+            ),
+        );
+    }
+    let obligations = "def x: Allowed<Int> = auto_prove(); def y: Allowed<Str> = auto_prove();";
+    w.insert(
+        "client.pl",
+        format!(
+            "use North (); use South (); def a = North::allow; def b = South::allow; {obligations}"
+        ),
+    );
+    let reports = w.analyze();
+    let client = &reports["client.pl"];
+    assert!(client.issues().is_empty(), "{:?}", client.issues());
+    let rules = client
+        .evidence()
+        .iter()
+        .map(|e| e.steps[0].rule.as_deref())
+        .collect::<Vec<_>>();
+    assert_eq!(rules, [Some("North::allow"), Some("South::allow")]);
+    let proofs = reports
+        .iter()
+        .map(|(p, r)| (p.clone(), r.evidence().to_vec()))
+        .collect();
+    assert!(
+        w.verify_sources(&proofs).unwrap()["client.pl"]
+            .issues()
+            .is_empty()
+    );
+    for (a, b) in [("North", "South"), ("South", "North")] {
+        w.insert(
+            "client.pl",
+            format!("use {a} qw(allow); use {b} qw(allow); {obligations}"),
+        );
+        let reports = w.analyze();
+        let client = &reports["client.pl"];
+        assert!(client.evidence().is_empty());
+        let issues = client.issues().iter().map(|d| d.code).collect::<Vec<_>>();
+        assert_eq!(issues, ["DuplicateDefinition", "Unproven", "Unproven"]);
+    }
+}

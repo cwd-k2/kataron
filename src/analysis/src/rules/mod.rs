@@ -108,8 +108,20 @@ impl Rules {
         operators::validate_results(&result.operators, &result.program)?;
         Ok(result)
     }
-    fn extend(&mut self, clauses: Vec<Clause>, goals: Vec<Row>) -> Result<()> {
+    fn extend(
+        &mut self,
+        clauses: impl IntoIterator<Item = Clause>,
+        goals: impl IntoIterator<Item = Row>,
+    ) -> Result<()> {
         for c in clauses {
+            // The same module may arrive via --rules and the source tree.
+            // A repeated identity is idempotent only for the very same clause.
+            if let Some(old) = self.program.get(&c.name) {
+                if old != &c {
+                    return Err(format!("conflicting rule {}", c.name));
+                }
+                continue;
+            }
             theory::validate(&c)?;
             if c.head[0].text()? == "operator" {
                 return Err("define static functions with def".into());
@@ -185,13 +197,7 @@ impl Rules {
                 }
                 self.needs.insert(input[0].text()?.into());
             }
-            if let Some(old) = self.program.get(&c.name) {
-                if old != &c {
-                    return Err(format!("conflicting rule {}", c.name));
-                }
-            } else {
-                self.program.insert(c.name.clone(), c);
-            }
+            self.program.insert(c.name.clone(), c);
         }
         for goal in goals {
             logic::ground(&goal)?;

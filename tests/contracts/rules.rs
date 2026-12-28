@@ -620,7 +620,10 @@ def Packet = (rule(['Hidden','Int']), goal(['Missing','Int']));
 "#;
     let proofs = rules(source).proofs().unwrap();
     assert_eq!(proofs.len(), 1);
-    assert_eq!(proofs[0].steps[0].rule.as_deref(), Some("Original"));
+    assert_eq!(
+        proofs[0].steps[0].rule.as_deref(),
+        Some("Local::Theory::Original")
+    );
     Rules::replay([source.as_bytes()], &proofs).unwrap();
     let missing = format!("{source} def Missing = goal(['Hidden','Int']);");
     assert!(
@@ -630,4 +633,142 @@ def Packet = (rule(['Hidden','Int']), goal(['Missing','Int']));
     );
     let wrong = format!("{source} def Bad = Keep(Target);");
     assert!(Rules::parse([wrong.as_bytes()]).is_err());
+}
+
+#[test]
+fn bundled_modules_check_together_without_rule_name_overrides() {
+    let output = Command::new(env!("CARGO_BIN_EXE_kataron"))
+        .args([
+            "check",
+            "--no-project-rules",
+            "--strict",
+            "--json",
+            "ext/stdlib",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["files"].as_u64().unwrap() >= 35);
+    assert_eq!(report["diagnostics"], json!([]));
+}
+
+#[test]
+fn project_replay_resolves_the_exact_defining_package() {
+    let a = br#"package North::Model;
+        use Kataron::Meta::Rule qw(fact);
+        def version = fact('edition', 'north');
+        def check_north = goal(['edition','north']);"#
+        .as_slice();
+    let b = br#"package South::Model;
+        def version = rule(['edition','south']);
+        def both = rule(['connected','yes'], ['edition','north'], ['edition','south']);
+        def check_both = goal(['connected','yes']);"#
+        .as_slice();
+    let theory = Rules::parse([a, b]).unwrap();
+    let proofs = theory.proofs().unwrap();
+    let steps = &proofs[0].steps;
+    assert_eq!(
+        steps
+            .iter()
+            .map(|s| s.rule.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "North::Model::version",
+            "South::Model::version",
+            "South::Model::both"
+        ]
+    );
+    Rules::replay([b, a, a], &proofs).unwrap();
+    assert_eq!(
+        serde_json::to_value(Rules::parse([b, a]).unwrap().proofs().unwrap()).unwrap(),
+        serde_json::to_value(&proofs).unwrap()
+    );
+    for label in ["version", "South::Model::version", "Unknown::version"] {
+        let mut changed = proofs.clone();
+        changed[0].steps[0].rule = Some(label.into());
+        assert!(theory.verify(&changed).is_err());
+        assert!(Rules::replay([a, b], &changed).is_err());
+    }
+    // Same short name and same facts cannot stand in for the missing module.
+    let other = String::from_utf8_lossy(a).replace("North::", "East::");
+    assert!(Rules::replay([other.as_bytes(), b], &proofs).is_err());
+}
+
+#[test]
+fn explicit_labels_are_stable_and_conflicts_point_to_the_rule() {
+    let a = "package A; def one = rule('api/v1', ['value','x']); def g = goal(['value','x']);";
+    let b = "package B; def first = rule(['other']); def two = rule('api/v1', ['value','y']);";
+    let proofs = rules(a).proofs().unwrap();
+    assert_eq!(proofs[0].steps[0].rule.as_deref(), Some("api/v1"));
+    Rules::replay([a.replace("one =", "renamed =").as_bytes()], &proofs).unwrap();
+    assert!(Rules::parse([a.as_bytes(), b.as_bytes()]).is_err());
+    assert!(
+        Rules::parse([b"package B; def fake = rule('A::one', ['value','x']);".as_slice()]).is_err()
+    );
+    let mut w = Workspace::default();
+    w.insert("A.pt", a.into());
+    w.insert("B.pt", b.into());
+    let reports = w.analyze();
+    let issue = &reports["B.pt"].issues()[0];
+    assert_eq!(issue.code, "InvalidRule");
+    assert_eq!(&b[issue.span.clone()], "two");
+    assert!(issue.message.contains("api/v1"));
+}
+
+#[test]
+fn package_blocks_bind_rules_and_axiom_operands_in_their_own_scope() {
+    let mut w = Workspace::default();
+    w.insert(
+        "proofs.pl",
+        r#"
+        def version = rule(['Current','Bool']);
+        package Left {
+            def Item = Int;
+            impl Ready<Item> = axiom();
+            def version = rule(['Current','Int']);
+            def p: Current<Int> = auto_prove();
+            def q: Ready<Int> = auto_prove();
+        }
+        package Right {
+            def Item = Str;
+            impl Ready<Item> = axiom();
+            def version = rule(['Current','Str']);
+            def p: Current<Str> = auto_prove();
+            def q: Ready<Str> = auto_prove();
+        }
+        def current: Current<Bool> = auto_prove();
+    "#
+        .into(),
+    );
+    let r = w.analyze();
+    assert!(
+        r["proofs.pl"].issues().is_empty(),
+        "{:?}",
+        r["proofs.pl"].issues()
+    );
+    let labels = r["proofs.pl"]
+        .evidence()
+        .iter()
+        .filter_map(|e| e.steps.last()?.rule.as_deref())
+        .collect::<Vec<_>>();
+    for pkg in ["Left", "Right", "main"] {
+        assert!(
+            labels.contains(&format!("{pkg}::version").as_str()),
+            "{labels:?}"
+        );
+    }
+    for pkg in ["Left", "Right"] {
+        assert!(
+            labels
+                .iter()
+                .any(|id| id.starts_with(&format!("{pkg}::impl "))),
+            "{labels:?}"
+        );
+    }
+    w.insert(
+        "duplicate.pl",
+        "package Left; def version = rule(['Current','Num']);".into(),
+    );
+    assert!(codes(&w).contains(&"InvalidRule"));
 }

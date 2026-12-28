@@ -1,0 +1,6 @@
+package Demo::Connection;
+use Kataron::Meta::Rule qw(binary_fact);
+use Kataron::Meta::Theory qw(binary_goal);
+
+def train: Rule = binary_fact('train', 'Osaka', 'Kobe');
+def route: Goal = binary_goal('train', 'Osaka', 'Kobe');

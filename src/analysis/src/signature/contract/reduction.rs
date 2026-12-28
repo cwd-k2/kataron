@@ -16,36 +16,21 @@ pub(crate) fn classification(text: &str) -> Option<Kind> {
 }
 
 pub(crate) fn reduction(
-    name: &str,
     header: &str,
     rhs: &str,
     names: &Names,
     block: bool,
     outer: &[String],
-) -> Parse<Ty> {
+) -> Parse<Value> {
     let mut p = parser(header, names, outer);
     let function = p.s.trim_start().starts_with(['(', '<']);
     let f = p.abstraction_value(Scope::default(), Some(rhs), block)?;
     p.end()?;
     if function {
-        return Ok(Ty::constant(Value::Function(f)));
+        Ok(Value::Function(f))
+    } else {
+        f.run(vec![])
     }
-    let mut value = f.run(vec![])?;
-    match &mut value {
-        Value::Rule(c) => {
-            if c.name.is_empty() {
-                c.name = name.into();
-            }
-            c.validate()?;
-        }
-        Value::Int(None) => return Err("integer overflow or undefined operation".into()),
-        _ => (),
-    }
-    Ok(match value {
-        Value::Type(t) => t,
-        Value::Effect(e) => EffectSet(e),
-        v => Ty::constant(v),
-    })
 }
 
 #[derive(Default)]
