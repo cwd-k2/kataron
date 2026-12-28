@@ -87,7 +87,7 @@ impl Check<'_> {
             && nodes[0].text().starts_with('-')
         {
             let rhs = self.expr(nodes[0]);
-            return Some(rules::binary("-", value, rhs, &self.given));
+            return Some(crate::stdlib::policy::binary("-", value, rhs, &self.given));
         }
 
         None

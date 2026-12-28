@@ -66,7 +66,7 @@ impl Application {
         })
     }
 }
-impl<I: Copy> Application<I> {
+impl<I: Clone> Application<I> {
     pub(super) fn bind(
         name: &str,
         args: &[&str],

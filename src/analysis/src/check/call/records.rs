@@ -147,7 +147,9 @@ impl Check<'_> {
             let missing = state.present == Never;
             let ty = state.value();
             let value = match &read.fallback {
-                Some(default) => rules::binary("//", ty, default.clone(), &self.given),
+                Some(default) => {
+                    crate::stdlib::policy::binary("//", ty, default.clone(), &self.given)
+                }
                 None => ty,
             };
             if !reads.arithmetic {

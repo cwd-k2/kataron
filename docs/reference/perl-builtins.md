@@ -68,17 +68,21 @@ sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 
 引数をどう読むかは `operand` で指定します。`fact` は解決済みの呼び出しと評価済みの引数を結び付けます。`ref` の `reference_kind` と `length` の `text_length` は同じスカラー入力を使います。後の分岐でこの情報を参照しても引数を再評価しません。`split` では区切りの指定と、数値として扱える部分、正規化の候補にできる先頭の個数、捕捉したリテラルの有無を分けています。
 
-## 二項演算と処理に伴う作用
+## 演算子と処理に伴う作用
+
+`constraint` は要求する型と診断名、二つの静的な述語を関連付けます。`accept` は既知の値で通常の部分型検査を省けるか、`infer` は未知の引数に要求を伝えるかを判断します。例えば数値の等値比較でも両辺の型が未知なら `Num` と決めません。`0 + $x` による明示的な変換も、引数そのものの型を決める根拠にはなりません。
+
+`unary` と `binary` は同じ関数適用を使います。単項負号は `distribute` で和型の各要素を扱い、`when` が証明できた場合だけ結果を返します。演算子の綴りや制約名を追加しても、既存の観測を使う限り解析器の変更は不要です。構文の認識と短絡の制御フローは Perl の解析側で扱います。
 
 `binary` はオペランドに課す条件と対象の演算子を指定します。結果には固定型か静的関数の適用を指定します。次は同梱する規則の抜粋です。
 
 ```text
 def fractional: Rule = rule(['binary', 'numeric', '/', '**'], ['fixed', 'Num']);
 def order_number: Rule = rule(['binary', 'order', '<=>'],
-    ['apply', 'Kataron::Perl::Scalar::ordering_result', 'integral:1', 'integral:2']);
+    ['apply', 'Kataron::Perl::Scalar::ordering_result', 'subtype:1:Int', 'subtype:2:Int']);
 ```
 
-`integral:1` は現在の前提で左辺が `Int` の部分型だといえるかを表す `Bool` です。`ordering_result` は両辺にその根拠があるとき `Int`、それ以外では `Int | Undef` を返します。算術の `defined_int` は定義済み部分について問い合わせます。元のオペランドに対する診断は独立に行います。短絡評価、参照の同一性やオーバーロードを許す文脈、診断位置は解析器が扱います。
+`subtype:1:Int` は現在の前提で左辺が `Int` の部分型だといえるかを表す `Bool` です。`ordering_result` は両辺にその根拠があるとき `Int`、それ以外では `Int | Undef` を返します。算術の `defined_subtype:1:Int` は定義済み部分について問い合わせます。元のオペランドに対する診断は独立に行います。参照やオーバーロードを認める条件は静的な述語が指定し、診断位置は解析器が決めます。
 
 `event` は外から見える書き込み、モジュール読み込み、例外発生に伴う作用を設定します。`require` は `IO` と `Exn` を観測し、モジュール本体が起こす未確定の作用も残します。`ambient_effects` が規則から個別宣言なしで参照できるラベルを定めます。例外の捕捉、プロセスの終了、局所的な更新かどうかは制御フローで判断します。
 

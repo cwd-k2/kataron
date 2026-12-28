@@ -289,8 +289,8 @@ fn binary_and_event_policy_is_closed_and_typed() {
     use policy::{Event, binary};
     let source = kataron_models::STANDARD_RULES;
     for bad in [
-        source.replace("'defined_int:2'", "'defined_int:3'"),
-        source.replace("'defined_int:2'", "'type:2'"),
+        source.replace("'defined_subtype:2:Int'", "'defined_subtype:3:Int'"),
+        source.replace("'defined_subtype:2:Int'", "'type:2'"),
         source.replace("'identity', '=='", "'identity', '+'"),
         source.replace("'raise', 'Exn'", "'write', 'Exn'"),
         source.replace("'fact', 'text_length'", "'fact', 'defined'"),

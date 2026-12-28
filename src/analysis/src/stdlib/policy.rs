@@ -6,29 +6,10 @@ use crate::types::{
 };
 use std::collections::BTreeSet;
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Domain {
-    #[default]
-    Any,
-    Numeric,
-    Coercion,
-    Identity,
-    Order,
-    TextEquality,
-    IntegersOnly,
-}
-#[derive(Clone, Copy)]
-enum Operand {
-    Type,
-    Integral,
-    DefinedInt,
-    Undef,
-    Stable,
-}
-enum Output {
-    Fixed(Ty),
-    Apply(Application<(Operand, usize)>),
-}
+mod operator;
+use operator::Constraint;
+pub(crate) use operator::{Evidence, Operator};
+
 #[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]
 pub(crate) enum Event {
     Write,
@@ -38,7 +19,9 @@ pub(crate) enum Event {
 
 #[derive(Default)]
 pub(super) struct Policy<'a> {
-    binary: BTreeMap<&'a str, (Domain, Arc<Output>)>,
+    constraints: BTreeMap<&'a str, Arc<Constraint<'a>>>,
+    binary: BTreeMap<&'a str, Arc<Operator<'a>>>,
+    unary: BTreeMap<&'a str, Arc<Operator<'a>>>,
     events: BTreeMap<Event, Effects>,
     ambient: BTreeSet<&'a str>,
 }
@@ -69,52 +52,21 @@ impl<'a> Policy<'a> {
                     }
                 }
             }
-            (["binary", domain, ops @ ..], [result]) if !ops.is_empty() => {
-                let domain = match *domain {
-                    "any" => Domain::Any,
-                    "numeric" => Domain::Numeric,
-                    "coercion" => Domain::Coercion,
-                    "identity" => Domain::Identity,
-                    "order" => Domain::Order,
-                    "text_equality" => Domain::TextEquality,
-                    "integers_only" => Domain::IntegersOnly,
-                    _ => return Err(format!("invalid operand domain {domain}")),
+            (["binary", key, ops @ ..], _) if !ops.is_empty() => {
+                let constraint = if *key == "any" {
+                    None
+                } else {
+                    Some(
+                        self.constraints
+                            .get(key)
+                            .ok_or_else(|| format!("unknown constraint {key}"))?
+                            .clone(),
+                    )
                 };
-                let output = Arc::new(match result.as_slice() {
-                    ["fixed", ty] => Output::Fixed(signature::value(ty, &Names::new())?),
-                    ["apply", name, args @ ..] => {
-                        Output::Apply(Application::bind(name, args, Kind::Type, |arg| {
-                            let (key, i) = arg.split_once(':').ok_or("missing operand")?;
-                            let index = match i {
-                                "1" => 0,
-                                "2" => 1,
-                                _ => return Err(format!("invalid operand {arg}")),
-                            };
-                            let obs = match key {
-                                "type" => Operand::Type,
-                                "integral" => Operand::Integral,
-                                "defined_int" => Operand::DefinedInt,
-                                "undef" => Operand::Undef,
-                                "stable" => Operand::Stable,
-                                _ => return Err(format!("invalid input {key}")),
-                            };
-                            Ok((
-                                if matches!(obs, Operand::Type) {
-                                    Kind::Type
-                                } else {
-                                    Kind::Bool
-                                },
-                                (obs, index),
-                            ))
-                        })?)
-                    }
-                    _ => return Err(format!("invalid binary result {result:?}")),
-                });
-                for &op in ops {
-                    if op.is_empty() || self.binary.insert(op, (domain, output.clone())).is_some() {
-                        return Err(format!("invalid or duplicate operator {op}"));
-                    }
-                }
+                Operator::register(&mut self.binary, ops, body, 2, constraint)?;
+            }
+            (["unary", ops @ ..], _) if !ops.is_empty() => {
+                Operator::register(&mut self.unary, ops, body, 1, None)?
             }
             _ => return Err(format!("invalid policy {head:?}")),
         }
@@ -143,37 +95,48 @@ impl Event {
             .unwrap_or_else(|| Effects::variable("!invalid_policy".into()))
     }
 }
-pub(crate) fn domain(op: &str) -> Domain {
-    policy()
-        .and_then(|p| p.binary.get(op))
-        .map(|x| x.0)
-        .unwrap_or_default()
+pub(crate) fn unary(op: &str) -> Option<&'static Operator<'static>> {
+    policy()?.unary.get(op).map(Arc::as_ref)
+}
+pub(crate) fn operator(op: &str) -> Option<&'static Operator<'static>> {
+    policy()?.binary.get(op).map(Arc::as_ref)
 }
 pub(crate) fn binary(op: &str, a: Ty, b: Ty, given: &[Judgment]) -> Ty {
-    let Some((domain, output)) = policy().and_then(|p| p.binary.get(op)) else {
-        return Ty::Unknown;
-    };
-    if *domain == Domain::IntegersOnly && (a != Ty::Int || b != Ty::Int) {
-        return Ty::Unknown;
+    operator(op).map_or(Ty::Unknown, |rule| rule.result(&[a, b], given))
+}
+
+#[cfg(test)]
+#[test]
+fn operator_semantics_follow_the_linked_clause_not_the_spelling() {
+    use Ty::*;
+    let source = kataron_models::STANDARD_RULES;
+    for bad in [
+        source.replace("'coercion', '+'", "'missing', '+'"),
+        source.replace("'probe_slot'", "'literal_case'"),
+        source.replace("'parameter:1'", "'parameter:2'"),
+        source.replace("'all:Int|Num|Bool'", "'all:Int|NotAType'"),
+        source.replace("'numeric_text'", "'invented_fact'"),
+    ] {
+        assert!(rules::validate_source(&bad).is_err());
     }
-    let inputs = [a, b];
-    let integral = |t: &Ty| crate::subtype::check(t, &Ty::Int, given, None) == Verdict::Ok;
-    match output.as_ref() {
-        Output::Fixed(t) => t.clone(),
-        Output::Apply(call) => call
-            .run(|(obs, i), _| {
-                let t = &inputs[i];
-                Ok(Some(match obs {
-                    Operand::Type => Value::Type(t.clone()),
-                    Operand::Integral => Value::Bool(integral(t)),
-                    Operand::DefinedInt => Value::Bool(integral(&t.defined())),
-                    Operand::Undef => Value::Bool(*t == Ty::Undef),
-                    Operand::Stable => Value::Bool(t.defined() == *t),
-                }))
-            })
-            .ok()
-            .flatten()
-            .and_then(|v| v.ty().ok())
-            .unwrap_or(Ty::Unknown),
-    }
+    let renamed = source
+        .replace("'coercion', '+'", "'coercion', 'custom'")
+        .replace("'unary', '-'", "'unary', 'signed'");
+    let clauses = crate::syntax::literal_rules::collect(&renamed).unwrap();
+    let mut calls = declarations().unwrap();
+    let policy = rules::link(&clauses, &mut calls, &mut "").unwrap();
+    let rule = &policy.binary["custom"];
+    assert_eq!(rule.result(&[Int, Int], &[]), Int);
+    let constraint = rule.constraint.as_ref().unwrap();
+    let zero = |key| matches!(key, Evidence::LeftZero);
+    assert!(constraint.decide([&Int, &Str], 1, zero).unwrap());
+    assert!(!constraint.decide([&Int, &Str], 1, |_| false).unwrap());
+    assert!(!constraint.decide([&Int, &Unknown], 1, zero).unwrap());
+    assert!(constraint.decide([&Int, &Unknown], 1, |_| false).unwrap());
+    let eq = policy.binary["=="].constraint.as_ref().unwrap();
+    assert!(!eq.decide([&Unknown, &Unknown], 0, |_| false).unwrap());
+    assert!(eq.decide([&Unknown, &Int], 0, |_| false).unwrap());
+    let unary = &policy.unary["signed"];
+    assert_eq!(unary.result(&[Var("T".into())], &[]), Unknown);
+    assert_eq!(unary.result(&[Int.nullable()], &[]), Int.nullable());
 }

@@ -93,19 +93,42 @@ def cached_tests: Rule = rule(['builtin', '-r', '-w', '-x', '-o', '-R', '-W', '-
 def uncached_tests: Rule = rule(['builtin', '-T', '-B', '-l'], ['sentinel', '_'], ['text_path']);
 def terminal: Rule = rule(['builtin', '-t'], ['sentinel', '_']);
 
-# The first word after binary selects the operand constraints.
-def addition: Rule = rule(['binary', 'coercion', '+'], ['apply', 'Kataron::Perl::Scalar::arithmetic_result', 'defined_int:1', 'defined_int:2']);
-def arithmetic: Rule = rule(['binary', 'numeric', '-', '*', '%'], ['apply', 'Kataron::Perl::Scalar::arithmetic_result', 'defined_int:1', 'defined_int:2']);
+# Each constraint has two independent decisions for a single operand.
+# Only an unknown input may acquire a parameter requirement.
+def numeric_inputs: Rule = rule(['constraint', 'numeric', 'Num', 'numeric operand'],
+    ['accept', 'Kataron::Perl::Scalar::numeric_ok', 'all:Int|Num|Bool', 'numeric_text', 'postinc', 'is:Undef', 'counter'],
+    ['infer', 'Kataron::Perl::Scalar::infer_numeric', 'numeric_text']);
+def addition_inputs: Rule = rule(['constraint', 'coercion', 'Num', 'numeric operand'],
+    ['accept', 'Kataron::Perl::Scalar::addition_ok', 'all:Int|Num|Bool', 'numeric_text', 'postinc', 'is:Undef', 'counter',
+        'right', 'left_zero', 'literal', 'is:Str', 'union:Int|Num|Str|Undef'],
+    ['infer', 'Kataron::Perl::Scalar::infer_addition', 'numeric_text', 'right', 'left_zero']);
+def order_inputs: Rule = rule(['constraint', 'order', 'Num', 'numeric operand'],
+    ['accept', 'Kataron::Perl::Scalar::ordered_ok', 'all:Int|Num|Bool', 'numeric_text', 'postinc', 'is:Undef', 'counter',
+        'is:object', 'comparison'],
+    ['infer', 'Kataron::Perl::Scalar::infer_numeric', 'numeric_text']);
+def identity_inputs: Rule = rule(['constraint', 'identity', 'Num', 'numeric operand'],
+    ['accept', 'Kataron::Perl::Scalar::identity_ok', 'all:Int|Num|Bool|object|reference', 'numeric_text', 'postinc', 'is:Undef', 'counter',
+        'comparison', 'defined:code', 'peer_defined:code', 'code_literal', 'paired_identity'],
+    ['infer', 'Kataron::Perl::Scalar::infer_identity', 'numeric_text', 'peer:Int|Num|Bool']);
+
+def invert: Rule = rule(['unary', '!', 'not'], ['probe_slot'], ['fixed', 'Bool']);
+def positive: Rule = rule(['unary', '+'], ['input', '1']);
+def negative: Rule = rule(['unary', '-'], ['distribute'],
+    ['when', 'Kataron::Perl::Scalar::can_negate', 'parameter:1', 'subtype:1:Int', 'subtype:1:Num'],
+    ['apply', 'Kataron::Perl::Scalar::negative_result', 'type:1', 'parameter:1', 'subtype:1:Int']);
+
+def addition: Rule = rule(['binary', 'coercion', '+'], ['apply', 'Kataron::Perl::Scalar::arithmetic_result', 'defined_subtype:1:Int', 'defined_subtype:2:Int']);
+def arithmetic: Rule = rule(['binary', 'numeric', '-', '*', '%'], ['apply', 'Kataron::Perl::Scalar::arithmetic_result', 'defined_subtype:1:Int', 'defined_subtype:2:Int']);
 def fractional: Rule = rule(['binary', 'numeric', '/', '**'], ['fixed', 'Num']);
-def order_number: Rule = rule(['binary', 'order', '<=>'], ['apply', 'Kataron::Perl::Scalar::ordering_result', 'integral:1', 'integral:2']);
+def order_number: Rule = rule(['binary', 'order', '<=>'], ['apply', 'Kataron::Perl::Scalar::ordering_result', 'subtype:1:Int', 'subtype:2:Int']);
 def compare_number: Rule = rule(['binary', 'order', '>=', '<=', '<', '>'], ['fixed', 'Bool']);
 def identity: Rule = rule(['binary', 'identity', '==', '!='], ['fixed', 'Bool']);
-def compare_text: Rule = rule(['binary', 'text_equality', 'eq', 'ne'], ['fixed', 'Bool']);
+def compare_text: Rule = rule(['binary', 'any', 'eq', 'ne'], ['literal_case'], ['fixed', 'Bool']);
 def order_text: Rule = rule(['binary', 'any', 'cmp'], ['fixed', 'Int']);
 def text_result: Rule = rule(['binary', 'any', '.', 'x'], ['fixed', 'Str']);
 def predicates: Rule = rule(['binary', 'any', 'lt', 'gt', 'le', 'ge', '=~', '!~', 'xor'], ['fixed', 'Bool']);
-def bitwise_result: Rule = rule(['binary', 'integers_only', '<<', '>>', '&', '|', '^'], ['fixed', 'Int']);
-def if_missing: Rule = rule(['binary', 'any', '//'], ['apply', 'Kataron::Perl::Scalar::fallback_result', 'type:1', 'type:2', 'undef:1', 'stable:1']);
+def bitwise_result: Rule = rule(['binary', 'any', '<<', '>>', '&', '|', '^'], ['when', 'Kataron::Perl::Scalar::both', 'exact:1:Int', 'exact:2:Int'], ['fixed', 'Int']);
+def if_missing: Rule = rule(['binary', 'any', '//'], ['apply', 'Kataron::Perl::Scalar::fallback_result', 'type:1', 'type:2', 'exact:1:Undef', 'stable:1']);
 def if_false: Rule = rule(['binary', 'any', '||', 'or'], ['apply', 'Kataron::Perl::Scalar::alternative_result', 'type:1', 'type:2']);
 def if_true: Rule = rule(['binary', 'any', '&&', 'and'], ['apply', 'Kataron::Meta::Type::join_types', 'type:1', 'type:2']);
 

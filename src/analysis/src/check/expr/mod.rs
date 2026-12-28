@@ -245,19 +245,15 @@ impl Check<'_> {
                 self.binary(n, op, left, right)
             }
             Op::Unary(op) => {
+                let rule = crate::stdlib::policy::unary(op);
                 let t = args.first().map_or(Unknown, |e| {
-                    if matches!(op, "!" | "not") && e.kind() == "hash_element_expression" {
+                    if rule.is_some_and(|r| r.probe_slot) && e.kind() == "hash_element_expression" {
                         self.probe_element(*e)
                     } else {
                         self.expr(*e)
                     }
                 });
-                match op {
-                    "!" | "not" => Bool,
-                    "+" => t,
-                    "-" => rules::negate(t, &self.given),
-                    _ => Unknown,
-                }
+                rule.map_or(Unknown, |r| r.result(&[t], &self.given))
             }
             Op::Builtin(name) | Op::Call(name) => self.call(n, Some((name, args))),
             Op::Branch { .. } | Op::Select => self.branch(n, false),

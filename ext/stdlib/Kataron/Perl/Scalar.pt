@@ -1,6 +1,6 @@
 package Kataron::Perl::Scalar;
 use Kataron::Meta::Type qw(defined_type);
-our @EXPORT_OK = qw(arithmetic_result ordering_result fallback_result alternative_result modulo nonempty_result strict_result reference_result length_result slice_result slice_minimum
+our @EXPORT_OK = qw(numeric_ok ordered_ok addition_ok identity_ok infer_numeric infer_addition infer_identity both can_negate negative_result arithmetic_result ordering_result fallback_result alternative_result modulo nonempty_result strict_result reference_result length_result slice_result slice_minimum
     current_code reads_clock replaces_text shared_input shared_array);
 
 # Perl's integer remainder has the sign of the divisor in ordinary mode.
@@ -83,3 +83,42 @@ def fallback_result($a: Type, $b: Type, $missing: Bool, $stable: Bool): Type {
 }
 
 def alternative_result($a: Type, $b: Type): Type = intrinsic::join(defined_type($a), $b);
+
+# Coercions are local to the operation. They supply no subtype evidence.
+def numeric_ok($numbers: Bool, $text: Bool, $post: Bool, $missing: Bool, $counter: Bool): Bool {
+    my $converted = intrinsic::or($counter, intrinsic::and($post, $missing));
+    intrinsic::or($numbers, intrinsic::or($text, $converted))
+}
+
+def ordered_ok($numbers: Bool, $text: Bool, $post: Bool, $missing: Bool, $counter: Bool,
+               $object: Bool, $comparable: Bool): Bool {
+    intrinsic::or(numeric_ok($numbers, $text, $post, $missing, $counter), intrinsic::or($object, $comparable))
+}
+
+def addition_ok($numbers: Bool, $text: Bool, $post: Bool, $missing: Bool, $counter: Bool,
+                $right: Bool, $zero: Bool, $literal: Bool, $string: Bool, $mixed: Bool): Bool {
+    my $explicit = intrinsic::and($right, $zero);
+    my $source = intrinsic::and(intrinsic::not($literal), intrinsic::or($string, $mixed));
+    intrinsic::or(numeric_ok($numbers, $text, $post, $missing, $counter), intrinsic::and($explicit, $source))
+}
+
+def identity_ok($comparable_types: Bool, $text: Bool, $post: Bool, $missing: Bool, $counter: Bool,
+                $comparable: Bool, $code: Bool, $peer_code: Bool, $explicit: Bool, $addresses: Bool): Bool {
+    my $codes = intrinsic::and($code, intrinsic::or($peer_code, $explicit));
+    my $address = intrinsic::and($addresses, intrinsic::not($missing));
+    my $base = numeric_ok($comparable_types, $text, $post, $missing, $counter);
+    intrinsic::or(intrinsic::or($base, $comparable), intrinsic::or($codes, $address))
+}
+
+def infer_numeric($text: Bool): Bool = intrinsic::not($text);
+def infer_addition($text: Bool, $right: Bool, $zero: Bool): Bool {
+    intrinsic::not(intrinsic::or($text, intrinsic::and($right, $zero)))
+}
+def infer_identity($text: Bool, $numeric_peer: Bool): Bool = intrinsic::and(infer_numeric($text), $numeric_peer);
+def both($a: Bool, $b: Bool): Bool = intrinsic::and($a, $b);
+def can_negate($parameter: Bool, $integer: Bool, $number: Bool): Bool {
+    intrinsic::or(intrinsic::not($parameter), intrinsic::or($integer, $number))
+}
+def negative_result($t: Type, $parameter: Bool, $integer: Bool): Type {
+    if ($parameter) { if ($integer) { Int } else { Num } } else { $t }
+}

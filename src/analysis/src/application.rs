@@ -6,7 +6,7 @@ pub(crate) struct Application<'a, I> {
     function: &'a Function,
     inputs: Vec<I>,
 }
-impl<'a, I: Copy> Application<'a, I> {
+impl<'a, I: Clone> Application<'a, I> {
     pub(crate) fn new(name: &str, function: &'a Function, inputs: Vec<I>) -> Result<Self, String> {
         if inputs.len() != function.inputs.len() {
             return Err(format!("wrong arity for {name}"));
@@ -14,7 +14,7 @@ impl<'a, I: Copy> Application<'a, I> {
         Ok(Self { function, inputs })
     }
     pub(crate) fn pairs(&self) -> impl Iterator<Item = (I, &Kind)> {
-        self.inputs.iter().copied().zip(&self.function.inputs)
+        self.inputs.iter().cloned().zip(&self.function.inputs)
     }
     pub(crate) fn run(
         &self,

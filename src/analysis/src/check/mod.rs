@@ -21,7 +21,6 @@ mod record_reads;
 mod refinement;
 mod results;
 mod routine;
-mod rules;
 mod slices;
 pub(crate) mod terms;
 mod unpack;

@@ -126,9 +126,11 @@ impl Check<'_> {
         crate::extension::literal(n).is_some_and(numeric_literal)
     }
     pub(super) fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
-        use crate::stdlib::policy::{Domain::*, domain};
-        let constraint = domain(op);
-        if constraint == TextEquality
+        use crate::stdlib::policy::{Evidence, operator};
+        let Some(rule) = operator(op) else {
+            return Unknown;
+        };
+        if rule.literal_case
             && let Some(left) = n.field("left").filter(|_| {
                 n.field("right")
                     .and_then(crate::extension::literal)
@@ -141,92 +143,61 @@ impl Check<'_> {
         {
             self.body.params.text_cases.insert(*pos);
         }
-        if matches!(constraint, Numeric | Coercion | Identity | Order) {
-            let equality = constraint == Identity;
-            if let (Some(left), Some(right)) = (n.field("left"), n.field("right")) {
-                // Numeric equality also compares reference identities. A
-                // pair of unknowns supplies no evidence for a Num parameter.
-
-                if a == Unknown
-                    && !self.numeric_text(left)
-                    && (!equality || matches!(b, Int | Num | Bool))
-                {
-                    self.constrain(left, &Num)
-                }
-                if b == Unknown
-                    && !(constraint == Coercion && left.text() == "0")
-                    && !self.numeric_text(right)
-                    && (!equality || matches!(a, Int | Num | Bool))
-                {
-                    self.constrain(right, &Num)
-                }
-            }
-            let code_identity = equality
-                && (["left", "right"]
-                    .iter()
-                    .any(|f| n.get(f).starts_with(r"\&"))
-                    || matches!((a.defined(), b.defined()), (Fn(_), Fn(_))));
-            let identity = equality
-                && ["left", "right"].iter().all(|field| {
-                    n.field(field).is_some_and(|site| {
-                        self.external(site.get("function"))
-                            .is_some_and(|s| s.guard == external::Guard::Identity)
-                            && site.field("arguments").is_some_and(|a| a.list().len() == 1)
-                    })
-                });
-            let comparison = matches!(constraint, Identity | Order);
-            for (t, field) in [(&a, "left"), (&b, "right")] {
-                // Blessed values admit address comparisons and may overload
-                // ordering. Neither operation makes them numeric operands.
-                if matches!(t, Object(_)) && comparison
-                    || *t == Unknown
-                    || *t == Bool
-                    || matches!(t,Union(arms) if arms.iter().all(|arm| matches!(arm, Int | Num | Bool)))
-                    || equality
-                        && matches!(t,Union(ts) if ts.iter().all(|v|matches!(v,Fn(_)|Object(_)|Int|Num|Bool|Array(_)|TupleRef(_)|ScalarRef(_)|Record(_)|Open(..)|Hash(_))))
-                    || matches!(
-                        t,
-                        Fn(_)
-                            | Array(_)
-                            | TupleRef(_)
-                            | ScalarRef(_)
-                            | Record(_)
-                            | Open(..)
-                            | Hash(_)
-                    ) && equality
-                {
-                    continue;
-                }
-                if let Some(site) = n.field(field) {
-                    // Perl compares VERSION results numerically in version
-                    // guards. Do not grant arithmetic or an override this
-                    // contextual coercion.
-                    if comparison
-                        && self
-                            .body
-                            .tests
-                            .comparison_calls
-                            .contains(&(site.span().start, site.span().end))
-                        || code_identity && matches!(t.defined(), Fn(_))
-                        || identity && *t != Undef
-                        || self.numeric_text(site)
-                        || site.kind() == "postinc_expression" && *t == Undef
-                        || site.kind() == "hash_element_expression"
-                            && self.ambient_map(site).is_some_and(|a| a.numeric_counter)
-                            && self.body.tests.counters.contains(site.text())
-                        || constraint == Coercion
-                            && n.get("left") == "0"
-                            && field == "right"
-                            && crate::extension::literal(site).is_none()
-                            && (*t == Str
-                                || matches!(t, Union(arms) if arms.iter().all(|a| matches!(a, Int | Num | Str | Undef))))
-                    {
-                        continue;
+        if let Some(requirement) = &rule.constraint {
+            let sites = [n.field("left"), n.field("right")];
+            let types = [&a, &b];
+            // All facts come from the same evaluated operands. Inferred
+            // requirements on one side cannot change the other's evidence.
+            let decisions = [0, 1].map(|i| {
+                requirement.decide(types, i, |key| {
+                    let site = sites[i];
+                    match key {
+                        Evidence::NumericText => site.is_some_and(|s| self.numeric_text(s)),
+                        Evidence::Literal => site.and_then(crate::extension::literal).is_some(),
+                        Evidence::PostIncrement => {
+                            site.is_some_and(|s| s.kind() == "postinc_expression")
+                        }
+                        Evidence::Counter => site.is_some_and(|s| {
+                            s.kind() == "hash_element_expression"
+                                && self.ambient_map(s).is_some_and(|a| a.numeric_counter)
+                                && self.body.tests.counters.contains(s.text())
+                        }),
+                        Evidence::Comparison => site.is_some_and(|s| {
+                            self.body
+                                .tests
+                                .comparison_calls
+                                .contains(&(s.span().start, s.span().end))
+                        }),
+                        Evidence::LeftZero => n.get("left") == "0",
+                        Evidence::CodeLiteral => {
+                            sites.iter().flatten().any(|s| s.text().starts_with(r"\&"))
+                        }
+                        Evidence::PairedIdentity => sites.iter().all(|site| {
+                            site.is_some_and(|s| {
+                                self.external(s.get("function"))
+                                    .is_some_and(|spec| spec.guard == external::Guard::Identity)
+                                    && s.field("arguments").is_some_and(|a| a.list().len() == 1)
+                            })
+                        }),
                     }
+                })
+            });
+            for (i, decision) in decisions.into_iter().enumerate() {
+                match decision {
+                    Err(reason) => self.out.emit(n.span(), "InvalidRule", reason),
+                    Ok(infer) if *types[i] == Unknown => {
+                        if infer
+                            && let [Some(_), Some(_)] = sites
+                            && let Some(site) = sites[i]
+                        {
+                            self.constrain(site, &requirement.expected);
+                        }
+                    }
+                    Ok(false) => self.expect(n, &requirement.expected, types[i], requirement.label),
+                    Ok(true) => (),
                 }
-                self.expect(n, &Num, t, "numeric operand");
             }
         }
-        rules::binary(op, a, b, &self.given)
+        rule.result(&[a, b], &self.given)
     }
 }

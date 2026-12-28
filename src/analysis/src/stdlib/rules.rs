@@ -43,7 +43,7 @@ pub(crate) fn validate_source(source: &str) -> Result<(), (crate::Span, String)>
     })
 }
 
-fn link<'a>(
+pub(super) fn link<'a>(
     clauses: &[Clause<'a>],
     lib: &mut Library<'a>,
     at: &mut &'a str,
@@ -54,6 +54,9 @@ fn link<'a>(
     let mut formats = BTreeMap::new();
     for Clause { name, head, body } in clauses {
         *at = name;
+        if let ["constraint", id, expected, label] = head.as_slice() {
+            policy.constraint(id, expected, label, body)?;
+        }
         if let (["format", id, count, advance], []) = (head.as_slice(), body.as_slice()) {
             let format = Format {
                 count: projection::operator(count, &[Int], Int)?,
@@ -69,7 +72,10 @@ fn link<'a>(
     for Clause { name, head, body } in clauses {
         *at = name;
         match (head.as_slice(), body.as_slice()) {
-            (["binary" | "event" | "ambient_effects", ..], _) => policy.add(head, body)?,
+            (["constraint", _, _, _], _) => {}
+            (["unary" | "binary" | "event" | "ambient_effects", ..], _) => {
+                policy.add(head, body)?
+            }
             (["nominal", types @ ..], []) if !types.is_empty() => {
                 for &ty in types {
                     *at = ty;
