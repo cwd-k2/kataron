@@ -142,6 +142,9 @@ impl Check<'_> {
             }
             self.out.writes.insert(l.span().start, target);
             self.store_element(l, &t);
+            if operator == "=" && t.is_reference() {
+                self.link_references(l, r);
+            }
             return t;
         }
         if self.env.contains_key(&binding) {

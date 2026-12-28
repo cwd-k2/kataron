@@ -9,6 +9,16 @@ enum Selector {
     Index(Option<isize>),
 }
 
+impl Selector {
+    fn overlaps(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Key(a), Self::Key(b)) => a.is_none() || b.is_none() || a == b,
+            (Self::Index(a), Self::Index(b)) => a.is_none() || b.is_none() || a == b,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::check) struct Destination {
     writer: Writer,
@@ -53,36 +63,37 @@ fn project(ty: &Ty, path: &[Selector]) -> Option<Ty> {
 
 // Unknown subscripts and homogeneous containers select one of many
 // children. A possible write preserves the old alternative at each leaf.
-fn replace(ty: &mut Ty, path: &[Selector], value: &Ty, strength: Strength) {
+fn visit(
+    ty: &mut Ty,
+    path: &[Selector],
+    strength: Strength,
+    change: &impl std::ops::Fn(&mut Ty, Strength),
+) {
     use Strength::Possible;
     let Some((first, tail)) = path.split_first() else {
-        *ty = if strength == Possible {
-            ty.clone().join(value.clone())
-        } else {
-            value.clone()
-        };
+        change(ty, strength);
         return;
     };
     if let Union(arms) = ty {
         *ty = std::mem::take(arms)
             .into_iter()
             .fold(Never, |joined, mut arm| {
-                replace(&mut arm, path, value, Possible);
+                visit(&mut arm, path, Possible, change);
                 joined.join(arm)
             });
         return;
     }
     match (ty, first) {
         (Hash(t), Selector::Key(_)) | (Array(t), Selector::Index(_)) => {
-            replace(t, tail, value, Possible)
+            visit(t, tail, Possible, change)
         }
         (Record(fs) | Open(fs, _), Selector::Key(key)) => {
             if let Some(k) = key {
                 let field = fs.entry(k.clone()).or_insert((Undef, strength == Possible));
-                replace(&mut field.0, tail, value, strength);
+                visit(&mut field.0, tail, strength, change);
             } else {
                 for (t, _) in fs.values_mut() {
-                    replace(t, tail, value, Possible);
+                    visit(t, tail, Possible, change);
                 }
             }
         }
@@ -90,10 +101,10 @@ fn replace(ty: &mut Ty, path: &[Selector], value: &Ty, strength: Strength) {
             if let Some(i) = index.and_then(|i| offset(i, ts.len()))
                 && let Some(t) = ts.get_mut(i)
             {
-                replace(t, tail, value, strength);
+                visit(t, tail, strength, change);
             } else {
                 for t in ts {
-                    replace(t, tail, value, Possible);
+                    visit(t, tail, Possible, change);
                 }
             }
         }
@@ -130,76 +141,165 @@ impl Check<'_> {
         })
     }
 
-    // Remember possible sharing between two paths. Paths can outlive the
-    // binding from which they were copied, so only ever widen through them.
-    pub(super) fn link_arrays(&mut self, to: Expr<'_>, rhs: Expr<'_>) {
-        if !matches!(
-            rhs.kind(),
-            "hash_element_expression" | "array_element_expression" | "anonymous_hash_expression"
-        ) {
-            return;
+    // Copying a reference into a field shares the referent, not the
+    // containing slots. Replacing that field must not overwrite the child.
+    pub(in crate::check) fn link_references(&mut self, to: Expr<'_>, rhs: Expr<'_>) {
+        let rhs = crate::ir::value_site(rhs);
+        if let Some(target) = self.destination(to) {
+            self.link_value(target, rhs);
         }
-        let Some(target) = self.destination(to) else {
-            return;
-        };
-        if rhs.kind() == "anonymous_hash_expression" {
-            let items = rhs.first().map_or_else(Vec::new, Expr::list);
-            let (pairs, rest) = items.as_chunks::<2>();
-            if !rest.is_empty() {
-                return;
-            }
-            for [key, value] in pairs {
-                if value.kind() == "scalar"
-                    && let Some(k) = crate::extension::literal(*key)
-                    && let Some(child) = Writer::capture(&self.env, self.program.binding(*value))
-                    && matches!(self.env[&child.key].current, Array(_) | TupleRef(_))
-                {
-                    let mut parent = target.clone();
-                    parent.bound = None;
-                    parent.path.push(Selector::Key(Some(k.to_string())));
-                    self.link_array_paths(
-                        parent,
-                        Destination {
-                            writer: child,
-                            path: Vec::new(),
-                            bound: None,
-                        },
-                    );
+    }
+
+    fn link_value(&mut self, target: Destination, rhs: Expr<'_>) {
+        match rhs.kind() {
+            "anonymous_hash_expression" => {
+                let items = rhs.first().map_or_else(Vec::new, Expr::list);
+                let (pairs, []) = items.as_chunks::<2>() else {
+                    return;
+                };
+                for [key, value] in pairs {
+                    let mut field = target.clone();
+                    let selector =
+                        Selector::Key(crate::extension::literal(*key).map(str::to_owned));
+                    field.bound = target
+                        .bound
+                        .as_ref()
+                        .and_then(|t| project(t, std::slice::from_ref(&selector)));
+                    field.path.push(selector);
+                    self.link_value(field, crate::ir::value_site(*value));
                 }
             }
-        } else if matches!(self.env[&target.writer.key].current, Array(_) | TupleRef(_))
-            && let Some(parent) = self.destination(rhs)
-            && !parent.direct()
-        {
-            self.link_array_paths(parent, target);
+            "conditional_expression" => {
+                for branch in ["consequent", "alternative"] {
+                    if let Some(value) = rhs.field(branch) {
+                        self.link_value(target.clone(), crate::ir::value_site(value));
+                    }
+                }
+            }
+            "scalar" | "hash_element_expression" | "array_element_expression" => {
+                if let Some(source) = self.destination(rhs)
+                    && !(source.direct() && target.direct())
+                    && source.current(&self.env).is_some_and(|ty| {
+                        ty.is_reference()
+                            || matches!(ty, Union(ref arms) if arms.iter().any(Ty::is_reference))
+                    })
+                {
+                    self.body.flow.link((target, source));
+                }
+            }
+            _ => (),
         }
     }
 
-    fn link_array_paths(&mut self, parent: Destination, target: Destination) {
-        let edge = (parent, target);
-        if !self.body.flow.array_links.contains(&edge) {
-            self.body.flow.array_links.push(edge);
-        }
-    }
-
-    pub(in crate::check) fn commit_array(&mut self, dest: Destination, updated: Ty) {
+    // Rewrite only the prefix identifying the shared container. A write
+    // to p.child.v also reaches q.v when q was copied from p.child.
+    fn destinations(&mut self, dest: Destination, site: crate::Span) -> Vec<Destination> {
         let mut targets = vec![dest];
         let mut cursor = 0;
         while cursor < targets.len() {
-            for (left, right) in &self.body.flow.array_links {
+            for (left, right) in &self.body.flow.links {
                 for (src, other) in [(left, right), (right, left)] {
                     let here = &targets[cursor];
-                    if here.path == src.path
-                        && here.writer.overlaps(&src.writer)
-                        && !targets.contains(other)
+                    if !here.writer.overlaps(&src.writer)
+                        || here.path.len() < src.path.len()
+                        || !here.path.iter().zip(&src.path).all(|(a, b)| a.overlaps(b))
                     {
-                        targets.push(other.clone());
+                        continue;
                     }
+                    let mut next = other.clone();
+                    let suffix = &here.path[src.path.len()..];
+                    if !suffix.is_empty() {
+                        next.bound = next.bound.as_ref().and_then(|ty| project(ty, suffix));
+                        next.path.extend_from_slice(suffix);
+                    }
+                    if targets.contains(&next) {
+                        continue;
+                    }
+                    // Cyclic references can generate an infinite family of paths.
+                    if targets.len() >= 256 {
+                        self.out
+                            .emit(site, "Unchecked", "reference paths exceed analysis budget");
+                        return targets;
+                    }
+                    targets.push(next);
                 }
             }
             cursor += 1;
         }
-        for (i, target) in targets.into_iter().enumerate() {
+        targets
+    }
+
+    pub(in crate::check) fn field_aliases(&mut self, site: Expr<'_>, op: Store<'_>) {
+        let delete = matches!(op, Store::Delete(_));
+        if self.body.flow.links.is_empty() && !delete {
+            return;
+        }
+        let Some(mut dest) = self.destination(site) else {
+            return;
+        };
+        if !matches!(dest.path.pop(), Some(Selector::Key(_))) {
+            return;
+        }
+        dest.bound = self
+            .binding_bound(&dest.writer.key)
+            .and_then(|t| project(t, &dest.path));
+        let nested_delete = delete && !dest.direct();
+        for (index, target) in self.destinations(dest, site.span()).into_iter().enumerate() {
+            if index == 0 && !nested_delete {
+                continue;
+            }
+            if let Some(Record(fields) | Open(fields, _)) = &target.bound
+                && let Some(k) = site.field("key").and_then(crate::extension::literal)
+                && let Some((bound, optional)) = fields.get(k)
+            {
+                if let Some(value) = op.stored() {
+                    self.check_arg(site, bound, value, "shared field");
+                } else if !optional {
+                    self.out.emit(
+                        site.span(),
+                        "TypeMismatch",
+                        format!("cannot delete required field {k}"),
+                    );
+                }
+            }
+            if self.env.iter().any(|(key, slot)| {
+                target.writer.strength(key, slot).is_some()
+                    && slot
+                        .origins
+                        .iter()
+                        .any(|id| self.body.params.input_position(id).is_some())
+            }) {
+                self.observe(site, "shared argument write", &Event::Write.effects());
+            }
+            self.body.flow.facts = Default::default();
+            for (slot, strength) in target
+                .writer
+                .targets(&mut self.env, &mut self.body.flow.writes)
+            {
+                let how = if index == 0 {
+                    strength
+                } else {
+                    Strength::Possible
+                };
+                if target.path.is_empty() {
+                    slot.invalidate_evidence(op, how);
+                } else if !matches!(slot.shape.as_deref(), Some(relations::Shape::Instance(_))) {
+                    slot.shape = None;
+                }
+                visit(&mut slot.current, &target.path, how, &|ty, how| {
+                    records::store_record(ty, op.key(), op.stored(), true, how);
+                });
+                self.body.flow.record_store(slot.def.start, &slot.current);
+            }
+        }
+    }
+
+    pub(in crate::check) fn commit_array(&mut self, dest: Destination, updated: Ty) {
+        let site = self
+            .env
+            .get(&dest.writer.key)
+            .map_or(0..0, |slot| slot.def.clone());
+        for (i, target) in self.destinations(dest, site).into_iter().enumerate() {
             self.publish_array(target, &updated, i != 0);
         }
     }
@@ -240,7 +340,13 @@ impl Check<'_> {
             } else {
                 strength
             };
-            replace(&mut slot.current, &path, replacement, strength);
+            visit(&mut slot.current, &path, strength, &|ty, how| {
+                *ty = if how == Strength::Possible {
+                    ty.clone().join(replacement.clone())
+                } else {
+                    replacement.clone()
+                };
+            });
             self.body.flow.record_store(slot.def.start, &slot.current);
         }
     }

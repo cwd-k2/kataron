@@ -53,6 +53,7 @@ impl Check<'_> {
             let target = self.env.get_mut(&key).unwrap();
             target.identity = identity.or(Some(to.span().start));
             target.origins = ids;
+            self.link_references(to, rhs);
             return;
         }
         let from = if rhs.kind() == "refgen_expression" {
@@ -76,7 +77,10 @@ impl Check<'_> {
             && (source.is_some()
                 || matches!(
                     rhs.kind(),
-                    "anonymous_hash_expression" | "anonymous_array_expression"
+                    "anonymous_hash_expression"
+                        | "anonymous_array_expression"
+                        | "hash_element_expression"
+                        | "array_element_expression"
                 ));
         ids.insert(if replaced {
             to.span().start
@@ -128,7 +132,7 @@ impl Check<'_> {
         }
         target.origins = ids;
         target.referent = referent;
-        self.link_arrays(to, rhs);
+        self.link_references(to, rhs);
     }
     pub(in crate::check) fn bound(&self, n: Expr<'_>) -> Option<&Ty> {
         self.binding_bound(&self.program.binding(n))

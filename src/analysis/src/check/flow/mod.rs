@@ -95,7 +95,7 @@ impl Check<'_> {
         let saved = self.env.clone();
         let bare = n.kind() == "block_statement";
         if bare {
-            self.body.flow.loop_exits.push((n.id(), vec![]));
+            self.body.flow.loop_exits.push(body::LoopFrame::new(n.id()));
         }
         let block = self.program.instruction(n);
         let stmts = &block.inputs;
@@ -140,7 +140,7 @@ impl Check<'_> {
             self.check_result(None, n, &Undef, false)
         }
         if bare {
-            for exit in self.body.flow.loop_exits.pop().unwrap().1 {
+            for exit in self.body.flow.loop_exits.pop().unwrap().exits() {
                 self.merge(saved.clone(), self.env.clone(), exit, &ty, &Void);
                 ty = ty.join(Undef);
             }

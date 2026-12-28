@@ -64,6 +64,30 @@ fn updated_field(old: &(Ty, bool), store: Option<&Ty>, strength: Strength) -> (T
     (next.present, next.absent)
 }
 
+pub(super) fn store_record(
+    ty: &mut Ty,
+    key: Option<&str>,
+    store: Option<&Ty>,
+    extend: bool,
+    strength: Strength,
+) {
+    match ty {
+        Record(_) | Open(..) => update_record(ty, key, store, extend, strength),
+        Union(arms) => {
+            *ty = std::mem::take(arms)
+                .into_iter()
+                .fold(Never, |result, mut arm| {
+                    store_record(&mut arm, key, store, extend, strength);
+                    result.join(arm)
+                });
+        }
+        Hash(inner) if let Some(value) = store => {
+            **inner = inner.as_ref().clone().join(value.clone())
+        }
+        _ => (),
+    }
+}
+
 pub(super) fn update_record(
     ty: &mut Ty,
     key: Option<&str>,

@@ -2,6 +2,8 @@
 
 See [client and source measurements](#client-and-source-measurements) for the [roadmap](../roadmap/overview.md) baseline. The acceptance suite and earlier comparisons below describe the original corpus.
 
+The [A2 path comparison](guarded-returns.md#shared-paths-and-loop-entries) reports generated Perl cases and a fixed-tree type comparison independently of the external corpus.
+
 The acceptance suite covers 18 pinned Perl distributions. A separate [challenge set](survey.md) exercises four more.
 The checker analyzes 859 modules and 259,928 lines including POD and comments.
 No upstream code is installed or run. Each distribution has its own workspace.

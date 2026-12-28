@@ -2,6 +2,8 @@
 
 The CLI and editor check ordinary Perl without building the project. The [language reference](../reference/syntax.md) describes the optional contracts. The [roadmap](../roadmap/overview.md) sets milestones for the type system, inference and external libraries.
 
+The [shared path comparison](../audit/guarded-returns.md#shared-paths-and-loop-entries) covers plain record copies through nested fields, writes carried to later loop iterations and references saved before a caught exception. The [Lean model](../reviews/record-reads.md#scope-of-verification) states which alias hypotheses have been checked.
+
 The [construction review](../reviews/construction.md) covers normal hook exits, role transformations, installed versions and incremental invalidation. The [follow-up review](../reviews/exits.md) compares loop transfers, dispatch evidence, version literals and export invalidation with the target design. The [conversion and context review](../reviews/interpolation.md) covers parallel assignment, list results, role contributions across files and conversion effects. The [list and incremental review](../reviews/cardinality.md) covers input-dependent list positions, alias invalidation and retained solver reports. The [adoption review](../reviews/adoption.md) covers multiple variable segments, argument forwarding, loop aliases and solver scheduling. The [Sqitch trial](../audit/sqitch.md) is still failing strict checking. The smaller Depot application passes separately.
 
 The [gradual adoption review](../reviews/gradual.md) covers a seven-method Sqitch module, its untyped caller, optional and repeated arguments, and comparing moved findings. The selected module passes with a guard in the caller. Whole-application strict checking remains open.

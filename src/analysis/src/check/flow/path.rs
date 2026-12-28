@@ -6,6 +6,9 @@ use super::*;
 impl Check<'_> {
     pub(in crate::check) fn store_element(&mut self, n: Expr<'_>, value: &Ty) {
         self.body.flow.facts.fields.clear();
+        if let Some(key) = n.field("key") {
+            self.field_aliases(n, Store::Element(Some(key.text()), value));
+        }
         let mut path = vec![n];
         let mut node = n;
         while let Some(base) = node.first() {

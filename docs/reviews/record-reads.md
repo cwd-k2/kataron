@@ -149,30 +149,25 @@ both the changed and unchanged outcomes can survive a possible write.
 
 ### Scope of verification
 
-[RecordWrite.lean](https://github.com/cwd-k2/kataron/blob/main/tests/proofs/RecordWrite.lean) checks four
-statements over arbitrary present values. A field join denotes exactly
-the union of possibilities. Shared witnesses at a join were shared on
-both incoming edges. Overlap on either edge survives union. Finally,
-the transfer covers the actual value after a write, provided the
-pre-state and written value are covered, all aliases have overlapping
-origins, and a definite witness implies equal locations. The last two
-conditions are hypotheses about alias discovery. Run with Lean 4.12.0
-from the repository root.
+[RecordWrite.lean](https://github.com/cwd-k2/kataron/blob/main/tests/proofs/RecordWrite.lean) checks the single-key transfer and the alias conditions it needs. A field join denotes exactly the union of possibilities. A definite write replaces the value, while a possible write keeps the old alternative. Absence is separate from a present `undef`.
+
+In the path model, a path names a reference and a concrete location determines its contents. The abstract state has a graph of possible copies and a label for each path whose identity is known. `Covers` requires equal locations to be reachable through graph edges and equal nonempty labels to denote equal locations. Initially the tracked paths have distinct locations and labels.
+
+- `copy_sound` redirects a destination prefix to a source. Each path either stays unchanged or takes one edge with its suffix intact. A new alias therefore has a route through the old graph. The labels follow the same redirection.
+- `merge_sound` takes the union of edges and keeps a witness only on agreement. `caught_prefix_sound` includes the state after any executed prefix, including a throw before a later repair.
+- `loop_sound` requires entry coverage and a head that includes the result of every allowed back edge. The inclusion test compares links and witnesses without consulting concrete locations. Induction on the number of completed trips covers every finite exit. `loop_then_catch` combines this with an exceptional prefix.
+- `path_write_sound` uses these invariants to supply both alias premises of `write_sound` for arbitrary old and written values, including deletion.
+
+Run with Lean 4.12.0 from the repository root.
 
 ```sh
 lean tests/proofs/RecordWrite.lean
+cargo test --locked --test flow_precision
 ```
 
-The [Rust transfer test](https://github.com/cwd-k2/kataron/blob/main/src/analysis/src/check/flow/records.rs)
-checks all 120 combinations of 15 nonempty old states, four writes
-(including deletion), and two strengths against a finite concrete model.
-[End-to-end tests](https://github.com/cwd-k2/kataron/blob/main/tests/inference/dispatch/guarded_reads.rs) exercise inference
-and diagnostics. The proof does not verify the Rust implementation, the
-discovery of aliases in arbitrary Perl, nested paths or loops. Repeated
-weak writes can retain impossible alternatives because the analysis
-does not correlate successive branch choices. Tied hashes, arbitrary
-reference-producing expressions and shared children of independent roots
-are outside this model. No runtime guard can be dropped on this basis.
+The [Rust transfer test](https://github.com/cwd-k2/kataron/blob/main/src/analysis/src/check/flow/records.rs) checks 120 finite cases. The [generated Perl comparison](../audit/guarded-returns.md#shared-paths-and-loop-entries) checks observable contents. The proof works on selected paths of reference copies, with leaf writes handled separately. It assumes unique containing slots for a prefix replacement, known keys, and a complete set of back edges. It does not prove that lowering arbitrary Perl computes this set, that a loop terminates, or that the Rust implementation refines the model. Tied storage and untracked reference producers are excluded.
+
+The checker follows possible links conservatively. An old link can survive a subsequent replacement and cause a wider result. Loop previews do not recursively start more previews. A record head still changing after 16 passes or a traversal requiring more than 256 destinations produces `Unchecked`. Neither a partial result nor this model authorizes eliding a runtime check.
 
 ## Comparison with PSC
 

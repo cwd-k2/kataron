@@ -1,6 +1,6 @@
 //! Commit writes after evaluating the lvalue and its inputs. A writer's
 //! origins and identity must be read before any affected slot is changed.
-use super::records::update_record;
+use super::records::store_record;
 use super::*;
 
 #[derive(Clone, Copy)]
@@ -80,7 +80,7 @@ impl Writer {
 }
 
 impl<'a> Store<'a> {
-    fn key(self) -> Option<&'a str> {
+    pub(super) fn key(self) -> Option<&'a str> {
         match self {
             Self::Dereference(_) => None,
             Self::Element(key, _) | Self::Delete(key) => key,
@@ -88,7 +88,7 @@ impl<'a> Store<'a> {
     }
 
     // Only a record can distinguish a deleted key from a stored undef.
-    fn stored(self) -> Option<&'a Ty> {
+    pub(super) fn stored(self) -> Option<&'a Ty> {
         match self {
             Self::Dereference(t) | Self::Element(_, t) => Some(t),
             Self::Delete(_) => None,
@@ -118,7 +118,7 @@ impl Check<'_> {
 }
 
 impl Slot {
-    fn invalidate_evidence(&mut self, op: Store<'_>, strength: Strength) {
+    pub(super) fn invalidate_evidence(&mut self, op: Store<'_>, strength: Strength) {
         let key = op.key();
         let store = op.stored();
         let value = store.unwrap_or(&Undef);
@@ -187,15 +187,10 @@ impl Slot {
         let element = !matches!(op, Store::Dereference(_));
         match &mut self.current {
             Record(_) | Open(..) => {
-                update_record(&mut self.current, key, store, extend, strength);
+                store_record(&mut self.current, key, store, extend, strength);
             }
             Union(arms) if arms.iter().all(|t| matches!(t, Record(_) | Open(..))) => {
-                let mut result = Never;
-                for mut arm in std::mem::take(arms) {
-                    update_record(&mut arm, key, store, extend, strength);
-                    result = result.join(arm);
-                }
-                self.current = result;
+                store_record(&mut self.current, key, store, extend, strength);
             }
             ScalarRef(t) => **t = value.clone(),
             Array(t) | Hash(t) if extend => **t = t.as_ref().clone().join(value.clone()),

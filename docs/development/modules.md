@@ -108,7 +108,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `check/unpack.rs` | Consume the fixed prefix and the open tail, pad scalar slots and bind list assignments |
 | `check/aggregate.rs` | Resolve subscript roots, field contracts, reads and probes |
 | `check/flow/alias.rs` | Track reference copies, rebindings, storage bounds and escapes |
-| `check/flow/destination.rs` | Save lvalue paths and storage bounds, link extracted array references and publish updates |
+| `check/flow/destination.rs` | Capture storage paths and bounds, follow shared prefixes and publish array and record writes |
+| `check/flow/backedge.rs` and `check/flow/iteration.rs` | Separate initialization from repeated transfers, join record aliases and distinguish loop exits |
 | `check/flow/store.rs` | Select affected slots and distinguish possible from definite writes before changing evidence |
 | `check/flow/path.rs` | Resolve nested keys once and rebuild each target from its own fields |
 | `check/flow/records.rs` | Represent presence separately from present values. Check all known field contracts |

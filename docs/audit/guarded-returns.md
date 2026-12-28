@@ -59,3 +59,21 @@ Sequential composition passes only N to the next statement, retaining X and R fr
 ### Implementation checks
 
 [The flow tests](https://github.com/cwd-k2/kataron/blob/main/tests/inference/flow_precision.rs) distinguish writes before a throw, restoration on success, a local return, rebinding and a write through an old alias. [The effect test](https://github.com/cwd-k2/kataron/blob/main/tests/contracts/effects.rs) changes a fresh record into an alias, rejects the old certificate and verifies the repaired program. [The runtime test](https://github.com/cwd-k2/kataron/blob/main/tests/execution/ir.rs) checks direct Perl, portable checks and native checks against the same two outcomes. The implementation uses sets of possible origins outside the fragment. General heaps, partial aliasing, nested writes, arbitrary caught calls and a full language safety proof remain open.
+
+## Shared paths and loop entries
+
+At [5f05aed](https://github.com/cwd-k2/kataron/tree/5f05aed), a child reached through a second record could retain `Int` after a string write. A loop visiting a second record on its next trip could also leave that record's initial type intact. These were missing alternatives in the inferred type. The checker now propagates possible stores across shared prefixes and joins record states at the loop head. The [formal model](../reviews/record-reads.md#scope-of-verification) states the invariant and its limits.
+
+The [flow tests](https://github.com/cwd-k2/kataron/blob/main/tests/inference/flow_precision.rs) generate 72 plain Perl programs from four trip counts, normal completion, `next` or `last`, three stores (string, undef, deletion) and two directions of copying. Each concrete result must be a member of the inferred type. The `last` controls must retain exactly `Int`. Separate cases test copies delayed by two iterations, writes before a throwing call, sibling fields, typed storage in both directions, effect checks and changes followed by repair. Incremental reports, including symbols and diagnostics, must match fresh reports at every edit.
+
+To reproduce the type comparison, run both binaries against the same current example tree with the same extension rules.
+
+```sh
+cargo build --locked
+perl example/inference/shared.pl
+"$BEFORE" check --types --rules example/extension/kataron.rules.pt example > before.types
+target/debug/kataron check --types --rules example/extension/kataron.rules.pt example > after.types
+diff -u before.types after.types
+```
+
+With `BEFORE` built from 5f05aed, the only changes among 1,857 lines were the two reads in the new [shared.pl](https://github.com/cwd-k2/kataron/blob/main/example/inference/shared.pl). Both widened from `Str` to `Int | Str`. Perl printed `1` then `retry`. The second union includes the outcome where the saved reference could have pointed elsewhere. The 1,851 lines for pre-existing examples were unchanged.

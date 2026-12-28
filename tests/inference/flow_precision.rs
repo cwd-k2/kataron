@@ -499,3 +499,159 @@ fn splice_boundaries_match_perl_for_both_sequences() {
         has(&r, "@rest", remaining);
     }
 }
+
+#[test]
+fn shared_paths_cover_perl_values_after_each_possible_exit() {
+    // Cross loop trip counts with two directions of sharing and three kinds
+    // of leaf changes. Execute only these generated programs, outside analysis.
+    let mut programs = vec![];
+    for trips in 0..=3 {
+        for exit in ["", "next;", "last;"] {
+            for store in [
+                "$cursor->{v}='new';",
+                "$cursor->{v}=undef;",
+                "delete $cursor->{v};",
+            ] {
+                for (copy, read) in [
+                    ("my $cursor=$a;", "$p->{kid}{v}"),
+                    ("my $cursor=$q->{kid};", "$b->{v}"),
+                ] {
+                    programs.push(format!(
+                        "my $a=+{{v=>1}}; my $b=+{{v=>2}}; my $p=+{{kid=>$b}}; my $q=+{{kid=>$a}}; \
+                        {copy} for (1..{trips}) {{ {store} $cursor=$b; {exit} }} my $seen={read};"
+                    ));
+                }
+            }
+        }
+    }
+    let script = programs.iter().map(|s| format!(
+        "{{ {s} print !defined($seen) ? \"Undef\\n\" : $seen eq 'new' ? \"Str\\n\" : \"Int\\n\"; }}\n"
+    )).collect::<String>();
+    let run = std::process::Command::new("perl")
+        .args(["-we", &script])
+        .output()
+        .unwrap();
+    assert!(run.status.success() && run.stderr.is_empty(), "{run:?}");
+    let results = String::from_utf8(run.stdout).unwrap();
+    assert_eq!(results.lines().count(), programs.len());
+    for (source, actual) in programs.iter().zip(results.lines()) {
+        let r = check(source);
+        assert!(r.issues().is_empty(), "{source}: {:?}", r.issues());
+        let ty = r
+            .symbols()
+            .iter()
+            .find(|s| s.declaration && s.name == "$seen")
+            .unwrap()
+            .notation();
+        assert!(
+            ty.split(" | ").any(|t| t == actual),
+            "{source}: expected coverage of {actual}, got {ty}"
+        );
+        if source.contains("last;") {
+            assert_eq!(ty, "Int", "{source}");
+        }
+    }
+}
+
+#[test]
+fn shared_paths_keep_each_contract_and_sibling() {
+    for source in [
+        "my $x: +{v:Int}=+{v=>1}; my $p=+{kid=>$x}; $p->{kid}{v}='bad';",
+        "my $x=+{v=>1}; my $p: +{kid:+{v:Int}}=+{kid=>$x}; $x->{v}='bad';",
+        "my $x: +{v:Int}=+{v=>1}; my $p=+{kid=>$x}; delete $p->{kid}{v};",
+    ] {
+        let report = check(source);
+        assert!(
+            report.issues().iter().any(|d| d.code == "TypeMismatch"),
+            "{source}: {:?}",
+            report.issues()
+        );
+    }
+    let r = check(
+        r#"
+        my $x=+{v=>1}; my $y=+{v=>2};
+        my $p=+{kid=>+{leaf=>$x}, label=>'left'};
+        my $q=+{kid=>$x, label=>7};
+        my $a=$p->{kid};
+        $a->{leaf}{v}='changed';
+        my $shared=$q->{kid}{v};
+        my $label=$q->{label};
+        my $chosen=@ARGV ? $q->{kid} : $y;
+        $chosen->{v}=undef;
+        my $maybe=$x->{v};
+        $x=+{v=>3};
+        $q->{kid}{v}='again';
+        my $fresh=$x->{v};
+    "#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    has(&r, "$label", "Int");
+    has(&r, "$shared", "Int | Str");
+    has(&r, "$maybe", "Int | Str | Undef");
+    has(&r, "$fresh", "Int");
+}
+
+#[test]
+fn loop_head_tracks_delayed_copies_and_reads_before_the_write() {
+    let r = check(
+        r#"
+        my $x=+{v=>1}; my $y=+{v=>2}; my $a=$x; my $b=$x;
+        for (1..3) { my $early=$a->{v}; $a->{v}='changed'; $a=$b; $b=$y; }
+        my $later=$y->{v};
+    "#,
+    );
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    has(&r, "$early", "Int | Str");
+    has(&r, "$later", "Int | Str");
+}
+
+#[test]
+fn caught_path_edits_restore_the_fresh_judgment() {
+    let path = "shared.pl";
+    let mut w = Workspace::default();
+    let mut state = w.snapshot();
+    for (source, rejects) in [
+        ("", false),
+        ("$p->{kid}=$y; die 'fail';", true),
+        ("$p->{kid}=$y; die 'fail' if @ARGV; $p->{kid}=$x;", true),
+        ("$p->{kid}=$x; die 'fail';", false),
+        ("", false),
+    ] {
+        w.insert(path,format!("my $x=+{{v=>1}}; my $y=+{{v=>2}}; my $p=+{{kid=>$x}}; eval {{ {source} 1 }}; $p->{{kid}}{{v}}='changed'; my $seen: Int=$y->{{v}};"));
+        state.update(&w, path);
+        assert_eq!(state.reports(), &w.analyze());
+        let issues = state.reports()[path].issues();
+        assert_eq!(
+            issues.iter().map(|d| d.code).collect::<Vec<_>>(),
+            if rejects {
+                vec!["TypeMismatch"]
+            } else {
+                vec![]
+            },
+            "{source}: {issues:?}"
+        );
+    }
+}
+
+#[test]
+fn exceptional_calls_retain_shared_writes_and_their_effects() {
+    let report = check(
+        r#"
+        sub stop { die 'stop' }
+        my $x=+{v=>1}; my $y=+{v=>2}; my $p=+{kid=>$x};
+        eval { $p->{kid}=$y; stop(); $p->{kid}=$x; };
+        $p->{kid}{v}='bad';
+        my $after=$y->{v};
+        sub change[Pure]($input: +{v:Int}): Int {
+            my $box=+{entry=>$input}; $box->{entry}{v}=5; return 1;
+        }
+    "#,
+    );
+    has(&report, "$after", "Int | Str");
+    assert_eq!(
+        report.issues().iter().map(|i| i.code).collect::<Vec<_>>(),
+        ["EffectMismatch"],
+        "{:?}",
+        report.issues()
+    );
+}

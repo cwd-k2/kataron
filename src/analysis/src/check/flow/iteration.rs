@@ -20,7 +20,8 @@ impl Check<'_> {
         let input = n.field("list").filter(|v| v.kind() == "array")?;
         let block = n.field("block")?;
         let source = before.get(&self.program.binding(input))?;
-        if !self.body.flow.loop_exits.last()?.1.is_empty() {
+        let frame = self.body.flow.loop_exits.last()?;
+        if !frame.last.is_empty() || !frame.next.is_empty() || !frame.redo.is_empty() {
             return None;
         }
         let append = block
@@ -131,7 +132,57 @@ impl Check<'_> {
             localized = Some((key, id, list, slot.current.clone()));
         }
         self.body.params.past_decision = true;
-        self.body.flow.loop_exits.push((plan.site, vec![]));
+        self.widen_loop_records(n, plan);
+        let (range, _) = self.loop_pass(n, plan, &mut before);
+        if let Some((key, ..)) = &localized {
+            self.env.remove(key);
+        }
+        let parallel = self.parallel_array(n, &before);
+        self.body.flow.facts.common(&facts);
+        self.merge(
+            before.clone(),
+            before.clone(),
+            self.env.clone(),
+            if known_nonempty || plan.post_test {
+                &Never
+            } else {
+                &Void
+            },
+            &Void,
+        );
+        if let Some((counter, limit)) = range {
+            self.initialized_prefix(n, &counter, limit);
+        }
+        if let Some((key, id, ty)) = parallel
+            && let Some(slot) = self.env.get_mut(&key)
+        {
+            slot.current = ty;
+            slot.relation = Relation::Repeated(id);
+        }
+        for mut exit in self.body.flow.loop_exits.pop().unwrap().exits() {
+            if let Some(var) = n.field("variable") {
+                exit.remove(&self.program.binding(var));
+            }
+            self.merge(before.clone(), self.env.clone(), exit, &Void, &Void);
+        }
+        if let Some((_, id, list, element)) = localized {
+            let writes = self.body.flow.callback_stores.remove(&id).unwrap_or(Never);
+            self.list_writes(n, &list.list(), &writes, &element);
+        }
+        Unknown
+    }
+
+    // The initializer and list are outside the repeating part of a loop.
+    pub(super) fn loop_pass(
+        &mut self,
+        n: Expr<'_>,
+        plan: crate::ir::Iteration<'_>,
+        before: &mut Env,
+    ) -> (Option<(Binding, usize)>, bool) {
+        self.body
+            .flow
+            .loop_exits
+            .push(body::LoopFrame::new(plan.site));
         let post_test = plan.post_test;
         if post_test {
             self.expr(plan.body);
@@ -141,7 +192,7 @@ impl Check<'_> {
             // A pre-test condition executes even for a zero-trip loop.
             // Its assignments belong to both the entry and the exit.
             if !post_test {
-                for (key, slot) in &mut before {
+                for (key, slot) in before.iter_mut() {
                     if let Some(after) = self.env.get(key).filter(|s| s.def == slot.def) {
                         slot.clone_from(after);
                     }
@@ -173,51 +224,31 @@ impl Check<'_> {
         {
             slot.relation = Relation::Below(limit);
         }
-        if let Some(block) = n.field("block") {
-            self.block(block, false);
+        let mut continues = if let Some(block) = n.field("block") {
+            self.block(block, false) != Never
         } else if let Some(expr) = n.first().filter(|_| !post_test) {
-            self.expr(expr);
+            self.expr(expr) != Never
+        } else {
+            true
+        };
+        // next reaches the step. last leaves the loop, and redo bypasses
+        // the step. Neither may seed the ordinary next-iteration state.
+        for edge in std::mem::take(&mut self.body.flow.loop_exits.last_mut().unwrap().next) {
+            self.merge(
+                before.clone(),
+                self.env.clone(),
+                edge,
+                if continues { &Void } else { &Never },
+                &Void,
+            );
+            continues = true;
         }
-        if let Some(step) = plan.step {
-            self.expr(step);
+        if continues && let Some(step) = plan.step {
+            continues = self.expr(step) != Never;
         }
-        if let Some((key, ..)) = &localized {
-            self.env.remove(key);
-        }
-        let parallel = self.parallel_array(n, &before);
-        self.body.flow.facts.common(&facts);
-        self.merge(
-            before.clone(),
-            before.clone(),
-            self.env.clone(),
-            if known_nonempty || post_test {
-                &Never
-            } else {
-                &Void
-            },
-            &Void,
-        );
-        if let Some((counter, limit)) = range {
-            self.initialized_prefix(n, &counter, limit);
-        }
-        if let Some((key, id, ty)) = parallel
-            && let Some(slot) = self.env.get_mut(&key)
-        {
-            slot.current = ty;
-            slot.relation = Relation::Repeated(id);
-        }
-        for mut exit in self.body.flow.loop_exits.pop().unwrap().1 {
-            if let Some(var) = n.field("variable") {
-                exit.remove(&self.program.binding(var));
-            }
-            self.merge(before.clone(), self.env.clone(), exit, &Void, &Void);
-        }
-        if let Some((_, id, list, element)) = localized {
-            let writes = self.body.flow.callback_stores.remove(&id).unwrap_or(Never);
-            self.list_writes(n, &list.list(), &writes, &element);
-        }
-        Unknown
+        (range, continues)
     }
+
     pub(in crate::check) fn increment(&mut self, n: Expr<'_>) -> Ty {
         let Some(arg) = n.field("operand") else {
             return Unknown;

@@ -421,14 +421,21 @@ impl Check<'_> {
             | "postfix_loop_expression" => self.iteration(n),
             "loopex_expression" => {
                 if let Some(site) = n.loop_target()
-                    && let Some((_, exits)) = self
+                    && let Some(frame) = self
                         .body
                         .flow
                         .loop_exits
                         .iter_mut()
                         .rev()
-                        .find(|(id, _)| *id == site)
+                        .find(|frame| frame.site == site)
                 {
+                    let exits = if n.text().starts_with("last") {
+                        &mut frame.last
+                    } else if n.text().starts_with("next") {
+                        &mut frame.next
+                    } else {
+                        &mut frame.redo
+                    };
                     exits.push(self.env.clone());
                     Never
                 } else {

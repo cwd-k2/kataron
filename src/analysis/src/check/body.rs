@@ -53,16 +53,36 @@ pub(super) struct Parameters {
 }
 
 #[derive(Default, Clone)]
+pub(super) struct LoopFrame {
+    pub site: usize,
+    pub last: Vec<Env>,
+    pub next: Vec<Env>,
+    pub redo: Vec<Env>,
+}
+
+impl LoopFrame {
+    pub fn new(site: usize) -> Self {
+        Self {
+            site,
+            ..Self::default()
+        }
+    }
+    pub fn exits(self) -> impl Iterator<Item = Env> {
+        self.last.into_iter().chain(self.next).chain(self.redo)
+    }
+}
+
+#[derive(Default, Clone)]
 pub(super) struct ControlFlow {
     // Entry and all observed non-local exits for the current eval only.
     pub(super) caught: Option<Env>,
-    pub(super) array_links: Vec<(flow::Destination, flow::Destination)>,
+    pub(super) links: Vec<(flow::Destination, flow::Destination)>,
     pub(super) exits: bool,
     pub(super) callback_stores: BTreeMap<usize, Ty>,
     pub(super) stores: BTreeSet<usize>,
     pub(super) writes: BTreeSet<usize>,
     pub(super) facts: order::Facts,
-    pub(super) loop_exits: Vec<(usize, Vec<Env>)>,
+    pub(super) loop_exits: Vec<LoopFrame>,
 }
 
 #[derive(Default, Clone)]
@@ -141,7 +161,7 @@ impl Body {
             routine: self.routine.clone(),
             params: self.params.shared_block(),
             flow: ControlFlow {
-                array_links: self.flow.array_links.clone(),
+                links: self.flow.links.clone(),
                 callback_stores: self.flow.callback_stores.clone(),
                 stores: self.flow.stores.clone(),
                 facts: self.flow.facts.clone(),
@@ -199,6 +219,11 @@ impl Parameters {
 }
 
 impl ControlFlow {
+    pub(super) fn link(&mut self, edge: (flow::Destination, flow::Destination)) {
+        if !self.links.contains(&edge) {
+            self.links.push(edge);
+        }
+    }
     // Record values at the store itself. A return can remove the entire
     // writing path from the environment at the normal end of a closure.
     pub(super) fn track_captures(&mut self, env: &Env) {
@@ -214,6 +239,10 @@ impl ControlFlow {
         }
     }
     pub(super) fn absorb(&mut self, inner: Self, merge_paths: bool) {
+        // A copy made before an exception can survive the eval.
+        for link in inner.links {
+            self.link(link);
+        }
         self.exits |= inner.exits;
         self.writes.extend(inner.writes);
         self.stores.extend(inner.stores);
