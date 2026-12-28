@@ -9,7 +9,57 @@ pub struct Program {
     cost: usize,
 }
 
+// Structural definitions retain their symbolic body for inversion and proof
+// obligations. Only unconstrained abstractions can become ordinary values.
+fn parameters(def: &crate::Definition) -> Result<Vec<Kind>> {
+    if !def.requires.is_empty()
+        || def.group_ends.last() != Some(&def.params.len())
+        || !def.group_ends.is_sorted()
+        || def.group_ends.len() > 32
+        || def.params.iter().any(|p| p.starts_with(['!', '.', '?']))
+        || matches!(def.body, Ty::Static(_) | Ty::EffectSet(_))
+    {
+        return Err("expected an unconstrained type function".into());
+    }
+    Ok(def
+        .params
+        .iter()
+        .map(|name| {
+            let arity = name.bytes().take_while(|b| *b == b'^').count();
+            if arity == 0 {
+                Kind::Type
+            } else {
+                Kind::arrow(vec![Kind::Type; arity], Kind::Type)
+            }
+        })
+        .collect())
+}
+
 impl Program {
+    pub(super) fn structural(def: crate::Definition) -> Result<Arc<Function>> {
+        let kinds = parameters(&def)?;
+        let mut ends = def.group_ends.clone();
+        ends.pop();
+        let mut program = Self::default();
+        for kind in kinds {
+            program.parameter(kind)?;
+        }
+        let operands = (0..program.kinds.len()).collect();
+        let result = program.emit(Action::Instantiate(Arc::new(def)), operands)?;
+        let captured = ends.last().copied().unwrap_or(0);
+        let mut function = program.finish(captured, result)?;
+        // Each parent closes over precisely the prefix of its child's slots.
+        while ends.pop().is_some() {
+            let mut parent = Self {
+                kinds: function.body.environment.clone(),
+                ..Self::default()
+            };
+            let result = parent.close(function)?;
+            function = parent.finish(ends.last().copied().unwrap_or(0), result)?;
+        }
+        Ok(function)
+    }
+
     pub fn registers(&self) -> &[Kind] {
         &self.kinds
     }
@@ -54,12 +104,8 @@ impl Program {
                 let (args, out) = op.signature();
                 (args, out, 1)
             }
-            Action::Close(f) => {
-                let Body::Code { environment, .. } = f.body.as_ref() else {
-                    return Err("expected nested program".into());
-                };
-                (environment.clone(), f.kind(), f.cost)
-            }
+            Action::Instantiate(def) => (parameters(def)?, Kind::Type, 1),
+            Action::Close(f) => (f.body.environment.clone(), f.kind(), f.cost),
             Action::Product => {
                 let items: Vec<_> = operands.iter().map(|&i| self.kinds[i].clone()).collect();
                 (items.clone(), Kind::Product(items), 1)
@@ -117,14 +163,16 @@ impl Program {
             .get(result)
             .ok_or("invalid static result")?
             .clone();
-        let function = Function::program(
-            inputs,
-            output,
-            self.code,
-            result,
-            self.cost + 1,
-            self.kinds[..captured].to_vec(),
-        );
+        let function = Arc::new(Function {
+            signature: Arc::new(Signature { inputs, output }),
+            body: Arc::new(Body {
+                code: self.code,
+                result,
+                environment: self.kinds[..captured].to_vec(),
+            }),
+            captures: vec![],
+            cost: self.cost + 1,
+        });
         function.kind().check_size()?;
         Ok(function)
     }

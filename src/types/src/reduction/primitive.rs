@@ -73,7 +73,7 @@ fn position(i: isize, len: usize) -> Option<usize> {
 }
 
 impl Primitive {
-    pub(super) fn eval(self, args: Vec<Value>, fuel: &mut usize, depth: usize) -> Result<Value> {
+    pub(super) fn eval(self, args: Vec<Value>, budget: &mut super::Budget) -> Result<Value> {
         use Primitive::*;
         use Value::{Int, Seq, Str, Type};
         if self == OpenCode {
@@ -99,7 +99,7 @@ impl Primitive {
                 Value::Effect(left)
             }
             (Map, Value::Function(f), Some(Seq(xs))) => {
-                let mut map = |t| f.evaluate(vec![Type(t)], fuel, depth)?.ty();
+                let mut map = |t| budget.call(&f, vec![Type(t)])?.ty();
                 Seq(match xs {
                     Tuple(items) => Tuple(items.into_iter().map(map).collect::<Result<_>>()?),
                     Array(item) => map(*item)?.array(),

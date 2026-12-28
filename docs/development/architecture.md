@@ -140,22 +140,26 @@ The optional `ext/lib/` collection follows the same discovery rules as other `.p
 ### Static application
 
 A function value pairs a checked signature with its body and lexical
-environment. Structural bodies substitute type parameters and preserve
-their original binding scope. Computed bodies use indexed operands.
+environment. Every callable uses the same typed instruction body.
+Structural definitions retain a symbolic type for inference. When used as
+functions they substitute its parameters in one checked instruction.
 An application consumes one group. An additional group returns a closure.
 The analysis crate resolves names and chooses operand slots. The types
 crate checks operand shapes, closure environments, products and result
 classifications before publishing the program. Effect functions retain
-the same lexical bindings as type and value functions. Calls, mapping
-and branches share the reduction budget of the computation.
+the same lexical bindings as type and value functions. Calls, mapping,
+branches and callbacks during substitution share one reduction budget.
+A failed callback aborts static instantiation before a type test can
+observe an incomplete result.
 
 ```mermaid
 flowchart TD
     A["Structural type abstraction"] --> V["Function value"]
     B["Named or anonymous computation"] --> V
     V --> C["Check argument group"]
-    C --> D["Substitute structural body"]
-    C --> E["Reduce computed body"]
+    C --> E["Checked instructions"]
+    E --> D["Type substitution"]
+    D -->|Callback| C
     D --> R["Static value"]
     E --> R
     R -->|Function| C

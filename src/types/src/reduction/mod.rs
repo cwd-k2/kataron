@@ -90,6 +90,7 @@ impl Value {
 pub enum Action {
     Literal(Value),
     Template(Template),
+    Instantiate(Arc<crate::Definition>),
     Primitive(Primitive),
     Apply,
     Product,
@@ -111,13 +112,10 @@ pub struct Signature {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Body {
-    Code {
-        code: Vec<Instruction>,
-        result: usize,
-        environment: Vec<Kind>,
-    },
-    Structural(crate::Definition),
+struct Body {
+    code: Vec<Instruction>,
+    result: usize,
+    environment: Vec<Kind>,
 }
 
 /// Every callable has one argument group. A later group is a returned closure.
@@ -137,79 +135,44 @@ impl std::ops::Deref for Function {
     }
 }
 
-impl Function {
-    fn program(
-        inputs: Vec<Kind>,
-        output: Kind,
-        code: Vec<Instruction>,
-        result: usize,
-        cost: usize,
-        environment: Vec<Kind>,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            signature: Arc::new(Signature { inputs, output }),
-            body: Arc::new(Body::Code {
-                code,
-                result,
-                environment,
-            }),
-            captures: vec![],
-            cost,
-        })
+/// Higher-order calls, structural substitution, maps and branches share one
+/// budget, even when substitution calls back into a computed type function.
+pub(crate) struct Budget {
+    remaining: usize,
+    depth: usize,
+}
+
+impl Budget {
+    pub(crate) fn new() -> Self {
+        Self {
+            remaining: 65_536,
+            depth: 0,
+        }
     }
 
+    fn step(&mut self) -> Result<()> {
+        self.remaining = self
+            .remaining
+            .checked_sub(1)
+            .ok_or("static expansion limit")?;
+        Ok(())
+    }
+
+    pub(crate) fn call(&mut self, f: &Function, args: Vec<Value>) -> Result<Value> {
+        if self.depth >= 64 {
+            return Err("static expansion limit".into());
+        }
+        self.step()?;
+        self.depth += 1;
+        let result = f.evaluate(args, self);
+        self.depth -= 1;
+        result
+    }
+}
+
+impl Function {
     pub fn structural(def: crate::Definition) -> Option<Arc<Self>> {
-        if !def.requires.is_empty()
-            || def.group_ends.last() != Some(&def.params.len())
-            || !def.group_ends.is_sorted()
-            || def.group_ends.len() > 32
-            || def.params.iter().any(|p| p.starts_with(['!', '.', '?']))
-            || matches!(def.body, Ty::Static(_) | Ty::EffectSet(_))
-        {
-            return None;
-        }
-        let mut groups = def
-            .groups()
-            .map(|group| {
-                group
-                    .iter()
-                    .map(|param| {
-                        let arity = param.bytes().take_while(|b| *b == b'^').count();
-                        if arity == 0 {
-                            Kind::Type
-                        } else {
-                            Kind::arrow(vec![Kind::Type; arity], Kind::Type)
-                        }
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
-        let mut end = def.params.len();
-        let last = groups.pop()?;
-        let function_prefix = groups.iter().flatten().cloned().collect::<Vec<_>>();
-        end -= last.len();
-        let mut function = Arc::new(Self {
-            signature: Arc::new(Signature {
-                inputs: last,
-                output: Kind::Type,
-            }),
-            body: Arc::new(Body::Structural(def)),
-            captures: vec![],
-            cost: 1,
-        });
-        for inputs in groups.into_iter().rev() {
-            let output = function.kind();
-            let cost = function.cost + 1;
-            let close = Instruction {
-                action: Action::Close(function),
-                operands: (0..end).collect(),
-            };
-            let start = end - inputs.len();
-            let environment = function_prefix[..start].to_vec();
-            function = Self::program(inputs, output, vec![close], end, cost, environment);
-            end = start;
-        }
-        Some(function)
+        Program::structural(def).ok()
     }
 
     pub fn kind(&self) -> Kind {
@@ -217,54 +180,25 @@ impl Function {
     }
 
     pub fn run(&self, args: Vec<Value>) -> Result<Value> {
-        self.evaluate(args, &mut 65536, 0)
+        Budget::new().call(self, args)
     }
 
-    // Higher-order calls, sequence traversals and branches share a single budget.
-    fn evaluate(&self, args: Vec<Value>, fuel: &mut usize, depth: usize) -> Result<Value> {
-        if depth >= 64 || *fuel == 0 {
-            return Err("static expansion limit".into());
-        }
-        *fuel -= 1;
+    fn evaluate(&self, args: Vec<Value>, budget: &mut Budget) -> Result<Value> {
         if !args.iter().map(Value::kind).eq(self.inputs.iter().cloned()) {
             return Err(format!("expected operands {:?}", self.inputs));
         }
-        let (code, result) = match self.body.as_ref() {
-            Body::Code {
-                code,
-                result,
-                environment,
-            } => {
-                if environment.len() != self.captures.len() {
-                    return Err("missing static environment".into());
-                }
-                (code, result)
-            }
-            Body::Structural(def) => {
-                if self.captures.len() + args.len() != def.params.len() {
-                    return Err("missing static environment".into());
-                }
-                let mut bindings = def.lexical_bindings();
-                for (name, arg) in def
-                    .params
-                    .iter()
-                    .zip(self.captures.iter().cloned().chain(args))
-                {
-                    bindings.insert(
-                        name.clone(),
-                        match arg {
-                            Value::Type(ty) => ty,
-                            value => Ty::constant(value),
-                        },
-                    );
-                }
-                return Ok(Value::Type(def.instantiate(&bindings)?));
-            }
-        };
+        let Body {
+            code,
+            result,
+            environment,
+        } = self.body.as_ref();
+        if environment.len() != self.captures.len() {
+            return Err("missing static environment".into());
+        }
         let mut values = self.captures.clone();
         values.extend(args);
         for instruction in code {
-            *fuel = fuel.checked_sub(1).ok_or("static expansion limit")?;
+            budget.step()?;
             let args: Vec<_> = instruction
                 .operands
                 .iter()
@@ -273,7 +207,18 @@ impl Function {
             let value = match &instruction.action {
                 Action::Literal(v) => v.clone(),
                 Action::Template(t) => t.build(&args)?,
-                Action::Primitive(op) => op.eval(args, fuel, depth + 1)?,
+                Action::Instantiate(def) => {
+                    let mut bindings = def.lexical_bindings();
+                    for (name, arg) in def.params.iter().zip(args) {
+                        let ty = match arg {
+                            Value::Type(ty) => ty,
+                            value => Ty::constant(value),
+                        };
+                        bindings.insert(name.clone(), ty);
+                    }
+                    Value::Type(def.instantiate_in(&bindings, budget)?)
+                }
+                Action::Primitive(op) => op.eval(args, budget)?,
                 Action::Product => Value::Product(args),
                 Action::Project(i) => {
                     let Some(Value::Product(mut items)) = args.into_iter().next() else {
@@ -286,7 +231,7 @@ impl Function {
                     let Some(Value::Function(f)) = args.next() else {
                         return Err("expected a function".into());
                     };
-                    f.evaluate(args.collect(), fuel, depth + 1)?
+                    budget.call(&f, args.collect())?
                 }
                 Action::Close(f) => Value::Function(Arc::new(Self {
                     signature: f.signature.clone(),
@@ -299,7 +244,7 @@ impl Function {
                         return Err("expected a known condition".into());
                     };
                     let branch = if *condition { yes } else { no };
-                    branch.evaluate(values.clone(), fuel, depth + 1)?
+                    budget.call(branch, values.clone())?
                 }
             };
             if matches!(&value, Value::Type(t) | Value::Seq(t) if !t.within_budget()) {
@@ -312,10 +257,12 @@ impl Function {
 
     // Iterator evidence depends on the checked computation, never a library name.
     pub fn permutes_input(&self) -> bool {
-        let Body::Code { code, result, .. } = self.body.as_ref() else {
-            return false;
-        };
-        if !self.captures.is_empty() || self.inputs != [Kind::Seq] {
+        let Body {
+            code,
+            result,
+            environment,
+        } = self.body.as_ref();
+        if !environment.is_empty() || self.inputs != [Kind::Seq] {
             return false;
         }
         let mut reg = *result;
@@ -390,5 +337,39 @@ impl Signature {
             .collect::<Vec<_>>()
             .join(", ");
         format!("({args}) -> {}", self.output.label())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Definition;
+
+    #[test]
+    fn structural_callbacks_consume_the_callers_budget() {
+        let callback = Function::structural(Definition::new(
+            vec!["T".into()],
+            Ty::Var("T".into()).array(),
+            vec![],
+        ))
+        .unwrap();
+        let apply = Function::structural(Definition::new(
+            vec!["^F".into()],
+            Ty::Apply("^F".into(), vec![Ty::Int]),
+            vec![],
+        ))
+        .unwrap();
+        let args = vec![Value::Function(callback)];
+        let mut budget = Budget {
+            remaining: 3,
+            depth: 0,
+        };
+        assert_eq!(
+            budget.call(&apply, args.clone()).unwrap_err(),
+            "static expansion limit"
+        );
+        assert_eq!(budget.remaining, 0);
+        assert_eq!(budget.depth, 0);
+        assert_eq!(apply.run(args).unwrap(), Value::Type(Ty::Int.array()));
     }
 }

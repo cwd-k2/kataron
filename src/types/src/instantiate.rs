@@ -1,6 +1,36 @@
 //! Instantiation uses a fresh substitution for each call.
 use super::*;
-use crate::reduction::{Function, Value as Operand};
+use crate::reduction::{Budget, Function, Value as Operand};
+
+/// Inference may retain Unknown after a failed substitution. A static
+/// definition must surface that failure before a surrounding test can use it.
+pub(crate) struct Substitution<'a> {
+    budget: &'a mut Budget,
+    error: Option<String>,
+}
+
+impl<'a> Substitution<'a> {
+    pub(crate) fn new(budget: &'a mut Budget) -> Self {
+        Self {
+            budget,
+            error: None,
+        }
+    }
+
+    fn apply(&mut self, f: &Function, args: Vec<Operand>) -> Ty {
+        if self.error.is_some() {
+            return Unknown;
+        }
+        match self.budget.call(f, args) {
+            Ok(Operand::Type(t)) => t,
+            result => {
+                self.error = Some(result.err().unwrap_or_else(|| "expected a type".into()));
+                Unknown
+            }
+        }
+    }
+}
+
 impl Ty {
     pub fn bind(&self, actual: &Self, map: &mut Bindings) {
         match (self, actual) {
@@ -108,25 +138,32 @@ impl Ty {
     }
 
     pub fn subst(&self, map: &Bindings) -> Self {
+        self.subst_in(map, &mut Substitution::new(&mut Budget::new()))
+    }
+
+    pub(crate) fn subst_in(&self, map: &Bindings, state: &mut Substitution<'_>) -> Self {
         match self {
             Apply(name, args) => {
                 if matches!(map.get(name), Some(Var(v)) if v == name) {
-                    return Apply(name.clone(), args.iter().map(|t| t.subst(map)).collect());
+                    return Apply(
+                        name.clone(),
+                        args.iter().map(|t| t.subst_in(map, state)).collect(),
+                    );
                 }
                 let Some(Operand::Function(f)) = map.get(name).and_then(Ty::as_constant) else {
                     return Unknown;
                 };
-                let args = args.iter().map(|t| Operand::Type(t.subst(map))).collect();
-                match f.run(args) {
-                    Ok(Operand::Type(t)) => t,
-                    _ => Unknown,
-                }
+                let args = args
+                    .iter()
+                    .map(|t| Operand::Type(t.subst_in(map, state)))
+                    .collect();
+                state.apply(f, args)
             }
             EffectSet(es) => es.subst(map).map_or(Unknown, EffectSet),
             Open(fs, r) => {
                 let mut fields: Fields = fs
                     .iter()
-                    .map(|(k, (t, opt))| (k.clone(), (t.subst(map), *opt)))
+                    .map(|(k, (t, opt))| (k.clone(), (t.subst_in(map, state), *opt)))
                     .collect();
                 let Some(rest) = map.get(&format!("..{r}")) else {
                     return Unknown;
@@ -146,20 +183,32 @@ impl Ty {
                 }
             }
             Var(v) => map.get(v).cloned().unwrap_or(Unknown),
-            Generic(n, args) => Generic(n.clone(), args.iter().map(|arg| arg.subst(map)).collect()),
-            Tuple(ts) => Tuple(ts.iter().map(|t| t.subst(map)).collect()),
-            TupleRef(ts) => TupleRef(ts.iter().map(|t| t.subst(map)).collect()),
-            Intersection(xs) => xs.iter().map(|t| t.subst(map)).fold(Any, Ty::meet),
-            Context(s, l) => Context(Box::new(s.subst(map)), Box::new(l.subst(map))),
-            Storage(t) => Storage(Box::new(t.subst(map))),
-            ScalarRef(t) => ScalarRef(Box::new(t.subst(map))),
-            Constraint(t, p) => Constraint(Box::new(t.subst(map)), p.clone()),
-            Array(t) => t.subst(map).array(),
-            Hash(t) => Hash(Box::new(t.subst(map))),
-            Union(xs) => xs.iter().map(|x| x.subst(map)).fold(Never, Self::join),
+            Generic(n, args) => Generic(
+                n.clone(),
+                args.iter().map(|arg| arg.subst_in(map, state)).collect(),
+            ),
+            Tuple(ts) => Tuple(ts.iter().map(|t| t.subst_in(map, state)).collect()),
+            TupleRef(ts) => TupleRef(ts.iter().map(|t| t.subst_in(map, state)).collect()),
+            Intersection(xs) => xs
+                .iter()
+                .map(|t| t.subst_in(map, state))
+                .fold(Any, Ty::meet),
+            Context(s, l) => Context(
+                Box::new(s.subst_in(map, state)),
+                Box::new(l.subst_in(map, state)),
+            ),
+            Storage(t) => Storage(Box::new(t.subst_in(map, state))),
+            ScalarRef(t) => ScalarRef(Box::new(t.subst_in(map, state))),
+            Constraint(t, p) => Constraint(Box::new(t.subst_in(map, state)), p.clone()),
+            Array(t) => t.subst_in(map, state).array(),
+            Hash(t) => Hash(Box::new(t.subst_in(map, state))),
+            Union(xs) => xs
+                .iter()
+                .map(|x| x.subst_in(map, state))
+                .fold(Never, Self::join),
             Record(fs) => Record(
                 fs.iter()
-                    .map(|(k, (t, o))| (k.clone(), (t.subst(map), *o)))
+                    .map(|(k, (t, o))| (k.clone(), (t.subst_in(map, state), *o)))
                     .collect(),
             ),
             Fn(s) if !s.vars.is_empty() => {
@@ -167,23 +216,27 @@ impl Ty {
                 for name in &s.vars {
                     local.insert(name.clone(), Self::rigid(name));
                 }
-                let mut nested = s.subst(&local);
+                let mut nested = s.subst_in(&local, state);
                 nested.vars = s.vars.clone();
                 Fn(Box::new(nested))
             }
-            Fn(s) => Fn(Box::new(s.subst(map))),
+            Fn(s) => Fn(Box::new(s.subst_in(map, state))),
             _ => self.clone(),
         }
     }
 }
 impl Sig {
     pub fn subst(&self, m: &Bindings) -> Self {
+        self.subst_in(m, &mut Substitution::new(&mut Budget::new()))
+    }
+
+    pub(crate) fn subst_in(&self, m: &Bindings, state: &mut Substitution<'_>) -> Self {
         Self {
             implicit_args: self.implicit_args,
-            requires: self.requires.iter().map(|j| j.subst(m)).collect(),
+            requires: self.requires.iter().map(|j| j.subst_in(m, state)).collect(),
             vars: vec![],
-            args: self.args.iter().map(|t| t.subst(m)).collect(),
-            ret: self.ret.subst(m),
+            args: self.args.iter().map(|t| t.subst_in(m, state)).collect(),
+            ret: self.ret.subst_in(m, state),
             effects: self.effects.as_ref().and_then(|es| es.subst(m)),
         }
     }
@@ -219,11 +272,23 @@ impl Definition {
     }
 
     pub fn instantiate(&self, map: &Bindings) -> Result<Ty, String> {
-        let mut remaining = 16_384;
+        self.instantiate_in(map, &mut Budget::new())
+    }
+
+    pub(crate) fn instantiate_in(&self, map: &Bindings, budget: &mut Budget) -> Result<Ty, String> {
+        let mut remaining = Ty::BUDGET;
         if !self.body.fits(map, 0, &mut remaining) {
             return Err("type expansion limit".into());
         }
-        Ok(self.body.subst(map))
+        let mut state = Substitution::new(budget);
+        let ty = self.body.subst_in(map, &mut state);
+        if let Some(error) = state.error {
+            return Err(error);
+        }
+        if !ty.within_budget() {
+            return Err("type expansion limit".into());
+        }
+        Ok(ty)
     }
 }
 

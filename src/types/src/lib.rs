@@ -112,25 +112,32 @@ pub enum Judgment {
 }
 impl Judgment {
     pub fn subst(&self, m: &Bindings) -> Self {
+        self.subst_in(
+            m,
+            &mut instantiate::Substitution::new(&mut reduction::Budget::new()),
+        )
+    }
+
+    fn subst_in(&self, m: &Bindings, state: &mut instantiate::Substitution<'_>) -> Self {
         match self {
             Self::Decision(..) => self.clone(),
             Self::Or(arms) => Self::Or(
                 arms.iter()
-                    .map(|xs| xs.iter().map(|g| g.subst(m)).collect())
+                    .map(|xs| xs.iter().map(|g| g.subst_in(m, state)).collect())
                     .collect(),
             ),
             Self::Implies(a, b) => Self::Implies(
-                a.iter().map(|g| g.subst(m)).collect(),
-                b.iter().map(|g| g.subst(m)).collect(),
+                a.iter().map(|g| g.subst_in(m, state)).collect(),
+                b.iter().map(|g| g.subst_in(m, state)).collect(),
             ),
             Self::Effects(a, b) => Self::Effects(
                 a.as_ref().and_then(|s| s.subst(m)),
                 b.as_ref().and_then(|s| s.subst(m)),
             ),
             Self::Condition(c) => Self::Condition(c.clone()),
-            Self::Subtype(a, b) => Self::Subtype(a.subst(m), b.subst(m)),
+            Self::Subtype(a, b) => Self::Subtype(a.subst_in(m, state), b.subst_in(m, state)),
             Self::Predicate(n, ts) => {
-                Self::Predicate(n.clone(), ts.iter().map(|t| t.subst(m)).collect())
+                Self::Predicate(n.clone(), ts.iter().map(|t| t.subst_in(m, state)).collect())
             }
         }
     }
