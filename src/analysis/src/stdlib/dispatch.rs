@@ -19,7 +19,27 @@ pub(crate) enum Directive {
     Order,
 }
 
+/// A bootstrap vocabulary. Dependency discovery cannot consult project rules.
+pub struct Versions {
+    pub package: &'static str,
+    methods: BTreeMap<&'static str, bool>,
+    exports: BTreeMap<&'static str, bool>,
+}
+impl Versions {
+    pub fn dotted(&self, name: &str) -> Option<bool> {
+        self.methods.get(name).copied()
+    }
+    pub fn default_export(&self, name: &str) -> Option<bool> {
+        self.exports.get(name).copied()
+    }
+}
+pub fn versions() -> &'static Versions {
+    &DISPATCH.versions
+}
+
 pub(crate) struct Dispatch {
+    versions: Versions,
+    pub exporter: &'static str,
     modules: BTreeMap<&'static str, Directive>,
     algorithms: BTreeMap<&'static str, Algorithm>,
     pub parents: &'static str,
@@ -53,6 +73,8 @@ impl Dispatch {
 }
 
 fn link(source: &'static str) -> Result<Dispatch, String> {
+    let mut exporter = None;
+    let mut version = None;
     let mut modules = BTreeMap::new();
     let mut algorithms = BTreeMap::new();
     let mut hierarchy = None;
@@ -72,6 +94,40 @@ fn link(source: &'static str) -> Result<Dispatch, String> {
                 for &name in names {
                     add(name, Directive::NoImports)?;
                 }
+            }
+            (["exports", name], []) if exporter.is_none() && crate::source::module_name(name) => {
+                exporter = Some(*name)
+            }
+            (["versions", package], entries)
+                if version.is_none()
+                    && crate::source::module_name(package)
+                    && !entries.is_empty() =>
+            {
+                let mut methods = BTreeMap::new();
+                let mut exports = BTreeMap::new();
+                for entry in entries {
+                    let [
+                        format @ ("dotted" | "decimal"),
+                        name,
+                        mode @ ("default" | "optional" | "method"),
+                    ] = *entry
+                    else {
+                        return Err("invalid version constructor".into());
+                    };
+                    if !crate::source::identifier(name)
+                        || methods.insert(*name, *format == "dotted").is_some()
+                    {
+                        return Err("invalid or duplicate version constructor".into());
+                    }
+                    if *mode != "method" {
+                        exports.insert(*name, *mode == "default");
+                    }
+                }
+                version = Some(Versions {
+                    package,
+                    methods,
+                    exports,
+                })
             }
             (["constants", name], []) => add(name, Directive::Constants)?,
             (["string_overload", name, op], []) => add(name, Directive::StringOverload(op))?,
@@ -110,6 +166,8 @@ fn link(source: &'static str) -> Result<Dispatch, String> {
     }
     let (parents, attribute) = hierarchy.ok_or("missing ancestry")?;
     Ok(Dispatch {
+        exporter: exporter.ok_or("missing exporter")?,
+        versions: version.ok_or("missing version constructors")?,
         modules,
         algorithms,
         parents,

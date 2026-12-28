@@ -9,3 +9,8 @@ def hierarchy: Rule = rule(['hierarchy', '@ISA', 'isa']);
 def constructor: Rule = rule(['constructor', 'new']);
 def superclass: Rule = rule(['super_prefix', 'SUPER::']);
 def continuation: Rule = rule(['next_method', 'next::method']);
+
+def exporter: Rule = rule(['exports', 'Exporter']);
+def versions: Rule = rule(['versions', 'version'],
+    ['dotted', 'qv', 'default'], ['dotted', 'declare', 'optional'],
+    ['decimal', 'parse', 'method'], ['decimal', 'new', 'method']);

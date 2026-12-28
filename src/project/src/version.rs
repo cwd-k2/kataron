@@ -2,7 +2,7 @@
 pub(super) use kataron::syntax::PerlVersion as Version;
 use kataron::{
     Document,
-    source::{import_arguments, quoted_literal},
+    source::{import_arguments, quoted_literal, versions},
     syntax::Expr,
 };
 use std::{
@@ -16,9 +16,9 @@ use std::{
 // competing definitions. Do this extra walk only for a short call.
 fn imported_constructor(doc: &Document, package: &str, call: Expr<'_>) -> bool {
     let name = call.get("function");
-    if !matches!(name, "qv" | "declare") {
+    let Some(default) = versions().default_export(name) else {
         return false;
-    }
+    };
     let qualified = format!("{package}::{name}");
     let mut imported = false;
     for (pkg, item) in doc.root().module_items() {
@@ -30,9 +30,9 @@ fn imported_constructor(doc: &Document, package: &str, call: Expr<'_>) -> bool {
         if pkg != package || item.kind() != "use_statement" {
             continue;
         }
-        let version = item.get("module") == "version";
+        let version = item.get("module") == versions().package;
         let requested = match import_arguments(item) {
-            None => version && name == "qv",
+            None => version && default,
             Some(args) => {
                 let selected = args.names.iter().any(|(word, _)| *word == name);
                 if args.replaceable.is_none() && (selected || version) {
@@ -57,16 +57,21 @@ fn imported_constructor(doc: &Document, package: &str, call: Expr<'_>) -> bool {
 fn expression(doc: &Document, pkg: &str, n: Expr<'_>) -> Option<String> {
     let dotted = match n.kind() {
         "version" | "number" => return Some(n.text().to_owned()),
-        "method_call_expression" if n.get("invocant") == "version" => match n.get("method") {
-            "declare" | "qv" => true,
-            "parse" | "new" => false,
-            _ => return None,
-        },
-        "function_call_expression"
-            if matches!(n.get("function"), "version::qv" | "version::declare")
-                || imported_constructor(doc, pkg, n) =>
-        {
-            true
+        "method_call_expression" if n.get("invocant") == versions().package => {
+            versions().dotted(n.get("method"))?
+        }
+        "function_call_expression" => {
+            let function = n.get("function");
+            let name = match function.rsplit_once("::") {
+                Some((pkg, name))
+                    if pkg == versions().package && versions().default_export(name).is_some() =>
+                {
+                    name
+                }
+                None if imported_constructor(doc, pkg, n) => function,
+                _ => return None,
+            };
+            versions().dotted(name)?
         }
         _ => return quoted_literal(n).map(String::from),
     };

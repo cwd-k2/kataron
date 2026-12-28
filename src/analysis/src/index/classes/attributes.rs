@@ -81,7 +81,7 @@ pub(crate) fn method_names<'a>(
     model: &providers::Attributes,
 ) -> Option<std::collections::BTreeMap<&'a str, providers::attributes::MemberShape>> {
     let (name, args) = options(call)?;
-    model.method_names(name, args)
+    Some(model.interpret(name, args)?.methods)
 }
 
 pub(super) fn literal_attr<'a>(
@@ -90,7 +90,7 @@ pub(super) fn literal_attr<'a>(
     model: &providers::Attributes,
 ) -> Option<Attribute<'a>> {
     let (name, options) = options(call)?;
-    let projection = model.project(name, options)?;
+    let projection = model.interpret(name, options)?.contract?;
     let ty = match projection.constraint {
         Some(raw) => signature::contract::value(raw, names, &[]).ok()?,
         None => Unknown,

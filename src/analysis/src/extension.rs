@@ -180,7 +180,8 @@ pub(crate) fn publish(
                         crate::types::Ty::Object(_) | crate::types::Ty::Generic(..)
                     )
             })
-            || uses(root, pkg).any(|n| n.get("module") == "Exporter"),
+            || uses(root, pkg)
+                .any(|n| n.get("module") == crate::stdlib::dispatch::DISPATCH.exporter),
         names,
         ..Default::default()
     };

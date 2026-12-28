@@ -135,6 +135,14 @@ to validator mappings supplied by the project. These mappings are trusted
 assumptions. Review accepted values before enabling them. Runtime adapters
 remain Perl modules and are independent of these static imports.
 
+### Bundled declaration models
+
+`Provider/Declarations.pt` selects attribute options, access modes and the spellings for false, true, disabled input and the current package. The index derives both method names and the construction contract from this vocabulary. An opaque validator can preserve the name of a reader. It supplies no result type, purity or initialization evidence. Duplicate keys invalidate the declaration.
+
+The `json_shape` operation in `Provider/Bindings.pt` specifies five scalar types, field presence and a checked `Seq<Type> -> Type` array projection. The decoder accepts only bounded literal input. A dynamic string cannot establish a record contract. These operations are available to the bundled models only.
+
+`Perl/Dispatch.pt` also supplies the exporter package and the version constructor table used during dependency discovery. Method-only constructors cannot become imported functions. Changing a project's rules cannot replace these bootstrap declarations.
+
 ## Selecting proof rules
 
 An ordinary source library with an explicit export list scopes its

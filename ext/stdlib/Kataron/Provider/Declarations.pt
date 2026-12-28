@@ -14,6 +14,7 @@ def class_data: Rule = rule(['builder', 'DBIx::Class', 'first', 'mk_classdata', 
 
 # Method discovery can retain names when an option prevents type projection.
 def attributes: Rule = rule(['vocabulary', 'attributes'],
+    ['literals', '0', '1', 'undef', '__PACKAGE__'],
     ['mode', 'is'], ['access', 'ro', 'read'], ['access', 'rw', 'both'], ['access', 'bare', 'none'],
     ['constraint', 'isa'], ['reader', 'reader'], ['writer', 'writer'], ['input', 'init_arg'],
     ['required', 'required'], ['lazy', 'lazy'], ['builder', 'builder'], ['default', 'default'],

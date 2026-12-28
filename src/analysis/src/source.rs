@@ -1,6 +1,7 @@
 //! Source discovery is shared by directory scans and editor notifications.
 use crate::Document;
 pub use crate::extension::{ImportArguments, import_arguments, literal};
+pub use crate::stdlib::dispatch::{Versions, versions};
 use crate::syntax::Expr;
 use std::path::Path;
 

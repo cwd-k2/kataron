@@ -59,33 +59,28 @@ pub enum Access {
 #[derive(Default)]
 pub struct Vocabulary {
     pub options: BTreeMap<&'static str, Role>,
+    pub flags: BTreeMap<&'static str, bool>,
+    pub disabled_input: Option<&'static str>,
+    pub self_type: Option<&'static str>,
     pub access: BTreeMap<&'static str, Access>,
 }
 
-impl Attributes {
-    // Both levels of evidence use the same keys, modes and duplicate checks.
-    fn classify<'a, T>(
-        &self,
-        options: impl IntoIterator<Item = Option<OptionValue<'a, T>>>,
-    ) -> Option<Vec<(Role, OptionValue<'a, T>)>> {
-        let mut seen = BTreeSet::new();
-        options
-            .into_iter()
-            .map(|v| {
-                let v = v?;
-                if !seen.insert(v.key) {
-                    return None;
-                }
-                Some((*self.vocabulary.options.get(v.key)?, v))
-            })
-            .collect()
-    }
+pub struct Interpretation<'a, T> {
+    pub methods: BTreeMap<&'a str, MemberShape>,
+    pub contract: Option<Projection<'a, T>>,
+}
 
-    pub fn project<'a, T>(
+impl Attributes {
+    // A dynamic validator or a conflicting initializer invalidates the full
+    // contract. Known names remain useful for dispatch and editor lookup.
+    pub fn interpret<'a, T>(
         &self,
         name: &'a str,
         options: impl IntoIterator<Item = Option<OptionValue<'a, T>>>,
-    ) -> Option<Projection<'a, T>> {
+    ) -> Option<Interpretation<'a, T>> {
+        let mut seen = BTreeSet::new();
+        let mut methods = BTreeMap::new();
+        let mut precise = true;
         let mut a = Projection {
             input: Some(name),
             reader: None,
@@ -95,15 +90,20 @@ impl Attributes {
             lazy: false,
             initializer: None,
         };
-        for (role, v) in self.classify(options)? {
+        let vocabulary = &self.vocabulary;
+        for option in options {
             let OptionValue {
-                site,
+                key,
                 text,
                 literal,
-                ..
-            } = v;
-            match role {
-                Role::Mode => match self.vocabulary.access.get(literal?)? {
+                site,
+            } = option?;
+            if !seen.insert(key) {
+                return None;
+            }
+            match *vocabulary.options.get(key)? {
+                Role::Mode => match vocabulary.access.get(literal?)? {
+                    Access::None => (),
                     Access::Read => {
                         a.reader.get_or_insert(name);
                     }
@@ -111,29 +111,38 @@ impl Attributes {
                         a.reader.get_or_insert(name);
                         a.writer.get_or_insert(name);
                     }
-                    Access::None => {}
                 },
-                Role::Constraint if self.named_constraints => {
-                    a.constraint = Some(if text == "__PACKAGE__" {
-                        text
-                    } else {
-                        literal?
-                    });
-                }
                 Role::Reader => a.reader = Some(literal?),
-                Role::Writer => a.writer = Some(literal?),
-                Role::Input => {
-                    a.input = if text == "undef" {
-                        None
-                    } else {
-                        Some(literal?)
-                    }
+                Role::Writer => {
+                    a.writer = Some(literal?);
+                    methods.insert(literal?, MemberShape::Opaque);
                 }
-                Role::Required => {
-                    a.required = match text {
-                        "1" => true,
-                        "0" => false,
-                        _ => return None,
+                Role::OpaqueMethod => {
+                    methods.insert(literal?, MemberShape::Opaque);
+                    precise = false;
+                }
+                Role::Constraint if self.named_constraints => {
+                    a.constraint = if Some(text) == vocabulary.self_type {
+                        Some(text)
+                    } else {
+                        literal
+                    };
+                    precise &= a.constraint.is_some();
+                }
+                Role::Input if Some(text) == vocabulary.disabled_input => a.input = None,
+                Role::Input => {
+                    a.input = literal;
+                    precise &= literal.is_some();
+                }
+                role @ (Role::Required | Role::Lazy) => {
+                    if let Some(&flag) = vocabulary.flags.get(text) {
+                        if matches!(role, Role::Lazy) {
+                            a.lazy = flag
+                        } else {
+                            a.required = flag
+                        }
+                    } else {
+                        precise = false
                     }
                 }
                 Role::Builder if a.initializer.is_none() => {
@@ -142,42 +151,15 @@ impl Attributes {
                 Role::Default if a.initializer.is_none() => {
                     a.initializer = Some(Initializer::Default(site))
                 }
-                Role::Lazy if matches!(text, "0" | "1") => a.lazy = text == "1",
-                _ => return None,
+                _ => precise = false,
             }
         }
-        Some(a)
-    }
-}
-
-impl Attributes {
-    /// Method existence does not imply any result type, purity or guarantee
-    /// that the storage was initialized. A validator may be opaque here.
-    pub fn method_names<'a, T>(
-        &self,
-        name: &'a str,
-        options: impl IntoIterator<Item = Option<OptionValue<'a, T>>>,
-    ) -> Option<BTreeMap<&'a str, MemberShape>> {
-        let mut methods = BTreeMap::new();
-        let mut reader = None;
-        for (role, option) in self.classify(options)? {
-            match role {
-                Role::Mode => match self.vocabulary.access.get(option.literal?)? {
-                    Access::Read | Access::Both => {
-                        reader.get_or_insert(name);
-                    }
-                    Access::None => {}
-                },
-                Role::Reader => reader = Some(option.literal?),
-                Role::Writer | Role::OpaqueMethod => {
-                    methods.insert(option.literal?, MemberShape::Opaque);
-                }
-                _ => {}
-            }
-        }
-        if let Some(name) = reader {
+        if let Some(name) = a.reader {
             methods.entry(name).or_insert(MemberShape::Reader);
         }
-        Some(methods)
+        Some(Interpretation {
+            methods,
+            contract: precise.then_some(a),
+        })
     }
 }

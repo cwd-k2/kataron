@@ -15,6 +15,12 @@ fn vocabulary(rows: &[Words<'static>]) -> Result<Vocabulary, String> {
     let mut v = Vocabulary::default();
     for row in rows {
         match row.as_slice() {
+            ["literals", no, yes, disabled, package] if no != yes && v.flags.is_empty() => {
+                v.flags.insert(no, false);
+                v.flags.insert(yes, true);
+                v.disabled_input = Some(disabled);
+                v.self_type = Some(package);
+            }
             ["access", key, mode] => {
                 let access = match *mode {
                     "read" => Access::Read,
@@ -194,7 +200,7 @@ fn discovery_and_types_share_the_selected_vocabulary() {
     use attributes::{MemberShape, OptionValue};
     let data=link("package Sample;
         def a: Rule = rule(['attributes','Custom','Custom::Role','v'], ['declarations','attr','parent','include','need'], ['construction','make','args']);
-        def v: Rule = rule(['vocabulary','v'], ['mode','permission'], ['access','public','both']);
+        def v: Rule = rule(['vocabulary','v'], ['mode','permission'], ['access','public','both'], ['literals','no','yes','off','this'], ['lazy','delayed'], ['constraint','validator']);
     ").unwrap();
     let model = &data.attributes["Custom"];
     let option = |key| {
@@ -205,14 +211,35 @@ fn discovery_and_types_share_the_selected_vocabulary() {
             site: (),
         })
     };
-    let methods = model.method_names("x", [option("permission")]).unwrap();
-    assert!(matches!(methods.get("x"), Some(MemberShape::Reader)));
-    let p = model.project("x", [option("permission")]).unwrap();
+    let interpretation = model.interpret("x", [option("permission")]).unwrap();
+    assert!(matches!(
+        interpretation.methods.get("x"),
+        Some(MemberShape::Reader)
+    ));
+    let delayed = Some(OptionValue {
+        key: "delayed",
+        text: "yes",
+        literal: None,
+        site: (),
+    });
+    let named = model
+        .interpret("x", [option("permission"), delayed])
+        .unwrap();
+    assert!(named.contract.unwrap().lazy);
+    let partial = model
+        .interpret("x", [option("permission"), option("validator")])
+        .unwrap();
+    assert!(matches!(
+        partial.methods.get("x"),
+        Some(MemberShape::Reader)
+    ));
+    assert!(partial.contract.is_none());
+    let p = interpretation.contract.unwrap();
     assert_eq!((p.reader, p.writer), (Some("x"), Some("x")));
-    assert!(model.project("x", [option("is")]).is_none());
+    assert!(model.interpret("x", [option("is")]).is_none());
     assert!(
         model
-            .method_names("x", [option("permission"), option("permission")])
+            .interpret("x", [option("permission"), option("permission")])
             .is_none()
     );
     assert!(

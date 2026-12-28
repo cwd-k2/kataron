@@ -46,7 +46,7 @@ def document: Rule = rule(['input_label', 'JSON input', 'decode_json']);
 
 # JSON scalar projections are ordered by null, boolean, integer, number and string.
 def decoder: Rule = rule(['model', 'decode_json'], ['json_shape', '1', 'JSON input has no statically known shape',
-    'Undef', 'Bool', 'Int', 'Num', 'Str']);
+    'Undef', 'Bool', 'Int', 'Num', 'Str', 'required', 'Kataron::Perl::Sequence::array_reference']);
 def codec_instance: Rule = rule(['model', 'new_codec'], ['instance', 'required']);
 def file_instance: Rule = rule(['model', 'new_file'], ['instance', 'optional']);
 def combine: Rule = rule(['model', 'path_join'], ['result', 'Kataron::Perl::Scalar::nonempty_result', 'arity', 'result']);

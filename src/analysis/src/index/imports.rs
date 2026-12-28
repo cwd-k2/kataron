@@ -41,7 +41,9 @@ fn defaults(
                 package = n.get("name");
                 exporter = false;
             }
-            "use_statement" if n.get("module") == "Exporter" => exporter = true,
+            "use_statement" if n.get("module") == crate::stdlib::dispatch::DISPATCH.exporter => {
+                exporter = true
+            }
             "expression_statement" if exporter || interface => {
                 if let Some((default, words)) = extension::export_list(n) {
                     if !default {

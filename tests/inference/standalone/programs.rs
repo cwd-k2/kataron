@@ -247,6 +247,14 @@ fn edits_remove_inferred_requirements_and_default_exports() {
     ws.insert("A.pm", edited.clone());
     snapshot.update(&ws, "A.pm");
     assert!(snapshot.reports()["script.pl"].issues().is_empty());
+    for code in [
+        edited.replace("use Exporter 'import';", " # Exporter\n"),
+        edited.clone(),
+    ] {
+        ws.insert("A.pm", code);
+        snapshot.update(&ws, "A.pm");
+        assert_eq!(snapshot.reports(), &ws.analyze());
+    }
     ws.insert("A.pm", edited.replace("@EXPORT", "@EXPORT_OK"));
     snapshot.update(&ws, "A.pm");
     assert_eq!(

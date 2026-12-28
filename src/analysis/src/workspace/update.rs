@@ -69,13 +69,7 @@ impl Snapshot {
         let old = self.declared.iter().filter(|(_, v)| v.def.file == changed);
         let same = old.clone().eq(next.iter());
         let provider = self.library_files.contains_key(changed);
-        if (provider || !old.map(|(key, _)| key).eq(next.keys()))
-            && (!self.defaults.is_empty()
-                || ws
-                    .docs
-                    .get(changed)
-                    .is_some_and(|doc| doc.text.contains("Exporter")))
-        {
+        if provider || !old.map(|(key, _)| key).eq(next.keys()) {
             // A new function can make a previously empty default import live.
             let exports = index::imports::workspace_defaults(&ws.docs, |name| {
                 next.contains_key(name)
