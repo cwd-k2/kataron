@@ -6,7 +6,9 @@ my $total = keys %scores;
 my @names = sort keys %scores;
 say "$total @names";
 
-my @row = (1, 'old', 3);
+my @row = ('old');
+unshift @row, 1;
+push @row, 3;
 my $removed = splice(@row, 1, 1, 2);
 my @ends = splice(@row, 1);
 my $first = shift @row;

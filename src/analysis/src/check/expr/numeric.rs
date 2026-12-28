@@ -95,10 +95,7 @@ impl Check<'_> {
         {
             return true;
         }
-        if matches!(
-            self.standard_input(n),
-            Some(crate::stdlib::Evaluation::Remove(_))
-        ) {
+        if self.standard_input(n).is_some_and(|eval| eval.consumes()) {
             return n
                 .first()
                 .and_then(|v| self.env.get(&self.program.binding(v)))

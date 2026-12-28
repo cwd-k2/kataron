@@ -16,7 +16,7 @@ fn reject_malformed_or_conflicting_standard_definitions() {
     }
     for bad in [
         "package Sample; def invalid: Rule = rule(['format', 'bad', 'Kataron::Perl::Layout::single_count', 'Kataron::Meta::Seq::range']);",
-        "package Sample; def invalid: Rule = rule(['builtin', 'output'], ['remove', 'front', '@_', '@ARGV', 'Kataron::Meta::Seq::final_item']);",
+        "package Sample; def invalid: Rule = rule(['builtin', 'output'], ['edit','implicit','@_','@ARGV','advance','Kataron::Perl::Sequence::remove_first', 'Kataron::Meta::Seq::final_item']);",
         "package Sample; def missing: Rule = rule(['builtin', 'absent'], ['list']); ",
         "package Sample; def bad_slot: Rule = rule(['builtin', 'output'], ['text_at', '2']); ",
         "package Sample; def unknown: Rule = rule(['builtin', 'output'], ['typo']); ",
@@ -93,14 +93,14 @@ fn all_declared_calls_resolve_with_and_without_core_qualification() {
             }
             Evaluation::Location(_) => "$target".into(),
             _ if b.plan.steps.iter().any(|s| matches!(s, Step::Scan(..))) => "'C', 'x'".into(),
-            Evaluation::Array(_) | Evaluation::Insert { .. } => "@items".into(),
+            Evaluation::Edit(_) if b.min != 0 => "@items".into(),
             Evaluation::Delete(_) => "$hash{key}".into(),
             Evaluation::Container => "%hash".into(),
             _ => vec!["1"; b.min].join(", "),
         };
         let setup = match b.plan.eval {
             Evaluation::Location(_) => "my $target = 42;",
-            Evaluation::Array(_) | Evaluation::Insert { .. } => "my @items=(1,2);",
+            Evaluation::Edit(_) if b.min != 0 => "my @items=(1,2);",
             Evaluation::Delete(_) | Evaluation::Container => "my %hash=(key=>1);",
             _ => "",
         };
@@ -161,14 +161,14 @@ fn link_requires_evidence_for_each_operand_role() {
     let mut lib = Library::new();
     load("package Sample; sub edit[State]($array: Any, $offset: Any = undef, $length: Any = undef, @items: Any): Context<Any, Array<Any>>; sub options[IO](@pairs: Any): Bool;", &mut lib).unwrap();
     for bad in [
-        "package Sample; def wrong_roles: Rule = rule(['builtin', 'edit'], ['array_edit', 'Kataron::Meta::Seq::range'], ['context', 'declared']);",
+        "package Sample; def wrong_roles: Rule = rule(['builtin', 'edit'], ['edit', 'range', 'Kataron::Meta::Seq::range'], ['context', 'declared']);",
         "package Sample; def unknown_resource: Rule = rule(['builtin', 'edit'], ['inputs', 'list'], ['output', '1', 'replace', 'Missing']); ",
         "package Sample; def missing_type: Rule = rule(['builtin', 'options'], ['write_pairs', '=', '-', 'Int', 'i']); ",
         "package Sample; def duplicate_suffix: Rule = rule(['builtin', 'options'], ['write_pairs', '=', '-', 'Int', 'i', 'Int', 'i', 'Num']); ",
     ] {
         assert!(rules::lower(bad, &mut lib.clone()).is_err(), "{bad}");
     }
-    rules::lower("package Sample; def valid: Rule = rule(['builtin', 'edit'], ['array_edit', 'Kataron::Perl::Sequence::splice_result'], ['context', 'Kataron::Meta::Seq::final_item']); ",&mut lib).unwrap();
+    rules::lower("package Sample; def valid: Rule = rule(['builtin', 'edit'], ['edit', 'range', 'Kataron::Perl::Sequence::splice_result'], ['context', 'Kataron::Meta::Seq::final_item']); ",&mut lib).unwrap();
 }
 
 #[test]
@@ -258,10 +258,15 @@ fn pure_sequence_operators_keep_return_and_write_separate() {
 #[test]
 fn omitted_and_unresolved_counts_have_distinct_evidence() {
     use Ty::*;
-    let Evaluation::Array(edit) = LIB.as_ref().unwrap().calls["splice"].plan.eval else {
+    let Evaluation::Edit(edit) = LIB.as_ref().unwrap().calls["splice"].plan.eval else {
         panic!("expected array edit")
     };
-    let run = |args| array_edit(edit, Tuple(vec![Int, Str]), args, Tuple(vec![])).unwrap();
+    let run = |args| {
+        let update = edit
+            .apply(Tuple(vec![Int, Str]), 0, Some((Tuple(vec![]), args)))
+            .unwrap();
+        (update.after, update.result)
+    };
     assert_eq!(run(vec![Some(1)]), (Tuple(vec![Int]), Tuple(vec![Str])));
     let (stored, removed) = run(vec![Some(1), None]);
     assert_eq!(removed, Str.array());
@@ -306,5 +311,48 @@ fn binary_and_event_policy_is_closed_and_typed() {
     assert_eq!(
         Event::Require.effects().labels,
         ["IO".to_owned(), "Exn".to_owned()].into()
+    );
+}
+
+#[test]
+fn edits_compute_the_value_sequence_and_bound_together() {
+    use Ty::*;
+    let edit = |name: &str| {
+        let Evaluation::Edit(edit) = lookup(name).unwrap().plan.eval else {
+            panic!("expected edit")
+        };
+        edit
+    };
+    for name in ["pop", "shift"] {
+        let f = edit(name);
+        let known = f.apply(Str.array(), 2, None).unwrap();
+        assert_eq!(
+            (known.result, known.after, known.minimum),
+            (Str, Str.array(), 1)
+        );
+        let maybe = f.apply(Str.array(), 0, None).unwrap();
+        assert_eq!(maybe.result, Str.nullable());
+        let empty = f.apply(Tuple(vec![]), 0, None).unwrap();
+        assert_eq!((empty.result, empty.minimum), (Undef, 0));
+        assert!(
+            f.apply(Str.array(), 0, Some((Tuple(vec![]), vec![])))
+                .is_err()
+        );
+    }
+    for (name, expected) in [("push", vec![Int, Str]), ("unshift", vec![Str, Int])] {
+        let result = edit(name)
+            .apply(Tuple(vec![Int]), 1, Some((Tuple(vec![Str]), vec![])))
+            .unwrap();
+        assert_eq!(
+            (result.after, result.result, result.minimum),
+            (Tuple(expected), Int, 1)
+        );
+    }
+    let result = edit("splice")
+        .apply(Tuple(vec![Str]), 1, Some((Tuple(vec![Int]), vec![Some(0)])))
+        .unwrap();
+    assert_eq!(
+        (result.after, result.result, result.minimum),
+        (Tuple(vec![Int]), Tuple(vec![Str]), 1)
     );
 }

@@ -1,7 +1,6 @@
 //! Calls evaluate the receiver first and each argument once. Rules can
 //! refine the selected signature after contextual callback typing.
 pub(super) mod api;
-mod append;
 mod apply;
 mod arguments;
 pub(super) mod builtins;
@@ -17,7 +16,6 @@ mod projection;
 mod prototypes;
 mod provider;
 mod records;
-mod removal;
 mod resolve;
 mod special;
 mod standard;

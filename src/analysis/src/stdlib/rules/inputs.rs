@@ -15,27 +15,64 @@ pub(super) fn input<'a>(words: &[&'a str], spec: &Builtin) -> Result<Option<E<'a
         ["label"] => E::Label,
         ["list"] => E::List,
         ["sentinel", key] => E::Sentinel(key),
-        ["remove", "front" | "back", local, global, project] if array(local) && array(global) => {
-            E::Remove(Removal {
-                front: words[1] == "front",
-                local,
-                global,
-                project: projection::operator(project, &[Seq], Product(vec![Type, Seq]))?,
+        [
+            "edit",
+            "implicit",
+            local,
+            global,
+            change @ ("advance" | "preserve"),
+            project,
+            row,
+        ] if min == 0
+            && spec.max == Some(1)
+            && array(local)
+            && array(global)
+            && !matches!(spec.sig.ret, Ty::Context(..)) =>
+        {
+            E::Edit(Edit {
+                projection: projection::operator(
+                    project,
+                    &[Seq, Int],
+                    Product(vec![Seq, Type, Int]),
+                )?,
+                inputs: EditInputs::Implicit {
+                    local,
+                    global,
+                    advance: *change == "advance",
+                    row: projection::operator(
+                        row,
+                        &[Seq, Type, Int],
+                        Product(vec![Seq, Type, Type, Int]),
+                    )?,
+                },
             })
         }
         _ if min == 0 => return Ok(None),
-        ["insert", "front" | "back", op] => E::Insert {
-            combine: projection::operator(op, &[Seq, Seq], Seq)?,
-            front: words[1] == "front",
-        },
-        ["location", op] => E::Location(projection::operator(op, &[Seq], Type)?),
-        ["array_edit", op] if spec.max.is_none() && spec.sig.args.len() >= 2 => {
-            // Destination, number supplied, numeric prefix, variadic tail.
-            let mut inputs = vec![Seq];
-            inputs.extend(vec![Int; spec.sig.args.len() - 1]);
-            inputs.push(Seq);
-            E::Array(projection::operator(op, &inputs, Product(vec![Seq, Seq]))?)
+        ["edit", mode @ ("head" | "tail" | "range"), op]
+            if min == 1 && spec.max.is_none() && spec.sig.args.len() >= 2 =>
+        {
+            let prefix = spec.sig.args.len() - 2;
+            let list = matches!(spec.sig.ret, Ty::Context(..));
+            if (*mode == "range") != list || (!list && prefix != 0) {
+                return Err("incompatible edit convention".into());
+            }
+            let mut kinds = vec![Seq, Seq, Int];
+            if prefix != 0 {
+                kinds.resize(kinds.len() + prefix + 1, Int);
+            }
+            E::Edit(Edit {
+                projection: projection::operator(
+                    op,
+                    &kinds,
+                    Product(vec![Seq, if list { Seq } else { Type }, Int]),
+                )?,
+                inputs: EditInputs::Variadic {
+                    prefix,
+                    preserves_prefix: *mode == "tail",
+                },
+            })
         }
+        ["location", op] => E::Location(projection::operator(op, &[Seq], Type)?),
         ["container"] => E::Container,
         ["delete_slot", op] => E::Delete(projection::operator(op, &[Type], Type)?),
         ["inputs", mode @ ("scalar" | "list")] => E::Inputs {

@@ -43,7 +43,8 @@ pub(super) fn compile<'a>(
         body = &body[1..];
     }
     let mut shape = match p.eval {
-        E::Array(_) | E::List => Shape::Sequence,
+        E::Edit(_) if matches!(spec.sig.ret, Ty::Context(..)) => Shape::Sequence,
+        E::List => Shape::Sequence,
         _ => Shape::Value,
     };
     let fields = match &spec.sig.ret {

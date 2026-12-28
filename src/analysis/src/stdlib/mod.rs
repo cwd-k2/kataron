@@ -10,7 +10,7 @@ pub(crate) mod policy;
 mod projection;
 use policy::Policy;
 pub(crate) mod providers;
-pub(crate) use projection::array_edit;
+
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -50,25 +50,54 @@ pub(crate) enum Evaluation<'a> {
     List,
     Container,
     Delete(&'static Function),
-    Insert {
-        front: bool,
-        combine: &'static Function,
-    },
-    Remove(Removal<'a>),
-    Array(&'static Function),
+    Edit(Edit<'a>),
     Sentinel(&'a str),
     Label,
     Location(&'static Function),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Removal<'a> {
-    pub front: bool,
-    pub local: &'a str,
-    pub global: &'a str,
-    pub project: &'static Function,
+pub(crate) struct Edit<'a> {
+    pub projection: &'static Function,
+    pub inputs: EditInputs<'a>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EditInputs<'a> {
+    Variadic {
+        prefix: usize,
+        preserves_prefix: bool,
+    },
+    Implicit {
+        local: &'a str,
+        global: &'a str,
+        advance: bool,
+        row: &'static Function,
+    },
 }
 
+impl Evaluation<'_> {
+    pub(crate) fn appends(self) -> bool {
+        matches!(
+            self,
+            Self::Edit(Edit {
+                inputs: EditInputs::Variadic {
+                    preserves_prefix: true,
+                    ..
+                },
+                ..
+            })
+        )
+    }
+    pub(crate) fn consumes(self) -> bool {
+        matches!(
+            self,
+            Self::Edit(Edit {
+                inputs: EditInputs::Implicit { .. },
+                ..
+            })
+        )
+    }
+}
 #[derive(Clone, Debug)]
 pub(crate) struct Format {
     count: &'static Function,
@@ -279,11 +308,7 @@ pub(crate) fn array_write(name: &str, growth_only: bool) -> bool {
     let Some(b) = candidate(name) else {
         return false;
     };
-    match b.plan.eval {
-        Evaluation::Insert { .. } | Evaluation::Array(_) => true,
-        Evaluation::Remove(_) => !growth_only,
-        _ => false,
-    }
+    matches!(b.plan.eval, Evaluation::Edit(_)) && !(growth_only && b.plan.eval.consumes())
 }
 
 fn load(source: &'static str, lib: &mut Library<'static>) -> Result<&'static str, String> {

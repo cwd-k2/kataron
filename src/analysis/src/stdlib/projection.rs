@@ -89,19 +89,46 @@ impl<I: Clone> Application<I> {
     }
 }
 
-/// Apply once to the post-evaluation snapshot. Only the caller owns storage.
-pub(crate) fn array_edit(
-    function: &Function,
-    source: Ty,
-    indices: Vec<Option<isize>>,
-    added: Ty,
-) -> Result<(Ty, Ty), String> {
-    let mut args = vec![Value::Seq(source), Value::Int(Some(indices.len() as isize))];
-    args.extend(indices.into_iter().map(Value::Int));
-    args.resize(function.inputs.len() - 1, Value::Int(None));
-    args.push(Value::Seq(added));
-    let [Value::Seq(after), Value::Seq(result)] = function.run(args)?.product()? else {
-        return Err("expected two sequences".into());
-    };
-    Ok((after, result))
+/// Read all three outputs before the caller can publish any update.
+pub(crate) struct Transfer {
+    pub after: Ty,
+    pub result: Ty,
+    pub minimum: usize,
+}
+
+impl Edit<'_> {
+    pub(crate) fn apply(
+        self,
+        source: Ty,
+        minimum: usize,
+        tail: Option<(Ty, Vec<Option<isize>>)>,
+    ) -> Result<Transfer, String> {
+        let mut args = vec![Value::Seq(source)];
+        let count = Value::Int(Some(minimum.try_into().map_err(|_| "length overflow")?));
+        match (self.inputs, tail) {
+            (EditInputs::Implicit { .. }, None) => args.push(count),
+            (EditInputs::Variadic { prefix, .. }, Some((added, indices)))
+                if indices.len() <= prefix =>
+            {
+                args.push(Value::Seq(added));
+                args.push(count);
+                if prefix != 0 {
+                    args.push(Value::Int(Some(indices.len() as isize)));
+                    args.extend(indices.into_iter().map(Value::Int));
+                    args.resize(prefix + 4, Value::Int(None));
+                }
+            }
+            _ => return Err("wrong edit inputs".into()),
+        }
+        let [Value::Seq(after), result, Value::Int(Some(n))] =
+            self.projection.run(args)?.product()?
+        else {
+            return Err("invalid sequence transfer".into());
+        };
+        Ok(Transfer {
+            after,
+            result: result.ty()?,
+            minimum: n.try_into().map_err(|_| "negative length")?,
+        })
+    }
 }

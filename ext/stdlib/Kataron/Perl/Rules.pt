@@ -54,19 +54,19 @@ def iterator: Rule = rule(['builtin', 'each'], ['container'],
     ['bind', 'K', 'key'], ['bind', 'V', 'value'],
     ['on_success', 'Kataron::Perl::Sequence::entry', 'key', 'value'], ['key_at', '1']);
 def remove_slot: Rule = rule(['builtin', 'delete'], ['delete_slot', 'Kataron::Meta::Type::nullable']);
-def append: Rule = rule(['builtin', 'push'], ['insert', 'back', 'Kataron::Meta::Seq::concat']);
-def prepend: Rule = rule(['builtin', 'unshift'], ['insert', 'front', 'Kataron::Perl::Sequence::prepend']);
+def append: Rule = rule(['builtin', 'push'], ['edit', 'tail', 'Kataron::Perl::Sequence::append']);
+def prepend: Rule = rule(['builtin', 'unshift'], ['edit', 'head', 'Kataron::Perl::Sequence::prepend']);
 def pop: Rule = rule(['builtin', 'pop'],
-    ['remove', 'back', '@_', '@ARGV', 'Kataron::Perl::Sequence::remove_last'],
+    ['edit', 'implicit', '@_', '@ARGV', 'preserve', 'Kataron::Perl::Sequence::remove_last', 'Kataron::Perl::Sequence::last_row'],
     ['declared_when', 'Kataron::Perl::Scalar::shared_array', 'inside', 'arity', 'arguments:1']);
 def shift: Rule = rule(['builtin', 'shift'],
-    ['remove', 'front', '@_', '@ARGV', 'Kataron::Perl::Sequence::remove_first'],
+    ['edit', 'implicit', '@_', '@ARGV', 'advance', 'Kataron::Perl::Sequence::remove_first', 'Kataron::Perl::Sequence::first_row'],
     ['declared_when', 'Kataron::Perl::Scalar::shared_array', 'inside', 'arity', 'arguments:1']);
 
 # Only the destination is captured before the remaining inputs.
 # Pure operations read the same snapshot after argument evaluation.
 def replace_array_range: Rule = rule(['builtin', 'splice'],
-    ['array_edit', 'Kataron::Perl::Sequence::splice_result'],
+    ['edit', 'range', 'Kataron::Perl::Sequence::splice_result'],
     ['context', 'Kataron::Meta::Seq::final_item']);
 
 def output: Rule = rule(['builtin', 'print', 'say'], ['text_list']);

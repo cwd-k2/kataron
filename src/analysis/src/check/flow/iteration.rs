@@ -28,12 +28,7 @@ impl Check<'_> {
             .into_iter()
             .filter(|s| s.kind() == "expression_statement")
             .filter_map(Expr::first)
-            .find(|x| {
-                matches!(
-                    self.standard_input(*x),
-                    Some(crate::stdlib::Evaluation::Insert { front: false, .. })
-                )
-            })?;
+            .find(|x| self.standard_input(*x).is_some_and(|eval| eval.appends()))?;
         let args = append.field("arguments")?.list();
         let [dest, item] = args.as_slice() else {
             return None;

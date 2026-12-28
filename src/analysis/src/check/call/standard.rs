@@ -194,16 +194,16 @@ impl Check<'_> {
                 }
             }
             Eval::Location(op) => result = self.location_value(args[0], name, op),
-            Eval::Insert { combine, .. } => self.append(site, name, combine, args)?,
-            Eval::Remove(removal) => {
-                result = self.remove_item(site, args.first().copied(), removal)
-            }
-            Eval::Array(function) => {
-                let list = self.edit_array(site, args, name, function)?;
-                if list == Unknown {
-                    return Some(Unknown);
+            Eval::Edit(edit) => {
+                let value = self.edit_array(site, args, spec, edit)?;
+                if matches!(spec.sig.ret, Context(..)) {
+                    if value == Unknown {
+                        return Some(Unknown);
+                    }
+                    frame.list = Some(value)
+                } else {
+                    result = value
                 }
-                frame.list = Some(list);
             }
             Eval::Delete(op) => result = self.delete_slot(args, op),
             Eval::Container => {

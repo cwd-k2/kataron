@@ -1,11 +1,43 @@
 package Kataron::Perl::Sequence;
 use Kataron::Meta::Seq qw(singleton concat take drop at elements size final_item range replace map_nullable);
-our @EXPORT_OK = qw(entry caller_fields prepend remove_first remove_last array_reference splice_result);
+our @EXPORT_OK = qw(entry caller_fields append prepend remove_first remove_last first_row last_row array_reference splice_result);
 
 def entry($key: Type, $value: Type): Seq<Type> = concat(singleton($key), singleton($value));
-def prepend($xs: Seq<Type>, $added: Seq<Type>): Seq<Type> = concat($added, $xs);
-def remove_first($xs: Seq<Type>): (Type, Seq<Type>) = (at($xs, 0), drop($xs, 1));
-def remove_last($xs: Seq<Type>): (Type, Seq<Type>) = (final_item($xs), take($xs, -1));
+# Every edit returns the new contents, the expression result and a lower bound.
+def append($xs: Seq<Type>, $added: Seq<Type>, $guaranteed: Int): (Seq<Type>, Type, Int) {
+    (concat($xs, $added), Int, $guaranteed)
+}
+def prepend($xs: Seq<Type>, $added: Seq<Type>, $guaranteed: Int): (Seq<Type>, Type, Int) {
+    (concat($added, $xs), Int, $guaranteed)
+}
+
+def remaining($minimum: Int): Int {
+    if ($minimum > 0) { $minimum - 1 } else { 0 }
+}
+
+def removed($xs: Seq<Type>, $i: Int, $minimum: Int): Type {
+    my ($value, $optional) = intrinsic::lookup_index($xs, $i);
+    if (intrinsic::and($optional, $minimum == 0)) { intrinsic::nullable($value) } else { $value }
+}
+
+def remove_first($xs: Seq<Type>, $minimum: Int): (Seq<Type>, Type, Int) {
+    (drop($xs, 1), removed($xs, 0, $minimum), remaining($minimum))
+}
+def remove_last($xs: Seq<Type>, $minimum: Int): (Seq<Type>, Type, Int) {
+    (take($xs, -1), removed($xs, -1, $minimum), remaining($minimum))
+}
+
+# A positional prefix can have optional positions and an open tail.
+def first_row($xs: Seq<Type>, $rest: Type, $minimum: Int): (Seq<Type>, Type, Type, Int) {
+    my $item = if ($minimum > 0) { at($xs, 0) } else { intrinsic::nullable(at($xs, 0)) };
+    (drop($xs, 1), $rest, $item, remaining($minimum))
+}
+def last_row($xs: Seq<Type>, $rest: Type, $minimum: Int): (Seq<Type>, Type, Type, Int) {
+    my $n = remaining($minimum);
+    my $possible = intrinsic::join(elements(drop($xs, $n)), $rest);
+    my $item = if ($minimum > 0) { $possible } else { intrinsic::nullable($possible) };
+    (take($xs, 0), intrinsic::join(elements($xs), $rest), $item, $n)
+}
 
 def caller_fields($fields: Seq<Type>, $arity: Int, $local: Bool): Seq<Type> {
     if ($arity == 0) {
@@ -17,8 +49,8 @@ def caller_fields($fields: Seq<Type>, $arity: Int, $local: Bool): Seq<Type> {
 def array_reference($xs: Seq<Type>): Type = ArrayRef(elements($xs));
 
 # The supplied prefix length distinguishes omission from an unknown integer.
-def splice_result($xs: Seq<Type>, $supplied: Int, $start: Int, $length: Int, $added: Seq<Type>): (Seq<Type>, Seq<Type>) {
+def splice_result($xs: Seq<Type>, $added: Seq<Type>, $guaranteed: Int, $supplied: Int, $start: Int, $length: Int): (Seq<Type>, Seq<Type>, Int) {
     my $offset = if ($supplied < 1) { 0 } else { $start };
     my $count = if ($supplied < 2) { size($xs) } else { $length };
-    (replace($xs, $offset, $count, $added), range($xs, $offset, $count))
+    (replace($xs, $offset, $count, $added), range($xs, $offset, $count), $guaranteed)
 }

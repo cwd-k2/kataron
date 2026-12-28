@@ -35,8 +35,8 @@ fn shift(n: Expr<'_>) -> bool {
     let call = lower(ungroup(n));
     matches!(
         call.op.evaluation(),
-        Some(crate::stdlib::Evaluation::Remove(crate::stdlib::Removal {
-            front: true,
+        Some(crate::stdlib::Evaluation::Edit(crate::stdlib::Edit {
+            inputs: crate::stdlib::EditInputs::Implicit { advance: true, .. },
             ..
         }))
     ) && match call.inputs.as_slice() {
@@ -239,10 +239,9 @@ pub(crate) fn single_value<'a>(mut n: Expr<'a>, known: impl Fn(Expr<'a>) -> bool
                 )
             }),
             "func1op_call_expression" => {
-                crate::stdlib::candidate(n.get("function")).is_some_and(|b| {
-                    b.plan.single_value
-                        || matches!(b.plan.eval, crate::stdlib::Evaluation::Remove(_))
-                }) || known(n)
+                crate::stdlib::candidate(n.get("function"))
+                    .is_some_and(|b| b.plan.single_value || b.plan.eval.consumes())
+                    || known(n)
             }
             "binary_expression" if matches!(n.get("operator"), "||" | "//" | "&&") => {
                 let Some(rhs) = n.field("right") else {

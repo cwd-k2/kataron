@@ -63,7 +63,7 @@ sub readline[IO]($handle: Any = undef): Context<Str | Undef, Array<Str>>;
 | `exists`, `defined` | `operand slot`, `fact present` または `fact defined` | キーの存在と値が定義済みであることを区別します。 |
 | `gmtime`, `localtime` | `effect_when IO none reads_clock` | 時刻を指定しない場合に `IO` を加えます。 |
 | `substr` | `minimum slice_minimum`, `result slice_result`, `effect_when State escape:1 replaces_text` | 部分列の最小長を引き継ぎ、4引数のときだけ書き込みを追跡します。 |
-| `shift`, `pop` | `remove front` または `remove back`, `declared_when shared_array` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
+| `shift`, `pop` | `edit implicit`, `declared_when shared_array` | サブルーチン内の引数配列の消費は局所的です。トップレベルの既定の対象は `@ARGV` です。 |
 | `bless` | `reference`, `class`, `tag`, `instance`, `declared_when shared_input` | 生成直後の無名配列・無名ハッシュを対象とする場合は外部の参照先を変更しません。 |
 
 引数をどう読むかは `operand` で指定します。`fact` は解決済みの呼び出しと評価済みの引数を結び付けます。`ref` の `reference_kind` と `length` の `text_length` は同じスカラー入力を使います。後の分岐でこの情報を参照しても引数を再評価しません。`split` では区切りの指定と、数値として扱える部分、正規化の候補にできる先頭の個数、捕捉したリテラルの有無を分けています。
@@ -108,17 +108,17 @@ sub directory($path: Str): DirHandle {
 
 ```perl
 def replace_array_range: Rule = rule(['builtin', 'splice'],
-    ['array_edit', 'Kataron::Perl::Sequence::splice_result'],
+    ['edit', 'range', 'Kataron::Perl::Sequence::splice_result'],
     ['context', 'Kataron::Meta::Seq::final_item']);
 ```
 
-書き込み先を先に確保し、位置、長さ、置換列を一度ずつ評価します。途中で終了した場合は、それまでの効果だけを残します。評価後の配列を `source` に取り、同じ列から [Kataron の型演算](type-operators.md) で取り出す列と更新後の列を別々に計算します。`splice_result` が更新後の列と取り出す列の組を返します。前者で参照先を更新し、後者をリスト結果として `context` でスカラー結果を選びます。末尾がなければ `Undef` です。
+書き込み先を先に確保し、位置、長さ、置換列を一度ずつ評価します。途中で終了した場合は、それまでの効果だけを残します。評価後の配列を `source` に取り、同じ列から [Kataron の型演算](type-operators.md) で取り出す列と更新後の列を別々に計算します。`splice_result` が更新後の列、取り出す列、保証できる最小長を返します。第1項で参照先を更新し、第2項をリスト結果として `context` でスカラー結果を選びます。末尾がなければ `Undef` です。
 
 たとえば `my @a=(1,'s',3); my $v=splice(@a,1,1,2)` の結果は `$v` が `Str`、更新後の `@a` が `Tuple<Int, Int, Int>` です。長さが省略された場合は評価後の列に `size` を適用します。指定した位置や長さが確定しない場合は要素型を結合します。
 
-`push` と `unshift` では、追加する項をリスト文脈で一度だけ評価します。長さ不明の列を展開すると位置は未確定となり、配列参照は1項を占めます。更新は `concat` または `prepend` で計算します。
+`push` と `unshift` では、追加する項をリスト文脈で一度だけ評価します。長さ不明の列を展開すると位置は未確定となり、配列参照は1項を占めます。`append` と `prepend` は更新後の列、戻り型、追加分から保証できる最小長を計算します。
 
-`shift` と `pop` は既定の対象と、列に適用する関数を規則で指定します。`remove_first` と `remove_last` はそれぞれ一度の適用で返す項と残す列の組を計算します。引数列の必要個数、別名の更新、固定長の契約は解析側で検査します。
+`shift` と `pop` は既定の対象と、列に適用する関数を規則で指定します。`remove_first` と `remove_last` はそれぞれ一度の適用で残す列、返す項、最小長を計算します。位置ごとの型と可変長の末尾が分かる引数列には `first_row` と `last_row` が適用されます。別名の更新と固定長の契約は解析側で検査します。
 
 ### バイナリの書式
 

@@ -2,21 +2,12 @@
 //! remaining contents of the storage have different joins.
 use super::*;
 
-use crate::{stdlib::Removal, types::reduction::Value};
+use crate::types::reduction::Value;
 
-impl Removal<'_> {
-    // Both projections must succeed before publishing either result.
+impl Edit<'_> {
     fn project_sequence(self, source: Ty) -> Option<(Ty, Ty)> {
-        let [Value::Type(item), Value::Seq(rest)] = self
-            .project
-            .run(vec![Value::Seq(source)])
-            .ok()?
-            .product()
-            .ok()?
-        else {
-            return None;
-        };
-        Some((item, rest))
+        let transfer = self.apply(source, 0, None).ok()?;
+        Some((transfer.result, transfer.after))
     }
     fn split(self, items: Vec<Ty>) -> Option<(Ty, Vec<Ty>)> {
         let (item, Tuple(rest)) = self.project_sequence(Tuple(items))? else {
@@ -28,14 +19,14 @@ impl Removal<'_> {
 
 // Keep the original operation's fixed-shape and minimum-length rules for
 // non-nullable inputs. Reject the entire transfer if any arm is invalid.
-fn vivifying_removal(ty: &Ty, removal: Removal) -> Option<(Ty, Ty)> {
+fn vivifying_removal(ty: &Ty, removal: Edit) -> Option<(Ty, Ty)> {
     let alternatives = match ty {
-        Undef => return Some((Undef, TupleRef(vec![]))),
+        Undef => &[][..],
         Union(arms) if arms.contains(&Undef) => arms,
         _ => return None,
     };
-    let mut result = Undef;
-    let mut storage = TupleRef(vec![]);
+    let (mut result, empty) = removal.split(vec![])?;
+    let mut storage = TupleRef(empty);
     for arm in alternatives {
         match arm {
             Undef => (),
@@ -64,27 +55,26 @@ impl Check<'_> {
     }
 
     // Only genuine scalar lvalues can be tracked across destructive operations.
-    pub(super) fn remove_item(
+    pub(super) fn implicit_edit(
         &mut self,
         n: Expr<'_>,
         array: Option<Expr<'_>>,
-        removal: Removal,
+        removal: Edit,
     ) -> Ty {
-        let front = removal.front;
+        let EditInputs::Implicit {
+            local,
+            global,
+            advance,
+            row: project,
+        } = removal.inputs
+        else {
+            unreachable!()
+        };
         let key = array.map_or_else(
-            || {
-                Binding::Named(
-                    if n.inside_subroutine() {
-                        removal.local
-                    } else {
-                        removal.global
-                    }
-                    .into(),
-                )
-            },
+            || Binding::Named(if n.inside_subroutine() { local } else { global }.into()),
             |arg| self.program.binding(aggregate_base(arg)),
         );
-        if front && key == Binding::Named("@_".into()) {
+        if advance && key == Binding::Named("@_".into()) {
             self.body
                 .params
                 .change_arguments(Arguments::Shifted(n.span().start, n.span().end));
@@ -136,25 +126,30 @@ impl Check<'_> {
         let available = self.env.get(&key).map_or(0, Slot::minimum_length);
         let numeric = self.env.get(&key).is_some_and(|s| s.numeric);
         if let Some(row) = self.env.get(&key).and_then(Slot::argument_row) {
-            let item = if front {
-                row.at(0)
-            } else {
-                // Any optional position or the last required one can be last.
-                let last = row.elements_from(available.saturating_sub(1));
-                if available == 0 {
-                    last.nullable()
-                } else {
-                    last
-                }
+            let args = vec![
+                Value::Seq(Tuple(row.prefix.to_vec())),
+                Value::Type(row.rest.clone()),
+                Value::Int(available.try_into().ok()),
+            ];
+            let Some(
+                [
+                    Value::Seq(Tuple(prefix)),
+                    Value::Type(rest),
+                    Value::Type(item),
+                    Value::Int(Some(minimum)),
+                ],
+            ) = project.run(args).ok().and_then(|v| v.product().ok())
+            else {
+                return self.unresolved_removal(n, &key);
             };
-            let remaining = front.then(|| (row.prefix[1..].to_vec(), row.rest.clone()));
+            let Ok(minimum) = usize::try_from(minimum) else {
+                return self.unresolved_removal(n, &key);
+            };
             self.resize_array(&key);
-            let slot = self.env.get_mut(&key).unwrap();
-            if let Some((prefix, rest)) = remaining {
-                slot.set_arguments(&prefix, &rest, available.saturating_sub(1));
-            } else {
-                slot.require_length(available.saturating_sub(1));
-            }
+            self.env
+                .get_mut(&key)
+                .unwrap()
+                .set_arguments(&prefix, &rest, minimum);
             return item;
         }
         self.resize_array(&key);
@@ -168,12 +163,11 @@ impl Check<'_> {
                         .emit(n.span(), "TypeMismatch", "cannot resize a fixed tuple");
                     return Unknown;
                 }
-                if items.is_empty() {
-                    return if self.body.params.open && array.is_none_or(crate::ir::is_arguments) {
-                        Unknown
-                    } else {
-                        Undef
-                    };
+                if items.is_empty()
+                    && self.body.params.open
+                    && array.is_none_or(crate::ir::is_arguments)
+                {
+                    return Unknown;
                 }
                 let Some((item, items)) = removal.split(items) else {
                     return self.unresolved_removal(n, &key);
@@ -195,9 +189,6 @@ impl Check<'_> {
             TupleRef(items)
                 if self.binding_bound(&key).is_none() && self.env.contains_key(&key) =>
             {
-                if items.is_empty() {
-                    return Undef;
-                }
                 let Some((item, items)) = removal.split(items) else {
                     return self.unresolved_removal(n, &key);
                 };
@@ -235,20 +226,15 @@ impl Check<'_> {
                 }
                 result
             }
-            Array(t) if available > 0 => {
-                if let Some(slot) = self.env.get_mut(&key) {
-                    slot.require_length(available - 1);
-                }
-                *t
-            }
             source @ Array(_) => {
-                let Some((item, rest)) = removal.project_sequence(source) else {
+                let Ok(change) = removal.apply(source, available, None) else {
                     return self.unresolved_removal(n, &key);
                 };
                 if let Some(slot) = self.env.get_mut(&key) {
-                    slot.current = rest
+                    slot.current = change.after;
+                    slot.require_length(change.minimum)
                 }
-                item
+                change.result
             }
             Unknown if array.is_none_or(crate::ir::is_arguments) => Unknown,
             Unknown => {
