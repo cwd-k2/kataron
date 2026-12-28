@@ -308,3 +308,12 @@ say $box->{value};"#;
     assert!(!emitted.contains("choose(T)"));
     assert_eq!(ok("run", program), "n=42\n");
 }
+
+#[test]
+fn invalid_interface_diagnostics_use_the_original_buffer() {
+    let mut ws = kataron::Workspace::default();
+    ws.insert("app.pl", "use Broken ();".into());
+    ws.insert("Broken.pt", "package Broken;\n# 水\nprint 1;\n".into());
+    let err = kataron_emit::emit_checked_perl(&ws, "app.pl", true).unwrap_err();
+    assert!(err.starts_with("Broken.pt:3 [InvalidInterface]"), "{err}");
+}
