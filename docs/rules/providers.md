@@ -33,7 +33,7 @@ identifier such as `Demo::Theory::train` or `main::train`. Imports, aliases,
 re-exports and functions returning that bound value preserve its identifier.
 A function constructing a fresh rule leaves the choice to its caller's
 binding. The relation in the head stays unchanged. For example, both
-[train rules](../../example/README.md#proofs) contribute to `train`.
+[train rules](https://github.com/cwd-k2/kataron/blob/main/example/README.md#proofs) contribute to `train`.
 
 An explicit first argument such as `rule('api/v1', ['ready', 'yes'])`
 sets a shared identifier independent of the binding name. The prefix

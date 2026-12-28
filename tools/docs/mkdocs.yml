@@ -56,6 +56,7 @@ nav:
       - Verification: development/verification.md
   - Reviews:
       - 責務とデータの流れの監査: reviews/architecture-ja.md
+      - Rust と Kataron の意味論の分担: reviews/rust-semantics-ja.md
       - 組み込み関数の移行後の監査: reviews/builtin-boundaries-ja.md
       - 組み込み関数の責務分離と回帰検証: reviews/builtin-resolution-ja.md
       - Record reads and writes: reviews/record-reads.md

@@ -116,6 +116,8 @@ my $y = $s->{n};
 
 再現用のコマンドは[検証手順](verification.md)、既存の Perl ツールと併用する設定は[導入ガイド](../ecosystem-ja.md)にあります。
 
+<a id="standard-rule-flow"></a>
+
 ## 標準規則と呼び出しの境界
 
 `ext/stdlib/Kataron/` 以下の静的モジュールは解析器に同梱されます。通常の利用者が `.pt` を用意する必要はありません。CLI と LSP は同じ規則と名前解決を使います。

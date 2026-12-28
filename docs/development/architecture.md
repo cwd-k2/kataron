@@ -284,7 +284,7 @@ The source declaration owns parameter names and structural requirements througho
 
 ### Linked API contracts
 
-See the [standard rule data flow](data-flow-ja.md#標準規則と呼び出しの境界) for the declaration boundaries. The API catalog uses literal rules in `Core.pt`, `Database.pt`, `Testing.pt`, `Types.pt` and `Web.pt`. The signature parser checks their result contracts. The compiler validates each projection against the available input positions and their classifications. The catalog and the call checker use the same static function application code.
+See the [standard rule data flow](data-flow-ja.md#standard-rule-flow) for the declaration boundaries. The API catalog uses literal rules in `Core.pt`, `Database.pt`, `Testing.pt`, `Types.pt` and `Web.pt`. The signature parser checks their result contracts. The compiler validates each projection against the available input positions and their classifications. The catalog and the call checker use the same static function application code.
 
 The provider signatures in `ext/stdlib/Kataron/Provider/Signatures.pt`
 use the ordinary signature parser. `Bindings.pt` maps a qualified function,
