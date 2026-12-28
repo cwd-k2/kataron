@@ -103,12 +103,12 @@ my $bad2: Int=$x;
 #[test]
 fn decimal_literals_do_not_round_into_integer_proofs() {
     let r = check(
-        "my $a=3.00; my $b=100e-2; my $c=1.00000000000000001; my $d=1/2; my $e=0xDEAD; my $f=2.5e1; my $g: Int='123'; my $h: Int=2.5;",
+        "my $a=3.00; my $b=100e-2; my $c=1.00000000000000001; my $d=1/2; my $e=0xDEAD; my $f=2.5e1; my $g: Int='123'; my $h: Int=2.5; my $i=1e14; my $j=1e15; my $k=0.0e100; my $l=10e-2;",
     );
-    for s in ["$a", "$b", "$e", "$f"] {
+    for s in ["$a", "$b", "$e", "$f", "$i", "$k"] {
         inferred(&r, s, "Int")
     }
-    for s in ["$c", "$d"] {
+    for s in ["$c", "$d", "$j", "$l"] {
         inferred(&r, s, "Num")
     }
     assert_eq!(r.issues().len(), 2, "{:?}", r.issues());

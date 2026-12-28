@@ -1,7 +1,7 @@
 //! Link expression constraints and effects. Observations are read-only.
 use super::{projection::Application, *};
 use crate::types::{
-    Judgment, Verdict,
+    Judgment, Representation, Verdict,
     reduction::{Kind, Value},
 };
 use std::collections::BTreeSet;
@@ -19,6 +19,9 @@ pub(crate) enum Event {
 
 #[derive(Default)]
 pub(super) struct Policy<'a> {
+    reference_tags: BTreeMap<&'a str, Representation>,
+    decimal: Option<&'static Function>,
+    integer: BTreeMap<&'a str, &'static Arc<Function>>,
     constraints: BTreeMap<&'a str, Arc<Constraint<'a>>>,
     binary: BTreeMap<&'a str, Arc<Operator<'a>>>,
     unary: BTreeMap<&'a str, Arc<Operator<'a>>>,
@@ -28,6 +31,35 @@ pub(super) struct Policy<'a> {
 impl<'a> Policy<'a> {
     pub(super) fn add(&mut self, head: &[&'a str], body: &[Vec<&'a str>]) -> Result<(), String> {
         match (head, body) {
+            (["reference_tag", tag, shape], []) if source::identifier(tag) => {
+                let kind = match *shape {
+                    "array" => Representation::Array,
+                    "hash" => Representation::Hash,
+                    "scalar" => Representation::Scalar,
+                    "code" => Representation::Code,
+                    _ => return Err(format!("unknown reference shape {shape}")),
+                };
+                if self.reference_tags.values().any(|&k| k == kind)
+                    || self.reference_tags.insert(tag, kind).is_some()
+                {
+                    return Err(format!("duplicate reference tag or shape {tag}"));
+                }
+            }
+            (["decimal", name], []) if self.decimal.is_none() => {
+                self.decimal = Some(projection::operator(
+                    name,
+                    &[Kind::Int, Kind::Int, Kind::Int],
+                    Kind::Type,
+                )?);
+            }
+            (["integer_infix", op, name], [])
+                if op.len() == 1 && op.as_bytes()[0].is_ascii_punctuation() =>
+            {
+                let f = projection::shared_operator(name, &[Kind::Int, Kind::Int], Kind::Int)?;
+                if self.integer.insert(op, f).is_some() {
+                    return Err(format!("duplicate literal operator {op}"));
+                }
+            }
             (["event", name, labels @ ..], []) if !labels.is_empty() => {
                 let event = match *name {
                     "write" => Event::Write,
@@ -73,6 +105,14 @@ impl<'a> Policy<'a> {
         Ok(())
     }
     pub(super) fn complete(&self) -> Result<(), String> {
+        if self.decimal.is_none() {
+            return Err("missing decimal projection".into());
+        }
+        for key in self.integer.keys() {
+            if !self.binary.contains_key(key) {
+                return Err(format!("undeclared literal operator {key}"));
+            }
+        }
         for event in [Event::Write, Event::Require, Event::Raise] {
             if !self.events.contains_key(&event) {
                 return Err("missing event effect".into());
@@ -84,6 +124,27 @@ impl<'a> Policy<'a> {
 fn policy() -> Option<&'static Policy<'static>> {
     Some(&LIB.as_ref().ok()?.policy)
 }
+pub(crate) fn reference_tag(tag: &str) -> Option<Representation> {
+    policy()?.reference_tags.get(tag).copied()
+}
+pub(crate) fn decimal(digits: usize, trailing: usize, scale: i64) -> Ty {
+    let inputs = [digits as i64, trailing as i64, scale].map(|n| Value::Int(n.try_into().ok()));
+    policy()
+        .and_then(|p| p.decimal)
+        .and_then(|f| f.run(inputs.into()).and_then(Value::ty).ok())
+        .unwrap_or(Ty::Num)
+}
+
+// Only binary integer operations explicitly linked for literal predicates
+// are eligible. A type rule alone never authorizes a value computation.
+pub(crate) fn integer_infix(op: &str) -> Option<&'static Arc<Function>> {
+    policy()?.integer.get(op).copied()
+}
+
+pub(crate) fn needs_ordinary_arithmetic(predicate: &str) -> bool {
+    policy().is_none_or(|p| p.integer.keys().any(|op| predicate.contains(*op)))
+}
+
 pub(crate) fn ambient(label: &str) -> bool {
     policy().is_some_and(|p| p.ambient.contains(label))
 }
@@ -112,6 +173,11 @@ fn operator_semantics_follow_the_linked_clause_not_the_spelling() {
     let source = kataron_models::STANDARD_RULES;
     for bad in [
         source.replace("'coercion', '+'", "'missing', '+'"),
+        source.replace("'ARRAY', 'array'", "'ARRAY', 'other'"),
+        source.replace("'ARRAY', 'array'", "'HASH', 'array'"),
+        source.replace("Scalar::decimal_result", "Scalar::modulo"),
+        source.replace("Scalar::modulo", "Scalar::decimal_result"),
+        source.replace("'integer_infix', '%'", "'integer_infix', '?'"),
         source.replace("'probe_slot'", "'literal_case'"),
         source.replace("'parameter:1'", "'parameter:2'"),
         source.replace("'all:Int|Num|Bool'", "'all:Int|NotAType'"),
@@ -121,10 +187,13 @@ fn operator_semantics_follow_the_linked_clause_not_the_spelling() {
     }
     let renamed = source
         .replace("'coercion', '+'", "'coercion', 'custom'")
-        .replace("'unary', '-'", "'unary', 'signed'");
+        .replace("'unary', '-'", "'unary', 'signed'")
+        .replace("'ARRAY', 'array'", "'Vector', 'array'");
     let clauses = crate::syntax::literal_rules::collect(&renamed).unwrap();
     let mut calls = declarations().unwrap();
     let policy = rules::link(&clauses, &mut calls, &mut "").unwrap();
+    assert_eq!(policy.reference_tags["Vector"], Representation::Array);
+    assert!(!policy.reference_tags.contains_key("ARRAY"));
     let rule = &policy.binary["custom"];
     assert_eq!(rule.result(&[Int, Int], &[]), Int);
     let constraint = rule.constraint.as_ref().unwrap();

@@ -8,6 +8,14 @@ pub(super) fn operator(
     inputs: &[Kind],
     output: Kind,
 ) -> Result<&'static Function, String> {
+    Ok(shared_operator(name, inputs, output)?.as_ref())
+}
+
+pub(super) fn shared_operator(
+    name: &str,
+    inputs: &[Kind],
+    output: Kind,
+) -> Result<&'static Arc<Function>, String> {
     let f = crate::prelude::OPERATORS
         .get(name)
         .ok_or_else(|| format!("unknown static function {name}"))?;

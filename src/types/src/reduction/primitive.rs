@@ -163,8 +163,10 @@ impl Primitive {
             (Not, Value::Bool(x), _) => Value::Bool(!x),
             (And, Value::Bool(x), Some(Value::Bool(y))) => Value::Bool(x && y),
             (Or, Value::Bool(x), Some(Value::Bool(y))) => Value::Bool(x || y),
-            (IsRef, Type(t), _) => Value::Bool(t.reference_kind().is_some_and(|k| !k.is_empty())),
-            (IsPlain, Type(t), _) => Value::Bool(t.reference_kind() == Some("")),
+            (IsRef, Type(t), _) => Value::Bool(t.is_reference()),
+            (IsPlain, Type(t), _) => {
+                Value::Bool(t.representation() == Some(crate::Representation::Plain))
+            }
             (SameType, Type(a), Some(Type(b))) => {
                 if a != b && (a.symbolic() || b.symbolic()) {
                     return Err("type comparison requires concrete arguments".into());

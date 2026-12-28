@@ -131,6 +131,7 @@ sub new {
     my $class=shift;
     my $obj=bless +{id=>1},$class;
     my $label=$obj->{label} || 'default';
+    my $other=($obj->{label} or 'other');
     my $count=$obj->{limit} // 7;
     my $required=$obj->{missing};
     return $obj;
@@ -140,7 +141,10 @@ my $typo=$raw->{di} // 0;
 sub typed($obj: +{ id: Int }): Int { $obj->{di} // 0 }
 "#,
     );
-    types(&r, &[("$label", "Str"), ("$count", "Int")]);
+    types(
+        &r,
+        &[("$label", "Str"), ("$other", "Str"), ("$count", "Int")],
+    );
     assert_eq!(
         r.issues().iter().map(|d| d.code).collect::<Vec<_>>(),
         ["UnknownField", "UnknownField", "UnknownField", "Unchecked"],

@@ -132,7 +132,8 @@ impl Check<'_> {
                 // An object may acquire optional attributes after blessing.
                 // A fallback probes one such slot. Declared storage still
                 // checks field names, as do direct reads and plain records.
-                let left = if matches!(op, "//" | "||")
+                let left = if crate::stdlib::policy::operator(op)
+                    .is_some_and(|rule| rule.probe_slot)
                     && a.kind() == "hash_element_expression"
                     && a.first().is_some_and(|base| self.instance(base).is_some())
                 {

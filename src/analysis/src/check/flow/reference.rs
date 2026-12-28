@@ -1,21 +1,22 @@
 //! A guard refines this storage location on one path. It is not an
 //! unconditional input requirement on the containing subroutine.
 use super::*;
+use crate::types::Representation;
 
-fn matching_type(t: &Ty, kind: &str, positive: bool) -> Ty {
+fn matching_type(t: &Ty, kind: Representation, positive: bool) -> Ty {
     match t {
         Union(arms) => arms
             .iter()
             .map(|v| matching_type(v, kind, positive))
             .fold(Never, Ty::join),
         Unknown | Any if positive => match kind {
-            "CODE" => Ty::open_code(),
-            "ARRAY" => Unknown.array(),
-            "HASH" => Hash(Box::new(Unknown)),
-            "SCALAR" => ScalarRef(Box::new(Unknown)),
-            _ => t.clone(),
+            Representation::Code => Ty::open_code(),
+            Representation::Array => Unknown.array(),
+            Representation::Hash => Hash(Box::new(Unknown)),
+            Representation::Scalar => ScalarRef(Box::new(Unknown)),
+            Representation::Plain => t.clone(),
         },
-        _ if t.reference_kind().is_some_and(|k| (k == kind) != positive) => Never,
+        _ if t.representation().is_some_and(|k| (k == kind) != positive) => Never,
         _ => t.clone(),
     }
 }
@@ -58,7 +59,7 @@ impl Check<'_> {
                     Some(relations::Shape::Instance(index::Instance::Fixed(_)))
                 )
             {
-                let selected = matching_type(&slot.current, "", !truth);
+                let selected = matching_type(&slot.current, Representation::Plain, !truth);
                 if selected != Never {
                     slot.current = selected;
                 }
@@ -88,7 +89,7 @@ impl Check<'_> {
                 ) {
                     continue;
                 }
-                if matches!(kind, "ARRAY" | "HASH" | "CODE" | "SCALAR") {
+                if let Some(shape) = crate::stdlib::policy::reference_tag(kind) {
                     if self.body.params.positions.contains_key(&slot.def.start) {
                         self.out
                             .guarded_uses
@@ -106,7 +107,7 @@ impl Check<'_> {
                     {
                         slot.shape = None;
                     }
-                    let selected = matching_type(&slot.current, kind, positive);
+                    let selected = matching_type(&slot.current, shape, positive);
                     if selected != Never {
                         slot.current = selected;
                     }

@@ -61,8 +61,8 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
             ordinary_arithmetic,
         } = t.as_ref()
     {
-        if !ordinary_arithmetic && p.contains('%') {
-            return Err("cannot decide remainder under a numeric pragma".into());
+        if !ordinary_arithmetic && crate::stdlib::policy::needs_ordinary_arithmetic(p) {
+            return Err("cannot decide integer arithmetic under a numeric pragma".into());
         }
         let v = v.trim();
         let literal = if crate::syntax::integer_literal(v).is_some() {

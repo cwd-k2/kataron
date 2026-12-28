@@ -24,17 +24,9 @@ pub(in crate::check) fn literal(text: &str) -> Ty {
     let fraction = mantissa.split_once('.').map_or(0, |(_, f)| f.len());
     let digits = mantissa.replace('.', "");
     let significant = digits.trim_start_matches('0');
-    if significant.is_empty() {
-        return Int;
-    }
     let scale = i64::from(exp) - fraction as i64;
     let trailing = significant.len() - significant.trim_end_matches('0').len();
-    // Stay inside the exact decimal integer range of a standard Perl NV.
-    if scale + trailing as i64 >= 0 && significant.len() as i64 + scale <= 15 {
-        Int
-    } else {
-        Num
-    }
+    crate::stdlib::policy::decimal(significant.len(), trailing, scale)
 }
 
 use crate::source::numeric_literal;

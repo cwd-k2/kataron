@@ -8,6 +8,10 @@ def option_destinations: Rule = rule(['library', 'Getopt::Long::GetOptions'],
     ['write_pairs', '=:', '_-|!?+', 'Int', 'i', 'Int', 'o', 'Int', 's', 'Str', 'f', 'Num']);
 def defined_value: Rule = rule(['builtin', 'defined'], ['operand', 'slot'], ['fact', 'defined']);
 def present_slot: Rule = rule(['builtin', 'exists'], ['operand', 'slot'], ['fact', 'present']);
+def array_tag: Rule = rule(['reference_tag', 'ARRAY', 'array']);
+def hash_tag: Rule = rule(['reference_tag', 'HASH', 'hash']);
+def scalar_tag: Rule = rule(['reference_tag', 'SCALAR', 'scalar']);
+def code_tag: Rule = rule(['reference_tag', 'CODE', 'code']);
 def reference_kind: Rule = rule(['builtin', 'ref'], ['operand', 'scalar'], ['fact', 'reference_kind']);
 def caller_frame: Rule = rule(['builtin', 'caller'], ['list_result', 'Kataron::Perl::Sequence::caller_fields', 'list', 'arity', 'local_frame']);
 def object_creation: Rule = rule(['builtin', 'bless'], ['inputs', 'scalar'],
@@ -95,6 +99,9 @@ def terminal: Rule = rule(['builtin', '-t'], ['sentinel', '_']);
 
 # Each constraint has two independent decisions for a single operand.
 # Only an unknown input may acquire a parameter requirement.
+def decimal_literal: Rule = rule(['decimal', 'Kataron::Perl::Scalar::decimal_result']);
+def integer_remainder: Rule = rule(['integer_infix', '%', 'Kataron::Perl::Scalar::modulo']);
+
 def numeric_inputs: Rule = rule(['constraint', 'numeric', 'Num', 'numeric operand'],
     ['accept', 'Kataron::Perl::Scalar::numeric_ok', 'all:Int|Num|Bool', 'numeric_text', 'postinc', 'is:Undef', 'counter'],
     ['infer', 'Kataron::Perl::Scalar::infer_numeric', 'numeric_text']);
@@ -128,8 +135,8 @@ def order_text: Rule = rule(['binary', 'any', 'cmp'], ['fixed', 'Int']);
 def text_result: Rule = rule(['binary', 'any', '.', 'x'], ['fixed', 'Str']);
 def predicates: Rule = rule(['binary', 'any', 'lt', 'gt', 'le', 'ge', '=~', '!~', 'xor'], ['fixed', 'Bool']);
 def bitwise_result: Rule = rule(['binary', 'any', '<<', '>>', '&', '|', '^'], ['when', 'Kataron::Perl::Scalar::both', 'exact:1:Int', 'exact:2:Int'], ['fixed', 'Int']);
-def if_missing: Rule = rule(['binary', 'any', '//'], ['apply', 'Kataron::Perl::Scalar::fallback_result', 'type:1', 'type:2', 'exact:1:Undef', 'stable:1']);
-def if_false: Rule = rule(['binary', 'any', '||', 'or'], ['apply', 'Kataron::Perl::Scalar::alternative_result', 'type:1', 'type:2']);
+def if_missing: Rule = rule(['binary', 'any', '//'], ['probe_slot'], ['apply', 'Kataron::Perl::Scalar::fallback_result', 'type:1', 'type:2', 'exact:1:Undef', 'stable:1']);
+def if_false: Rule = rule(['binary', 'any', '||', 'or'], ['probe_slot'], ['apply', 'Kataron::Perl::Scalar::alternative_result', 'type:1', 'type:2']);
 def if_true: Rule = rule(['binary', 'any', '&&', 'and'], ['apply', 'Kataron::Meta::Type::join_types', 'type:1', 'type:2']);
 
 def shared_write: Rule = rule(['event', 'write', 'State']);

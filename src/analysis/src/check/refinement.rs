@@ -17,16 +17,15 @@ impl Subject<'_> {
         let literal = |code: &mut StaticProgram, n| {
             code.emit(Action::Literal(Value::Int(Some(n))), vec![]).ok()
         };
-        if let Some(divisor) = expr
-            .strip_prefix("$_")
-            .and_then(|s| s.trim_start().strip_prefix('%'))
+        if let Some(rest) = expr.strip_prefix("$_")
+            && let Some((op, right)) = rest.trim_start().split_at_checked(1)
+            && let Some(f) = crate::stdlib::policy::integer_infix(op)
         {
             let Subject::Literal(text) = self else {
                 return None;
             };
             let a = literal(code, integer_literal(text)?)?;
-            let b = literal(code, integer_literal(divisor.trim())?)?;
-            let f = crate::prelude::OPERATORS.get("Kataron::Perl::Scalar::modulo")?;
+            let b = literal(code, integer_literal(right.trim())?)?;
             let callee = code
                 .emit(Action::Literal(Value::Function(f.clone())), vec![])
                 .ok()?;
@@ -82,7 +81,7 @@ pub(crate) fn decide(predicate: &str, subject: &str) -> Option<bool> {
 }
 impl Check<'_> {
     fn literal_decision(&self, n: Expr<'_>, p: &str) -> Option<bool> {
-        if self.out.nonstandard_arithmetic && p.contains('%') {
+        if self.out.nonstandard_arithmetic && crate::stdlib::policy::needs_ordinary_arithmetic(p) {
             return None;
         }
         let instruction = self.program.instruction(n.without_hashref_plus());

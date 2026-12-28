@@ -59,9 +59,14 @@ pub(super) fn link<'a>(
         *at = name;
         match (head.as_slice(), body.as_slice()) {
             (["constraint", _, _, _], _) => {}
-            (["unary" | "binary" | "event" | "ambient_effects", ..], _) => {
-                policy.add(head, body)?
-            }
+            (
+                [
+                    "reference_tag" | "decimal" | "integer_infix" | "unary" | "binary" | "event"
+                    | "ambient_effects",
+                    ..,
+                ],
+                _,
+            ) => policy.add(head, body)?,
             (["nominal", types @ ..], []) if !types.is_empty() => {
                 for &ty in types {
                     *at = ty;

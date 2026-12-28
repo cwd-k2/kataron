@@ -43,7 +43,7 @@ impl Check<'_> {
         let want = match (want, got) {
             (Union(arms), Array(_) | Record(_)) => {
                 let mut candidates = arms.iter().filter(|arm| {
-                    arm.reference_kind().is_none() || arm.reference_kind() == got.reference_kind()
+                    arm.representation().is_none() || arm.representation() == got.representation()
                 });
                 match (candidates.next(), candidates.next()) {
                     (Some(only), None) => only,

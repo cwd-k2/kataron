@@ -1,7 +1,17 @@
 package Kataron::Perl::Scalar;
 use Kataron::Meta::Type qw(defined_type);
-our @EXPORT_OK = qw(numeric_ok ordered_ok addition_ok identity_ok infer_numeric infer_addition infer_identity both can_negate negative_result arithmetic_result ordering_result fallback_result alternative_result modulo nonempty_result strict_result reference_result length_result slice_result slice_minimum
+our @EXPORT_OK = qw(decimal_result numeric_ok ordered_ok addition_ok identity_ok infer_numeric infer_addition infer_identity both can_negate negative_result arithmetic_result ordering_result fallback_result alternative_result modulo nonempty_result strict_result reference_result length_result slice_result slice_minimum
     current_code reads_clock replaces_text shared_input shared_array);
+
+# Use the exact spelling, including exponent and trailing zeroes. Limit
+# integer evidence for nonzero NV literals to 15 decimal positions.
+def decimal_result($digits: Int, $trailing: Int, $scale: Int): Type {
+    if ($digits == 0) { Int } else {
+        if ($trailing + $scale < 0) { Num } else {
+            if ($digits + $scale <= 15) { Int } else { Num }
+        }
+    }
+}
 
 # Perl's integer remainder has the sign of the divisor in ordinary mode.
 def modulo($a: Int, $b: Int): Int {

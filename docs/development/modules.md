@@ -75,7 +75,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `stdlib/layout.rs` | Parse counts, repeated groups and modifiers against the supplied alphabet |
 | `stdlib/` | Lower the bundled Perl declarations and literal facts and rules to an immutable table |
 | `stdlib/rules/plan.rs` | Check positions, input conventions and intermediate shapes before publishing a plan |
-| `check/call/standard/edit.rs` and `standard/edit/implicit.rs` | Capture destinations and apply one sequence transfer to explicit arrays, implicit arrays or argument rows |
+| `check/call/standard/edit.rs` and `check/call/standard/edit/implicit.rs` | Capture destinations and apply one sequence transfer to explicit arrays, implicit arrays or argument rows |
 | `check/call/library.rs` and `check/call/external.rs` | Observe resolved receivers and evaluated arguments, preserve prototype binding and apply API contracts |
 | `check/call/standard/pairs.rs` | Decode specification and destination pairs according to the supplied suffix table |
 | `check/call/standard/steps.rs` | Apply the selected operations to per-call values, evidence and pending writes |

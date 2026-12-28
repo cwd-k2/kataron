@@ -64,7 +64,7 @@ pub const LESSONS: &[(&str, &str)] = &[
     ("inference/calls", "1200 ask\n42\nblue\n"),
     ("inference/context", "2 blue red\nold 1 2 3\nempty\n"),
     ("inference/exceptions", "42\nskipped\n"),
-    ("inference/guards", "pending\n16\ndirectory\n"),
+    ("inference/guards", "pending\n16\ndirectory\n42\nsame\n"),
     ("runtime/fields", "42\n"),
     ("runtime/validation", "bad\nok\n"),
     ("runtime/writes", "42\n"),

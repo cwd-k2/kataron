@@ -177,6 +177,17 @@ impl Verdict {
         }
     }
 }
+/// Storage shape independent of any runtime spelling. Opaque and nominal
+/// types have no statically established representation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Representation {
+    Plain,
+    Array,
+    Hash,
+    Scalar,
+    Code,
+}
+
 impl Ty {
     pub fn class_name(&self) -> Option<&str> {
         match self {
@@ -184,15 +195,20 @@ impl Ty {
             _ => None,
         }
     }
-    pub fn reference_kind(&self) -> Option<&'static str> {
+    pub fn representation(&self) -> Option<Representation> {
         match self {
-            Array(_) | TupleRef(_) => Some("ARRAY"),
-            Hash(_) | Record(_) | Open(..) => Some("HASH"),
-            ScalarRef(_) => Some("SCALAR"),
-            Fn(_) => Some("CODE"),
-            Int | Num | Str | Bool | Undef => Some(""),
+            Array(_) | TupleRef(_) => Some(Representation::Array),
+            Hash(_) | Record(_) | Open(..) => Some(Representation::Hash),
+            ScalarRef(_) => Some(Representation::Scalar),
+            Fn(_) => Some(Representation::Code),
+            Int | Num | Str | Bool | Undef => Some(Representation::Plain),
             _ => None,
         }
+    }
+
+    pub fn is_reference(&self) -> bool {
+        self.representation()
+            .is_some_and(|shape| shape != Representation::Plain)
     }
 
     pub fn array(self) -> Self {

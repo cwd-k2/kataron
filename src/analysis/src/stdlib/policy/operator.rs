@@ -16,16 +16,7 @@ impl Shape {
             Self::Exact(x) => x == t,
             Self::Object => matches!(t, Ty::Object(_)),
             Self::Code => matches!(t, Ty::Fn(_)),
-            Self::Reference => matches!(
-                t,
-                Ty::Fn(_)
-                    | Ty::Array(_)
-                    | Ty::TupleRef(_)
-                    | Ty::ScalarRef(_)
-                    | Ty::Record(_)
-                    | Ty::Open(..)
-                    | Ty::Hash(_)
-            ),
+            Self::Reference => t.is_reference(),
         }
     }
 }
@@ -263,7 +254,7 @@ impl<'a> Operator<'a> {
         for option in options {
             match option.as_slice() {
                 ["literal_case"] if arity == 2 && !spec.literal_case => spec.literal_case = true,
-                ["probe_slot"] if arity == 1 && !spec.probe_slot => spec.probe_slot = true,
+                ["probe_slot"] if !spec.probe_slot => spec.probe_slot = true,
                 ["distribute"] if arity == 1 && !spec.distribute => spec.distribute = true,
                 ["when", name, args @ ..] if spec.when.is_none() => {
                     spec.when = Some(bind(name, args, Kind::Bool)?)

@@ -3,6 +3,7 @@
 //! A wrapper passes the same obligation on to its caller, rebasing argument
 //! positions. The index bounds path length and the kinds of argument evidence.
 use super::*;
+use crate::types::Representation;
 use index::{ArgumentKind, Demand, Operation, Projection, Step};
 
 impl ArgumentKind {
@@ -45,8 +46,10 @@ impl Check<'_> {
             }
             return;
         }
-        if !matches!(ty.reference_kind(), Some("ARRAY" | "HASH"))
-            || lists::spread_node(site)
+        if !matches!(
+            ty.representation(),
+            Some(Representation::Array | Representation::Hash)
+        ) || lists::spread_node(site)
             || site.kind() == "hash"
             || self.instance(site).is_some()
         {
