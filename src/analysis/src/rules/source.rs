@@ -1,6 +1,6 @@
 //! Compile declarative providers without executing Perl. Clauses from
 //! manifests and the current source snapshot share validation and replay.
-use super::{Clause, Manifest, Result, Rules, Term, calls};
+use super::{Clause, Result, Rules, Term, calls};
 use crate::{Document, Reports, index, signature, types::Ty};
 use std::collections::BTreeMap;
 
@@ -88,7 +88,7 @@ fn implementation(
     text: &str,
     h: &crate::syntax::Header,
     names: &crate::types::Names,
-) -> Result<Manifest> {
+) -> Result<Vec<Clause>> {
     let (lhs, body) = text
         .strip_prefix("impl")
         .unwrap()
@@ -125,11 +125,7 @@ fn implementation(
             rows.push((n, args));
         }
     }
-    Ok(Manifest {
-        version: 2,
-        rules: clauses(text, rows)?,
-        goals: vec![],
-    })
+    clauses(text, rows)
 }
 impl Rules {
     pub(crate) fn with_source(
@@ -165,7 +161,7 @@ impl Rules {
                 return None;
             }
             for (file, bound) in bindings {
-                if let Err(error) = local.attach(bound) {
+                if let Err(error) = local.attach(bound, super::modules::Registration::Source) {
                     let at = bound
                         .static_terms()
                         .next()
@@ -199,9 +195,11 @@ impl Rules {
                                 .flat_map(|names| names.clone())
                                 .collect()
                         });
-                        match implementation(text, h, names)
-                            .and_then(|m| rules.get_or_insert_with(|| self.clone()).extend(m))
-                        {
+                        match implementation(text, h, names).and_then(|clauses| {
+                            rules
+                                .get_or_insert_with(|| self.clone())
+                                .extend(clauses, vec![])
+                        }) {
                             Ok(()) => last = Some((path, span.clone())),
                             Err(e) => reports.entry(path.clone()).or_default().emit(
                                 span.clone(),
@@ -214,7 +212,7 @@ impl Rules {
             }
         }
         let (path, span) = last?;
-        let mut rules = rules?;
+        let rules = rules?;
         if let Err(error) = super::operators::validate_results(&rules.operators, &rules.program) {
             reports
                 .entry(path.clone())
@@ -222,8 +220,6 @@ impl Rules {
                 .emit(span, "InvalidRule", error);
             return None;
         }
-        rules.base = Default::default();
-        rules.types.clear();
         rules
             .saturate()
             .map_err(|e| {

@@ -20,7 +20,11 @@ impl Report {
 
     // Only the final inference pass discharges obligations. Provisional
     // argument types must not create stale failures or exported witnesses.
-    pub(crate) fn finish(&mut self, rules: &Rules, supplied: Option<&[Evidence]>) {
+    pub(crate) fn finish<'a>(
+        &mut self,
+        environment: impl Fn(usize) -> &'a Rules,
+        supplied: Option<&[Evidence]>,
+    ) {
         let pending = std::mem::take(&mut self.pending);
         // Body inference and provider observations are reconstructed from the
         // source snapshot. Never accept a submitted observation as an input.
@@ -34,6 +38,7 @@ impl Report {
             return;
         }
         for (i, request) in pending.into_iter().enumerate() {
+            let rules = environment(request.span.start);
             let evidence = match supplied {
                 Some(xs) => request.verify(rules, &xs[i]).map(|()| xs[i].clone()),
                 None => request.derive(rules),

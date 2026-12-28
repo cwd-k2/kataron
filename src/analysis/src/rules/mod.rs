@@ -8,6 +8,7 @@ mod observations;
 mod operators;
 mod project;
 mod source;
+mod theory;
 use crate::{
     extension, signature,
     syntax::Expr,
@@ -101,20 +102,17 @@ impl Rules {
             if manifest.version != 2 {
                 return Err("expected a static module or v2 rule cache".into());
             }
-            result.extend(manifest)?;
+            result.extend(manifest.rules, manifest.goals)?;
         }
         result.modules(docs)?;
         operators::validate_results(&result.operators, &result.program)?;
         Ok(result)
     }
-    fn extend(&mut self, manifest: Manifest) -> Result<()> {
-        for c in manifest.rules {
-            c.validate()?;
+    fn extend(&mut self, clauses: Vec<Clause>, goals: Vec<Row>) -> Result<()> {
+        for c in clauses {
+            theory::validate(&c)?;
             if c.head[0].text()? == "operator" {
                 return Err("define static functions with def".into());
-            }
-            if matches!(c.head[0].text()?, "IsSubtype" | "IsSubset") {
-                return Err("structural subtyping is reserved".into());
             }
             if matches!(
                 c.head[0].text()?,
@@ -195,7 +193,7 @@ impl Rules {
                 self.program.insert(c.name.clone(), c);
             }
         }
-        for goal in manifest.goals {
+        for goal in goals {
             logic::ground(&goal)?;
             if matches!(goal[0].text()?, "IsSubtype" | "IsSubset") {
                 return Err(
@@ -206,10 +204,20 @@ impl Rules {
         }
         Ok(())
     }
+    // A solved database is reusable only for new observations against the
+    // same program. Adding a rule also requires revisiting existing facts.
+    fn rebuild_database(&mut self) -> Result<()> {
+        let mut db = Database::default();
+        db.solve(&self.program, vec![])?;
+        db.validate(&self.program, &BTreeSet::new())?;
+        self.base = db;
+        Ok(())
+    }
+
     fn saturate(self) -> Result<Self> {
         let mut result = self;
-        result.base.solve(&result.program, vec![])?;
-        result.base.validate(&result.program, &BTreeSet::new())?;
+        result.rebuild_database()?;
+        result.types.clear();
         for goal in &result.goals {
             if !result.base.contains(goal) {
                 result.query(goal, vec![], None)?;

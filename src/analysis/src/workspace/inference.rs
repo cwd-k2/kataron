@@ -113,9 +113,19 @@ impl Batch<'_> {
             for request in &out.pending {
                 request.dependencies(&mut names);
             }
+            let proofs = scope
+                .rules
+                .proof_environments(&scope.explicit.packages, &mut names)
+                .unwrap_or_else(|err| {
+                    out.emit(0..0, "InvalidRule", err);
+                    BTreeMap::new()
+                });
             graph.shared(path, names);
             out.compiled = program.compiled.clone();
-            out.finish(scope.rules, supplied.map(|files| files[path].as_slice()));
+            out.finish(
+                |at| proofs.get(doc.package_at(at)).unwrap_or(scope.rules),
+                supplied.map(|files| files[path].as_slice()),
+            );
             out.issues.sort_by_key(|d| d.span.start);
             out.issues.dedup();
         }

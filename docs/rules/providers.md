@@ -119,6 +119,37 @@ to validator mappings supplied by the project. These mappings are trusted
 assumptions. Review accepted values before enabling them. Runtime adapters
 remain Perl modules and are independent of these static imports.
 
+## Selecting proof rules
+
+An ordinary source library with an explicit export list scopes its
+uppercase predicate rules to the declaring package and the packages that
+select them. For example, save the following as `Facts.pt`.
+
+```kataron
+package Facts;
+our @EXPORT_OK = qw(print_int read_int);
+def print_int: Rule = rule(['Printable', 'Int']);
+def read_int: Rule = rule(['Readable', 'Int']);
+```
+
+A client can select a single fact.
+
+```kataron
+package Client;
+use Facts qw(print_int);
+def ok: Printable<Int> = auto_prove();
+```
+
+`Readable<Int>` remains unproved. A neighboring package receives neither
+fact. Default exports follow the ordinary import rules. Qualified name
+availability alone grants no premises. Select prerequisite rules as well
+as the rule that consumes them. The checker uses the same package at the
+obligation site during proof generation and replay.
+
+The boundary applies to source proof predicates. Project-wide `impl`
+axioms, provider conclusions about calls, explicit `--rules` bundles and
+rules in source files without an export list retain their shared scope.
+
 ## Proofs and trust
 
 ```sh

@@ -16,6 +16,11 @@ fn imports(doc: &Document) -> impl Iterator<Item = (&'static str, &'static str)>
         })
 }
 
+pub(super) enum Registration {
+    Provider,
+    Source,
+}
+
 impl Rules {
     pub(super) fn modules(&mut self, mut docs: BTreeMap<String, Document>) -> Result<()> {
         let mut queue = docs.values().flat_map(imports).collect::<Vec<_>>();
@@ -69,21 +74,31 @@ impl Rules {
             let bound = bindings
                 .get(pkg)
                 .ok_or_else(|| format!("unresolved or cyclic rule module {pkg}"))?;
-            self.attach(bound)?;
+            self.attach(bound, Registration::Provider)?;
         }
         Ok(())
     }
 
-    pub(super) fn attach(&mut self, bound: &index::Bindings<'_>) -> Result<()> {
-        let mut manifest = Manifest {
-            version: 2,
-            rules: vec![],
-            goals: vec![],
-        };
+    pub(super) fn attach(
+        &mut self,
+        bound: &index::Bindings<'_>,
+        registration: Registration,
+    ) -> Result<()> {
+        // Explicit rule bundles are global. Source libraries with export
+        // lists expose proof predicates through their ordinary bindings.
+        let mut libraries = BTreeSet::new();
+        if matches!(registration, Registration::Source) {
+            libraries.extend(bound.libraries());
+        }
+        let mut clauses = vec![];
+        let mut goals = vec![];
         for (pkg, name, _, v) in bound.static_terms() {
             match v {
-                Static::Rule(c) => manifest.rules.push(c.clone()),
-                Static::Goal(g) => manifest.goals.push(g.clone()),
+                Static::Rule(c) if libraries.contains(pkg) && super::theory::predicate(c) => {
+                    super::theory::validate(c)?;
+                }
+                Static::Rule(c) => clauses.push(c.clone()),
+                Static::Goal(g) => goals.push(g.clone()),
                 Static::Constant(crate::types::reduction::Value::Function(f)) => {
                     let id = format!("{pkg}::{name}");
                     if let Some(standard) = crate::prelude::OPERATORS.get(&id) {
@@ -101,7 +116,7 @@ impl Rules {
                 _ => (),
             }
         }
-        self.extend(manifest)
+        self.extend(clauses, goals)
     }
 
     pub(super) fn provider_imports(

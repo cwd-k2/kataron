@@ -54,20 +54,12 @@ fn declaration(n: Expr<'_>) -> bool {
                                     && (tail.is_empty()
                                         || tail.starts_with('(')
                                         || tail.strip_prefix(':').is_some_and(|k| {
-                                            matches!(
-                                                k.trim(),
-                                                "Type"
-                                                    | "Int"
-                                                    | "Bool"
-                                                    | "Str"
-                                                    | "Seq<Type>"
-                                                    | "Rule"
-                                                    | "Goal"
-                                                    | "Prop"
-                                                    | "Kind"
-                                                    | "Effect"
-                                                    | "Effect -> Effect"
-                                            ) || k.ends_with("-> Prop")
+                                            crate::signature::contract::classification(k).is_some()
+                                                || matches!(
+                                                    k.trim(),
+                                                    "Prop" | "Kind" | "Effect" | "Effect -> Effect"
+                                                )
+                                                || k.ends_with("-> Prop")
                                                 || (!params.is_empty()
                                                     && params.iter().all(|s| s.starts_with('?')))
                                                 || s.split_once('=').is_some_and(|(_, rhs)| {
@@ -76,8 +68,6 @@ fn declaration(n: Expr<'_>) -> bool {
                                                             .trim()
                                                             .starts_with("subtype_transitive(")
                                                 })
-                                                || crate::signature::contract::arity(k.trim())
-                                                    .is_some()
                                         }))
                             })
                     })

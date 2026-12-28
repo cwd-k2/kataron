@@ -39,6 +39,12 @@ pub(crate) struct Bindings<'a> {
     pub(super) statements: Vec<(&'a str, Expr<'a>)>,
 }
 impl Bindings<'_> {
+    pub(crate) fn libraries(&self) -> impl Iterator<Item = &str> {
+        self.statements
+            .iter()
+            .filter_map(|(pkg, n)| extension::export_list(*n).map(|_| *pkg))
+    }
+
     pub(crate) fn static_terms(
         &self,
     ) -> impl Iterator<Item = (&str, &str, &crate::Span, &crate::types::Static)> {

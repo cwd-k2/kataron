@@ -262,3 +262,129 @@ fn edited_field_predicate_changes_the_caller_without_changing_the_signature() {
         );
     }
 }
+
+#[test]
+fn selected_proof_rules_are_package_local_and_rechecked_on_edit() {
+    let mut w = Workspace::default();
+    let facts = r#"package Facts;
+our @EXPORT_OK = qw(print_int read_int);
+def print_int: Rule = rule(['Printable','Int']);
+def read_int: Rule = rule(['Readable','Int']);
+def private_int: Rule = rule(['Secret','Int']);
+"#;
+    w.insert("Facts.pt", facts.into());
+    w.insert(
+        "client.pl",
+        r#"package Client;
+use Facts qw(print_int);
+def a: Printable<Int> = auto_prove();
+def b: Readable<Int> = auto_prove();
+def c: Secret<Int> = auto_prove();
+package Other;
+use Facts qw(read_int);
+def d: Readable<Int> = auto_prove();
+def e: Printable<Int> = auto_prove();
+"#
+        .into(),
+    );
+    w.insert(
+        "neighbor.pl",
+        "def p: Printable<Int> = auto_prove();".into(),
+    );
+    w.insert(
+        "reader.pl",
+        "use Facts qw(read_int); def p: Readable<Int> = auto_prove();".into(),
+    );
+    let mut s = w.snapshot();
+    let r = s.reports();
+    assert!(
+        r["Facts.pt"].issues().is_empty(),
+        "{:?}",
+        r["Facts.pt"].issues()
+    );
+    assert_eq!(
+        r["client.pl"].issues().len(),
+        3,
+        "{:?}",
+        r["client.pl"].issues()
+    );
+    assert_eq!(r["client.pl"].evidence().len(), 2);
+    assert_eq!(r["neighbor.pl"].issues()[0].code, "Unproven");
+    assert!(r["reader.pl"].issues().is_empty());
+    for item in ["Str", "Int"] {
+        w.insert(
+            "Facts.pt",
+            facts.replace("'Printable','Int'", &format!("'Printable','{item}'")),
+        );
+        s.update(&w, "Facts.pt");
+        compare(&w, &s, &["Facts.pt", "client.pl"]);
+        assert_eq!(
+            s.reports()["client.pl"].evidence().len(),
+            if item == "Int" { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn proof_replay_uses_the_current_imports_and_tracks_external_premises() {
+    let mut w = Workspace::default();
+    w.insert(
+        "Rules.pt",
+        r#"package Rules;
+our @EXPORT_OK = qw(allow deny);
+def allow: Rule = rule(['Visible', '?x'], ['Allowed', '?x']);
+def deny: Rule = rule(['Hidden', '?x'], ['Allowed', '?x']);
+"#
+        .into(),
+    );
+    let src = "use Rules qw(allow); def proof: Visible<Int> = auto_prove();";
+    w.insert("a.pl", src.into());
+    w.insert("base.pl", "impl Allowed<Int> = axiom();".into());
+    w.insert(
+        "other.pl",
+        "def Other: Rule = rule(['recognize'], ['call','Local::other']);".into(),
+    );
+    let mut s = w.snapshot();
+    assert!(
+        s.reports()["a.pl"].issues().is_empty(),
+        "{:?}",
+        s.reports()["a.pl"].issues()
+    );
+    let proofs = s
+        .reports()
+        .iter()
+        .map(|(path, r)| (path.clone(), r.evidence().to_vec()))
+        .collect();
+    assert!(
+        w.verify_sources(&proofs).unwrap()["a.pl"]
+            .issues()
+            .is_empty()
+    );
+    w.insert("base.pl", "impl Allowed<Str> = axiom();".into());
+    s.update(&w, "base.pl");
+    assert_eq!(s.reports(), &w.analyze());
+    assert!(!s.rechecked().contains("other.pl"), "{:?}", s.rechecked());
+    assert_eq!(s.reports()["a.pl"].issues()[0].code, "Unproven");
+    w.insert("base.pl", "impl Allowed<Int> = axiom();".into());
+    w.insert("a.pl", src.replace("allow", "deny "));
+    assert_eq!(
+        w.verify_sources(&proofs).unwrap()["a.pl"].issues()[0].code,
+        "InvalidProof"
+    );
+}
+
+#[test]
+fn editing_a_static_function_does_not_recheck_unrelated_theories() {
+    let mut w = Workspace::default();
+    let module = "package Math; our @EXPORT_OK = qw(step); def step($x: Int): Int = $x + 1;";
+    w.insert("Math.pt", module.into());
+    w.insert("use.pl", "use Math qw(step); def A = step(5);".into());
+    w.insert(
+        "other.pl",
+        "def r: Rule = rule(['Active', 'Str']); def p: Active<Str> = auto_prove();".into(),
+    );
+    let mut s = w.snapshot();
+    w.insert("Math.pt", module.replace("+ 1", "+ 2"));
+    s.update(&w, "Math.pt");
+    compare(&w, &s, &["Math.pt", "use.pl"]);
+}

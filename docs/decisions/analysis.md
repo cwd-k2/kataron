@@ -8,7 +8,7 @@ Keep the Rust core responsible for the primitives needed to infer types and chec
 
 Design each extension so callers can explicitly select just the names and rules they need in the smallest useful scope. For example, a module that requests equality reasoning should be able to use it without importing induction tactics. A neighboring module should gain no assumptions through that choice.
 
-This is a design policy for extensions. Today, [provider manifests](../rules/providers.md) share rule names across providers. The [existing proof system](../reference/constraints.md) scopes premises introduced by implication to their derivation. That local scope does not extend to an entire provider.
+[Source proof rules](../rules/providers.md#selecting-proof-rules) in libraries with export lists follow package imports. The [proof system](../reference/constraints.md) additionally confines implication premises to their derivation. Explicit rule bundles and provider observations still share a project environment.
 
 ## Track lookups when resolving a name
 
