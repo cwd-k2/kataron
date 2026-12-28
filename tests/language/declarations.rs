@@ -763,3 +763,50 @@ def Q: IsSubset<choose(1), Pure> = auto_prove();
         );
     }
 }
+
+#[test]
+fn computed_components_use_the_captured_slots_and_the_actual_type() {
+    let mut w = Workspace::default();
+    let defs = r#"
+def choose($t: Type): Type { if (intrinsic::same_type($t, Int)) { Str } else { Bool } }
+def Box<T: Type> = +{ value: choose(T) };
+def build($n: Int) = def ($t: Type) {
+    +{ input: $t, meta.name?: TupleRef<choose($t), if ($n > 0) { $t } else { Int }> }
+};
+def A = build(0)(Num);
+def B = build(1)<Str>;
+def C = Box(Int);
+"#;
+    w.insert("nested.pl", defs.into());
+    let r = &w.analyze()["nested.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (key, expected) in [
+        ("A", "+{ input: Num, meta.name?: TupleRef<Bool, Int> }"),
+        ("B", "+{ input: Str, meta.name?: TupleRef<Bool, Str> }"),
+        ("C", "+{ value: Str }"),
+    ] {
+        assert_eq!(
+            r.symbols()
+                .iter()
+                .find(|s| s.declaration && s.name == key)
+                .unwrap()
+                .notation(),
+            expected
+        );
+    }
+    for bad in [
+        "def Bad($n: Int) = +{ key: $n };",
+        "def Bad($n: Int) = +{ key: choose(Int), key: Str };",
+        "def Bad = build(1)(Void);",
+        "sub f<T: Type>($x: T) { def Bad = choose(T); }",
+        "sub f<T: Type>($x: T) { def Bad = choose(ArrayRef<T>); }",
+    ] {
+        w.insert("nested.pl", format!("{defs} {bad}"));
+        let r = &w.analyze()["nested.pl"];
+        assert!(
+            r.issues().iter().any(|d| d.code == "InvalidType"),
+            "{bad}: {:?}",
+            r.issues()
+        );
+    }
+}

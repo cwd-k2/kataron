@@ -98,7 +98,7 @@ pub enum Static {
     Kind(String, String),
     Evidence(Vec<Judgment>),
     ProofFunction(Ty),
-    Value(Ty),
+    Dictionary(Ty),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Judgment {
@@ -268,18 +268,42 @@ impl Ty {
         crate::subtype::check(actual, self, &[], None)
     }
     pub fn uncertain(&self) -> bool {
-        match self {
-            Unknown => true,
-            Context(s, l) => s.uncertain() || l.uncertain(),
-            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.uncertain(),
-            Generic(_, args) => args.iter().any(Self::uncertain),
-            Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.uncertain()),
-            Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
-                ts.iter().any(Self::uncertain)
-            }
-            Fn(s) => s.args.iter().any(Self::uncertain) || s.ret.uncertain(),
+        self.any_component(&|t| *t == Unknown)
+    }
+
+    pub fn mentions(&self, name: &str) -> bool {
+        self.any_component(&|t| matches!(t, Var(n) if n == name))
+    }
+
+    // Rigid variables are valid contracts, but a negative equality test
+    // involving one may change after substitution.
+    fn symbolic(&self) -> bool {
+        self.any_component(&|t| match t {
+            Var(_) | Apply(..) | Open(..) => true,
+            Fn(sig) => sig
+                .effects
+                .as_ref()
+                .is_some_and(|e| !e.vars.is_empty() || e.has_products()),
             _ => false,
-        }
+        })
+    }
+
+    fn any_component(&self, test: &impl std::ops::Fn(&Ty) -> bool) -> bool {
+        let child = |t: &Ty| t.any_component(test);
+        test(self)
+            || match self {
+                Context(s, l) => child(s) || child(l),
+                Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => child(t),
+                Generic(_, ts)
+                | Apply(_, ts)
+                | Intersection(ts)
+                | Tuple(ts)
+                | TupleRef(ts)
+                | Union(ts) => ts.iter().any(child),
+                Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| child(t)),
+                Fn(s) => s.args.iter().any(child) || child(&s.ret),
+                _ => false,
+            }
     }
 }
 

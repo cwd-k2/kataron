@@ -23,8 +23,10 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | Module | Responsibility |
 | --- | --- |
 | `src/logic/src/lib.rs` | First-order terms, positive clauses, bounded search and derivation replay |
-| `src/types/src/` | Value types, definitions, unions and three-way verdicts. Instantiate.rs handles substitution and display.rs handles rendering |
-| `src/types/src/reduction/` | Bounded evaluation of typed terms and primitive operations |
+| `src/types/src/` | Value types, definitions, unions and three-way verdicts. `instantiate.rs` handles substitution and `display.rs` handles rendering |
+| `src/types/src/reduction/builder.rs` | Validate register operands, parameter groups and captured environments before publishing a function |
+| `src/types/src/reduction/mod.rs` | Apply checked functions with a shared budget across nested calls and type substitutions |
+| `src/types/src/reduction/primitive.rs` and `src/types/src/reduction/template.rs` | Evaluate primitive operations and instantiate rule atoms without executing source text |
 | `src/types/src/effects.rs` | Symbolic rows, substitution, union and inclusion under assumptions |
 | `src/types/src/subtype.rs` | Structural inclusion, scoped bounds and optional evidence for successful comparisons |
 
@@ -48,7 +50,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `ir/perl.rs` | Lower Perl postorder records and link complete bodies to source sites |
 | `ir/arguments.rs` | Interpret parameter consumption from lowered calls for indexing, constructor recognition and body analysis |
 | `ir/source.rs` | Lower Tree-sitter expressions and retain source sites |
-| `signature/contract/effects.rs` | Parse named effect rows, operators and substitutions within the enclosing binder scope |
+| `signature/contract/functions.rs` | Parse parameter groups, bind structural types and resolve constructors |
+| `signature/contract/effects.rs` | Resolve effect atoms and use the common reducer for row expressions |
 | `signature/contract/goals.rs` | Parse logical formulas into judgments. The checker discharges them later |
 | `signature/` | Parse types, binders, propositions and effect expressions |
 | `source.rs` | Classify source paths and expose shared literal and symbol operations |
@@ -124,6 +127,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `rules/calls.rs` | Argument observations, type terms, signatures and results |
 | `rules/mod.rs` | Manifest validation, project closure, aliases and proof obligations |
 | `rules/modules.rs` | Link static rules, goals and explicitly selected providers |
+| `rules/theory.rs` | Project imported proof predicates into package environments and record dependencies on premises |
 | `rules/project.rs` | Source observations and projection of generated bindings |
 | `rules/source.rs` | Compile inline and provider clauses into the same theory |
 
@@ -158,7 +162,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `emit/src/emit/subroutine.rs` | Select a calling convention and emit entry checks, including projection and forwarding optimizations |
 | `emit/src/emit/returns.rs` | Guard explicit returns and fallthrough values inside the original Perl frame. Nested functions, eval blocks and sort comparators own their exits |
 | `emit/src/emit/assignment.rs` | Check declaration and assignment boundaries using analyzed storage types |
-| `emit/src/emit/terms.rs` | Lower dictionaries and validation calls |
+| `emit/src/emit/terms.rs` | Emit checked dictionaries, predicates and validation calls. Erase static type computations |
 | `emit/src/schema.rs` | Project resolved types into the generated wire format |
 | `emit/src/emit/native.rs` | Select eligible signatures and emit private CV and lexical metadata |
 | `emit/src/filter.rs` | Select the requested checks and generate the rest of the compilation unit |

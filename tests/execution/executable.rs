@@ -290,3 +290,21 @@ fn standalone_static_imports_do_not_load_perl_implementations() {
     assert!(program.contains("use Local::Math ()"));
     assert_eq!(run_emitted(&program).stdout, b"loaded\n42\n");
 }
+
+#[test]
+fn computed_record_types_are_erased_and_dictionary_aliases_stay_callable() {
+    let program = r#"use v5.40;
+def choose($t: Type): Type { if (intrinsic::same_type($t, Int)) { Str } else { Bool } }
+def Box<T: Type> = +{ value: choose(T) };
+def Show<T: Type> = +{ display: [Pure](T) -> Str };
+def printer: Show<Int> = +{ display => sub[Pure]($n: Int): Str { "n=$n" } };
+def alias: Show<Int> = printer;
+impl Show<Int> = alias;
+my $dict = resolve<Show<Int>>();
+my $box: Box<Int> = +{ value => $dict->{display}->(42) };
+say $box->{value};"#;
+    let emitted = ok("emit", program);
+    assert!(!emitted.contains("sub Box"));
+    assert!(!emitted.contains("choose(T)"));
+    assert_eq!(ok("run", program), "n=42\n");
+}

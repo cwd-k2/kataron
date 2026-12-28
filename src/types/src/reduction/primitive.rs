@@ -145,7 +145,12 @@ impl Primitive {
             (Or, Value::Bool(x), Some(Value::Bool(y))) => Value::Bool(x || y),
             (IsRef, Type(t), _) => Value::Bool(t.reference_kind().is_some_and(|k| !k.is_empty())),
             (IsPlain, Type(t), _) => Value::Bool(t.reference_kind() == Some("")),
-            (SameType, Type(a), Some(Type(b))) => Value::Bool(a == b),
+            (SameType, Type(a), Some(Type(b))) => {
+                if a != b && (a.symbolic() || b.symbolic()) {
+                    return Err("type comparison requires concrete arguments".into());
+                }
+                Value::Bool(a == b)
+            }
             (Opaque, Type(t), _) => Value::Bool(t == Unknown),
             (Definite, Type(t), _) => Value::Bool(t.definitely_defined()),
             (Defined, Type(t), _) => Type(t.defined()),

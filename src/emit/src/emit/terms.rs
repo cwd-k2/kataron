@@ -1,7 +1,11 @@
 //! Static declarations, dictionaries and their runtime call sites.
 use super::Emitter;
 use crate::{edits::Edits, schema::descriptor};
-use kataron::{Document, syntax::Expr, types::Ty::Static};
+use kataron::{
+    Document,
+    syntax::Expr,
+    types::{Static as Term, Ty::Static},
+};
 impl Emitter<'_> {
     // A resolved dictionary replaces the entire expression.
     pub(super) fn rewrite_call(&mut self, n: Expr<'_>) -> Result<bool, String> {
@@ -56,18 +60,19 @@ impl Emitter<'_> {
             let local = self.annotations.local_body(name, start);
             let binding = local.or_else(|| self.names.get(name).map(|d| &d.body));
             let prefix = if local.is_some() { "my " } else { "" };
-            if let Some(Static(term)) = binding
-                && let kataron::types::Static::Predicate(_, p) = term.as_ref()
-            {
-                return Ok(format!(
-                    "{prefix}sub {name} ($v) {{local $_=$v; scalar({p})}}"
-                ));
-            }
-            if rhs.starts_with("+{") && matches!(binding, Some(Static(_))) {
-                return Ok(format!(
-                    "{prefix}sub {name} () {{ {} }}",
-                    erase_inline(rhs)?
-                ));
+            // A static record type and a runtime dictionary both use +{}.
+            // Only the resolved binding decides whether a sub is emitted.
+            if let Some(Static(term)) = binding {
+                return match term.as_ref() {
+                    Term::Predicate(_, p) => Ok(format!(
+                        "{prefix}sub {name} ($v) {{local $_=$v; scalar({p})}}"
+                    )),
+                    Term::Dictionary(_) => Ok(format!(
+                        "{prefix}sub {name} () {{ {} }}",
+                        erase_inline(rhs)?
+                    )),
+                    _ => Ok(String::new()),
+                };
             }
         }
         if lhs.starts_with("impl")

@@ -75,7 +75,7 @@ impl Ty {
                 super::Static::Proposition(_) => "Prop".into(),
                 super::Static::Kind(..) => "Kind".into(),
                 super::Static::Evidence(_) => "proof".into(),
-                super::Static::ProofFunction(t) | super::Static::Value(t) => t.notation(),
+                super::Static::ProofFunction(t) | super::Static::Dictionary(t) => t.notation(),
             },
             Named(n) | Var(n) => n.clone(),
             Object(name) => format!("Object<{name}>"),

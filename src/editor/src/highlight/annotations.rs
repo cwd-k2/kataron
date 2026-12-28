@@ -16,7 +16,7 @@ pub(super) fn collect(doc: &Document, bindings: &Bindings<'_>, out: &mut Vec<Hig
             Part::Name => match name {
                 _ if symbol.is_some_and(|s| matches!(s.ty, Ty::Var(_))) => TypeParameter,
                 _ if symbol.is_some_and(
-                    |s| matches!(&s.ty, Ty::Static(v) if matches!(**v, Static::ProofFunction(_) | Static::Value(Ty::Fn(_)))),
+                    |s| matches!(&s.ty, Ty::Static(v) if matches!(**v, Static::ProofFunction(_) | Static::Dictionary(Ty::Fn(_)))),
                 ) =>
                 {
                     Function

@@ -211,6 +211,9 @@ impl Function {
                     let mut bindings = def.lexical_bindings();
                     for (name, arg) in def.params.iter().zip(args) {
                         let ty = match arg {
+                            Value::Type(Ty::Void | Ty::Storage(_)) => {
+                                return Err("expected a scalar type argument".into());
+                            }
                             Value::Type(ty) => ty,
                             value => Ty::constant(value),
                         };

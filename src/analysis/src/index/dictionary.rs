@@ -7,7 +7,7 @@ fn candidates(names: &Names) -> impl Iterator<Item = (&str, &Definition, &Ty)> {
         .take_while(|(k, _)| k.starts_with("#impl:"))
         .filter_map(|(k, d)| {
             let Ty::Static(s) = &d.body else { return None };
-            let Static::Value(t) = s.as_ref() else {
+            let Static::Dictionary(t) = s.as_ref() else {
                 return None;
             };
             Some((k.as_str(), d, t))

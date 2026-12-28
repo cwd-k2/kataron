@@ -49,7 +49,7 @@ impl Check<'_> {
                     .or_else(|| self.names.get(name).map(|d| &d.body))
                 {
                     Some(Static(s)) => match s.as_ref() {
-                        crate::types::Static::Value(t) => t.clone(),
+                        crate::types::Static::Dictionary(t) => t.clone(),
                         _ => Str,
                     },
                     _ if self.lookup(name).is_some() || self.known_function(name) => {

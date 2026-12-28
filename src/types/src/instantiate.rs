@@ -242,23 +242,6 @@ impl Sig {
     }
 }
 
-impl Ty {
-    pub fn mentions(&self, name: &str) -> bool {
-        match self {
-            Var(n) => n == name,
-            Context(s, l) => s.mentions(name) || l.mentions(name),
-            Storage(t) | ScalarRef(t) | Constraint(t, _) | Array(t) | Hash(t) => t.mentions(name),
-            Fn(sig) => sig.args.iter().any(|t| t.mentions(name)) || sig.ret.mentions(name),
-            Generic(_, args) => args.iter().any(|t| t.mentions(name)),
-            Apply(_, ts) | Intersection(ts) | Tuple(ts) | TupleRef(ts) | Union(ts) => {
-                ts.iter().any(|t| t.mentions(name))
-            }
-            Open(fs, _) | Record(fs) => fs.values().any(|(t, _)| t.mentions(name)),
-            _ => false,
-        }
-    }
-}
-
 // Bound expansion before cloning actual arguments. A short chain of aliases
 // that repeats a parameter twice at each step can otherwise grow exponentially.
 impl Definition {

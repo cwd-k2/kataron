@@ -80,7 +80,7 @@ pub(super) fn collect(
             } else {
                 names.insert(
                     key,
-                    Definition::new(vars, Static(Box::new(Term::Value(expected))), requires),
+                    Definition::new(vars, Static(Box::new(Term::Dictionary(expected))), requires),
                 );
             }
         } else if let Some((name, arg)) = target.strip_suffix(')').and_then(|s| s.split_once('(')) {
@@ -243,7 +243,7 @@ pub(super) fn collect(
             _ => {
                 let expected = value(kind, names, &scope)?;
                 dictionary(rhs, &expected, names, &scope)?;
-                Static(Box::new(Term::Value(expected)))
+                Static(Box::new(Term::Dictionary(expected)))
             }
         }
     };
@@ -338,7 +338,7 @@ fn predicate(param: &str, rhs: &str, names: &Names) -> Result<Ty, String> {
 }
 fn dictionary(rhs: &str, target: &Ty, names: &Names, vars: &[String]) -> Result<(), String> {
     if let Some(Static(s)) = names.get(rhs).map(|d| &d.body) {
-        if let Term::Value(t) = s.as_ref()
+        if let Term::Dictionary(t) = s.as_ref()
             && t == target
         {
             return Ok(());

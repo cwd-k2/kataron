@@ -55,14 +55,37 @@ pub(crate) fn type_definition(
     Ok(def)
 }
 
-fn builtin_constructor(name: &str) -> Option<Definition> {
-    let t = Var("A".into());
-    let body = match name {
-        "ArrayRef" => t.array(),
-        "HashRef" => Hash(Box::new(t)),
-        "ScalarRef" => ScalarRef(Box::new(t)),
+fn unary(name: &str) -> Option<fn(Ty) -> Ty> {
+    Some(match name {
+        "ArrayRef" => Ty::array,
+        "HashRef" => |t| Hash(Box::new(t)),
+        "ScalarRef" => |t| ScalarRef(Box::new(t)),
+        "Array" => |t| Storage(Box::new(t.array())),
+        "Hash" => |t| Storage(Box::new(Hash(Box::new(t)))),
         _ => return None,
-    };
+    })
+}
+
+pub(super) fn aggregate(name: &str) -> bool {
+    matches!(name, "Tuple" | "TupleRef") || unary(name).is_some()
+}
+
+pub(super) fn construct(name: &str, mut args: Vec<Ty>) -> Parse<Ty> {
+    match name {
+        "Tuple" => Ok(Tuple(args)),
+        "TupleRef" => Ok(TupleRef(args)),
+        _ if args.len() != 1 => Err(format!("{name} expects one argument")),
+        _ => Ok(unary(name).ok_or("expected a type constructor")?(
+            args.remove(0),
+        )),
+    }
+}
+
+fn builtin_constructor(name: &str) -> Option<Definition> {
+    let body = unary(name)?(Var("A".into()));
+    if matches!(body, Storage(_)) {
+        return None;
+    }
     Some(Definition::new(vec!["A".into()], body, vec![]))
 }
 

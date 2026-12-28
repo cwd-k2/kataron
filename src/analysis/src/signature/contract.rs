@@ -263,8 +263,14 @@ impl Parser<'_> {
         }
         Ok(t)
     }
-    fn static_atom(&mut self) -> Parse<Ty> {
-        let base = if self.eat("+") {
+    // Parse a single shape in both contracts and computations. A component
+    // is either a type already in scope or a slot to fill after reduction.
+    fn aggregate_type(
+        &mut self,
+        name: &str,
+        mut component: impl FnMut(&mut Self, bool) -> Parse<Ty>,
+    ) -> Parse<Ty> {
+        if name == "+" {
             self.need("{")?;
             let mut fields = Fields::new();
             let mut row = None;
@@ -291,7 +297,7 @@ impl Parser<'_> {
                 }
                 let opt = self.eat("?");
                 self.need(":")?;
-                let ty = input(self.contract()?)?;
+                let ty = input(component(self, false)?)?;
                 if fields.insert(key.clone(), (ty, opt)).is_some() {
                     return Err(format!("duplicate field {key}"));
                 }
@@ -300,10 +306,26 @@ impl Parser<'_> {
                     break;
                 }
             }
-            match row {
+            return Ok(match row {
                 Some(r) => Open(fields, r),
                 None => Record(fields),
+            });
+        }
+        let close = self.arguments()?;
+        let mut args = vec![];
+        loop {
+            args.push(input(component(self, close == ">")?)?);
+            if self.eat(close) {
+                break;
             }
+            self.need(",")?;
+        }
+        functions::construct(name, args)
+    }
+
+    fn static_atom(&mut self) -> Parse<Ty> {
+        let base = if self.eat("+") {
+            self.aggregate_type("+", |p, _| p.contract())?
         } else if self.s.trim_start().starts_with(['<', '[', '(']) {
             self.callback()?
         } else {
@@ -353,29 +375,8 @@ impl Parser<'_> {
                 Named(name)
             } else if let Some(t) = primitive(&name) {
                 t
-            } else if matches!(
-                name.as_str(),
-                "ArrayRef" | "Array" | "HashRef" | "Hash" | "ScalarRef" | "Tuple" | "TupleRef"
-            ) {
-                let close = self.arguments()?;
-                let mut args = vec![];
-                loop {
-                    args.push(input(self.contract()?)?);
-                    if self.eat(close) {
-                        break;
-                    }
-                    self.need(",")?;
-                }
-                match name.as_str() {
-                    "Tuple" => Tuple(args),
-                    "TupleRef" => TupleRef(args),
-                    _ if args.len() != 1 => return Err(format!("{name} expects one argument")),
-                    "Array" => Storage(Box::new(args.remove(0).array())),
-                    "Hash" => Storage(Box::new(Hash(Box::new(args.remove(0))))),
-                    "ArrayRef" => args.remove(0).array(),
-                    "ScalarRef" => ScalarRef(Box::new(args.remove(0))),
-                    _ => Hash(Box::new(args.remove(0))),
-                }
+            } else if functions::aggregate(&name) {
+                self.aggregate_type(&name, |p, _| p.contract())?
             } else {
                 let def = self
                     .names

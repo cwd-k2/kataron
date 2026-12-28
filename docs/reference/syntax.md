@@ -670,6 +670,22 @@ Effect functions use the same lexical environment and application checks.
 Their bodies are checked at the definition site. A delayed intersection or
 difference keeps its row variables until the caller supplies them.
 
+A computed type can also appear inside a record or tuple. Component
+expressions are checked with the surrounding parameters in scope.
+
+```kataron
+def choose($t: Type): Type {
+    if (intrinsic::same_type($t, Int)) { Str } else { Bool }
+}
+def Box<T: Type> = +{ value: choose(T), original: T };
+def Selected = Box(Int);
+```
+
+Here `Selected` is `+{ original: Int, value: Str }`. The test runs when
+`Box` receives its argument. If an enclosing Perl subroutine supplies a
+symbolic type and the comparison still depends on it, the checker rejects
+the unresolved comparison. It cannot assume the negative branch.
+
 ## Static products
 
 Parentheses with commas construct a product. The result classification

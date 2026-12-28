@@ -302,8 +302,31 @@ impl<'a> Parser<'a> {
         self.depth -= 1;
         Ok(left)
     }
+    // Use the ordinary substitution instruction for dynamic components.
+    // Internal slot names cannot collide with source identifiers.
+    fn aggregate_value(&mut self, b: &mut Scope, name: &str) -> Parse<usize> {
+        let mut operands = vec![];
+        let mut params = vec![];
+        let body = self.aggregate_type(name, |p, angle| {
+            let slot = p.expression(b, 0, angle)?;
+            let key = format!("#{}", params.len());
+            operands.push(slot);
+            params.push(key.clone());
+            Ok(Var(key))
+        })?;
+        if params.is_empty() {
+            return b.program.emit(Action::Literal(Value::Type(body)), vec![]);
+        }
+        let mut def = Definition::new(params, body, vec![]);
+        def.captures = self.vars.clone();
+        b.program.emit(Action::Instantiate(Arc::new(def)), operands)
+    }
+
     fn atom_value(&mut self, b: &mut Scope) -> Parse<usize> {
         self.s = self.s.trim_start();
+        if self.eat("+") {
+            return self.aggregate_value(b, "+");
+        }
         if self.eat("-") {
             let v = self.expression(b, 4, false)?;
             return b.program.emit(Action::Primitive(Primitive::Neg), vec![v]);
@@ -401,6 +424,9 @@ impl<'a> Parser<'a> {
         }
         if let Some(f) = functions::static_constructor(&name, self.names) {
             return b.program.emit(Action::Literal(Value::Function(f)), vec![]);
+        }
+        if functions::aggregate(&name) {
+            return self.aggregate_value(b, &name);
         }
         if let Some(row) = self.effect_atom(&name, b.effect_labels) {
             return b.program.emit(Action::Literal(Value::Effect(row)), vec![]);
