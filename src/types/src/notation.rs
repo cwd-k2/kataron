@@ -76,7 +76,6 @@ impl Ty {
                 super::Static::Predicate(..) => "predicate".into(),
                 super::Static::Proposition(_) => "Prop".into(),
                 super::Static::Kind(..) => "Kind".into(),
-                super::Static::EffectFunction(_) => "Effect -> Effect".into(),
                 super::Static::Evidence(_) => "proof".into(),
                 super::Static::ProofFunction(t) | super::Static::Value(t) => t.notation(),
             },

@@ -652,6 +652,24 @@ type may appear directly in an annotation. A function or integer cannot
 occupy a type position. The reducer checks closures, calls and both
 branches before running a selected expression.
 
+The same parameter parser accepts angle groups and parenthesized groups.
+A partially applied structural constructor also captures its earlier groups.
+
+```kataron
+def Plus<N: Int>($x: Int): Int { N + $x }
+def Increment = Plus<1>;
+def PairWith<T: Type>($u: Type) = TupleRef<T, $u>;
+def WithInt = PairWith(Int);
+def Mixed = WithInt<Str>;
+def strip($f: Effect -> Effect, $e: Effect): Effect { $f->($e) }
+def DropIO = def<E: Effect> { E - IO };
+def LocalEffects = strip(DropIO, IO | State);
+```
+
+Effect functions use the same lexical environment and application checks.
+Their bodies are checked at the definition site. A delayed intersection or
+difference keeps its row variables until the caller supplies them.
+
 ## Static products
 
 Parentheses with commas construct a product. The result classification

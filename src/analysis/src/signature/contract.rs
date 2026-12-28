@@ -13,56 +13,57 @@ pub(crate) use reduction::{classification, reduction};
 
 use super::*;
 use crate::syntax::Header;
-use crate::types::{Bindings, Definition, Static as Term};
+use crate::types::{Definition, Static as Term};
 fn parser<'a>(s: &'a str, names: &'a Names, vars: &[String]) -> Parser<'a> {
     let mut p = Parser::new(s, names);
     p.vars = vars.to_vec();
     p
 }
+pub(crate) fn value_group(header: &str) -> bool {
+    Parser::new(header, &Names::new()).parameter_group().is_ok()
+}
+
 pub(crate) fn qualified_prefix(source: &str) -> Option<String> {
     Parser::new(source, &Names::new()).qualified().ok()
 }
 
-pub(crate) fn arity(kind: &str) -> Option<usize> {
-    use crate::types::reduction::Kind;
-    let Kind::Arrow(sig) = classification(kind)? else {
-        return None;
-    };
-    (sig.output == Kind::Type && sig.inputs.iter().all(|k| *k == Kind::Type))
-        .then_some(sig.inputs.len())
+use crate::types::reduction::Kind;
+
+// Generic Perl signatures also support row, effect and proof variables.
+// Only type constructors with a single, nonempty type group can be inferred
+// backwards from the shape of a Perl argument.
+fn type_parameter(name: &str, kind: &Kind) -> Parse<String> {
+    match kind {
+        Kind::Type => Ok(name.into()),
+        Kind::Arrow(sig)
+            if sig.output == Kind::Type
+                && !sig.inputs.is_empty()
+                && sig.inputs.iter().all(|k| *k == Kind::Type) =>
+        {
+            Ok(format!("{}{name}", "^".repeat(sig.inputs.len())))
+        }
+        _ => Err(format!("expected type parameter, got {}", kind.label())),
+    }
 }
 pub(crate) fn parameters(groups: &[String]) -> Parse<Vec<String>> {
-    parameter_list(groups, false)
-}
-fn parameter_list(groups: &[String], sigils: bool) -> Parse<Vec<String>> {
     let mut vars = vec![];
+    let mut seen = std::collections::BTreeSet::new();
     for g in groups {
         for param in super::parts(g, ",") {
             let (name, kind) = param.split_once(':').ok_or("expected name: kind")?;
             let name = name.trim();
-            let prefix_owned;
-            let prefix = match kind.trim() {
-                "Type" => "",
-                k if arity(k).is_some() => {
-                    prefix_owned = "^".repeat(arity(k).unwrap());
-                    prefix_owned.as_str()
-                }
-                "Prop" => "?",
-                "Effect" => "!",
-                "Row" => "..",
-                k => return Err(format!("unsupported parameter kind {k}")),
-            };
-            if !crate::source::identifier(if sigils {
-                name.strip_prefix('$').unwrap_or(name)
-            } else {
-                name
-            }) || vars
-                .iter()
-                .any(|v: &String| v.trim_start_matches(['!', '.', '^', '?']) == name)
-            {
+            if !crate::source::identifier(name) || !seen.insert(name) {
                 return Err(format!("invalid or duplicate parameter {name}"));
             }
-            vars.push(format!("{prefix}{name}"))
+            vars.push(match kind.trim() {
+                "Prop" => format!("?{name}"),
+                "Effect" => format!("!{name}"),
+                "Row" => format!("..{name}"),
+                k => type_parameter(
+                    name,
+                    &classification(k).ok_or_else(|| format!("unsupported parameter kind {k}"))?,
+                )?,
+            })
         }
     }
     Ok(vars)

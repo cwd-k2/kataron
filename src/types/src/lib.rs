@@ -98,7 +98,6 @@ pub enum Static {
     Predicate(Ty, String),
     Proposition(Vec<Judgment>),
     Kind(String, String),
-    EffectFunction(String),
     Evidence(Vec<Judgment>),
     ProofFunction(Ty),
     Value(Ty),

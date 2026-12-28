@@ -143,7 +143,11 @@ A function value pairs a checked signature with its body and lexical
 environment. Structural bodies substitute type parameters and preserve
 their original binding scope. Computed bodies use indexed operands.
 An application consumes one group. An additional group returns a closure.
-Calls, mapping and branches share the reduction budget of the computation.
+The analysis crate resolves names and chooses operand slots. The types
+crate checks operand shapes, closure environments, products and result
+classifications before publishing the program. Effect functions retain
+the same lexical bindings as type and value functions. Calls, mapping
+and branches share the reduction budget of the computation.
 
 ```mermaid
 flowchart TD

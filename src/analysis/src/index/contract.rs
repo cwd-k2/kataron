@@ -2,13 +2,32 @@ use super::*;
 use crate::types::{Static as Term, Ty};
 use crate::{Span, Symbol, signature::contract::*, syntax::Header, types::Effects};
 
-pub fn head<'a>(raw: &'a str, h: &Header) -> Result<(&'a str, Vec<String>, &'a str), String> {
-    let mut groups = h.binders.clone();
+fn split_name(raw: &str) -> (&str, &str) {
     let end = raw
         .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
         .unwrap_or(raw.len());
-    let name = &raw[..end];
-    let mut rest = raw[end..].trim_start();
+    (&raw[..end], raw[end..].trim_start())
+}
+
+// Generic proof and effect binders belong to the surrounding contract.
+// Value groups (including nested classifications) stay intact for def.
+pub(crate) fn definition_head<'a>(
+    raw: &'a str,
+    h: &Header,
+) -> Result<(&'a str, Vec<String>, &'a str), String> {
+    head(raw, h).or_else(|error| {
+        let (name, rest) = split_name(raw);
+        if h.binders.is_empty() && rest.starts_with('<') && value_group(rest) {
+            Ok((name, vec![], rest))
+        } else {
+            Err(error)
+        }
+    })
+}
+
+pub fn head<'a>(raw: &'a str, h: &Header) -> Result<(&'a str, Vec<String>, &'a str), String> {
+    let mut groups = h.binders.clone();
+    let (name, mut rest) = split_name(raw);
     if let Some(args) = rest.strip_prefix('<') {
         let close = args
             .match_indices('>')
@@ -90,7 +109,7 @@ pub(super) fn collect(
         return Ok(());
     }
     let raw = lhs[3..].trim();
-    let (name, mut params, rest) = head(raw, h)?;
+    let (name, mut params, rest) = definition_head(raw, h)?;
     out.static_heads.insert(span.start, name.into());
     if !crate::source::identifier(name)
         || local
@@ -129,6 +148,12 @@ pub(super) fn collect(
         && h.body.is_none()
     {
         predicate(param, rhs, names)?
+    } else if kind == "Effect" && params.is_empty() && h.body.is_none() {
+        EffectSet(if rhs == "axiom()" {
+            Effects::label(name)
+        } else {
+            effect(rhs, names, &scope)?
+        })
     } else if !implication && classification(kind).is_some() {
         let (expr, suffix) = if h.body.is_some() {
             (rhs, None)
@@ -175,17 +200,6 @@ pub(super) fn collect(
         }
     } else {
         match kind {
-            "Effect -> Effect" => {
-                let (params_text, tail) = rhs
-                    .strip_prefix("def<")
-                    .and_then(|s| s.split_once('>'))
-                    .ok_or("expected anonymous def")?;
-                params = parameters(&[params_text.into()])?;
-                if params.len() != 1 || !params[0].starts_with('!') {
-                    return Err("kind mismatch".into());
-                }
-                Static(Box::new(Term::EffectFunction(braces(tail)?.into())))
-            }
             "Kind" => {
                 let (k, p) = rhs.split_once('{').ok_or("missing kind refinement")?;
                 let p = p.trim_end().strip_suffix('}').ok_or("missing }")?.trim();
@@ -203,11 +217,6 @@ pub(super) fn collect(
                     .ok_or("expected parameter")?;
                 predicate(param, braces(tail)?, names)?
             }
-            "Effect" => EffectSet(if rhs == "axiom()" {
-                Effects::label(name)
-            } else {
-                effect(rhs, names, &scope)?
-            }),
             _ if kind.ends_with("-> Prop") && rhs == "axiom()" => return Ok(()),
             _ if rhs == "auto_prove()" => {
                 let gs = goals(kind, names, &scope)?;

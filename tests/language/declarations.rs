@@ -670,3 +670,96 @@ def Answer = apply_pair((def ($i: Int) { $i - 1 }, Restored));
         );
     }
 }
+
+#[test]
+fn static_binders_share_classifications_and_delay_open_type_tests() {
+    let mut w = Workspace::default();
+    let library = r#"package Calculus;
+our @EXPORT_OK = qw(Plus Step Branch Group Wrap);
+def Plus<N: Int>($x: Int): Int { N + $x }
+def Step<F: Int -> Int, N: Int> = F(N);
+def Branch<X: Seq<Type>>($n: Int) = intrinsic::at(X, $n);
+def Group<T: Type>($t: Type) = TupleRef<T, $t>;
+def choose($t: Type): Type { if (intrinsic::same_type($t, Int)) { Str } else { Bool } }
+def Wrap<T: Type> = choose(T);
+"#;
+    w.insert("Calculus.pt", library.into());
+    w.insert(
+        "use.pl",
+        r#"use Calculus qw(Plus Step Branch Group Wrap);
+def Z = Plus<2>(40);
+def A = Step(Plus(1), 41);
+def B = Branch(intrinsic::sequence(TupleRef<Int>))(0);
+def One = Group(Int);
+def P = One(Str);
+def W = Wrap(Int);
+def U = Wrap(Num);
+my $x: W = 'str';
+"#
+        .into(),
+    );
+    let r = w.analyze();
+    for report in r.values() {
+        assert!(report.issues().is_empty(), "{:?}", report.issues())
+    }
+    for (key, expected) in [
+        ("Z", "42"),
+        ("A", "42"),
+        ("B", "Int"),
+        ("P", "TupleRef<Int, Str>"),
+        ("W", "Str"),
+        ("U", "Bool"),
+    ] {
+        assert_eq!(
+            r["use.pl"]
+                .symbols()
+                .iter()
+                .find(|s| s.name == key && s.declaration)
+                .unwrap()
+                .notation(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn effect_functions_are_checked_values_with_lexical_capture() {
+    let mut w = Workspace::default();
+    w.insert(
+        "effects.pl",
+        r#"
+def Network: Effect = axiom();
+def Drop: Effect -> Effect = def<E: Effect> { E - Network };
+def run_twice($f: Effect -> Effect, $e: Effect): Effect { $f->($f->($e)) }
+def A = run_twice(Drop, IO | Network);
+def X: IsSubset<A, IO> = auto_prove();
+def Y: IsSubset<IO, A> = auto_prove();
+def With<Extra: Effect>($base: Effect): Effect { Extra | $base }
+def Add = With(Network);
+def B: Effect = Add(Pure);
+def Z: IsSubset<B, Network> = auto_prove();
+def choose($n: Int): Effect { if ($n > 1) { IO } else { Pure } }
+def Q: IsSubset<choose(1), Pure> = auto_prove();
+"#
+        .into(),
+    );
+    let r = &w.analyze()["effects.pl"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    assert_eq!(r.evidence().len(), 4);
+    for bad in [
+        "def Bad: Effect -> Effect = def<E: Effect> { E - Int };",
+        "def Bad: Effect -> Effect = def<E: Effect> { E - unknown };",
+        "def Bad: Effect -> Effect = def<E: Effect> { say E };",
+        "def Bad($x: Effect): Type { $x }",
+        "def Bad($x: Type): Effect { $x }",
+        "def Bad: Effect = Int;",
+    ] {
+        w.insert("bad.pl", bad.into());
+        let r = &w.analyze()["bad.pl"];
+        assert!(
+            r.issues().iter().any(|d| d.code == "InvalidType"),
+            "{bad}: {:?}",
+            r.issues()
+        );
+    }
+}

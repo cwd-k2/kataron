@@ -20,6 +20,9 @@ macro_rules! primitives {
     }
 }
 primitives! {
+    EffectUnion "effect_union" (Effect,Effect) -> Effect,
+    EffectCommon "effect_common" (Effect,Effect) -> Effect,
+    EffectWithout "effect_without" (Effect,Effect) -> Effect,
     Sequence "sequence" (Type) -> Seq,
     Take "take" (Seq,Int) -> Seq,
     Drop "drop" (Seq,Int) -> Seq,
@@ -80,6 +83,21 @@ impl Primitive {
         let a = args.next().ok_or("missing operand")?;
         let b = args.next();
         Ok(match (self, a, b) {
+            (
+                EffectUnion | EffectCommon | EffectWithout,
+                Value::Effect(mut left),
+                Some(Value::Effect(right)),
+            ) => {
+                if self == EffectUnion {
+                    left.extend(&right);
+                } else {
+                    left = left.product(right, self == EffectCommon);
+                }
+                if left.cost() > 1024 {
+                    return Err("effect expression limit".into());
+                }
+                Value::Effect(left)
+            }
             (Map, Value::Function(f), Some(Seq(xs))) => {
                 let mut map = |t| f.evaluate(vec![Type(t)], fuel, depth)?.ty();
                 Seq(match xs {

@@ -1,7 +1,7 @@
 //! One type abstraction for named, anonymous and inline definitions.
 //! The same ordered parameter groups drive classification and application.
 use super::*;
-use crate::types::reduction::{Function, Kind, Value};
+use crate::types::reduction::{Function, Value};
 
 pub(crate) fn type_definition(
     params: Vec<String>,
@@ -40,7 +40,7 @@ pub(crate) fn type_definition(
     };
     if let Some(def) = alias {
         if let Some(k) = kind
-            && (arity(k) != Some(def.params.len()) || !plain(&def))
+            && Function::structural(def.clone()).is_none_or(|f| Some(f.kind()) != classification(k))
         {
             return Err("kind mismatch".into());
         }
@@ -79,15 +79,6 @@ pub(super) fn static_constructor(
     Function::structural(def)
 }
 
-fn plain(def: &Definition) -> bool {
-    def.group_ends.len() == 1
-        && def
-            .params
-            .iter()
-            .all(|p| !p.starts_with(['!', '.', '^', '?']))
-        && !matches!(def.body, Static(_) | EffectSet(_))
-}
-
 impl Parser<'_> {
     pub(super) fn arguments(&mut self) -> Parse<&'static str> {
         if self.eat("(") {
@@ -107,7 +98,8 @@ impl Parser<'_> {
         let bare = |s: &str| s.trim_start_matches(['!', '.', '^', '?']).to_owned();
         seen.extend(params.iter().map(|p| bare(p)));
         while self.s.trim_start().starts_with(['(', '<']) {
-            for param in self.group()? {
+            for (name, kind) in self.parameter_group()? {
+                let param = type_parameter(&name, &kind)?;
                 if !seen.insert(bare(&param)) {
                     return Err(format!("duplicate parameter {param}"));
                 }
@@ -117,7 +109,7 @@ impl Parser<'_> {
         }
         Ok((params, groups))
     }
-    fn group(&mut self) -> Parse<Vec<String>> {
+    pub(super) fn parameter_group(&mut self) -> Parse<Vec<(String, Kind)>> {
         let close = self.arguments()?;
         let mut args = vec![];
         if close == ")" && self.eat(close) {
@@ -125,18 +117,15 @@ impl Parser<'_> {
         }
         loop {
             let sigil = self.eat("$");
-            let name = self.name()?;
+            let mut name = self.name()?;
+            if !crate::source::identifier(&name) {
+                return Err("invalid parameter name".into());
+            }
+            if sigil {
+                name.insert(0, '$');
+            }
             self.need(":")?;
-            let mut kind = self.name()?;
-            if self.eat("->") {
-                kind.push_str(" -> ");
-                kind.push_str(&self.name()?);
-            }
-            if kind != "Type" && arity(&kind).is_none() {
-                return Err(format!("unsupported type function input {kind}"));
-            }
-            let name = if sigil { format!("${name}") } else { name };
-            args.push(format!("{name}: {kind}"));
+            args.push((name, self.value_kind()?));
             if self.eat(close) {
                 break;
             }
@@ -145,7 +134,7 @@ impl Parser<'_> {
                 break;
             }
         }
-        parameter_list(&args, true)
+        Ok(args)
     }
 
     fn lambda(&mut self) -> Parse<Definition> {
@@ -168,6 +157,8 @@ impl Parser<'_> {
         let outer = self.vars.len();
         let pending = self.obligations.len();
         let mark = self.locals.len();
+        let enclosing = self.abstracting;
+        self.abstracting |= !params.is_empty();
         self.vars.extend(params.iter().cloned());
         if block {
             self.need("{")?;
@@ -195,6 +186,7 @@ impl Parser<'_> {
             self.eat(";");
             self.need("}")?;
         }
+        self.abstracting = enclosing;
         self.vars.truncate(outer);
         self.locals.truncate(mark);
         Ok(Definition {

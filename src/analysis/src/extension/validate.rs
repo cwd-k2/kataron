@@ -48,17 +48,14 @@ fn declaration(n: Expr<'_>) -> bool {
                             .body
                             .map(|at| &text[3..at])
                             .or_else(|| s.split_once('=').map(|(lhs, _)| lhs));
-                        lhs.and_then(|raw| index::contract::head(raw.trim(), h).ok())
+                        lhs.and_then(|raw| index::contract::definition_head(raw.trim(), h).ok())
                             .is_some_and(|(name, params, tail)| {
                                 crate::source::identifier(name)
                                     && (tail.is_empty()
-                                        || tail.starts_with('(')
+                                        || tail.starts_with(['(', '<'])
                                         || tail.strip_prefix(':').is_some_and(|k| {
                                             crate::signature::contract::classification(k).is_some()
-                                                || matches!(
-                                                    k.trim(),
-                                                    "Prop" | "Kind" | "Effect" | "Effect -> Effect"
-                                                )
+                                                || matches!(k.trim(), "Prop" | "Kind")
                                                 || k.ends_with("-> Prop")
                                                 || (!params.is_empty()
                                                     && params.iter().all(|s| s.starts_with('?')))

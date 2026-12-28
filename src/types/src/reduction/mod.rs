@@ -1,5 +1,7 @@
 //! Closed, typed programs over values in the static language.
 //! No parser, source sites, runtime storage, effects or proof authority.
+mod builder;
+pub use builder::Program;
 mod primitive;
 mod template;
 pub use template::{Pattern, Template};
@@ -12,6 +14,7 @@ type Result<T> = std::result::Result<T, String>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Kind {
+    Effect,
     Product(Vec<Kind>),
     Arrow(Arc<Signature>),
     Type,
@@ -24,6 +27,7 @@ pub enum Kind {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
+    Effect(crate::Effects),
     Product(Vec<Value>),
     Function(Arc<Function>),
     Type(Ty),
@@ -54,6 +58,7 @@ impl Value {
     pub fn kind(&self) -> Kind {
         match self {
             Self::Function(f) => f.kind(),
+            Self::Effect(_) => Kind::Effect,
             Self::Product(items) => Kind::Product(items.iter().map(Value::kind).collect()),
             Self::Type(_) => Kind::Type,
             Self::Seq(_) => Kind::Seq,
@@ -85,9 +90,9 @@ pub enum Action {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Instruction {
-    pub action: Action,
-    pub operands: Vec<usize>,
+struct Instruction {
+    action: Action,
+    operands: Vec<usize>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -98,7 +103,11 @@ pub struct Signature {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Body {
-    Code(Vec<Instruction>, usize),
+    Code {
+        code: Vec<Instruction>,
+        result: usize,
+        environment: Vec<Kind>,
+    },
     Structural(crate::Definition),
 }
 
@@ -109,7 +118,7 @@ pub struct Function {
     signature: Arc<Signature>,
     body: Arc<Body>,
     captures: Vec<Value>,
-    pub cost: usize,
+    cost: usize,
 }
 
 impl std::ops::Deref for Function {
@@ -120,16 +129,21 @@ impl std::ops::Deref for Function {
 }
 
 impl Function {
-    pub fn program(
+    fn program(
         inputs: Vec<Kind>,
         output: Kind,
         code: Vec<Instruction>,
         result: usize,
         cost: usize,
+        environment: Vec<Kind>,
     ) -> Arc<Self> {
         Arc::new(Self {
             signature: Arc::new(Signature { inputs, output }),
-            body: Arc::new(Body::Code(code, result)),
+            body: Arc::new(Body::Code {
+                code,
+                result,
+                environment,
+            }),
             captures: vec![],
             cost,
         })
@@ -137,16 +151,18 @@ impl Function {
 
     pub fn structural(def: crate::Definition) -> Option<Arc<Self>> {
         if !def.requires.is_empty()
-            || def.group_ends != [def.params.len()]
+            || def.group_ends.last() != Some(&def.params.len())
+            || !def.group_ends.is_sorted()
+            || def.group_ends.len() > 32
             || def.params.iter().any(|p| p.starts_with(['!', '.', '?']))
             || matches!(def.body, Ty::Static(_) | Ty::EffectSet(_))
         {
             return None;
         }
-        Some(Arc::new(Self {
-            signature: Arc::new(Signature {
-                inputs: def
-                    .params
+        let mut groups = def
+            .groups()
+            .map(|group| {
+                group
                     .iter()
                     .map(|param| {
                         let arity = param.bytes().take_while(|b| *b == b'^').count();
@@ -156,13 +172,35 @@ impl Function {
                             Kind::arrow(vec![Kind::Type; arity], Kind::Type)
                         }
                     })
-                    .collect(),
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let mut end = def.params.len();
+        let last = groups.pop()?;
+        let function_prefix = groups.iter().flatten().cloned().collect::<Vec<_>>();
+        end -= last.len();
+        let mut function = Arc::new(Self {
+            signature: Arc::new(Signature {
+                inputs: last,
                 output: Kind::Type,
             }),
             body: Arc::new(Body::Structural(def)),
             captures: vec![],
             cost: 1,
-        }))
+        });
+        for inputs in groups.into_iter().rev() {
+            let output = function.kind();
+            let cost = function.cost + 1;
+            let close = Instruction {
+                action: Action::Close(function),
+                operands: (0..end).collect(),
+            };
+            let start = end - inputs.len();
+            let environment = function_prefix[..start].to_vec();
+            function = Self::program(inputs, output, vec![close], end, cost, environment);
+            end = start;
+        }
+        Some(function)
     }
 
     pub fn kind(&self) -> Kind {
@@ -183,10 +221,26 @@ impl Function {
             return Err(format!("expected operands {:?}", self.inputs));
         }
         let (code, result) = match self.body.as_ref() {
-            Body::Code(code, result) => (code, result),
+            Body::Code {
+                code,
+                result,
+                environment,
+            } => {
+                if environment.len() != self.captures.len() {
+                    return Err("missing static environment".into());
+                }
+                (code, result)
+            }
             Body::Structural(def) => {
+                if self.captures.len() + args.len() != def.params.len() {
+                    return Err("missing static environment".into());
+                }
                 let mut bindings = def.lexical_bindings();
-                for (name, arg) in def.params.iter().zip(args) {
+                for (name, arg) in def
+                    .params
+                    .iter()
+                    .zip(self.captures.iter().cloned().chain(args))
+                {
                     bindings.insert(
                         name.clone(),
                         match arg {
@@ -249,7 +303,7 @@ impl Function {
 
     // Iterator evidence depends on the checked computation, never a library name.
     pub fn permutes_input(&self) -> bool {
-        let Body::Code(code, result) = self.body.as_ref() else {
+        let Body::Code { code, result, .. } = self.body.as_ref() else {
             return false;
         };
         if !self.captures.is_empty() || self.inputs != [Kind::Seq] {
@@ -307,6 +361,7 @@ impl Kind {
                 );
             }
             Self::Type => "Type",
+            Self::Effect => "Effect",
             Self::Seq => "Seq<Type>",
             Self::Int => "Int",
             Self::Str => "Str",

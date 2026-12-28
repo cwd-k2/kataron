@@ -77,11 +77,7 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
                 let mut args = vec![];
                 loop {
                     let saved = p.s;
-                    let e = p.name().is_ok_and(|v| {
-                        v == "Pure"
-                            || p.vars.contains(&format!("!{v}"))
-                            || matches!(names.get(&v).map(|d| &d.body), Some(EffectSet(_)))
-                    });
+                    let e = p.qualified().is_ok_and(|v| p.effect_name(&v));
                     p.s = saved;
                     let ctor = ["ArrayRef", "HashRef", "ScalarRef"].iter().any(|n| {
                         p.s.trim_start()
