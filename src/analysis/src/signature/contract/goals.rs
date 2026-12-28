@@ -106,13 +106,14 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
                 let mut args = vec![];
                 loop {
                     let saved = p.s;
-                    let e = p.qualified().is_ok_and(|v| p.effect_name(&v));
+                    let name = p.qualified().ok();
+                    let e = name.as_ref().is_some_and(|v| p.effect_name(v));
+                    let ctor = p.s.trim_start().starts_with([',', '>', ')'])
+                        && name
+                            .as_deref()
+                            .and_then(super::functions::builtin_constructor)
+                            .is_some();
                     p.s = saved;
-                    let ctor = ["ArrayRef", "HashRef", "ScalarRef"].iter().any(|n| {
-                        p.s.trim_start()
-                            .strip_prefix(n)
-                            .is_some_and(|tail| tail.trim_start().starts_with([',', '>', ')']))
-                    });
                     args.push(if ctor {
                         Named(p.name()?)
                     } else if e

@@ -1,4 +1,8 @@
 package Kataron::Meta::Row;
+use Kataron::Meta::Type qw(read_slot);
 our @EXPORT_OK = qw(field);
 
-def field($record: Type, $key: Str): Type = intrinsic::field($record, $key);
+def field($record: Type, $key: Str): Type {
+    my ($value, $optional) = intrinsic::lookup_field($record, $key);
+    read_slot($value, $optional)
+}

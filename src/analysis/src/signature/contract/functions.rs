@@ -81,7 +81,7 @@ pub(super) fn construct(name: &str, mut args: Vec<Ty>) -> Parse<Ty> {
     }
 }
 
-fn builtin_constructor(name: &str) -> Option<Definition> {
+pub(super) fn builtin_constructor(name: &str) -> Option<Definition> {
     let body = unary(name)?(Var("A".into()));
     if matches!(body, Storage(_)) {
         return None;

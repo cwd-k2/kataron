@@ -1,5 +1,5 @@
 package Kataron::Meta::Seq;
-use Kataron::Meta::Type qw(defined_type nullable);
+use Kataron::Meta::Type qw(defined_type nullable read_slot);
 our @EXPORT_OK = qw(sequence singleton take drop concat reverse_seq at elements size map_types map_defined map_nullable range replace final_item);
 
 def singleton($t: Type): Seq<Type> = intrinsic::singleton($t);
@@ -8,7 +8,10 @@ def take($xs: Seq<Type>, $n: Int): Seq<Type> = intrinsic::take($xs, $n);
 def drop($xs: Seq<Type>, $n: Int): Seq<Type> = intrinsic::drop($xs, $n);
 def concat($xs: Seq<Type>, $ys: Seq<Type>): Seq<Type> = intrinsic::concat($xs, $ys);
 def reverse_seq($xs: Seq<Type>): Seq<Type> = intrinsic::reverse($xs);
-def at($xs: Seq<Type>, $i: Int): Type = intrinsic::at($xs, $i);
+def at($xs: Seq<Type>, $i: Int): Type {
+    my ($value, $optional) = intrinsic::lookup_index($xs, $i);
+    read_slot($value, $optional)
+}
 def elements($xs: Seq<Type>): Type = intrinsic::elements($xs);
 def size($xs: Seq<Type>): Int = intrinsic::length($xs);
 def map_types($f: Type -> Type, $xs: Seq<Type>): Seq<Type> = intrinsic::map($f, $xs);

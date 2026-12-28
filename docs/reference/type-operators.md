@@ -25,7 +25,7 @@ say $x;
 
 | モジュール | 公開演算 |
 |---|---|
-| `Kataron::Meta::Type` | `Optional`、`defined_type`、`nullable`、`join_types`、`open_code` |
+| `Kataron::Meta::Type` | `Optional`、`defined_type`、`nullable`、`read_slot`、`join_types`、`open_code` |
 | `Kataron::Meta::Row` | `field` |
 | `Kataron::Meta::Seq` | `sequence`、`singleton`、`take`、`drop`、`concat`、`reverse_seq`、`at`、`elements`、`size`、`map_types`、`map_defined`、`map_nullable`、`range`、`replace`、`final_item` |
 | `Kataron::Meta::Effect` | `union_effects`、`common_effects`、`without_effects` |
@@ -56,6 +56,8 @@ def replace($xs: Seq<Type>, $offset: Int, $count: Int, $new: Seq<Type>): Seq<Typ
     concat(concat($left, $new), $right)
 }
 ```
+
+内部の `intrinsic::lookup_field` と `intrinsic::lookup_index` は値の型と欠ける可能性を組で返します。`Meta::Type` の `read_slot` が後者に応じて `Undef` を加えます。任意キーと一般のハッシュ、長さ不明の列は欠ける可能性があります。有限列の範囲外では値の候補が `Never` なので読み出しは `Undef` です。宣言にないレコードのキーは従来どおりエラーです。利用者向けの操作は `field` と `at` です。
 
 `Perl/Sequence.pt` は `splice_result`、`remove_first`、`remove_last` で取り出した値と残す列を計算します。`Perl/Layout.pt` の `fixed` と `counted` は次のバイト位置と出力に必要な入力長を返します。これらの関数自体には、Perl の変数を更新したり証明を登録したりする権限がありません。
 

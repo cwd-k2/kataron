@@ -486,9 +486,12 @@ use Kataron::Meta::Row qw(field);
 use Kataron::Meta::Type qw(nullable);
 def Row = +{ id: Int, tag?: Str };
 def Id = field<Row, 'id'>;
-def Tags = nullable(field(Row, 'tag'));
+def Tags = field(Row, 'tag');
+def Dynamic = field(HashRef<Int>, 'id');
 def Items = sequence(TupleRef<Int, Str>);
 def First = at(take(Items, 1), -1);
+def Before = at(Items, -3);
+def After = at(Items, 2);
 def Maybe = at(sequence(ArrayRef<Int>), 0);
 def Wrapped<T: Type> = HashRef<T>;
 def collect_first($xs: Seq<Type>): Type = ArrayRef(Wrapped<at($xs, 0)>);
@@ -501,6 +504,9 @@ def FirstRow = collect_first(Items);
     for (name, expected) in [
         ("Id", "Int"),
         ("Tags", "Str | Undef"),
+        ("Dynamic", "Int | Undef"),
+        ("Before", "Undef"),
+        ("After", "Undef"),
         ("First", "Int"),
         ("Maybe", "Int | Undef"),
         ("FirstRow", "ArrayRef<HashRef<Int>>"),
@@ -675,10 +681,11 @@ def Answer = apply_pair((def ($i: Int) { $i - 1 }, Restored));
 fn static_binders_share_classifications_and_delay_open_type_tests() {
     let mut w = Workspace::default();
     let library = r#"package Calculus;
+use Kataron::Meta::Seq qw(at);
 our @EXPORT_OK = qw(Plus Step Branch Group Wrap);
 def Plus<N: Int>($x: Int): Int { N + $x }
 def Step<F: Int -> Int, N: Int> = F(N);
-def Branch<X: Seq<Type>>($n: Int) = intrinsic::at(X, $n);
+def Branch<X: Seq<Type>>($n: Int) = at(X, $n);
 def Group<T: Type>($t: Type) = TupleRef<T, $t>;
 def choose($t: Type): Type { if (intrinsic::same_type($t, Int)) { Str } else { Bool } }
 def Wrap<T: Type> = choose(T);

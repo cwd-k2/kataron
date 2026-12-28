@@ -25,18 +25,13 @@ impl Value {
         value
     }
     fn field(container: &Ty, key: &str) -> Option<Self> {
-        let ty = match container {
-            Record(fields) | Open(fields, _) => {
-                let (ty, optional) = fields.get(key)?;
-                if *optional {
-                    ty.clone().nullable()
-                } else {
-                    ty.clone()
-                }
-            }
-            Hash(t) => (**t).clone().nullable(),
-            _ => return None,
-        };
+        use crate::types::reduction::Value as Input;
+        let ty = crate::prelude::OPERATORS
+            .get("Kataron::Meta::Row::field")?
+            .run(vec![Input::Type(container.clone()), Input::Str(key.into())])
+            .ok()?
+            .ty()
+            .ok()?;
         Some(Self::plain(ty))
     }
 }

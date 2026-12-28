@@ -68,7 +68,7 @@ perl example/inference/context.pl
 | [groups.pl](static/groups.pl) | `<>` と `()` の併用。引数群を分けて部分適用し、最初の整数を保持する | `42:ready` |
 | [products.pl](static/products.pl) | 整数の商と余りを積にまとめ、局所 `my` で分解し、比較と `if` で型を選ぶ | `18 / 1h35` |
 | [records.pl](static/records.pl) | `Meta::Row` と `Meta::Type`。型に応じたフィールドの計算、任意キー、定義済み部分、結合 | `7 seven ↵ none` |
-| [sequences.pl](static/sequences.pl) | `Meta::Seq`。有限列と長さ不明の列、結合・反転・切り出し・置換・添字・長さ・要素への写像 | `Lin done` |
+| [sequences.pl](static/sequences.pl) | `Meta::Seq`。有限列と長さ不明の列、結合・反転・切り出し・置換・負の添字と範囲外・長さ・要素への写像 | `Lin done` |
 | [effects.pl](static/effects.pl) | `Meta::Effect`。和・共通部分・差を高階関数で合成し、包含関係を証明する | `saved` |
 
 たとえば `products.pl` で `95` を `59` に変えると `duration` は `Int` を選びます。右辺を文字列のままにすると `TypeMismatch` になります。検査だけで試せます。

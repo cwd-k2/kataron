@@ -3,8 +3,12 @@
 use super::{Kind, Result, Value};
 use crate::Ty::{self, *};
 
+macro_rules! result_kind {
+    (($($k:ident),+)) => {Kind::Product(vec![$(Kind::$k),+])};
+    ($k:ident) => {Kind::$k}
+}
 macro_rules! primitives {
-    ($($tag:ident $name:literal ($($arg:ident),*) -> $ret:ident),+ $(,)?) => {
+    ($($tag:ident $name:literal ($($arg:ident),*) -> $ret:tt),+ $(,)?) => {
         #[derive(Debug,Clone,Copy,PartialEq,Eq)]
         pub enum Primitive {Map,$($tag),+}
         impl Primitive {
@@ -14,7 +18,7 @@ macro_rules! primitives {
             pub fn signature(self)->(Vec<Kind>,Kind){
                 match self {
                     Self::Map => (vec![Kind::arrow(vec![Kind::Type], Kind::Type),Kind::Seq],Kind::Seq),
-                    $(Self::$tag=>(vec![$(Kind::$arg),*],Kind::$ret)),+}
+                    $(Self::$tag=>(vec![$(Kind::$arg),*],result_kind!($ret))),+}
             }
         }
     }
@@ -29,7 +33,7 @@ primitives! {
     Drop "drop" (Seq,Int) -> Seq,
     Concat "concat" (Seq,Seq) -> Seq,
     Reverse "reverse" (Seq) -> Seq,
-    At "at" (Seq,Int) -> Type,
+    Index "lookup_index" (Seq,Int) -> (Type,Bool),
     Elements "elements" (Seq) -> Type,
     OpenCode "open_code" () -> Type,
     Not "not" (Bool) -> Bool,
@@ -43,7 +47,7 @@ primitives! {
     Defined "defined" (Type) -> Type,
     Nullable "nullable" (Type) -> Type,
     Join "join" (Type,Type) -> Type,
-    Field "field" (Type,Str) -> Type,
+    Field "lookup_field" (Type,Str) -> (Type,Bool),
     Length "length" (Seq) -> Int,
     Neg "neg" (Int) -> Int,
     Sub "sub" (Int,Int) -> Int,
@@ -71,6 +75,10 @@ fn position(i: isize, len: usize) -> Option<usize> {
     } else {
         Some(i as usize)
     }
+}
+
+fn slot(value: Ty, optional: bool) -> Value {
+    Value::Product(vec![Value::Type(value), Value::Bool(optional)])
 }
 
 impl Primitive {
@@ -144,13 +152,13 @@ impl Primitive {
                 }
                 Seq(seq)
             }
-            (At, Seq(Tuple(xs)), Some(Int(Some(i)))) => Type(
-                position(i, xs.len())
-                    .and_then(|n| xs.get(n))
-                    .cloned()
-                    .unwrap_or(Undef),
-            ),
-            (At, Seq(t), _) => Type(elements(t).nullable()),
+            (Index, Seq(Tuple(xs)), Some(Int(Some(i)))) => {
+                match position(i, xs.len()).and_then(|n| xs.get(n)) {
+                    Some(t) => slot(t.clone(), false),
+                    None => slot(Never, true),
+                }
+            }
+            (Index, Seq(t), _) => slot(elements(t), true),
             (Elements, Seq(t), _) => Type(elements(t)),
             (Not, Value::Bool(x), _) => Value::Bool(!x),
             (And, Value::Bool(x), Some(Value::Bool(y))) => Value::Bool(x && y),
@@ -168,18 +176,14 @@ impl Primitive {
             (Defined, Type(t), _) => Type(t.defined()),
             (Nullable, Type(t), _) => Type(t.nullable()),
             (Join, Type(a), Some(Type(b))) => Type(a.join(b)),
-            (Field, Type(t), Some(Str(k))) => Type(match t {
+            (Field, Type(t), Some(Str(k))) => match t {
                 Record(fs) | Open(fs, _) => {
                     let (ty, optional) = fs.get(&k).ok_or_else(|| format!("unknown field {k}"))?;
-                    if *optional {
-                        ty.clone().nullable()
-                    } else {
-                        ty.clone()
-                    }
+                    slot(ty.clone(), *optional)
                 }
-                Hash(t) => t.nullable(),
+                Hash(t) => slot(*t, true),
                 _ => return Err("field requires a record or hash".into()),
-            }),
+            },
             (Length, Seq(Tuple(xs)), _) => Int(Some(xs.len() as isize)),
             (Length, Seq(_), _) => Int(None),
             (Neg, Int(n), _) => Int(n

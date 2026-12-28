@@ -13,6 +13,9 @@ def Updated = replace(Reordered, 1, 1, singleton(Bool));
 def Middle = range(Updated, 1, 1);
 def Flag = at(Middle, 0);
 def Last = final_item(Updated);
+# Both ends of a finite sequence can be exceeded.
+def Before = at(Updated, -4);
+def After = at(Updated, 3);
 def Width = size(Updated);
 
 def Vectors = map_types(ArrayRef, map_defined(map_nullable(Columns)));
@@ -22,6 +25,8 @@ def Stream = sequence(ArrayRef<Str>);
 def First = at(Stream, 0);
 def Word = elements(Stream);
 
+my $before: Before = undef;
+my $after: After = undef;
 my $active: Flag = !!1;
 my $names: Names = ['Lin'];
 my $end: Last = 'done';
