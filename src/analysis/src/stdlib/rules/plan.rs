@@ -22,6 +22,7 @@ pub(super) fn compile(
     program: &[Words],
     tables: &BTreeMap<&str, Arc<Alphabet>>,
 ) -> Result<(), String> {
+    let evaluation = input(&program[0], spec)?;
     let p = &mut spec.plan;
     let pos = |s: &str| {
         positive(s).and_then(|n| {
@@ -33,16 +34,12 @@ pub(super) fn compile(
         })
     };
     let mut body = program;
-    if let Some(eval) = input(&body[0], spec.min)? {
+    if let Some(eval) = evaluation {
         p.eval = eval;
         body = &body[1..];
     }
     let mut shape = match p.eval {
-        E::Array => {
-            p.edit = Some(super::edit::link(spec.sig.args.len(), spec.max, &mut body)?);
-            Shape::Sequence
-        }
-        E::List => Shape::Sequence,
+        E::Array(_) | E::List => Shape::Sequence,
         _ => Shape::Value,
     };
     let fields = match &spec.sig.ret {

@@ -7,10 +7,10 @@ impl Check<'_> {
         &mut self,
         site: Expr<'_>,
         args: &[Expr<'_>],
-        spec: &Builtin,
+        name: &str,
+        function: &crate::types::reduction::Function,
     ) -> Option<Ty> {
-        let edit = spec.plan.edit.as_ref().expect("validated edit");
-        let name = spec.name;
+        let prefix = function.inputs.len() - 3;
         let target = args[0];
         let base = aggregate_base(target);
         let (mut original, _) = self.array_target(target);
@@ -23,7 +23,7 @@ impl Check<'_> {
             original = Unknown.array();
         }
         let mut indices = Vec::new();
-        for (i, &arg) in args[1..].iter().take(edit.defaults.len()).enumerate() {
+        for (i, &arg) in args[1..].iter().take(prefix).enumerate() {
             let actual = self.scalar(arg);
             if actual == Never {
                 return None;
@@ -33,11 +33,7 @@ impl Check<'_> {
             }
             indices.push(aggregate::decimal_offset(arg.text()));
         }
-        let added = self.sequence(
-            args.get(edit.defaults.len() + 1..)
-                .unwrap_or_default()
-                .to_vec(),
-        );
+        let added = self.sequence(args.get(prefix + 1..).unwrap_or_default().to_vec());
         if added == Never {
             return None;
         }
@@ -61,7 +57,7 @@ impl Check<'_> {
             .filter(|ty| !arguments && matches!(ty, Tuple(_) | Array(_)))
             .unwrap_or(original);
         let change = match source {
-            Tuple(_) | Array(_) => edit.apply(source, indices, added),
+            Tuple(_) | Array(_) => stdlib::array_edit(function, source, indices, added),
             _ => Err(format!("cannot establish {name} target")),
         };
         let (updated, list) = match change {

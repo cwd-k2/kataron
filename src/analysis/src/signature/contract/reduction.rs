@@ -98,6 +98,17 @@ impl Builder {
                 (args, out, 1)
             }
             Action::Close(f) => (self.kinds.clone(), f.kind(), f.cost),
+            Action::Product => {
+                let items: Vec<_> = operands.iter().map(|&i| self.kinds[i].clone()).collect();
+                (items.clone(), Kind::Product(items), 1)
+            }
+            Action::Project(i) => {
+                let input = &self.kinds[operands[0]];
+                let Kind::Product(items) = input else {
+                    return Err("expected product".into());
+                };
+                (vec![input.clone()], items[*i].clone(), 1)
+            }
             Action::Apply => {
                 let Kind::Arrow(sig) = &self.kinds[operands[0]] else {
                     return Err("expected a static function".into());
@@ -116,6 +127,7 @@ impl Builder {
         if !operands.iter().map(|&i| &self.kinds[i]).eq(inputs.iter()) {
             return Err(format!("expected operands {inputs:?}"));
         }
+        output.check_size()?;
         self.cost += cost;
         if self.cost >= 128 {
             return Err("static expansion limit".into());
@@ -181,6 +193,8 @@ impl<'a> Parser<'a> {
             Kind::arrow(inputs, self.value_kind()?)
         } else if inputs.len() == 1 {
             inputs.remove(0)
+        } else if inputs.len() > 1 {
+            Kind::Product(inputs)
         } else {
             return Err("expected -> after input classifications".into());
         };
@@ -260,13 +274,33 @@ impl<'a> Parser<'a> {
         if block {
             self.need("{")?;
             while self.keyword("my") {
-                self.need("$")?;
-                let name = format!("${}", self.name()?);
+                let unpack = self.eat("(");
+                let mut names = vec![];
+                loop {
+                    self.need("$")?;
+                    names.push(format!("${}", self.name()?));
+                    if !unpack || self.eat(")") {
+                        break;
+                    }
+                    self.need(",")?;
+                }
                 self.need("=")?;
                 let slot = self.expression(b, 0, false)?;
                 self.need(";")?;
-                if b.slots.insert(name, slot).is_some() {
-                    return Err("duplicate static binding".into());
+                if unpack
+                    && !matches!(&b.kinds[slot], Kind::Product(items) if names.len() == items.len())
+                {
+                    return Err("wrong product arity".into());
+                }
+                for (i, name) in names.into_iter().enumerate() {
+                    let value = if unpack {
+                        b.emit(Action::Project(i), vec![slot])?
+                    } else {
+                        slot
+                    };
+                    if b.slots.insert(name, value).is_some() {
+                        return Err("duplicate static binding".into());
+                    }
                 }
             }
             self.keyword("return");
@@ -324,8 +358,18 @@ impl<'a> Parser<'a> {
         }
         if self.eat("(") {
             let v = self.expression(b, 0, false)?;
-            self.need(")")?;
-            return Ok(v);
+            if self.eat(")") {
+                return Ok(v);
+            }
+            let mut items = vec![v];
+            loop {
+                self.need(",")?;
+                items.push(self.expression(b, 0, false)?);
+                if self.eat(")") {
+                    break;
+                }
+            }
+            return b.emit(Action::Product, items);
         }
         if self.eat("$") {
             let name = format!("${}", self.name()?);

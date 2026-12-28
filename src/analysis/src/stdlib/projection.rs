@@ -100,43 +100,26 @@ impl<I: Copy> Application<I> {
             .collect::<Option<_>>()?;
         Some(self.function.run(args))
     }
-    pub(crate) fn run(&self, observe: impl FnMut(I) -> Value) -> Result<Value, String> {
-        self.function
-            .run(self.inputs.iter().copied().map(observe).collect())
-    }
 }
 
-#[derive(Clone, Debug)]
-pub(crate) enum IndexDefault {
-    Literal(isize),
-    FromSource(&'static Function),
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Edit {
-    pub defaults: Vec<IndexDefault>,
-    pub(super) store: Application<usize>,
-    pub(super) result: Application<usize>,
-}
-
-impl Edit {
-    pub(crate) fn apply(
-        &self,
-        source: Ty,
-        indices: Vec<Option<isize>>,
-        added: Ty,
-    ) -> Result<(Ty, Ty), String> {
-        let source = Value::Seq(source);
-        let mut values = indices.into_iter().map(Value::Int).collect::<Vec<_>>();
-        // Unknown provided arguments never take omitted-argument defaults.
-        for default in &self.defaults[values.len()..] {
-            values.push(match default {
-                IndexDefault::Literal(n) => Value::Int(Some(*n)),
-                IndexDefault::FromSource(f) => f.run(vec![source.clone()])?,
-            });
-        }
-        values.extend([source, Value::Seq(added)]);
-        let run = |f: &Application<usize>| f.run(|i| values[i].clone())?.ty();
-        Ok((run(&self.store)?, run(&self.result)?))
-    }
+/// Apply once to the post-evaluation snapshot. Only the caller owns storage.
+pub(crate) fn array_edit(
+    function: &Function,
+    source: Ty,
+    indices: Vec<Option<isize>>,
+    added: Ty,
+) -> Result<(Ty, Ty), String> {
+    let mut args = vec![Value::Seq(source), Value::Int(Some(indices.len() as isize))];
+    args.extend(indices.into_iter().map(Value::Int));
+    args.resize(function.inputs.len() - 1, Value::Int(None));
+    args.push(Value::Seq(added));
+    let Value::Product(items) = function.run(args)? else {
+        return Err("expected product".into());
+    };
+    let [Value::Seq(after), Value::Seq(result)] =
+        <[Value; 2]>::try_from(items).map_err(|_| "expected two results")?
+    else {
+        return Err("expected two sequences".into());
+    };
+    Ok((after, result))
 }

@@ -548,7 +548,7 @@ say answer();
 fn static_functions_are_values_across_groups_and_classifications() {
     let src = r#"use v5.40;
 use Kataron;
-use Kataron::Meta::Seq qw(sequence at);
+use Kataron::Meta::Seq qw(sequence at map_types);
 use Kataron::Meta::Type qw(nullable);
 def add($a: Int)($b: Int): Int { $a + $b }
 def Twice($f: Int -> Int, $x: Int): Int { $f->($f->($x)) }
@@ -562,7 +562,7 @@ def F($f: Type -> Type, $t: Type): Type { $f->($t) }
 def A = F(nullable, Int);
 def Pick<T: Type>($i: Int): Type { if ($i == 1) { T } else { Str } }
 def Selected = Pick<Int>(1);
-def Map($f: Type -> Type, $xs: Seq<Type>): Seq<Type> { intrinsic::map($f, $xs) }
+def Map = map_types;
 def Items = sequence(TupleRef<Int, Str>);
 def Z = at(Map(ArrayRef, Items), 0);
 def B = at(Map(def ($t: Type) { $t | Undef }, Items), 0);
@@ -615,6 +615,54 @@ fn higher_order_checks_all_groups_before_reducing() {
         let mut w = Workspace::default();
         w.insert("bad.pl", format!("def add($x: Int)($y: Int): Int = $x + $y; def twice($f: Int -> Int, $x: Int) = $f->($f->($x)); {bad}"));
         let r = &w.analyze()["bad.pl"];
+        assert!(
+            r.issues().iter().any(|d| d.code == "InvalidType"),
+            "{bad}: {:?}",
+            r.issues()
+        );
+    }
+}
+
+#[test]
+fn static_products_preserve_component_types_and_group_boundaries() {
+    let mut w = Workspace::default();
+    let defs = r#"
+def split_count($n: Int): (Int, Int) = ($n / 2, $n % 2);
+def restore($parts: (Int, Int)): Int {
+    my ($whole, $rest) = $parts;
+    $whole * 2 + $rest
+}
+def Restored = restore(split_count(43));
+def apply_pair($pair: (Int -> Int, Int)): Int {
+    my ($f, $n) = $pair;
+    $f->($n)
+}
+def Answer = apply_pair((def ($i: Int) { $i - 1 }, Restored));
+"#;
+    w.insert("pair.pt", format!("package PairExample; {defs}"));
+    let r = &w.analyze()["pair.pt"];
+    assert!(r.issues().is_empty(), "{:?}", r.issues());
+    for (key, expected) in [("Restored", "43"), ("Answer", "42")] {
+        assert_eq!(
+            r.symbols()
+                .iter()
+                .find(|s| s.name == key && s.declaration)
+                .unwrap()
+                .notation(),
+            expected
+        );
+    }
+    for bad in [
+        "def X = restore(21, 1);",
+        "def X = restore((21, Str));",
+        "def X = restore((21, 0, 1));",
+        "def X($n: Int) { my ($x, $y) = $n; $x }",
+        "def X($n: Int) { my ($x, $x) = split_count($n); $x }",
+        "def X($n: Int) { my ($x, $y, $z) = split_count($n); $x }",
+        "def X = if (2 > 1) { (1, Int) } else { (1, 2) };",
+    ] {
+        w.insert("pair.pt", format!("package PairExample; {defs} {bad}"));
+        let r = &w.analyze()["pair.pt"];
         assert!(
             r.issues().iter().any(|d| d.code == "InvalidType"),
             "{bad}: {:?}",

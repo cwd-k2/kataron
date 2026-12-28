@@ -12,6 +12,7 @@ type Result<T> = std::result::Result<T, String>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Kind {
+    Product(Vec<Kind>),
     Arrow(Arc<Signature>),
     Type,
     Seq,
@@ -23,6 +24,7 @@ pub enum Kind {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
+    Product(Vec<Value>),
     Function(Arc<Function>),
     Type(Ty),
     Seq(Ty),
@@ -52,6 +54,7 @@ impl Value {
     pub fn kind(&self) -> Kind {
         match self {
             Self::Function(f) => f.kind(),
+            Self::Product(items) => Kind::Product(items.iter().map(Value::kind).collect()),
             Self::Type(_) => Kind::Type,
             Self::Seq(_) => Kind::Seq,
             Self::Int(_) => Kind::Int,
@@ -75,6 +78,8 @@ pub enum Action {
     Template(Template),
     Primitive(Primitive),
     Apply,
+    Product,
+    Project(usize),
     Close(Arc<Function>),
     Branch(Arc<Function>, Arc<Function>),
 }
@@ -206,6 +211,13 @@ impl Function {
                 Action::Literal(v) => v.clone(),
                 Action::Template(t) => t.build(&args)?,
                 Action::Primitive(op) => op.eval(args, fuel, depth + 1)?,
+                Action::Product => Value::Product(args),
+                Action::Project(i) => {
+                    let Some(Value::Product(mut items)) = args.into_iter().next() else {
+                        return Err("expected product".into());
+                    };
+                    items.swap_remove(*i)
+                }
                 Action::Apply => {
                     let mut args = args.into_iter();
                     let Some(Value::Function(f)) = args.next() else {
@@ -262,12 +274,38 @@ impl Function {
 }
 
 impl Kind {
+    pub fn check_size(&self) -> Result<()> {
+        fn fits(k: &Kind, budget: &mut usize, depth: usize) -> bool {
+            if depth > 48 || *budget == 0 {
+                return false;
+            }
+            *budget -= 1;
+            let mut child = |item: &Kind| fits(item, budget, depth + 1);
+            match k {
+                Kind::Arrow(sig) => sig.inputs.iter().all(&mut child) && child(&sig.output),
+                Kind::Product(items) => items.iter().all(child),
+                _ => true,
+            }
+        }
+        if fits(self, &mut 2048, 0) {
+            Ok(())
+        } else {
+            Err("static classification expansion limit".into())
+        }
+    }
+
     pub fn arrow(inputs: Vec<Kind>, output: Kind) -> Self {
         Self::Arrow(Arc::new(Signature { inputs, output }))
     }
     pub fn label(&self) -> String {
         match self {
             Self::Arrow(signature) => return signature.notation(),
+            Self::Product(items) => {
+                return format!(
+                    "({})",
+                    items.iter().map(Kind::label).collect::<Vec<_>>().join(", ")
+                );
+            }
             Self::Type => "Type",
             Self::Seq => "Seq<Type>",
             Self::Int => "Int",

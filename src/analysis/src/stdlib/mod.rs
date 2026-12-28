@@ -8,7 +8,7 @@ mod json;
 pub(crate) mod layout;
 mod projection;
 pub(crate) mod providers;
-use projection::{Edit, IndexDefault};
+pub(crate) use projection::array_edit;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -46,7 +46,7 @@ pub(crate) enum Evaluation {
         combine: &'static Function,
     },
     Remove(Removal),
-    Array,
+    Array(&'static Function),
     Sentinel(&'static str),
     Label,
     Location(&'static Function),
@@ -157,7 +157,6 @@ pub(crate) struct Inputs {
 #[derive(Clone, Default)]
 pub(crate) struct Plan {
     pub eval: Evaluation,
-    pub edit: Option<Edit>,
     pub inputs: Inputs,
     pub pairs: Option<Pairs>,
     pub steps: Vec<Step>,
@@ -239,7 +238,7 @@ pub(crate) fn array_write(name: &str, growth_only: bool) -> bool {
         return false;
     };
     match b.plan.eval {
-        Evaluation::Insert { .. } | Evaluation::Array => true,
+        Evaluation::Insert { .. } | Evaluation::Array(_) => true,
         Evaluation::Remove(_) => !growth_only,
         _ => false,
     }

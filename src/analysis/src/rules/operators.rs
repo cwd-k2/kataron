@@ -26,11 +26,12 @@ fn application<'a>(scope: &'a Operators, t: &'a Term) -> Result<Option<Applicati
         .get(name)
         .or_else(|| crate::prelude::OPERATORS.get(name))
         .ok_or_else(|| format!("unknown type operator {name}"))?;
-    if function
-        .inputs
-        .iter()
-        .any(|k| matches!(k, Kind::Bool | Kind::Arrow(_) | Kind::Rule | Kind::Goal))
-    {
+    if function.inputs.iter().any(|k| {
+        matches!(
+            k,
+            Kind::Bool | Kind::Product(_) | Kind::Arrow(_) | Kind::Rule | Kind::Goal
+        )
+    }) {
         return Err("unsupported observation".into());
     }
     if function.inputs.len() != args.len() {
@@ -84,7 +85,7 @@ pub(super) fn result(scope: &Operators, t: &Term, names: &Names) -> Result<Ty> {
     let mut values = vec![];
     for (arg, kind) in args.iter().zip(&f.inputs) {
         values.push(match kind {
-            Kind::Arrow(_) | Kind::Rule | Kind::Goal | Kind::Bool => {
+            Kind::Product(_) | Kind::Arrow(_) | Kind::Rule | Kind::Goal | Kind::Bool => {
                 return Err("unsupported observation".into());
             }
             Kind::Type => Value::Type(decode(arg, names)?),

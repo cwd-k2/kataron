@@ -27,12 +27,14 @@ say $x;
 |---|---|
 | `Kataron::Meta::Type` | `Optional`、`defined_type`、`nullable`、`join_types`、`open_code` |
 | `Kataron::Meta::Row` | `field` |
-| `Kataron::Meta::Seq` | `sequence`、`take`、`drop`、`concat`、`reverse_seq`、`at`、`elements`、`size`、`map_defined`、`map_nullable` |
+| `Kataron::Meta::Seq` | `sequence`、`take`、`drop`、`concat`、`reverse_seq`、`at`、`elements`、`size`、`map_types`、`map_defined`、`map_nullable` |
 | `Kataron::Meta::Effect` | `union_effects`、`common_effects`、`without_effects` |
 | `Kataron::Meta::Rule` | `fact`、`binary_fact`、`result_for` |
 | `Kataron::Meta::Theory` | `unary_goal`、`binary_goal` |
 
 `Seq<Type>` は型の列を表します。負の位置は末尾から数えます。列の分割位置は両端に収め、有限列の範囲外の読み出しは `Undef` とします。長さを確定できない列の `size` を既知の整数定数として公開することはできません。添字には `Int`、既知のキーには `Str` を使います。
+
+`map_types` は `Type -> Type` を受け取ります。例えば `map_types(ArrayRef, Items)` は上の有限列の各要素を `ArrayRef` で包みます。匿名の `def` や名前付きの静的関数も渡せます。
 
 `without_effects<IO | State, State>` は `IO` です。エフェクトの演算は、型の和や積と独立に作用行の上で行います。`Rule` と `Goal` を返す関数の利用例は[規則の記述](../rules/providers.md)にあります。
 

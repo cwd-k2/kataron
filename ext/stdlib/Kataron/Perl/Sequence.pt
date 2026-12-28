@@ -1,7 +1,7 @@
 package Kataron::Perl::Sequence;
-use Kataron::Operations qw(optional short_frame);
-use Kataron::Meta::Seq qw(concat take drop at elements);
-our @EXPORT_OK = qw(caller_fields prepend first_item tail init array_reference);
+use Kataron::Operations qw(optional short_frame replace range);
+use Kataron::Meta::Seq qw(concat take drop at elements size);
+our @EXPORT_OK = qw(caller_fields prepend first_item tail init array_reference splice_result);
 
 def prepend($xs: Seq<Type>, $added: Seq<Type>): Seq<Type> = concat($added, $xs);
 def first_item($xs: Seq<Type>): Type = at($xs, 0);
@@ -16,3 +16,10 @@ def caller_fields($fields: Seq<Type>, $arity: Int, $local: Bool): Seq<Type> {
 }
 
 def array_reference($xs: Seq<Type>): Type = ArrayRef(elements($xs));
+
+# The supplied prefix length distinguishes omission from an unknown integer.
+def splice_result($xs: Seq<Type>, $supplied: Int, $start: Int, $length: Int, $added: Seq<Type>): (Seq<Type>, Seq<Type>) {
+    my $offset = if ($supplied < 1) { 0 } else { $start };
+    my $count = if ($supplied < 2) { size($xs) } else { $length };
+    (replace($xs, $offset, $count, $added), range($xs, $offset, $count))
+}

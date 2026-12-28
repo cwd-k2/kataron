@@ -64,9 +64,8 @@ def shift: Rule = rule(['builtin', 'shift'],
 # Only the destination is captured before the remaining inputs.
 # Pure operations read the same snapshot after argument evaluation.
 def replace_array_range: Rule = rule(['builtin', 'splice'],
-    ['array', '1'], ['number', '2', 'offset', '0'], ['number', '3', 'count', 'Kataron::Meta::Seq::size'], ['rest', '4', 'added'],
-    ['store', 'Kataron::Operations::replace', 'source', 'offset', 'count', 'added'],
-    ['yield', 'Kataron::Operations::range', 'source', 'offset', 'count'], ['context', 'Kataron::Operations::final_item']);
+    ['array_edit', 'Kataron::Perl::Sequence::splice_result'],
+    ['context', 'Kataron::Operations::final_item']);
 
 def output: Rule = rule(['builtin', 'print', 'say'], ['text_list']);
 def stream_handles: Rule = rule(['builtin', 'open', 'sysopen', 'socket', 'accept'],

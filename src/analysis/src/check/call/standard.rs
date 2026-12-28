@@ -177,8 +177,8 @@ impl Check<'_> {
             Eval::Remove(removal) => {
                 result = self.remove_item(site, args.first().copied(), removal)
             }
-            Eval::Array => {
-                let list = self.edit_array(site, args, spec)?;
+            Eval::Array(function) => {
+                let list = self.edit_array(site, args, name, function)?;
                 if list == Unknown {
                     return Some(Unknown);
                 }

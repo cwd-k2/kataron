@@ -2,8 +2,9 @@
 use super::*;
 use Evaluation as E;
 
-pub(super) fn input(words: &[&'static str], min: usize) -> Result<Option<E>, String> {
-    use crate::types::reduction::Kind::{Seq, Type};
+pub(super) fn input(words: &[&'static str], spec: &Builtin) -> Result<Option<E>, String> {
+    let min = spec.min;
+    use crate::types::reduction::Kind::{Int, Product, Seq, Type};
     let array = |s: &str| s.strip_prefix('@').is_some_and(source::identifier);
     Ok(Some(match words {
         ["text_list"] => E::TextList,
@@ -33,7 +34,13 @@ pub(super) fn input(words: &[&'static str], min: usize) -> Result<Option<E>, Str
             front: words[1] == "front",
         },
         ["location", op] => E::Location(projection::operator(op, &[Seq], Type)?),
-        ["array", "1"] => E::Array,
+        ["array_edit", op] if spec.max.is_none() && spec.sig.args.len() >= 2 => {
+            // Destination, number supplied, numeric prefix, variadic tail.
+            let mut inputs = vec![Seq];
+            inputs.extend(vec![Int; spec.sig.args.len() - 1]);
+            inputs.push(Seq);
+            E::Array(projection::operator(op, &inputs, Product(vec![Seq, Seq]))?)
+        }
         ["container"] => E::Container,
         ["delete_slot", op] => E::Delete(projection::operator(op, &[Type], Type)?),
         ["inputs", mode @ ("scalar" | "list")] => E::Inputs {

@@ -652,6 +652,24 @@ type may appear directly in an annotation. A function or integer cannot
 occupy a type position. The reducer checks closures, calls and both
 branches before running a selected expression.
 
+## Static products
+
+Parentheses with commas construct a product. The result classification
+records each component. Local destructuring checks the component count and
+evaluates the right-hand side once. A product occupies one argument slot.
+
+```kataron
+def split_count($n: Int): (Int, Int) = ($n / 2, $n % 2);
+def restore($parts: (Int, Int)): Int {
+    my ($whole, $rest) = $parts;
+    $whole * 2 + $rest
+}
+def Restored = restore(split_count(43));
+```
+
+The same mechanism lets a static rule compute several conclusions from
+one immutable input. Returning a product grants no write authority.
+
 ## Static values
 
 Static modules and inline definitions share a bounded reducer. An `Int`
