@@ -24,11 +24,7 @@ pub(crate) enum Observation {
     Argument(usize),
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct Application<I = Observation> {
-    function: &'static Function,
-    inputs: Vec<I>,
-}
+pub(crate) type Application<I = Observation> = crate::application::Application<'static, I>;
 impl Application {
     pub(crate) fn apply_types(
         &self,
@@ -83,22 +79,13 @@ impl<I: Copy> Application<I> {
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .unzip();
-        Ok(Self {
-            function: operator(name, &kinds, output)?,
-            inputs,
-        })
+        Self::new(name, operator(name, &kinds, output)?, inputs)
     }
     pub(crate) fn try_run(
         &self,
-        observe: impl FnMut(I) -> Option<Value>,
+        mut observe: impl FnMut(I) -> Option<Value>,
     ) -> Option<Result<Value, String>> {
-        let args = self
-            .inputs
-            .iter()
-            .copied()
-            .map(observe)
-            .collect::<Option<_>>()?;
-        Some(self.function.run(args))
+        self.run(|i, _| Ok(observe(i))).transpose()
     }
 }
 

@@ -2,7 +2,7 @@
 use super::*;
 use Evaluation as E;
 
-pub(super) fn input(words: &[&'static str], spec: &Builtin) -> Result<Option<E>, String> {
+pub(super) fn input<'a>(words: &[&'a str], spec: &Builtin) -> Result<Option<E<'a>>, String> {
     let min = spec.min;
     use crate::types::reduction::Kind::{Int, Product, Seq, Type};
     let array = |s: &str| s.strip_prefix('@').is_some_and(source::identifier);

@@ -47,7 +47,7 @@ impl Check<'_> {
         &mut self,
         site: Expr<'_>,
         args: &[Expr<'_>],
-        spec: &Builtin,
+        spec: &Builtin<'static>,
         mut result: Ty,
         mut frame: Frame,
     ) -> Option<Ty> {

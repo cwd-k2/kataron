@@ -4,7 +4,7 @@ use super::*;
 
 use crate::{stdlib::Removal, types::reduction::Value};
 
-impl Removal {
+impl Removal<'_> {
     // Both projections must succeed before publishing either result.
     fn split(self, items: Vec<Ty>) -> Option<(Ty, Vec<Ty>)> {
         let xs = Value::Seq(Tuple(items));

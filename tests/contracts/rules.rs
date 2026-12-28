@@ -772,3 +772,32 @@ fn package_blocks_bind_rules_and_axiom_operands_in_their_own_scope() {
     );
     assert!(codes(&w).contains(&"InvalidRule"));
 }
+
+#[test]
+fn edited_builtin_plans_are_linked_for_diagnostics_only() {
+    let path = "Kataron/Perl/Rules.pt";
+    let original = include_str!("../../ext/stdlib/Kataron/Perl/Rules.pt");
+    let mut w = Workspace::default();
+    w.insert(path, original.into());
+    w.insert("user.pl", "my $n: Int = length('ab');".into());
+    let mut state = w.snapshot();
+    assert!(state.reports()[path].issues().is_empty());
+    let broken = original.replace("'measure_text'", "'measure_audit'");
+    w.insert(path, broken.clone());
+    state.update(&w, path);
+    assert_eq!(state.reports(), &w.analyze());
+    let issue = &state.reports()[path].issues()[0];
+    assert_eq!(issue.code, "InvalidRule");
+    assert_eq!(&broken[issue.span.clone()], "measure_audit");
+    assert!(issue.message.contains("length"));
+    w.insert(
+        path,
+        "package Kataron::Perl::Rules; def fake: Rule = rule(['builtin','length'], ['core_only']);"
+            .into(),
+    );
+    state.update(&w, path);
+    assert_eq!(state.reports(), &w.analyze());
+    for r in state.reports().values() {
+        assert!(r.issues().is_empty(), "{:?}", r.issues());
+    }
+}

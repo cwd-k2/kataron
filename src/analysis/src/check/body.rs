@@ -76,7 +76,7 @@ pub(super) struct Callbacks {
 pub(super) struct Predicates {
     // Record the operation actually selected by name resolution. A shadowing
     // function must never establish a builtin guard by its spelling alone.
-    pub(super) standard: BTreeMap<usize, &'static crate::stdlib::Plan>,
+    pub(super) standard: BTreeMap<usize, &'static crate::stdlib::Plan<'static>>,
     pub(super) evaluated_right: BTreeMap<usize, flow::RightEdge>,
     pub(super) initialized: BTreeMap<usize, Vec<Binding>>,
     pub(super) success_lists: BTreeMap<usize, Ty>,

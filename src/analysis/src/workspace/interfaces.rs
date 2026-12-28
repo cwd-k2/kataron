@@ -25,12 +25,27 @@ pub(super) fn validated<'a>(
         &prior.interfaces
     });
     let mut view = Cow::Borrowed(docs);
+    if let Some(message) = crate::stdlib::bundled_error()
+        && let Some(path) = docs.keys().next()
+    {
+        reports.entry(path.clone()).or_default().emit(
+            0..0,
+            "InvalidRule",
+            format!("invalid bundled rules: {message}"),
+        );
+    }
     for (path, doc) in docs.iter().filter(|(p, _)| is_interface(p)) {
         if retained.is_some_and(|valid| valid.contains_key(path)) {
             continue;
         }
         let out = reports.entry(path.clone()).or_default();
         crate::extension::validate(doc, out);
+        if out.issues.is_empty()
+            && crate::extension::library(doc.root()) == Some("Kataron::Perl::Rules")
+            && let Err((span, message)) = crate::stdlib::validate_source(&doc.text)
+        {
+            out.emit(span, "InvalidRule", message);
+        }
         if !out.issues.is_empty() {
             view.to_mut()
                 .insert(path.clone(), Document::new(String::new()));

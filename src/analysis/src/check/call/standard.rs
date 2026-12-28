@@ -10,18 +10,21 @@ use crate::stdlib::{self, Builtin, Evaluation as Eval};
 use steps::Frame;
 
 impl Check<'_> {
-    pub(in crate::check) fn standard_plan(&self, site: Expr<'_>) -> Option<&'static stdlib::Plan> {
+    pub(in crate::check) fn standard_plan(
+        &self,
+        site: Expr<'_>,
+    ) -> Option<&'static stdlib::Plan<'static>> {
         self.body.tests.standard.get(&site.id()).copied()
     }
 
-    pub(in crate::check) fn standard_input(&self, site: Expr<'_>) -> Option<Eval> {
+    pub(in crate::check) fn standard_input(&self, site: Expr<'_>) -> Option<Eval<'static>> {
         self.standard_plan(site).map(|plan| plan.eval)
     }
 
     pub(in crate::check) fn partition<'s>(
         &self,
         site: Expr<'s>,
-    ) -> Option<(&'static stdlib::Partition, Expr<'s>, Expr<'s>)> {
+    ) -> Option<(&'static stdlib::Partition<'static>, Expr<'s>, Expr<'s>)> {
         let parts = self.standard_plan(site)?.partition.as_ref()?;
         let args = site.field("arguments")?.list();
         Some((parts, *args.get(parts.pattern)?, *args.get(parts.source)?))
@@ -54,7 +57,7 @@ impl Check<'_> {
     pub(super) fn standard_call(
         &mut self,
         site: Expr<'_>,
-        spec: &'static Builtin,
+        spec: &'static Builtin<'static>,
         args: &[Expr<'_>],
     ) -> Ty {
         // Loop analysis may visit this site with weaker facts.
@@ -72,7 +75,7 @@ impl Check<'_> {
     pub(in crate::check) fn standard_effects(
         &mut self,
         site: Expr<'_>,
-        spec: &Builtin,
+        spec: &Builtin<'static>,
         args: &[Expr<'_>],
     ) {
         self.body.flow.exits |= spec.plan.terminate;
@@ -88,7 +91,12 @@ impl Check<'_> {
         }
     }
 
-    fn standard_result(&mut self, site: Expr<'_>, spec: &Builtin, args: &[Expr<'_>]) -> Ty {
+    fn standard_result(
+        &mut self,
+        site: Expr<'_>,
+        spec: &Builtin<'static>,
+        args: &[Expr<'_>],
+    ) -> Ty {
         let name = spec.name;
         let plan = &spec.plan;
         let count = args.len();
@@ -121,7 +129,12 @@ impl Check<'_> {
 
     // None means an operand did not return. Some(Never) means the call
     // itself was reached and its own effects must be observed.
-    fn evaluate_inputs(&mut self, site: Expr<'_>, spec: &Builtin, args: &[Expr<'_>]) -> Option<Ty> {
+    fn evaluate_inputs(
+        &mut self,
+        site: Expr<'_>,
+        spec: &Builtin<'static>,
+        args: &[Expr<'_>],
+    ) -> Option<Ty> {
         let plan = &spec.plan;
         let name = spec.name;
         let mut result = spec.sig.ret.clone();

@@ -17,11 +17,15 @@ enum Shape {
     Context,
 }
 
-pub(super) fn compile(
-    spec: &mut Builtin,
-    program: &[Words],
-    tables: &BTreeMap<&str, Arc<Alphabet>>,
+pub(super) fn compile<'a>(
+    spec: &mut Builtin<'a>,
+    program: &[Words<'a>],
+    tables: &BTreeMap<&str, Arc<Alphabet<'a>>>,
+    at: &mut &'a str,
 ) -> Result<(), String> {
+    if let Some(word) = program[0].first() {
+        *at = word;
+    }
     let evaluation = input(&program[0], spec)?;
     let p = &mut spec.plan;
     let pos = |s: &str| {
@@ -90,6 +94,7 @@ pub(super) fn compile(
     let mut vars = BTreeSet::new();
     for words in body {
         let op = words.first().ok_or("missing operation")?;
+        *at = op;
         if matches!(p.eval, E::Inputs { .. })
             && argument(&mut p.inputs, words, spec.min, spec.sig.args.len())?
         {

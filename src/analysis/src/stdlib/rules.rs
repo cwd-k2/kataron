@@ -8,18 +8,44 @@ mod inputs;
 mod plan;
 
 #[cfg(test)]
-pub(super) fn lower(source: &'static str, lib: &mut Library) -> Result<(), String> {
-    link(&crate::syntax::literal_rules::collect(source)?, lib)
+pub(super) fn lower(source: &'static str, lib: &mut Library<'static>) -> Result<(), String> {
+    link(
+        &crate::syntax::literal_rules::collect(source)?,
+        lib,
+        &mut "",
+    )
 }
 
-pub(super) fn standard(lib: &mut Library) -> Result<(), String> {
-    link(&CLAUSES, lib)
+pub(super) fn standard(lib: &mut Library<'static>) -> Result<(), String> {
+    link(CLAUSES.as_ref().map_err(Clone::clone)?, lib, &mut "")
 }
 
-fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
+/// Compile an edited policy against the bundled capabilities in isolation.
+/// Dropping this table is essential: editing source never installs host operations.
+pub(crate) fn validate_source(source: &str) -> Result<(), (crate::Span, String)> {
+    let mut at = "";
+    let mut validate = || {
+        let clauses = crate::syntax::literal_rules::collect(source)?;
+        let mut library = declarations()?;
+        link(&clauses, &mut library, &mut at)
+    };
+    validate().map_err(|error| {
+        // The reader borrows each token directly from the input document.
+        let offset = if at.is_empty() {
+            0
+        } else {
+            at.as_ptr().addr() - source.as_ptr().addr()
+        };
+        (offset..offset + at.len(), error)
+    })
+}
+
+fn link<'a>(clauses: &[Clause<'a>], lib: &mut Library<'a>, at: &mut &'a str) -> Result<(), String> {
     use crate::types::reduction::Kind::{Int, Product};
+    let mut names = std::collections::BTreeSet::new();
     let mut formats = BTreeMap::new();
-    for Clause { head, body } in clauses {
+    for Clause { name, head, body } in clauses {
+        *at = name;
         if let (["format", id, count, advance], []) = (head.as_slice(), body.as_slice()) {
             let format = Format {
                 count: projection::operator(count, &[Int], Int)?,
@@ -32,9 +58,18 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
     }
     let mut tables = BTreeMap::<&str, Alphabet>::new();
     let mut rules = BTreeMap::new();
-    for Clause { head, body } in clauses {
+    for Clause { name, head, body } in clauses {
+        *at = name;
         match (head.as_slice(), body.as_slice()) {
-            (["nominal", _, ..] | ["format", _, _, _], []) => {}
+            (["nominal", types @ ..], []) if !types.is_empty() => {
+                for &ty in types {
+                    *at = ty;
+                    if !ty.split("::").all(crate::source::identifier) || !names.insert(ty) {
+                        return Err(format!("invalid or duplicate nominal {ty}"));
+                    }
+                }
+            }
+            (["format", _, _, _], []) => {}
             (["declare", row, ty, targets @ ..], []) if !targets.is_empty() => {
                 let sig = Sig {
                     implicit_args: false,
@@ -131,10 +166,11 @@ fn link(clauses: &[Clause], lib: &mut Library) -> Result<(), String> {
         .map(|(name, t)| (name, Arc::new(t)))
         .collect();
     for (name, program) in rules {
+        *at = name;
         let spec = lib
             .get_mut(name)
             .ok_or_else(|| format!("unknown builtin {name}"))?;
-        plan::compile(spec, program, &tables).map_err(|e| format!("{name}: {e}"))?;
+        plan::compile(spec, program, &tables, at).map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
 }

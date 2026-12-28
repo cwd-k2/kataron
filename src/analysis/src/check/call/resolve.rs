@@ -139,7 +139,7 @@ impl<'a> Check<'a> {
     pub(in crate::check) fn standard_candidate(
         &self,
         site: Expr<'_>,
-    ) -> Option<&'static crate::stdlib::Builtin> {
+    ) -> Option<&'static crate::stdlib::Builtin<'static>> {
         let site = crate::ir::ungroup(site);
         let name = match site.kind() {
             "function" | "bareword" => site.text(),

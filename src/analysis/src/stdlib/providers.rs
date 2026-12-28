@@ -11,7 +11,7 @@ use std::{
 pub(crate) static PROVIDERS: LazyLock<Providers> =
     LazyLock::new(|| link(kataron_models::DECLARATIONS).expect("invalid provider declarations"));
 
-fn vocabulary(rows: &[Words]) -> Result<Vocabulary, String> {
+fn vocabulary(rows: &[Words<'static>]) -> Result<Vocabulary, String> {
     let mut v = Vocabulary::default();
     for row in rows {
         match row.as_slice() {
@@ -53,7 +53,7 @@ fn vocabulary(rows: &[Words]) -> Result<Vocabulary, String> {
     Ok(v)
 }
 
-fn attributes(vocabulary: Arc<Vocabulary>, rows: &[Words]) -> Result<Attributes, String> {
+fn attributes(vocabulary: Arc<Vocabulary>, rows: &[Words<'static>]) -> Result<Attributes, String> {
     let mut declarations = None;
     let mut construction = None;
     let mut role_options = None;
@@ -108,7 +108,7 @@ fn strings(names: &[&str]) -> Vec<String> {
 fn link(source: &'static str) -> Result<Providers, String> {
     let clauses = literal_rules::collect(source)?;
     let mut vocab = BTreeMap::new();
-    for Clause { head, body } in &clauses {
+    for Clause { head, body, .. } in &clauses {
         if let ["vocabulary", id] = head.as_slice()
             && vocab.insert(*id, Arc::new(vocabulary(body)?)).is_some()
         {
@@ -116,7 +116,7 @@ fn link(source: &'static str) -> Result<Providers, String> {
         }
     }
     let mut providers = Providers::default();
-    for Clause { head, body } in clauses {
+    for Clause { head, body, .. } in clauses {
         match head.as_slice() {
             ["vocabulary", _] => (),
             ["attributes", class, role, id] => {

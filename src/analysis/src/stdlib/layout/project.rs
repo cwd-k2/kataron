@@ -2,7 +2,7 @@
 use super::{Alphabet, Count, Field, Layout, next, parse};
 use crate::types::{Ty, Ty::*, reduction::Value};
 
-impl Field {
+impl Field<'_> {
     fn outputs(&self, count: Option<isize>) -> Option<Option<isize>> {
         let Value::Int(n) = self.format.count.run(vec![Value::Int(count)]).ok()? else {
             return None;

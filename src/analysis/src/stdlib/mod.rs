@@ -25,7 +25,7 @@ use std::{
 // Exactly one input convention per call. Subsequent steps consume values
 // and evidence, never Perl expressions with unevaluated side effects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Evaluation {
+pub(crate) enum Evaluation<'a> {
     #[default]
     Arguments,
     TextList,
@@ -45,18 +45,18 @@ pub(crate) enum Evaluation {
         front: bool,
         combine: &'static Function,
     },
-    Remove(Removal),
+    Remove(Removal<'a>),
     Array(&'static Function),
-    Sentinel(&'static str),
+    Sentinel(&'a str),
     Label,
     Location(&'static Function),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Removal {
+pub(crate) struct Removal<'a> {
     pub front: bool,
-    pub local: &'static str,
-    pub global: &'static str,
+    pub local: &'a str,
+    pub global: &'a str,
     pub project: &'static Function,
 }
 
@@ -67,15 +67,15 @@ pub(crate) struct Format {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct Field {
+pub(crate) struct Field<'a> {
     pub ty: Ty,
     pub width: usize,
     pub format: Format,
-    pub modifiers: &'static str,
+    pub modifiers: &'a str,
 }
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Alphabet {
-    pub fields: BTreeMap<char, Field>,
+pub(crate) struct Alphabet<'a> {
+    pub fields: BTreeMap<char, Field<'a>>,
     pub grammar: Option<(char, char, char)>,
 }
 
@@ -111,34 +111,34 @@ pub(crate) enum Destination {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum Step {
+pub(crate) enum Step<'a> {
     Project(Destination, SiteFunction),
     EffectWhen(SiteFunction, Effects, Option<usize>),
     Transform(&'static Function),
-    Bind(&'static str, bool),
+    Bind(&'a str, bool),
     PreserveRecords,
-    Scan(Arc<Alphabet>, usize, usize),
+    Scan(Arc<Alphabet<'a>>, usize, usize),
     Context(Projection),
     Singleton,
     TextPath,
-    Cache(&'static str, Ty),
+    Cache(&'a str, Ty),
     SuccessOnHit,
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Partition {
+pub(crate) struct Partition<'a> {
     pub pattern: usize,
     pub source: usize,
-    pub decimal: Option<&'static str>,
-    pub exponents: Vec<&'static str>,
+    pub decimal: Option<&'a str>,
+    pub exponents: Vec<&'a str>,
 }
 
 #[derive(Clone)]
-pub(crate) struct Pairs {
-    pub separators: &'static str,
-    pub punctuation: &'static str,
+pub(crate) struct Pairs<'a> {
+    pub separators: &'a str,
+    pub punctuation: &'a str,
     pub default: Ty,
-    pub suffixes: BTreeMap<&'static str, Ty>,
+    pub suffixes: BTreeMap<&'a str, Ty>,
 }
 
 #[derive(Clone)]
@@ -159,16 +159,16 @@ pub(crate) struct Inputs {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Plan {
-    pub eval: Evaluation,
+pub(crate) struct Plan<'a> {
+    pub eval: Evaluation<'a>,
     pub inputs: Inputs,
-    pub pairs: Option<Pairs>,
-    pub steps: Vec<Step>,
+    pub pairs: Option<Pairs<'a>>,
+    pub steps: Vec<Step<'a>>,
     pub text: Option<usize>,
     pub test_context: bool,
     pub single_value: bool,
-    pub partition: Option<Partition>,
-    pub numeric_literal: Option<(usize, Vec<&'static str>)>,
+    pub partition: Option<Partition<'a>>,
+    pub numeric_literal: Option<(usize, Vec<&'a str>)>,
     pub key_sequence: bool,
     pub key_at: Option<usize>,
     pub declared_when: Option<SiteFunction>,
@@ -178,55 +178,65 @@ pub(crate) struct Plan {
 }
 
 #[derive(Clone)]
-pub(crate) struct Builtin {
-    pub name: &'static str,
+pub(crate) struct Builtin<'a> {
+    pub name: &'a str,
     pub sig: Sig,
     pub min: usize,
     pub max: Option<usize>,
-    pub plan: Plan,
+    pub plan: Plan<'a>,
 }
 
-type Library = BTreeMap<String, Builtin>;
-static LIB: LazyLock<Library> = LazyLock::new(|| {
+type Library<'a> = BTreeMap<String, Builtin<'a>>;
+fn declarations() -> Result<Library<'static>, String> {
     let mut library = Library::new();
     for source in kataron_models::STANDARD_LIBRARY {
-        load(source, &mut library).expect("invalid embedded Kataron interface");
+        load(source, &mut library)?;
     }
     for source in kataron_models::MODULE_INTERFACES {
         let mut entries = Library::new();
-        let package = load(source, &mut entries).expect("invalid module interface");
+        let package = load(source, &mut entries)?;
         for (name, spec) in entries {
             let key = format!("{package}::{name}");
-            assert!(
-                library.insert(key.clone(), spec).is_none(),
-                "duplicate contract {key}"
-            );
+            if library.insert(key.clone(), spec).is_some() {
+                return Err(format!("duplicate contract {key}"));
+            }
         }
     }
-    rules::standard(&mut library).expect("invalid standard rules");
-    library
+    Ok(library)
+}
+
+static LIB: LazyLock<Result<Library<'static>, String>> = LazyLock::new(|| {
+    let mut library = declarations()?;
+    rules::standard(&mut library)?;
+    Ok(library)
 });
 
-pub(crate) fn lookup(name: &str) -> Option<&'static Builtin> {
+pub(crate) fn bundled_error() -> Option<&'static str> {
+    LIB.as_ref().err().map(String::as_str)
+}
+
+pub(crate) use rules::validate_source;
+
+pub(crate) fn lookup(name: &str) -> Option<&'static Builtin<'static>> {
     if name.contains("::") {
         return None;
     }
-    LIB.get(name)
+    LIB.as_ref().ok()?.get(name)
 }
 
-pub(crate) fn module(key: &str) -> Option<&'static Builtin> {
+pub(crate) fn module(key: &str) -> Option<&'static Builtin<'static>> {
     if !key.contains("::") {
         return None;
     }
-    LIB.get(key)
+    LIB.as_ref().ok()?.get(key)
 }
 
-pub(crate) fn candidate(name: &str) -> Option<&'static Builtin> {
+pub(crate) fn candidate(name: &str) -> Option<&'static Builtin<'static>> {
     lookup(name.strip_prefix("CORE::").unwrap_or(name))
 }
 
 impl crate::ir::Op<'_> {
-    pub(crate) fn evaluation(self) -> Option<Evaluation> {
+    pub(crate) fn evaluation(self) -> Option<Evaluation<'static>> {
         let name = match self {
             Self::Builtin(name) => name,
             Self::Call(name) => name.strip_prefix("CORE::")?,
@@ -249,7 +259,7 @@ pub(crate) fn array_write(name: &str, growth_only: bool) -> bool {
     }
 }
 
-fn load(source: &'static str, lib: &mut Library) -> Result<&'static str, String> {
+fn load(source: &'static str, lib: &mut Library<'static>) -> Result<&'static str, String> {
     let mut package = None;
     let doc = Document::new(source.into());
     let root = doc.root();
@@ -300,9 +310,9 @@ fn load(source: &'static str, lib: &mut Library) -> Result<&'static str, String>
     package.ok_or_else(|| "missing package".into())
 }
 
-fn insert(
-    lib: &mut Library,
-    name: &'static str,
+fn insert<'a>(
+    lib: &mut Library<'a>,
+    name: &'a str,
     sig: Sig,
     min: usize,
     max: Option<usize>,

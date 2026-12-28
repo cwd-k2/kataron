@@ -60,7 +60,7 @@ fn link(source: &'static str) -> Result<Environment, String> {
         }
         Ok(())
     };
-    for Clause { head, body } in literal_rules::collect(source)? {
+    for Clause { head, body, .. } in literal_rules::collect(source)? {
         match head.as_slice() {
             ["ambient", ty, mode @ ("constant" | "variable"), names @ ..]
                 if body.is_empty() && !names.is_empty() =>

@@ -2,15 +2,11 @@
 //! library. Their definitions never enter the logical database.
 use super::{Program, Result, Term, calls::decode};
 use crate::{
-    types::reduction::{self, Kind, Operators, Value},
+    types::reduction::{Kind, Operators, Value},
     types::{Names, Ty},
 };
 
-struct Application<'a> {
-    function: &'a reduction::Function,
-    args: &'a [Term],
-}
-
+type Application<'a> = crate::application::Application<'a, &'a Term>;
 fn application<'a>(scope: &'a Operators, t: &'a Term) -> Result<Option<Application<'a>>> {
     let Term::List(items) = t else {
         return Ok(None);
@@ -34,13 +30,10 @@ fn application<'a>(scope: &'a Operators, t: &'a Term) -> Result<Option<Applicati
     }) {
         return Err("unsupported observation".into());
     }
-    if function.inputs.len() != args.len() {
-        return Err(format!("wrong arity for {name}"));
-    }
     if !matches!(function.output, Kind::Seq | Kind::Type) {
         return Err(format!("{name} must return a type or sequence"));
     }
-    Ok(Some(Application { function, args }))
+    Application::new(name, function, args.iter().collect()).map(Some)
 }
 
 // Validate direct bindings even if a client never exercises the rule.
@@ -56,7 +49,7 @@ pub(super) fn validate_results(scope: &Operators, program: &Program) -> Result<(
         let Some(call) = application(scope, t)? else {
             continue;
         };
-        for (arg, kind) in call.args.iter().zip(&call.function.inputs) {
+        for (arg, kind) in call.pairs() {
             if !matches!(arg, Term::Atom(v) if v.starts_with('?')) {
                 continue;
             }
@@ -79,12 +72,11 @@ pub(super) fn validate_results(scope: &Operators, program: &Program) -> Result<(
 }
 
 pub(super) fn result(scope: &Operators, t: &Term, names: &Names) -> Result<Ty> {
-    let Some(Application { function: f, args }) = application(scope, t)? else {
+    let Some(call) = application(scope, t)? else {
         return decode(t, names);
     };
-    let mut values = vec![];
-    for (arg, kind) in args.iter().zip(&f.inputs) {
-        values.push(match kind {
+    call.run(|arg, kind| {
+        Ok(Some(match kind {
             Kind::Effect
             | Kind::Product(_)
             | Kind::Arrow(_)
@@ -103,7 +95,8 @@ pub(super) fn result(scope: &Operators, t: &Term, names: &Names) -> Result<Ty> {
                 seq @ (Ty::Tuple(_) | Ty::Array(_)) => Value::Seq(seq),
                 _ => return Err("expected sequence".into()),
             },
-        });
-    }
-    f.run(values)?.ty()
+        }))
+    })?
+    .ok_or("unavailable argument")?
+    .ty()
 }

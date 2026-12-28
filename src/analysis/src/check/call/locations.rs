@@ -8,7 +8,7 @@ impl Check<'_> {
     pub(super) fn evaluate_locations(
         &mut self,
         site: Expr<'_>,
-        spec: &Builtin,
+        spec: &Builtin<'static>,
         args: &[Expr<'_>],
         list: bool,
     ) -> Option<Ty> {

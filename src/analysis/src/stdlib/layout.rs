@@ -27,7 +27,10 @@ pub(crate) fn parse<'a>(alphabet: &Alphabet, text: &'a str) -> Option<Layout<'a>
     Some(Layout::Fields(fmt))
 }
 
-pub(crate) fn next<'a>(alphabet: &'a Alphabet, fmt: &mut &str) -> Option<(&'a Field, Count)> {
+pub(crate) fn next<'a>(
+    alphabet: &'a Alphabet<'a>,
+    fmt: &mut &str,
+) -> Option<(&'a Field<'a>, Count)> {
     let code = fmt.chars().next()?;
     let field = alphabet.fields.get(&code)?;
     let mut tail = &fmt[code.len_utf8()..];

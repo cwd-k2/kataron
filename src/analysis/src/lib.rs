@@ -1,4 +1,5 @@
 //! Semantic analysis shared by the command-line tools and language server.
+mod application;
 mod check;
 mod extension;
 mod index;

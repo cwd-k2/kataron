@@ -75,7 +75,12 @@ fn composition_is_independent_of_the_declared_name() {
 fn all_declared_calls_resolve_with_and_without_core_qualification() {
     let mut source = String::from("use v5.40;\n");
     let mut pairs = vec![];
-    for (key, b) in LIB.iter().filter(|(k, _)| !k.contains("::")) {
+    for (key, b) in LIB
+        .as_ref()
+        .unwrap()
+        .iter()
+        .filter(|(k, _)| !k.contains("::"))
+    {
         let name = key.as_str();
         if let Some(letter) = name.strip_prefix('-') {
             source.push_str(&format!("sub file_{letter} {{ {name} 'path' }}\n"));
@@ -136,7 +141,12 @@ fn all_declared_calls_resolve_with_and_without_core_qualification() {
             "{id}"
         );
     }
-    for (name, b) in LIB.iter().filter(|(name, _)| name.starts_with('-')) {
+    for (name, b) in LIB
+        .as_ref()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name.starts_with('-'))
+    {
         assert_eq!(
             types[&format!("file_{}", &name[1..])],
             format!("[IO]() -> {}", b.sig.ret)
@@ -246,7 +256,7 @@ fn pure_sequence_operators_keep_return_and_write_separate() {
 #[test]
 fn omitted_and_unresolved_counts_have_distinct_evidence() {
     use Ty::*;
-    let Evaluation::Array(edit) = LIB["splice"].plan.eval else {
+    let Evaluation::Array(edit) = LIB.as_ref().unwrap()["splice"].plan.eval else {
         panic!("expected array edit")
     };
     let run = |args| array_edit(edit, Tuple(vec![Int, Str]), args, Tuple(vec![])).unwrap();

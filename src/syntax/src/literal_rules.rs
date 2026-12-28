@@ -2,10 +2,11 @@
 //! The syntax policy must be readable before a Perl parse can even start.
 use std::collections::BTreeSet;
 
-pub type Words = Vec<&'static str>;
-pub struct Clause {
-    pub head: Words,
-    pub body: Vec<Words>,
+pub type Words<'a> = Vec<&'a str>;
+pub struct Clause<'a> {
+    pub name: &'a str,
+    pub head: Words<'a>,
+    pub body: Vec<Words<'a>>,
 }
 
 #[derive(Debug)]
@@ -114,7 +115,7 @@ pub fn prefix(rhs: &str, goal: bool) -> Result<(Rule<'_>, &str)> {
     Ok((rule, reader.0))
 }
 
-pub fn collect(source: &'static str) -> Result<Vec<Clause>> {
+pub fn collect(source: &str) -> Result<Vec<Clause<'_>>> {
     let mut reader = Reader(source);
     reader.need("package")?;
     let (pkg, rest) = reader.0.split_once(';').ok_or("missing package")?;
@@ -148,7 +149,7 @@ pub fn collect(source: &'static str) -> Result<Vec<Clause>> {
             })
             .collect::<Result<Vec<_>>>()?;
         let head = body.remove(0);
-        clauses.push(Clause { head, body });
+        clauses.push(Clause { name, head, body });
     }
     if !reader.0.is_empty() {
         return Err("unexpected statement in static rules".into());

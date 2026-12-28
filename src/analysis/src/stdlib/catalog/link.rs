@@ -53,7 +53,7 @@ fn contract(words: &[&str], minimum: Option<usize>) -> Result<Contract, String> 
     Ok(Contract { result, minimum })
 }
 
-fn callback(position: usize, body: &[Words]) -> Result<Callback, String> {
+fn callback(position: usize, body: &[Words<'static>]) -> Result<Callback, String> {
     let mut inputs = vec![];
     for row in body {
         inputs.push(match row.as_slice() {
@@ -67,7 +67,7 @@ fn callback(position: usize, body: &[Words]) -> Result<Callback, String> {
     Ok(Callback { position, inputs })
 }
 
-fn postcondition(body: &[Words]) -> Result<Postcondition, String> {
+fn postcondition(body: &[Words<'static>]) -> Result<Postcondition, String> {
     let mut input = None;
     let mut spec = Postcondition::default();
     for row in body {
@@ -87,7 +87,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 }
 
 impl Catalog {
-    fn add(&mut self, clause: Clause) -> Result<(), String> {
+    fn add(&mut self, clause: Clause<'static>) -> Result<(), String> {
         let body = clause.body.as_slice();
         match clause.head.as_slice() {
             [
