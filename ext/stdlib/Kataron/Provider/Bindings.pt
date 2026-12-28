@@ -47,11 +47,12 @@ def document: Rule = rule(['input_label', 'JSON input', 'decode_json']);
 # JSON scalar projections are ordered by null, boolean, integer, number and string.
 def decoder: Rule = rule(['model', 'decode_json'], ['json_shape', '1', 'JSON input has no statically known shape',
     'Undef', 'Bool', 'Int', 'Num', 'Str', 'required', 'Kataron::Perl::Sequence::array_reference']);
-def codec_instance: Rule = rule(['model', 'new_codec'], ['instance', 'required']);
-def file_instance: Rule = rule(['model', 'new_file'], ['instance', 'optional']);
+def codec_instance: Rule = rule(['model', 'new_codec'], ['instance']);
+def file_instance: Rule = rule(['model', 'new_file'], ['instance'],
+    ['result', 'Kataron::Meta::Type::nullable', 'result']);
 def combine: Rule = rule(['model', 'path_join'], ['result', 'Kataron::Perl::Scalar::nonempty_result', 'arity', 'result']);
 def canonical: Rule = rule(['model', 'path_unary'], ['result', 'Kataron::Perl::Scalar::strict_result', 'type:1', 'result']);
-def method_reference: Rule = rule(['model', 'lookup_method'], ['method_reference', '1']);
+def method_reference: Rule = rule(['model', 'lookup_method'], ['method', '1', 'Kataron::Provider::Projection::method_result']);
 def class_guard: Rule = rule(['model', 'membership'], ['receiver_class', '1']);
 def comparable: Rule = rule(['model', 'read_version'], ['numeric_comparison']);
 def require_comparable: Rule = rule(['model', 'require_version'], ['numeric_comparison'], ['effect', 'Exn']);
@@ -65,8 +66,8 @@ def warnings: Rule = rule(['prototype', 'report', 'Carp::carp', 'Carp::cluck']);
 def categories: Rule = rule(['prototype', 'category', 'Scalar::Util::blessed', 'Scalar::Util::reftype']);
 def weak_refs: Rule = rule(['prototype', 'weaken_slot', 'Scalar::Util::weaken']);
 def addresses: Rule = rule(['prototype', 'identity_of', 'Scalar::Util::refaddr']);
-def numeric: Rule = rule(['model', 'number_test'], ['numeric_guard']);
+def numeric: Rule = rule(['model', 'number_test'], ['on_true', 'numeric', 'Kataron::Meta::Type::defined_type', '&&', '||']);
 def diagnostic: Rule = rule(['model', 'report'], ['unknown_result']);
-def optional_slot: Rule = rule(['model', 'weaken_slot'], ['write', '1', 'Kataron::Meta::Type::nullable', 'weak reference']);
-def address: Rule = rule(['model', 'identity_of'], ['identity_comparison'],
+def optional_slot: Rule = rule(['model', 'weaken_slot'], ['write', '1', 'weak reference', 'Kataron::Meta::Type::nullable', 'type:1']);
+def address: Rule = rule(['model', 'identity_of'], ['paired', '==', '!='],
     ['result', 'Kataron::Perl::Scalar::reference_result', 'type:1', 'result']);

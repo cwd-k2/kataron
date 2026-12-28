@@ -23,24 +23,10 @@ pub(super) fn standard(lib: &mut Library<'static>) -> Result<Policy<'static>, St
     Ok(policy)
 }
 
-/// Compile an edited policy against the bundled capabilities in isolation.
-/// Dropping this table is essential: editing source never installs host operations.
-pub(crate) fn validate_source(source: &str) -> Result<(), (crate::Span, String)> {
-    let mut at = "";
-    let mut validate = || {
-        let clauses = crate::syntax::literal_rules::collect(source)?;
-        let mut library = declarations()?;
-        link(&clauses, &mut library, &mut at)?.complete()
-    };
-    validate().map_err(|error| {
-        // The reader borrows each token directly from the input document.
-        let offset = if at.is_empty() {
-            0
-        } else {
-            at.as_ptr().addr() - source.as_ptr().addr()
-        };
-        (offset..offset + at.len(), error)
-    })
+pub(super) fn validate<'a>(source: &'a str, at: &mut &'a str) -> Result<(), String> {
+    let clauses = crate::syntax::literal_rules::collect(source)?;
+    let mut library = declarations()?;
+    link(&clauses, &mut library, at)?.complete()
 }
 
 pub(super) fn link<'a>(

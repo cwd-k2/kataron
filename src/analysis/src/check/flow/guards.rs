@@ -117,12 +117,25 @@ impl Check<'_> {
         if truth {
             self.class_guard(cond);
             self.guard_field(cond);
-        }
-        if truth
-            && self.body.tests.numeric_tests.contains(&cond.span().start)
-            && let Some(slot) = self.env.get_mut(&self.program.binding(cond))
-        {
-            slot.numeric = true;
+            if let Some(spec) = self.body.tests.prototypes.get(&cond.id())
+                && let Some(guard) = &spec.refine
+                && let arg = cond.field("arguments").unwrap_or(cond)
+                && arg.kind() == "scalar"
+                && let Some(slot) = self.env.get_mut(&self.program.binding(arg))
+            {
+                use crate::types::reduction::Value;
+                match guard
+                    .project
+                    .run(vec![Value::Type(slot.current.clone())])
+                    .and_then(Value::ty)
+                {
+                    Ok(ty) => {
+                        slot.current = ty;
+                        slot.numeric = true;
+                    }
+                    Err(reason) => self.out.emit(cond.span(), "InvalidRule", reason),
+                }
+            }
         }
         // Round-trip numeric coercion is evidence only on the equal edge.
         if truth
@@ -301,16 +314,6 @@ impl Check<'_> {
             }
             self.refine(right, truth);
             return;
-        }
-        if truth
-            && self
-                .external(cond.get("function"))
-                .is_some_and(|s| s.guard == external::Guard::Numeric)
-            && let Some(arg) = cond.field("arguments").filter(|x| x.kind() == "scalar")
-            && let Some(slot) = self.env.get_mut(&self.program.binding(arg))
-        {
-            slot.numeric = true;
-            slot.current = slot.current.defined();
         }
         let ir = self.program.instruction(cond);
         let (var, present) = match (self.standard_fact(cond), ir.op) {

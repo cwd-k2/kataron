@@ -1,6 +1,11 @@
 package Kataron::Provider::Projection;
-our @EXPORT_OK = qw(getter);
+our @EXPORT_OK = qw(getter method_result);
 
 def getter($arity: Int, $fallback: Type): Type {
     if ($arity == 0) { Str | Undef } else { $fallback }
+}
+
+# A declaration alone does not establish that the method is installed.
+def method_result($code: Type, $found: Bool, $loaded: Bool): Type {
+    if (intrinsic::and($found, $loaded)) { $code } else { intrinsic::nullable($code) }
 }

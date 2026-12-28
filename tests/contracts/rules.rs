@@ -822,3 +822,52 @@ fn edited_builtin_plans_are_linked_for_diagnostics_only() {
         assert!(r.issues().is_empty(), "{:?}", r.issues());
     }
 }
+
+#[test]
+fn edited_provider_bindings_are_linked_without_installing_them() {
+    let path = "Kataron/Provider/Bindings.pt";
+    let original = include_str!("../../ext/stdlib/Kataron/Provider/Bindings.pt");
+    let mut w = Workspace::default();
+    w.insert(path, original.into());
+    w.insert("user.pl", "my $n: Int = Scalar::Util::refaddr(+{});".into());
+    let mut state = w.snapshot();
+    assert!(state.reports().values().all(|r| r.issues().is_empty()));
+    for (broken, token) in [
+        (
+            original.replace("Projection::method_result", "Projection::getter"),
+            "method",
+        ),
+        (
+            original.replace(
+                "'weak reference', 'Kataron::Meta::Type::nullable', 'type:1'",
+                "'weak reference', 'Kataron::Meta::Type::nullable', 'type:2'",
+            ),
+            "write",
+        ),
+        (
+            original.replace("'method', 'new_file'", "'function', 'new_file'"),
+            "IO::File::new",
+        ),
+        (
+            original.replace(
+                "'numeric', 'Kataron::Meta::Type::defined_type'",
+                "'numeric', 'Kataron::Provider::Projection::getter'",
+            ),
+            "on_true",
+        ),
+    ] {
+        w.insert(path, broken.clone());
+        state.update(&w, path);
+        assert_eq!(state.reports(), &w.analyze());
+        let issue = &state.reports()[path].issues()[0];
+        assert_eq!(issue.code, "InvalidRule");
+        assert_eq!(&broken[issue.span.clone()], token);
+    }
+    w.insert(
+        path,
+        original.replace("Scalar::Util::refaddr", "Local::address"),
+    );
+    state.update(&w, path);
+    assert_eq!(state.reports(), &w.analyze());
+    assert!(state.reports().values().all(|r| r.issues().is_empty()));
+}

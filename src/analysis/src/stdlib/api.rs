@@ -4,41 +4,37 @@ use super::{projection::Application, *};
 use crate::{syntax::literal_rules, types::reduction::Kind};
 
 #[derive(Default)]
-pub(crate) enum ResultSource {
+pub(crate) enum Source<'a> {
     #[default]
     Declared,
-    Instance {
-        optional: bool,
-    },
-    Json(usize, &'static str, Box<json::JsonTypes>),
-    Method(usize),
-    Compute(Application),
+    Instance,
+    Json(usize, &'a str, Box<json::JsonTypes>),
+    Method(usize, &'static Function),
 }
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Guard {
-    #[default]
-    None,
-    Numeric,
-    Identity,
+pub(crate) struct Refinement<'a> {
+    pub project: &'static Function,
+    pub before: Vec<&'a str>,
 }
 
-pub(crate) struct Contract {
-    pub guard: Guard,
-    pub write: Option<(usize, &'static Function, &'static str)>,
+pub(crate) struct Contract<'a> {
+    pub refine: Option<Refinement<'a>>,
+    pub paired: Vec<&'a str>,
+    pub write: Option<(usize, Application, &'a str)>,
+    pub source: Source<'a>,
+    pub result: Option<Application>,
     pub sig: Sig,
     pub min: usize,
     pub max: Option<usize>,
-    pub input_label: &'static str,
-    pub effect_label: Option<&'static str>,
+    pub input_label: &'a str,
+    pub effect_label: Option<&'a str>,
     pub effect: Option<Effects>,
-    pub result: ResultSource,
     pub comparison: bool,
     pub class: Option<usize>,
 }
 
-impl Contract {
-    fn link(&mut self, words: &[&'static str]) -> Result<(), String> {
+impl<'a> Contract<'a> {
+    fn link(&mut self, words: &[&'a str]) -> Result<(), String> {
         let index = |i: &str| {
             i.parse::<usize>()
                 .ok()
@@ -46,27 +42,34 @@ impl Contract {
                 .map(|n| n - 1)
                 .ok_or_else(|| format!("unavailable argument {i}"))
         };
-        let result = match words {
+        let unary = self.min == 1 && self.max == Some(1);
+        let source = match words {
             ["effect", row] if self.effect.is_none() => {
                 self.effect = Some(signature::contract::effect(row, &Names::new(), &[])?);
                 return Ok(());
             }
-            ["write", i, op, label] if self.write.is_none() => {
+            ["write", i, label, op, args @ ..] if self.write.is_none() => {
                 self.write = Some((
                     index(i)?,
-                    projection::operator(op, &[Kind::Type], Kind::Type)?,
+                    Application::link(op, args, self.min, Kind::Type)?,
                     label,
                 ));
                 return Ok(());
             }
-            ["numeric_guard" | "identity_comparison"]
-                if self.guard == Guard::None && self.min == 1 && self.max == Some(1) =>
+            ["on_true", "numeric", op, before @ ..]
+                if unary
+                    && self.sig.ret == Ty::Bool
+                    && self.refine.is_none()
+                    && self.sig.effects.as_ref().is_some_and(Effects::is_empty) =>
             {
-                self.guard = if words[0] == "numeric_guard" {
-                    Guard::Numeric
-                } else {
-                    Guard::Identity
-                };
+                self.refine = Some(Refinement {
+                    project: projection::operator(op, &[Kind::Type], Kind::Type)?,
+                    before: before.to_vec(),
+                });
+                return Ok(());
+            }
+            ["paired", ops @ ..] if unary && self.paired.is_empty() && !ops.is_empty() => {
+                self.paired = ops.to_vec();
                 return Ok(());
             }
             ["unknown_result"] if self.sig.ret == Ty::Any => {
@@ -81,37 +84,39 @@ impl Contract {
                 self.class = Some(index(i)?);
                 return Ok(());
             }
-            ["result", op, args @ ..] => {
-                ResultSource::Compute(Application::link(op, args, self.min, Kind::Type)?)
+            ["result", op, args @ ..] if self.result.is_none() => {
+                self.result = Some(Application::link(op, args, self.min, Kind::Type)?);
+                return Ok(());
             }
-            ["instance", mode @ ("required" | "optional")] => ResultSource::Instance {
-                optional: *mode == "optional",
-            },
+            ["instance"] => Source::Instance,
+            ["method", i, op] => Source::Method(
+                index(i)?,
+                projection::operator(op, &[Kind::Type, Kind::Bool, Kind::Bool], Kind::Type)?,
+            ),
             ["json_shape", i, message, types @ ..] => {
-                ResultSource::Json(index(i)?, message, Box::new(json::JsonTypes::link(types)?))
+                Source::Json(index(i)?, message, Box::new(json::JsonTypes::link(types)?))
             }
-            ["method_reference", i] => ResultSource::Method(index(i)?),
             _ => return Err(format!("invalid API operation {words:?}")),
         };
-        if !matches!(self.result, ResultSource::Declared) {
+        if !matches!(self.source, Source::Declared) {
             return Err("multiple result sources".into());
         }
-        self.result = result;
+        self.source = source;
         Ok(())
     }
 }
 
-type Namespace = BTreeMap<&'static str, &'static str>;
+type Namespace<'a> = BTreeMap<&'a str, &'a str>;
 #[derive(Default)]
-struct Api {
-    contracts: BTreeMap<String, Contract>,
-    functions: Namespace,
-    prototypes: Namespace,
-    methods: Namespace,
-    fallback: BTreeMap<&'static str, BTreeMap<usize, &'static str>>,
+struct Api<'a> {
+    contracts: BTreeMap<String, Contract<'a>>,
+    functions: Namespace<'a>,
+    prototypes: Namespace<'a>,
+    methods: Namespace<'a>,
+    fallback: BTreeMap<&'a str, BTreeMap<usize, &'a str>>,
 }
 
-fn link(source: &'static str, bindings: &'static str) -> Result<Api, String> {
+fn link<'a>(source: &'static str, bindings: &'a str, at: &mut &'a str) -> Result<Api<'a>, String> {
     let mut declarations = Library::new();
     load(source, &mut declarations)?;
     let mut api = Api::default();
@@ -120,27 +125,33 @@ fn link(source: &'static str, bindings: &'static str) -> Result<Api, String> {
             name,
             Contract {
                 sig: b.sig,
-                guard: Guard::None,
+                refine: None,
+                paired: vec![],
                 write: None,
                 min: b.min,
                 max: b.max,
                 input_label: b.name,
                 effect_label: None,
                 effect: None,
-                result: ResultSource::Declared,
+                source: Source::Declared,
+                result: None,
                 comparison: false,
                 class: None,
             },
         );
     }
+    let mut models = std::collections::BTreeSet::new();
     for clause in literal_rules::collect(bindings)? {
+        *at = clause.name;
         let [kind, id, names @ ..] = clause.head.as_slice() else {
             return Err("missing API target".into());
         };
         let get = |name: &str| format!("missing API declaration {name}");
         if *kind == "model" && names.is_empty() && !clause.body.is_empty() {
+            models.insert(*id);
             let c = api.contracts.get_mut(*id).ok_or_else(|| get(id))?;
             for words in clause.body {
+                *at = words.first().copied().unwrap_or(clause.name);
                 c.link(&words)?
             }
             continue;
@@ -149,6 +160,7 @@ fn link(source: &'static str, bindings: &'static str) -> Result<Api, String> {
             return Err("expected a binding fact".into());
         }
         for &name in names {
+            *at = name;
             match *kind {
                 "input_label" | "effect_label" => {
                     let c = api.contracts.get_mut(name).ok_or_else(|| get(name))?;
@@ -191,20 +203,56 @@ fn link(source: &'static str, bindings: &'static str) -> Result<Api, String> {
             }
         }
     }
+    // Binding order must not affect the capabilities of a model.
+    for id in models {
+        *at = id;
+        let contract = &api.contracts[id];
+        if (contract.refine.is_some() || !contract.paired.is_empty())
+            && (!api.prototypes.values().any(|key| *key == id)
+                || contract.effect.is_some()
+                || contract.write.is_some())
+        {
+            return Err(format!("invalid unary prototype {id}"));
+        }
+    }
+    for (key, id) in api.functions.iter().chain(&api.prototypes) {
+        if matches!(
+            api.contracts[*id].source,
+            Source::Method(..) | Source::Instance
+        ) {
+            *at = key;
+            return Err(format!("receiver unavailable for {key}"));
+        }
+    }
     Ok(api)
 }
-static API: LazyLock<Api> = LazyLock::new(|| {
-    link(kataron_models::API_SIGNATURES, kataron_models::API_BINDINGS).expect("invalid bundled API")
+
+pub(super) fn validate<'a>(source: &'a str, at: &mut &'a str) -> Result<(), String> {
+    link(kataron_models::API_SIGNATURES, source, at).map(drop)
+}
+
+static API: LazyLock<Result<Api<'static>, String>> = LazyLock::new(|| {
+    link(
+        kataron_models::API_SIGNATURES,
+        kataron_models::API_BINDINGS,
+        &mut "",
+    )
 });
-pub(crate) fn prototype(key: &str) -> Option<&'static Contract> {
-    API.contracts.get(*API.prototypes.get(key)?)
+pub(super) fn error() -> Option<&'static str> {
+    API.as_ref().err().map(String::as_str)
 }
-pub(crate) fn lookup(key: &str, method: bool) -> Option<&'static Contract> {
-    let table = if method { &API.methods } else { &API.functions };
-    API.contracts.get(*table.get(key)?)
+pub(crate) fn prototype(key: &str) -> Option<&'static Contract<'static>> {
+    let api = API.as_ref().ok()?;
+    api.contracts.get(*api.prototypes.get(key)?)
 }
-pub(crate) fn fallback(name: &str, arity: usize) -> Option<&'static Contract> {
-    API.contracts.get(*API.fallback.get(name)?.get(&arity)?)
+pub(crate) fn lookup(key: &str, method: bool) -> Option<&'static Contract<'static>> {
+    let api = API.as_ref().ok()?;
+    let table = if method { &api.methods } else { &api.functions };
+    api.contracts.get(*table.get(key)?)
+}
+pub(crate) fn fallback(name: &str, arity: usize) -> Option<&'static Contract<'static>> {
+    let api = API.as_ref().ok()?;
+    api.contracts.get(*api.fallback.get(name)?.get(&arity)?)
 }
 
 #[cfg(test)]
@@ -214,15 +262,15 @@ mod tests {
     fn namespaces_and_observations_are_checked_at_link_time() {
         let sig = "package Local; sub value[Pure]($x: Int): Int; sub open_call[AnyEffect](): Str;";
         let valid = "package Test; def f: Rule = rule(['function','value','A::x']); def m: Rule = rule(['method','open_call','A::x']);";
-        let api = link(sig, valid).unwrap();
+        let api = link(sig, valid, &mut "").unwrap();
         assert_ne!(api.methods["A::x"], api.functions["A::x"]);
         for source in [
             "package Test; def bad: Rule = rule(['fallback','value','x']);",
             "package Test; def bad: Rule = rule(['method','missing','A::x']);",
-            "package Test; def bad: Rule = rule(['model','value'],['method_reference','2']);",
+            "package Test; def bad: Rule = rule(['model','value'],['method','2','Kataron::Provider::Projection::method_result']);",
             "package Test; def bad: Rule = rule(['model','value'],['result','Kataron::Meta::Seq::range','type:1']);",
         ] {
-            assert!(link(sig, source).is_err(), "{source}");
+            assert!(link(sig, source, &mut "").is_err(), "{source}");
         }
     }
 }

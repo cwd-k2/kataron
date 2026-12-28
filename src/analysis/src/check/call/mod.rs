@@ -6,7 +6,7 @@ mod arguments;
 pub(super) mod builtins;
 mod demands;
 mod dispatch;
-pub(super) mod external;
+mod external;
 mod fallback;
 mod interpolation;
 mod library;

@@ -301,7 +301,7 @@ fn binary_and_event_policy_is_closed_and_typed() {
         source.replace("'fact', 'text_length'", "'fact', 'defined'"),
         source.replace("'require', 'IO', 'Exn'", "'require'"),
     ] {
-        assert!(rules::validate_source(&bad).is_err());
+        assert!(rules::validate(&bad, &mut "").is_err());
     }
     assert_eq!(binary("//", Unknown, Str, &[]), Unknown);
     assert_eq!(binary("//", Int.nullable(), Str, &[]), Int.join(Str));

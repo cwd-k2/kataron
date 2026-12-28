@@ -41,8 +41,8 @@ pub(super) fn validated<'a>(
         let out = reports.entry(path.clone()).or_default();
         crate::extension::validate(doc, out);
         if out.issues.is_empty()
-            && crate::extension::library(doc.root()) == Some("Kataron::Perl::Rules")
-            && let Err((span, message)) = crate::stdlib::validate_source(&doc.text)
+            && let Err((span, message)) =
+                crate::stdlib::validate_source(crate::extension::library(doc.root()), &doc.text)
         {
             out.emit(span, "InvalidRule", message);
         }

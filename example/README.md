@@ -34,7 +34,7 @@ perl example/inference/context.pl
 | --- | --- | --- |
 | [context.pl](inference/context.pl) | `keys` の個数と列、`push`・`unshift`・`splice`・`shift` の返り値と更新後の配列。空になった後の `pop` は `Undef` | `2 blue red ↵ old 1 2 3 ↵ empty` |
 | [calls.pl](inference/calls.pl) | 必要なメソッドと呼び出しごとの戻り型。`$cost` は `Int`、`$note` は `Str`。正規表現による絞り込み | `1200 ask ↵ 42 ↵ blue` |
-| [guards.pl](inference/guards.pl) | `exists` と `defined`、別名経由の更新後の再確認、`stat` のキャッシュ | `pending ↵ 16 ↵ directory` |
+| [guards.pl](inference/guards.pl) | `exists` と `defined`、別名経由の更新後の再確認、`stat` のキャッシュ、数値の絞り込みと参照の比較 | `pending ↵ 16 ↵ directory ↵ 42 ↵ same` |
 | [binary.pl](inference/binary.pl) | `pack` と `unpack` の書式から分かる要素数と型 | `A 42 ↵ 01011000 89` |
 | [exceptions.pl](inference/exceptions.pl) | `die` で抜ける経路と `try/catch` で処理を続ける経路 | `42 ↵ skipped` |
 

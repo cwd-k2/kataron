@@ -27,7 +27,7 @@ mod unpack;
 
 use aggregate::aggregate_base;
 use body::{Arguments, Body};
-use call::{builtins, external};
+use call::builtins;
 pub(crate) use file::{Reads, file};
 use flow::{Mutation, Store, order, relations};
 pub(crate) use refinement::decide;

@@ -117,7 +117,7 @@ fn operator_semantics_follow_the_linked_clause_not_the_spelling() {
         source.replace("'all:Int|Num|Bool'", "'all:Int|NotAType'"),
         source.replace("'numeric_text'", "'invented_fact'"),
     ] {
-        assert!(rules::validate_source(&bad).is_err());
+        assert!(rules::validate(&bad, &mut "").is_err());
     }
     let renamed = source
         .replace("'coercion', '+'", "'coercion', 'custom'")

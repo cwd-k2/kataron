@@ -82,7 +82,7 @@ pub(super) struct Predicates {
     pub(super) success_lists: BTreeMap<usize, Ty>,
     pub(super) cache_tests: BTreeMap<usize, &'static str>,
     pub(super) byte_bounds: BTreeMap<usize, usize>,
-    pub(super) numeric_tests: BTreeSet<usize>,
+    pub(super) prototypes: BTreeMap<usize, &'static crate::stdlib::api::Contract<'static>>,
     pub(super) numeric_calls: BTreeMap<(usize, usize), NumericUse>,
     pub(super) comparison_calls: BTreeSet<(usize, usize)>,
     pub(super) class_tests: BTreeMap<usize, String>,

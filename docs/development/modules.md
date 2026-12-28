@@ -75,6 +75,8 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `stdlib/layout.rs` | Parse counts, repeated groups and modifiers against the supplied alphabet |
 | `stdlib/` | Lower the bundled Perl declarations and literal facts and rules to an immutable table |
 | `stdlib/rules/plan.rs` | Check positions, input conventions and intermediate shapes before publishing a plan |
+| `check/call/standard/edit.rs` and `standard/edit/implicit.rs` | Capture destinations and apply one sequence transfer to explicit arrays, implicit arrays or argument rows |
+| `check/call/library.rs` and `check/call/external.rs` | Observe resolved receivers and evaluated arguments, preserve prototype binding and apply API contracts |
 | `check/call/standard/pairs.rs` | Decode specification and destination pairs according to the supplied suffix table |
 | `check/call/standard/steps.rs` | Apply the selected operations to per-call values, evidence and pending writes |
 | `check/call/standard.rs` | Evaluate operands under the selected builtin contract and apply its result and effects |
@@ -152,7 +154,7 @@ For a worked trace, see [入力から診断まで](data-flow-ja.md).
 | `analysis/src/stdlib/providers.rs` | Link class conventions, option vocabularies and generated members |
 | `analysis/src/stdlib/environment.rs` | Link ambient variable and expression contracts |
 | `analysis/src/ir/adapter.rs` | Validate the shared OP/PAD reader and evidence writer vocabulary |
-| `analysis/src/stdlib/api.rs` | Link bundled API signatures to function, prototype, method and fallback names |
+| `analysis/src/stdlib/api.rs` | Check API observations and write projections against signatures, then bind functions, prototypes, methods and fallbacks |
 | `analysis/src/stdlib/projection.rs` | Check static functions against the classification of each available observation |
 | `analysis/src/stdlib/catalog.rs` and `models/src/providers.rs` | Keep linked API contracts separate from class declaration shapes |
 | `editor/src/inspect.rs` and `editor/src/completion.rs` | Select signatures, explanations, hints and completion candidates |

@@ -123,6 +123,17 @@ impl Check<'_> {
         crate::extension::literal(n).is_some_and(numeric_literal)
     }
     pub(super) fn binary(&mut self, n: Expr<'_>, op: &str, a: Ty, b: Ty) -> Ty {
+        self.binary_at(n, op, a, b, [n.field("left"), n.field("right")])
+    }
+
+    pub(in crate::check) fn binary_at(
+        &mut self,
+        n: Expr<'_>,
+        op: &str,
+        a: Ty,
+        b: Ty,
+        sites: [Option<Expr<'_>>; 2],
+    ) -> Ty {
         use crate::stdlib::policy::{Evidence, operator};
         let Some(rule) = operator(op) else {
             return Unknown;
@@ -141,7 +152,6 @@ impl Check<'_> {
             self.body.params.text_cases.insert(*pos);
         }
         if let Some(requirement) = &rule.constraint {
-            let sites = [n.field("left"), n.field("right")];
             let types = [&a, &b];
             // All facts come from the same evaluated operands. Inferred
             // requirements on one side cannot change the other's evidence.
@@ -169,13 +179,13 @@ impl Check<'_> {
                         Evidence::CodeLiteral => {
                             sites.iter().flatten().any(|s| s.text().starts_with(r"\&"))
                         }
-                        Evidence::PairedIdentity => sites.iter().all(|site| {
-                            site.is_some_and(|s| {
-                                self.external(s.get("function"))
-                                    .is_some_and(|spec| spec.guard == external::Guard::Identity)
-                                    && s.field("arguments").is_some_and(|a| a.list().len() == 1)
-                            })
-                        }),
+                        Evidence::PairedIdentity => {
+                            let [left, right] = sites.map(|site| {
+                                let spec = *self.body.tests.prototypes.get(&site?.id())?;
+                                spec.paired.contains(&op).then_some(spec)
+                            });
+                            left.zip(right).is_some_and(|(a, b)| std::ptr::eq(a, b))
+                        }
                     }
                 })
             });

@@ -2,21 +2,14 @@
 //! Resolve qualified names only. Never load code or use these as a proof.
 use super::*;
 
-pub(in crate::check) use crate::stdlib::api::Guard;
 use crate::stdlib::api::{Contract, prototype};
 impl Check<'_> {
-    pub(in crate::check) fn external(&self, name: &str) -> Option<&'static Contract> {
+    fn external(&self, name: &str) -> Option<&'static Contract<'static>> {
         let key = self.imports.get(name).map_or(name, String::as_str);
-        let spec = prototype(key)?;
-        if self
-            .idx
-            .get(key)
-            .or_else(|| self.idx.get(&qualify(&self.pkg, name)))
-            .is_some_and(|f| f.annotated || spec.guard != Guard::Numeric)
-        {
+        if self.idx.contains_key(key) || self.idx.contains_key(&qualify(&self.pkg, name)) {
             return None;
         }
-        Some(spec)
+        prototype(key)
     }
     pub(in crate::check) fn assumed_call(
         &mut self,
@@ -25,9 +18,6 @@ impl Check<'_> {
         args: &[Expr<'_>],
     ) -> Option<Ty> {
         let spec = self.external(name)?;
-        if self.idx.contains_key(&qualify(&self.pkg, name)) {
-            return None;
-        }
         if args.len() < spec.min
             || spec
                 .max
@@ -35,41 +25,40 @@ impl Check<'_> {
         {
             return None;
         }
-        // A unary prototype before a short-circuit operator guards
-        // just its first operand. Let normal flow check the rest, once.
-        if spec.guard == Guard::Numeric && site.kind() == "ambiguous_function_call_expression" {
-            let root = args[0];
-            let test = root.field("condition").unwrap_or(root);
-            if matches!(test.get("operator"), "&&" | "||")
+        // Recover the binding of a unary prototype. The grammar may have
+        // grouped the entire infix expression as the first argument.
+        if site.kind() == "ambiguous_function_call_expression"
+            && let [root] = args
+        {
+            let test = root.field("condition").unwrap_or(*root);
+            if let Some(guard) = &spec.refine
+                && guard.before.contains(&test.get("operator"))
                 && let Some(v) = test.field("left").filter(|v| v.kind() == "scalar")
             {
-                self.body.tests.numeric_tests.insert(v.span().start);
-                return Some(self.expr(root));
+                self.body.tests.prototypes.insert(v.id(), spec);
+                return Some(self.expr(*root));
             }
-        }
-        // A unary prototype binds more tightly than == or !=. Without
-        // prototype information Perl's source grammar groups the comparison
-        // as the function argument. Visit the real operands exactly once.
-        if spec.guard == Guard::Identity
-            && site.kind() == "ambiguous_function_call_expression"
-            && matches!(args[0].get("operator"), "==" | "!=")
-            && args[0].field("right").is_some_and(|r| {
-                self.external(r.get("function"))
-                    .is_some_and(|s| s.guard == Guard::Identity)
-            })
-        {
-            let left = args[0].field("left")?;
-            let right = args[0].field("right")?;
-            let a = self.scalar(left);
-            let b = self.scalar(right);
-            if matches!(a, Undef | Int | Num | Str | Bool) || b == Undef {
-                self.out.emit(
-                    site.span(),
-                    "TypeMismatch",
-                    "reference identity needs references",
-                );
+            let op = root.get("operator");
+            if spec.paired.contains(&op)
+                && let Some(right) = root.field("right")
+                && self
+                    .external(right.get("function"))
+                    .is_some_and(|s| std::ptr::eq(s, spec))
+                && let Some(left) = root.field("left")
+            {
+                let value = self.scalar(left);
+                if value == Never {
+                    return Some(Never);
+                }
+                let a = self.library_call(site, spec, &[(left, value)], false, None);
+                self.body.tests.prototypes.insert(site.id(), spec);
+                let b = self.scalar(right);
+                return Some(if b == Never {
+                    Never
+                } else {
+                    self.binary_at(*root, op, a, b, [Some(site), Some(right)])
+                });
             }
-            return Some(Bool);
         }
         let mut values = Vec::with_capacity(args.len());
         for &arg in args {
@@ -78,6 +67,9 @@ impl Check<'_> {
                 return Some(Never);
             }
             values.push((arg, value));
+        }
+        if spec.refine.is_some() || !spec.paired.is_empty() {
+            self.body.tests.prototypes.insert(site.id(), spec);
         }
         Some(self.library_call(site, spec, &values, false, None))
     }

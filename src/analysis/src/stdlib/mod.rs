@@ -263,9 +263,31 @@ pub(crate) fn bundled_error() -> Option<&'static str> {
         .err()
         .map(String::as_str)
         .or_else(environment::error)
+        .or_else(api::error)
 }
 
-pub(crate) use rules::validate_source;
+/// Compile an edited policy against the bundled capabilities in isolation.
+/// Dropping this table is essential: editing source never installs host operations.
+pub(crate) fn validate_source(
+    package: Option<&str>,
+    source: &str,
+) -> Result<(), (crate::Span, String)> {
+    let mut at = "";
+    let result = match package {
+        Some("Kataron::Perl::Rules") => rules::validate(source, &mut at),
+        Some("Kataron::Provider::Bindings") => api::validate(source, &mut at),
+        _ => return Ok(()),
+    };
+    result.map_err(|error| {
+        // The reader borrows each token directly from the input document.
+        let offset = if at.is_empty() {
+            0
+        } else {
+            at.as_ptr().addr() - source.as_ptr().addr()
+        };
+        (offset..offset + at.len(), error)
+    })
+}
 
 pub(crate) fn lookup(name: &str) -> Option<&'static Builtin<'static>> {
     if name.contains("::") {

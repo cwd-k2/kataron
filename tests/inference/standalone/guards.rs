@@ -166,3 +166,25 @@ fn defined_index_and_file_test_facts_require_a_live_guard() {
         assert_eq!(inferred(&r, key), "Int | Undef", "{key} {:?}", r.issues());
     }
 }
+
+#[test]
+fn unary_prototypes_use_the_same_projection_as_explicit_calls() {
+    for expression in ["refaddr $a == refaddr $b", "refaddr($a) == refaddr($b)"] {
+        for (a, b) in [("+{}", "+{}"), ("undef", "+{}"), ("+{}", "'bad'")] {
+            let source = format!(
+                "use Scalar::Util qw(refaddr); my $a={a}; my $b={b}; my $equal={expression};"
+            );
+            let r = report(&source);
+            if a == b {
+                assert!(r.issues().is_empty(), "{source} {:?}", r.issues());
+                assert_eq!(inferred(&r, "$equal"), "Bool");
+            } else {
+                assert!(
+                    codes(&source).contains(&"TypeMismatch"),
+                    "{source} {:?}",
+                    r.issues()
+                );
+            }
+        }
+    }
+}

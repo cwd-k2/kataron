@@ -139,6 +139,14 @@ remain Perl modules and are independent of these static imports.
 
 `Provider/Declarations.pt` selects attribute options, access modes and the spellings for false, true, disabled input and the current package. The index derives both method names and the construction contract from this vocabulary. An opaque validator can preserve the name of a reader. It supplies no result type, purity or initialization evidence. Duplicate keys invalidate the declaration.
 
+### Bundled API observations
+
+`Provider/Bindings.pt` links each model to a declaration in `Provider/Signatures.pt`. A call starts with its declared result or a single observed source. An `instance` observation supplies the receiver class. A `method` observation passes the candidate code type, whether lookup succeeded and whether a matching package load is known to a static function. The bundled `method_result` requires both facts to omit `Undef`. Looking up a declaration cannot by itself establish that a package was loaded.
+
+`result` can project the observed type. A `write` projects a new slot type from the declared result and evaluated arguments. Both take typed inputs such as `type:1` and `arity`. Only a successful call resolution records prototype facts. For unary prototypes, `on_true` gives the refinement on the true edge and `paired` lists operators that can compare two calls to the same model. The normal operator rules check the resulting operands with either Perl spelling.
+
+An edited bindings module is linked against bundled signatures and functions for diagnostics only. Rebuild to change the installed models. An invalid observation or write position cannot change how another document is checked.
+
 The `json_shape` operation in `Provider/Bindings.pt` specifies five scalar types, field presence and a checked `Seq<Type> -> Type` array projection. The decoder accepts only bounded literal input. A dynamic string cannot establish a record contract. These operations are available to the bundled models only.
 
 `Perl/Dispatch.pt` also supplies the exporter package and the version constructor table used during dependency discovery. Method-only constructors cannot become imported functions. Changing a project's rules cannot replace these bootstrap declarations.

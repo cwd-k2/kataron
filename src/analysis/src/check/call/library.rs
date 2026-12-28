@@ -2,14 +2,14 @@
 //! cannot establish purity, or remove the receiver from an unbound method.
 use super::*;
 use crate::{
-    stdlib::api::{Contract, ResultSource},
+    stdlib::api::{Contract, Source},
     types::reduction::Value,
 };
 impl Check<'_> {
     pub(super) fn library_call(
         &mut self,
         site: Expr<'_>,
-        spec: &Contract,
+        spec: &Contract<'_>,
         args: &[(Expr<'_>, Ty)],
         spread: bool,
         owner: Option<&str>,
@@ -51,11 +51,11 @@ impl Check<'_> {
                 self.check_arg(*arg, expected, t, spec.input_label);
             }
         }
+        let argument = |i: usize| args.get(i).map(|(_, ty)| ty.clone());
         if let Some((i, op, label)) = &spec.write {
-            let (arg, t) = &args[*i];
+            let arg = &args[*i].0;
             let ty = op
-                .run(vec![Value::Type(t.clone())])
-                .and_then(Value::ty)
+                .apply_types(args.len(), &spec.sig.ret, argument)
                 .unwrap_or_else(|reason| {
                     self.out.emit(arg.span(), "Unchecked", reason);
                     Unknown
@@ -78,34 +78,34 @@ impl Check<'_> {
         {
             self.body.tests.class_tests.insert(site.span().start, class);
         }
-        match &spec.result {
-            ResultSource::Declared => spec.sig.ret.clone(),
-            ResultSource::Compute(f) => f
-                .apply_types(args.len(), &spec.sig.ret, |i| {
-                    args.get(i).map(|(_, ty)| ty.clone())
-                })
-                .unwrap_or_else(|reason| self.unresolved(site, args, reason)),
-            ResultSource::Instance { optional } => {
+        let observed = match &spec.source {
+            Source::Declared => spec.sig.ret.clone(),
+            Source::Instance => {
                 let Some(class) = site.field("invocant").filter(|v| v.kind() == "bareword") else {
                     return self.unresolved(site, args, "dynamic constructor class".into());
                 };
                 self.remember_instance(site, index::Instance::Fixed(class.text().into()));
-                let ty = Named(class.text().into());
-                if *optional { ty.nullable() } else { ty }
+                Named(class.text().into())
             }
-            ResultSource::Method(i) => {
+            Source::Method(i, project) => {
                 let target = owner
                     .zip(crate::extension::literal(args[*i].0))
                     .and_then(|(pkg, method)| self.hierarchy.resolve(&self.idx, pkg, method));
-                let loaded = target.is_some()
-                    && site.field("invocant").is_some_and(|v| {
-                        v.kind() == "bareword"
-                            && self.body.tests.required_package.as_deref() == Some(v.text())
-                    });
+                let loaded = site.field("invocant").is_some_and(|v| {
+                    v.kind() == "bareword"
+                        && self.body.tests.required_package.as_deref() == Some(v.text())
+                });
                 let code = target.map_or_else(Ty::open_code, |f| Fn(Box::new(f.sig.clone())));
-                if loaded { code } else { code.nullable() }
+                project
+                    .run(vec![
+                        Value::Type(code),
+                        Value::Bool(target.is_some()),
+                        Value::Bool(loaded),
+                    ])
+                    .and_then(Value::ty)
+                    .unwrap_or_else(|reason| self.unresolved(site, args, reason))
             }
-            ResultSource::Json(i, message, types) => {
+            Source::Json(i, message, types) => {
                 let arg = args[*i].0;
                 let text = crate::extension::literal(arg).or_else(|| {
                     match self.env.get(&self.program.binding(arg))?.shape.as_deref()? {
@@ -118,6 +118,12 @@ impl Check<'_> {
                     Unknown
                 })
             }
+        };
+        match &spec.result {
+            None => observed,
+            Some(f) => f
+                .apply_types(args.len(), &observed, argument)
+                .unwrap_or_else(|reason| self.unresolved(site, args, reason)),
         }
     }
 }
