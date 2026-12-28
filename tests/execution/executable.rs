@@ -317,3 +317,45 @@ fn invalid_interface_diagnostics_use_the_original_buffer() {
     let err = kataron_emit::emit_checked_perl(&ws, "app.pl", true).unwrap_err();
     assert!(err.starts_with("Broken.pt:3 [InvalidInterface]"), "{err}");
 }
+
+#[test]
+fn standalone_lessons_run_with_only_the_documented_imports() {
+    for &(file, expected) in programs::LESSONS {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kataron"));
+        command.args(["run", "--strict", "--no-project-rules"]);
+        if let Some(root) = programs::lesson_root(file) {
+            command.args(["--root", root]);
+        }
+        let out = command.arg(format!("example/{file}.pl")).output().unwrap();
+        assert!(
+            out.status.success() && out.stdout == expected.as_bytes(),
+            "{file} {out:?}"
+        );
+    }
+}
+
+#[test]
+fn each_lesson_has_an_output_check() {
+    for dir in [
+        "static",
+        "language",
+        "modules",
+        "inference",
+        "runtime",
+        "editor",
+    ] {
+        for entry in std::fs::read_dir(format!("example/{dir}")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "pl") {
+                let name = path.strip_prefix("example").unwrap().with_extension("");
+                assert!(
+                    programs::LESSONS
+                        .iter()
+                        .any(|(file, _)| name == std::path::Path::new(file)),
+                    "missing expected output for {}",
+                    path.display()
+                );
+            }
+        }
+    }
+}

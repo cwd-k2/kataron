@@ -1,0 +1,3 @@
+package Demo::Prices;
+def __PACKAGE__: Type { readonly [Str]: Int }
+sub new($class: Str): __PACKAGE__;

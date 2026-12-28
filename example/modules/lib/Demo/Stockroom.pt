@@ -1,0 +1,3 @@
+package Demo::Stockroom;
+sub latest[Pure](): Context<Int, Tuple<Str, Int>>;
+sub total[Pure]($sku: Str, @units: Int): Int;

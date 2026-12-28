@@ -4,6 +4,12 @@ Kataron checks Perl programs, infers types across local modules and provides a l
 
 **Development preview (0.1.0)** · [日本語で試す](docs/try-ja.md) · [目的別ガイドと ADT](docs/guide-ja.md) · [手元のデータで試す](example/tools/) · [Plain Perl example](example/first/)
 
+## Feature examples
+
+[機能別サンプルと期待出力](example/README.md) · [Static functions and Meta](example/README.md#static) · [Modules](example/README.md#modules) · [Proofs](example/README.md#proofs) · [Contracts](example/README.md#runtime) · [CLI and LSP](example/README.md#tools)
+
+From a source checkout, run `sh example/verify.sh core` with Perl 5.40+ and the Rust build prerequisites. It checks the whole example tree, runs the standalone lessons, replays proofs and exercises a live language server. The [verification guide](example/README.md#verify) covers Magic v2, the Perl applications and the Plack services.
+
 ## Working with other Perl tools
 
 Keep Perl::Critic policies and perltidy on regular Perl sources. Put contracts in adjacent `.pt` files when the source must stay compatible with existing tools. With Perl Navigator, set [`kataron.server.mode` to `companion`](editors/vscode/README.md#using-perl-navigator) to keep type diagnostics and hints without a second completion or formatting provider.

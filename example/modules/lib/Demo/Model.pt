@@ -1,0 +1,15 @@
+package Demo::Model;
+use Kataron::Meta::Rule qw(result_for);
+use Kataron::Meta::Row qw(field);
+use Kataron::Meta::Type qw(nullable);
+our @EXPORT_OK = qw(count_result lookup_result);
+
+# A fixed result needs only a call target and a type.
+def count_result: Rule = result_for('Demo::Lookup::count_fields', 'Int');
+
+# A field read also depends on the actual record and the requested key.
+def lookup($row: Type, $key: Str): Type = nullable(field($row, $key));
+def lookup_result: Rule = rule(
+    ['result', ['apply', 'Demo::Model::lookup', '?row', '?key']],
+    ['call', 'Demo::Lookup::get'], ['arity', '2'],
+    ['type', '0', '?row'], ['literal', '1', '?key']);

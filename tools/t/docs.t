@@ -34,6 +34,16 @@ find(+{no_chdir => 1, wanted => sub {
     }
 }}, 'docs', 'README.md');
 is_deeply \@broken, [], 'repository links resolve in this checkout';
+# Every runnable entry needs a direct link, even inside a larger application.
+my $examples = read_file('example/README.md');
+my %indexed = map { $_ => 1 } $examples =~ m{\]\(([^)#]+)(?:#[^)]*)?\)}g;
+my @unlisted;
+find(+{no_chdir => 1, wanted => sub {
+    return unless m{^example/(.+\.(?:pl|psgi|sh))$};
+    push @unlisted, $1 unless $indexed{$1};
+}}, 'example');
+is_deeply \@unlisted, [], 'example index covers all programs and workflows';
+is_deeply [grep { !-e "example/$_" } keys %indexed], [], 'example links resolve';
 # The integration suite map lives outside MkDocs.
 my $guide = read_file('tests/README.md');
 my @links = $guide =~ m{\]\(([^)]+)\)}g;

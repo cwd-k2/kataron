@@ -1,0 +1,7 @@
+package Demo::Schema;
+use Kataron::Meta::Row qw(field);
+our @EXPORT_OK = qw(WorkItem ticket_id);
+
+def WorkItem<T: Type> = +{ id: T, title: Str };
+def key = 'id';
+def ticket_id($t: Type): Type = field($t, key);

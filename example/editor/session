@@ -1,0 +1,104 @@
+use v5.36;
+use FindBin qw($RealBin);
+use IPC::Open2;
+use JSON::PP qw(encode_json decode_json);
+use Test::More;
+
+# A small editor client. Only the buffer changes, never the file on disk.
+open my $fh, '<', "$RealBin/price.pl" or die $!;
+my $text = do { local $/; <$fh> };
+my $uri = "file://$RealBin/price.pl";
+$uri =~ s{([^a-zA-Z0-9_./:~-])}{sprintf '%%%02X', ord $1}ge;
+my $doc = +{ uri => $uri };
+my $pid = open2(my $in, my $out, 'kataron', 'lsp');
+alarm 30;
+
+sub send_message($method, $params, $id = undef) {
+    my $msg = +{ jsonrpc => '2.0', method => $method, params => $params };
+    $msg->{id} = $id if defined $id;
+    my $body = encode_json($msg);
+    print $out "Content-Length: ", length($body), "\r\n\r\n", $body or die $!;
+}
+
+my $mode = shift // 'full';
+die 'expected full or companion' unless $mode eq 'full' || $mode eq 'companion';
+send_message('initialize', +{
+    capabilities => +{}, initializationOptions => +{ mode => $mode },
+}, 'init');
+send_message('initialized', +{});
+send_message('textDocument/didOpen', +{
+    textDocument => +{ %$doc, version => 1, languageId => 'perl', text => $text },
+});
+
+# The call, the argument and the field on line 7 (zero-based positions).
+my $line = (split /\n/, $text)[6];
+sub position($fragment) {
+    my $column = index($line, $fragment);
+    die "missing $fragment" if $column < 0;
+    return +{ line => 6, character => $column + 1 };
+}
+if ($mode eq 'full') {
+    my $call = +{ textDocument => $doc, position => position('double_price') };
+    send_message("textDocument/$_", $call, $_) for qw(hover definition);
+    send_message('textDocument/references', +{ %$call, context => +{ includeDeclaration => JSON::PP::true } }, 'refs');
+    send_message('textDocument/rename', +{ %$call, newName => 'twice' }, 'rename');
+    send_message('textDocument/signatureHelp', +{ %$call, position => position('($item') }, 'signature');
+    send_message('textDocument/completion', +{ %$call, position => position('price}') }, 'fields');
+}
+my $field = position('price}');
+my $range = +{ start => +{ line => 0, character => 0 }, end => $field };
+for my $method (qw(documentSymbol inlayHint semanticTokens/full semanticTokens/range)) {
+    next if $method eq 'documentSymbol' && $mode eq 'companion';
+    send_message("textDocument/$method", +{ textDocument => $doc, range => $range }, $method);
+}
+
+sub edit($version, $source) {
+    send_message('textDocument/didChange', +{
+        textDocument => +{ %$doc, version => $version },
+        contentChanges => [+{ text => $source }],
+    });
+}
+edit(2, $text =~ s/price}/prcie}/r);
+send_message('textDocument/codeAction', +{
+    textDocument => $doc, range => +{ start => $field, end => $field },
+    context => +{ diagnostics => [] },
+}, 'fix');
+edit(3, $text =~ s/price: Int/price:Int/r);
+if ($mode eq 'full') {
+    send_message('textDocument/formatting', +{ textDocument => $doc,
+        options => +{ tabSize => 4, insertSpaces => JSON::PP::true } }, 'format');
+}
+edit(4, $text);
+send_message('shutdown', undef, 'stop');
+send_message('exit', undef);
+close $out;
+
+my (%result, @counts);
+while (defined(my $header = <$in>)) {
+    my ($length) = $header =~ /^Content-Length: (\d+)/i or die $header;
+    while (<$in>) { last if /^\r?\n$/ }
+    read($in, my $body, $length) == $length or die 'short LSP message';
+    my $reply = decode_json($body);
+    die $reply->{error}{message} if $reply->{error};
+    if (($reply->{method} // '') eq 'textDocument/publishDiagnostics') {
+        push @counts, scalar $reply->{params}{diagnostics}->@*;
+    }
+    $result{$reply->{id}} = $reply->{result} if defined $reply->{id};
+}
+waitpid $pid, 0;
+is $?, 0, 'clean shutdown';
+is_deeply \@counts, [0, 2, 0, 0], 'open, misspell, repair, restore';
+if ($mode eq 'full') {
+    like $result{hover}{contents}{value}, qr/Int/, 'hover';
+    is $result{definition}{range}{start}{line}, 4, 'go to definition';
+    is scalar $result{refs}->@*, 2, 'references';
+    is scalar $result{rename}{changes}{$uri}->@*, 2, 'rename declaration and call';
+    like $result{signature}{signatures}[0]{label}, qr/double_price/, 'parameter help';
+    ok scalar(grep { $_->{label} eq 'price' } $result{fields}->@*), 'field completion';
+    ok scalar $result{$_}->@*, $_ for qw(documentSymbol format);
+}
+is exists($result{init}{capabilities}{hoverProvider}), ($mode eq 'full'), 'hover ownership';
+ok scalar $result{inlayHint}->@*, 'inlay hints';
+ok scalar $result{$_}{data}->@*, $_ for qw(semanticTokens/full semanticTokens/range);
+is $result{fix}[0]{edit}{changes}{$uri}[0]{newText}, 'price', 'quick fix';
+done_testing;

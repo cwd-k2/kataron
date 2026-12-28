@@ -141,6 +141,21 @@ fn errors_keep_source_spans_and_unmatched_ops_never_suppress_checks() {
 }
 
 #[test]
+fn native_lessons_use_the_same_inputs_as_the_standalone_runner() {
+    for &(name, expected) in programs::LESSONS {
+        let path = fs::canonicalize(format!("example/{name}.pl")).unwrap();
+        let mut ws = Workspace::default();
+        let input = programs::lesson_root(name)
+            .map(std::path::Path::new)
+            .unwrap_or(&path);
+        kataron_project::load(&mut ws, input).unwrap();
+        let perl =
+            kataron_emit::emit_native_perl(&ws, path.to_str().unwrap(), true, false).unwrap();
+        assert_eq!(run_perl(&perl), expected, "{name}");
+    }
+}
+
+#[test]
 fn native_uses_the_same_reference_and_shipped_programs() {
     let mut w = Workspace::default();
     kataron_project::load(&mut w, std::path::Path::new("example")).unwrap();

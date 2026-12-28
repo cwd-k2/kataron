@@ -1,0 +1,11 @@
+package Demo::Theory;
+use Kataron::Meta::Rule qw(fact binary_fact);
+use Kataron::Meta::Theory qw(unary_goal binary_goal);
+
+def known: Rule = fact('city', 'Kyoto');
+def train: Rule = binary_fact('train', 'Kyoto', 'Osaka');
+def reachable: Rule = rule(['visit', '?to'],
+    ['city', '?from'], ['train', '?from', '?to']);
+
+def route: Goal = binary_goal('train', 'Kyoto', 'Osaka');
+def destination: Goal = unary_goal('visit', 'Osaka');

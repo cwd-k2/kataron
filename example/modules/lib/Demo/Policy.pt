@@ -1,0 +1,8 @@
+package Demo::Policy;
+our @EXPORT_OK = qw(Ids);
+
+def Ids = ArrayRef<Int>;
+def Archivable: Type -> Prop = axiom();
+impl Archivable<Int> = axiom();
+impl<T: Type> Archivable<ArrayRef<T>> = axiom() where Archivable<T>;
+def ids: Archivable<ArrayRef<Int>> = auto_prove();

@@ -1,0 +1,12 @@
+use v5.40;
+use Kataron;
+
+# Only materialize trusted sources. This block executes Perl.
+BEGIN {
+    my $name = 'RequestId';
+    my $base = 'Int';
+    def $name: Type = $base;
+}
+
+my $id: RequestId = 42;
+say $id;
