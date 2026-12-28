@@ -1,7 +1,10 @@
 //! Compile declarative providers without executing Perl. Clauses from
 //! manifests and the current source snapshot share validation and replay.
 use super::{Clause, Result, Rules, Term, calls};
-use crate::{Document, Reports, index, signature, types::Ty};
+use crate::{
+    Document, Reports, index, signature,
+    types::{Ty, reduction::Value},
+};
 use std::collections::BTreeMap;
 
 fn pattern(t: &Ty, bound: &mut bool) -> Result<Term> {
@@ -141,13 +144,8 @@ impl Rules {
         if let Some((path, span)) = bindings
             .iter()
             .find_map(|(path, b)| {
-                b.static_terms()
-                    .find(|(_, _, _, t)| {
-                        matches!(
-                            t,
-                            crate::types::Static::Rule(_) | crate::types::Static::Goal(_)
-                        )
-                    })
+                b.constants()
+                    .find(|(_, _, _, t)| matches!(t, Value::Rule(_) | Value::Goal(_)))
                     .map(|(_, _, span, _)| (path, span.clone()))
             })
             .or_else(|| (!providers.is_empty()).then(|| (docs.first_key_value().unwrap().0, 0..0)))
@@ -163,7 +161,7 @@ impl Rules {
             for (file, bound) in bindings {
                 if let Err(error) = local.attach(bound, super::modules::Registration::Source) {
                     let at = bound
-                        .static_terms()
+                        .constants()
                         .next()
                         .map_or(0..0, |(_, _, s, _)| s.clone());
                     reports

@@ -1,7 +1,7 @@
 //! Static rule terms enter the same validator and proof database as cached
 //! clauses. Embedded providers require an explicit import. No filesystem IO.
 use super::*;
-use crate::{Document, index, types::Static};
+use crate::{Document, index, types::reduction::Value};
 
 fn imports(doc: &Document) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
     doc.root()
@@ -92,14 +92,14 @@ impl Rules {
         }
         let mut clauses = vec![];
         let mut goals = vec![];
-        for (pkg, name, _, v) in bound.static_terms() {
+        for (pkg, name, _, v) in bound.constants() {
             match v {
-                Static::Rule(c) if libraries.contains(pkg) && super::theory::predicate(c) => {
+                Value::Rule(c) if libraries.contains(pkg) && super::theory::predicate(c) => {
                     super::theory::validate(c)?;
                 }
-                Static::Rule(c) => clauses.push(c.clone()),
-                Static::Goal(g) => goals.push(g.clone()),
-                Static::Constant(crate::types::reduction::Value::Function(f)) => {
+                Value::Rule(c) => clauses.push(c.clone()),
+                Value::Goal(g) => goals.push(g.clone()),
+                Value::Function(f) => {
                     let id = format!("{pkg}::{name}");
                     if let Some(standard) = crate::prelude::OPERATORS.get(&id) {
                         if standard != f {

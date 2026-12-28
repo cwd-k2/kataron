@@ -606,3 +606,28 @@ fn constructed_rules_cannot_forge_observations_or_capture_free_slots() {
     );
     assert!(codes(&w).contains(&"InvalidType"));
 }
+
+#[test]
+fn rule_and_goal_bindings_are_first_class_without_registering_nested_terms() {
+    let source = r#"package Local::Theory;
+def Keep($rule: Rule): Rule = $rule;
+def Request($goal: Goal): Goal = $goal;
+def Original = rule(['Printable', 'Int']);
+def Target = goal(['Printable', 'Int']);
+def Alias: Rule = Keep(Original);
+def Reused: Goal = Request(Target);
+def Packet = (rule(['Hidden','Int']), goal(['Missing','Int']));
+"#;
+    let proofs = rules(source).proofs().unwrap();
+    assert_eq!(proofs.len(), 1);
+    assert_eq!(proofs[0].steps[0].rule.as_deref(), Some("Original"));
+    Rules::replay([source.as_bytes()], &proofs).unwrap();
+    let missing = format!("{source} def Missing = goal(['Hidden','Int']);");
+    assert!(
+        Rules::parse([missing.as_bytes()])
+            .and_then(|r| r.proofs())
+            .is_err()
+    );
+    let wrong = format!("{source} def Bad = Keep(Target);");
+    assert!(Rules::parse([wrong.as_bytes()]).is_err());
+}

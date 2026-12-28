@@ -43,7 +43,10 @@ Each unquoted parameter supplies one string atom, even inside a nested
 list. Its contents are never parsed as source. The same checks for logic
 variables, reserved observations and ground goals apply after reduction.
 Only an unconditional module-level binding registers the resulting clause
-or goal. The binding supplies the default proof label.
+or goal. A bound rule or goal can be passed to another static function.
+The first binding supplies the default proof label. Passing a rule through
+a function preserves that identity. A product of clauses does not register
+its members.
 
 ## Recursive type inference
 

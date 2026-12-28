@@ -1,7 +1,7 @@
 //! Proof environments are projected from resolved package bindings. They
 //! are never installed as providers or used to infer calls and writes.
 use super::*;
-use crate::types::Static;
+use crate::types::reduction::Value;
 
 pub(super) fn predicate(c: &Clause) -> bool {
     matches!(c.head.first(), Some(Term::Atom(name)) if name.starts_with(|ch:char| ch.is_ascii_uppercase()))
@@ -30,10 +30,7 @@ impl Rules {
                 if name.contains("::") {
                     continue;
                 }
-                let Ty::Static(term) = &def.body else {
-                    continue;
-                };
-                let Static::Rule(c) = term.as_ref() else {
+                let Some(Value::Rule(c)) = def.body.as_constant() else {
                     continue;
                 };
                 if !predicate(c) || self.program.get(&c.name) == Some(c) {

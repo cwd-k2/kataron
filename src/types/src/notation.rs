@@ -65,8 +65,6 @@ impl Ty {
             Fn(sig) => sig.notation(),
             Apply(n, t) => format!("{}<{}>", n.trim_start_matches('^'), list(t)),
             Static(s) => match &**s {
-                super::Static::Rule(_) => "Rule".into(),
-                super::Static::Goal(_) => "Goal".into(),
                 super::Static::Constant(v) => match v {
                     crate::reduction::Value::Int(Some(n)) => n.to_string(),
                     crate::reduction::Value::Bool(b) => b.to_string(),

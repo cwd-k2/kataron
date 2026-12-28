@@ -45,14 +45,12 @@ impl Bindings<'_> {
             .filter_map(|(pkg, n)| extension::export_list(*n).map(|_| *pkg))
     }
 
-    pub(crate) fn static_terms(
+    pub(crate) fn constants(
         &self,
-    ) -> impl Iterator<Item = (&str, &str, &crate::Span, &crate::types::Static)> {
+    ) -> impl Iterator<Item = (&str, &str, &crate::Span, &crate::types::reduction::Value)> {
         self.terms.iter().filter_map(|(pkg, name, span)| {
-            let Static(term) = &self.packages[*pkg][name].body else {
-                return None;
-            };
-            Some((*pkg, name.as_str(), span, term.as_ref()))
+            let value = self.packages[*pkg][name].body.as_constant()?;
+            Some((*pkg, name.as_str(), span, value))
         })
     }
 }

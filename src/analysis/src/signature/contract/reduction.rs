@@ -27,25 +27,25 @@ pub(crate) fn reduction(
     let function = p.s.trim_start().starts_with(['(', '<']);
     let f = p.abstraction_value(Scope::default(), Some(rhs), block)?;
     p.end()?;
-    let term = if function {
-        Term::Constant(Value::Function(f))
-    } else {
-        match f.run(vec![])? {
-            Value::Type(t) => return Ok(t),
-            Value::Effect(e) => return Ok(EffectSet(e)),
-            Value::Rule(mut c) => {
-                if c.name.is_empty() {
-                    c.name = name.into();
-                }
-                c.validate()?;
-                Term::Rule(c)
+    if function {
+        return Ok(Ty::constant(Value::Function(f)));
+    }
+    let mut value = f.run(vec![])?;
+    match &mut value {
+        Value::Rule(c) => {
+            if c.name.is_empty() {
+                c.name = name.into();
             }
-            Value::Goal(row) => Term::Goal(row),
-            Value::Int(None) => return Err("integer overflow or undefined operation".into()),
-            value => Term::Constant(value),
+            c.validate()?;
         }
-    };
-    Ok(Static(Box::new(term)))
+        Value::Int(None) => return Err("integer overflow or undefined operation".into()),
+        _ => (),
+    }
+    Ok(match value {
+        Value::Type(t) => t,
+        Value::Effect(e) => EffectSet(e),
+        v => Ty::constant(v),
+    })
 }
 
 #[derive(Default)]

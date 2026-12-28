@@ -1,5 +1,5 @@
 use super::*;
-use crate::types::{Static as Term, Ty};
+use crate::types::{Static as Term, Ty, reduction::Value};
 use crate::{Span, Symbol, signature::contract::*, syntax::Header, types::Effects};
 
 fn split_name(raw: &str) -> (&str, &str) {
@@ -188,9 +188,8 @@ pub(super) fn collect(
                     outer,
                 )
                 .map_err(|err| if err == e { e } else { format!("{e} ({err})") })?;
-                if let Static(t) = &term
-                    && matches!(**t, Term::Rule(_) | Term::Goal(_))
-                    && local.is_some()
+                if local.is_some()
+                    && matches!(term.as_constant(), Some(Value::Rule(_) | Value::Goal(_)))
                 {
                     return Err("expected an unconditional module-level rule binding".into());
                 }
