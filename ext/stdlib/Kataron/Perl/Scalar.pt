@@ -1,7 +1,19 @@
 package Kataron::Perl::Scalar;
 use Kataron::Meta::Type qw(defined_type);
-our @EXPORT_OK = qw(nonempty_result strict_result reference_result length_result slice_result slice_minimum
+our @EXPORT_OK = qw(modulo nonempty_result strict_result reference_result length_result slice_result slice_minimum
     current_code reads_clock replaces_text shared_input shared_array);
+
+# Perl's integer remainder has the sign of the divisor in ordinary mode.
+def modulo($a: Int, $b: Int): Int {
+    my $r = $a % $b;
+    if ($r == 0) { 0 } else {
+        if ($r < 0) {
+            if ($b > 0) { $r + $b } else { $r }
+        } else {
+            if ($b < 0) { $r + $b } else { $r }
+        }
+    }
+}
 
 def nonempty_result($n: Int, $result: Type): Type {
     if ($n == 0) { Undef } else { defined_type($result) }

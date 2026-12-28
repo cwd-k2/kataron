@@ -79,8 +79,7 @@ mod tests {
     #[test]
     fn replay_accepts_the_proved_arm_and_rejects_cross_branch_evidence() {
         let rules = Rules::default();
-        let equality =
-            |v: crate::types::Ty| Judgment::Predicate("IsEqual".into(), vec![v.clone(), v]);
+        let equality = |v: crate::types::Ty| Judgment::Equal(v.clone(), v);
         let one = equality(Int);
         let two = equality(Str);
         let claim = Obligation {

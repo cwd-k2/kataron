@@ -71,7 +71,7 @@ impl Ty {
                     crate::reduction::Value::Str(s) => format!("{s:?}"),
                     v => v.kind().label(),
                 },
-                super::Static::Predicate(..) => "predicate".into(),
+                super::Static::Predicate { .. } => "predicate".into(),
                 super::Static::Proposition(_) => "Prop".into(),
                 super::Static::Kind(..) => "Kind".into(),
                 super::Static::Evidence(_) => "proof".into(),
@@ -150,6 +150,8 @@ impl Judgment {
         }
         match self {
             Self::Predicate(n, ts) => format!("{n}<{}>", list(ts)),
+            Self::Equal(a, b) => format!("IsEqual<{}, {}>", a.notation(), b.notation()),
+            Self::Disjoint(a, b) => format!("IsDisjoint<{}, {}>", a.notation(), b.notation()),
             Self::Subtype(a, b) => format!("IsSubtype<{}, {}>", a.notation(), b.notation()),
             Self::Effects(Some(a), Some(b)) => {
                 format!("IsSubset<{}, {}>", a.notation(), b.notation())

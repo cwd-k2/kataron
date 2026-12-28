@@ -126,20 +126,6 @@ pub(super) fn collect(
                     Definition::new(vars, Static(Box::new(Term::Dictionary(expected))), requires),
                 );
             }
-        } else if let Some((name, arg)) = target.strip_suffix(')').and_then(|s| s.split_once('(')) {
-            let Some(Static(s)) = names.get(name).map(|d| &d.body) else {
-                return Err("unknown value predicate".into());
-            };
-            let Term::Predicate(domain, p) = s.as_ref() else {
-                return Err("expected a value predicate".into());
-            };
-            if rhs != "auto_prove()"
-                || *domain != Int
-                || arg.parse::<i128>().is_err()
-                || crate::check::decide(p, arg) != Some(true)
-            {
-                out.emit(span.clone(), "Unproven", format!("cannot prove {target}"))
-            }
         } else {
             let expected = goals(target, names, &vars)?;
             if rhs != "auto_prove()" && evidence(rhs, names)? != expected {
@@ -154,7 +140,8 @@ pub(super) fn collect(
     let raw = lhs[3..].trim();
     let (name, mut params, rest) = definition_head(raw, h)?;
     out.static_heads.insert(span.start, name.into());
-    if !crate::source::identifier(name)
+    if reserved_relation(name)
+        || !crate::source::identifier(name)
         || local.map_or_else(|| names.contains_key(name), |frame| frame.contains(name))
         || signature::value(name, &Names::new()).is_ok()
     {
@@ -188,7 +175,7 @@ pub(super) fn collect(
         && result.trim() == ": Prop"
         && h.body.is_none()
     {
-        predicate(param, rhs, names)?
+        predicate(param, rhs, names, !out.nonstandard_arithmetic)?
     } else if kind == "Effect" && params.is_empty() && h.body.is_none() {
         EffectSet(if rhs == "axiom()" {
             Effects::label(name)
@@ -249,7 +236,7 @@ pub(super) fn collect(
                     .strip_prefix('(')
                     .and_then(|r| r.split_once(')'))
                     .ok_or("expected parameter")?;
-                predicate(param, braces(tail)?, names)?
+                predicate(param, braces(tail)?, names, !out.nonstandard_arithmetic)?
             }
             _ if kind.ends_with("-> Prop") && rhs == "axiom()" => return Ok(()),
             _ if rhs == "auto_prove()" => {
@@ -312,7 +299,12 @@ fn braces(s: &str) -> Result<&str, String> {
         .map(str::trim)
         .ok_or_else(|| "expected a braced body".into())
 }
-fn predicate(param: &str, rhs: &str, names: &Names) -> Result<Ty, String> {
+fn predicate(
+    param: &str,
+    rhs: &str,
+    names: &Names,
+    mut ordinary_arithmetic: bool,
+) -> Result<Ty, String> {
     let (var, domain) = param
         .split_once(':')
         .ok_or("expected a typed predicate parameter")?;
@@ -342,11 +334,16 @@ fn predicate(param: &str, rhs: &str, names: &Names) -> Result<Ty, String> {
         if let Some((name, argument)) = clause.strip_suffix(')').and_then(|s| s.split_once('('))
             && argument.trim() == var.trim()
             && let Some(Static(t)) = names.get(name.trim()).map(|d| &d.body)
-            && let Term::Predicate(domain, p) = t.as_ref()
+            && let Term::Predicate {
+                domain,
+                body: p,
+                ordinary_arithmetic: ordinary,
+            } = t.as_ref()
         {
             if domain.accepts(&ty) != crate::types::Verdict::Ok {
                 return Err("wrong predicate domain".into());
             }
+            ordinary_arithmetic &= *ordinary;
             parts.push(p.clone());
             continue;
         }
@@ -369,7 +366,11 @@ fn predicate(param: &str, rhs: &str, names: &Names) -> Result<Ty, String> {
     if parts.iter().map(String::len).sum::<usize>() > 65536 {
         return Err("predicate expansion limit".into());
     }
-    Ok(Static(Box::new(Term::Predicate(ty, parts.join(" && ")))))
+    Ok(Static(Box::new(Term::Predicate {
+        domain: ty,
+        body: parts.join(" && "),
+        ordinary_arithmetic,
+    })))
 }
 fn dictionary(rhs: &str, target: &Ty, names: &Names, vars: &[String]) -> Result<(), String> {
     if let Some(Static(s)) = names.get(rhs).map(|d| &d.body) {

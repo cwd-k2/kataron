@@ -9,8 +9,8 @@ pub(super) fn predicate(c: &Clause) -> bool {
 
 pub(super) fn validate(c: &Clause) -> Result<()> {
     c.validate()?;
-    if matches!(c.head[0].text()?, "IsSubtype" | "IsSubset") {
-        return Err("structural subtyping is reserved".into());
+    if crate::signature::contract::reserved_relation(c.head[0].text()?) {
+        return Err(format!("reserved judgment {}", c.head[0].text()?));
     }
     Ok(())
 }

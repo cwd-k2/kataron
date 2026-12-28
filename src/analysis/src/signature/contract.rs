@@ -3,6 +3,7 @@
 mod effects;
 mod functions;
 mod goals;
+pub(crate) use goals::reserved_relation;
 mod proof;
 mod reduction;
 pub(crate) use effects::effect;
@@ -454,7 +455,7 @@ impl Parser<'_> {
             let mut predicate = predicate.trim().to_string();
             if let Some(name) = predicate.strip_suffix("($_)")
                 && let Some(Static(t)) = self.names.get(name).map(|d| &d.body)
-                && let Term::Predicate(domain, body) = t.as_ref()
+                && let Term::Predicate { domain, body, .. } = t.as_ref()
             {
                 if domain.accepts(&base) != crate::types::Verdict::Ok {
                     return Err("wrong predicate domain".into());

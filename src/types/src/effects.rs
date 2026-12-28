@@ -104,7 +104,7 @@ impl Effects {
         if !self.products.is_empty()
             || !max.products.is_empty()
             || given.iter().any(|g| match g {
-                Judgment::Predicate(n, _) => n == "IsDisjoint",
+                Judgment::Disjoint(EffectSet(_), EffectSet(_)) => true,
                 Judgment::Effects(Some(a), Some(b)) => {
                     !a.products.is_empty() || !b.products.is_empty()
                 }
@@ -115,10 +115,7 @@ impl Effects {
                 let mut proof = given
                     .iter()
                     .filter_map(|g| {
-                        if let Judgment::Predicate(n, args) = g
-                            && n == "IsDisjoint"
-                            && let [EffectSet(a), EffectSet(b)] = args.as_slice()
-                        {
+                        if let Judgment::Disjoint(EffectSet(a), EffectSet(b)) = g {
                             return Some(a.clone().product(b.clone(), true).step(
                                 &Self::default(),
                                 "disjoint assumption",
@@ -244,13 +241,7 @@ impl Effects {
             .iter()
             .filter_map(|g| match g {
                 Judgment::Effects(Some(a), Some(b)) => Some((a, b, true)),
-                Judgment::Predicate(n, args) if n == "IsDisjoint" => {
-                    if let [EffectSet(a), EffectSet(b)] = args.as_slice() {
-                        Some((a, b, false))
-                    } else {
-                        None
-                    }
-                }
+                Judgment::Disjoint(EffectSet(a), EffectSet(b)) => Some((a, b, false)),
                 _ => None,
             })
             .collect::<Vec<_>>();

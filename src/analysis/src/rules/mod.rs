@@ -201,9 +201,9 @@ impl Rules {
         }
         for goal in goals {
             logic::ground(&goal)?;
-            if matches!(goal[0].text()?, "IsSubtype" | "IsSubset") {
+            if crate::signature::contract::reserved_relation(goal[0].text()?) {
                 return Err(
-                    "use auto_prove() in a source declaration for structural inclusion".into(),
+                    "use auto_prove() in a source declaration for a reserved judgment".into(),
                 );
             }
             self.goals.insert(goal);

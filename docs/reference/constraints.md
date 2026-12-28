@@ -89,3 +89,9 @@ Minimality is checked separately. The test enumerates all 16 states by bit masks
 Run `cargo test --lib rules::tests` for both finite models.
 
 See [refinements](syntax.md#refinements-and-contracts), [proof terms](syntax.md#proof-terms) and [provider trust](../rules/providers.md#proofs-and-trust).
+
+## Literal decisions and closed judgments
+
+[Integer decisions](https://github.com/cwd-k2/kataron/blob/main/example/proofs/integers.pl) compare a proof with its executable predicate. Signed integer literals in these predicates follow Perl spelling, including leading-zero octal. The supported fragment lowers comparisons and conjunctions to checked static instructions. In ordinary Perl mode the remainder has the divisor's sign, so `-3 % 2 == 1`. A zero divisor, an unsupported literal or an unavailable arithmetic mode supplies no proof. The checker conservatively withholds remainder decisions for predicates declared in a file using a numeric pragma such as `use integer`. The arithmetic of static `def` functions is unchanged.
+
+`IsEqual`, `IsDisjoint`, `IsSubtype` and `IsSubset` are closed, binary judgments. Use a source proposition and `auto_prove()` for these names. Neither a rule nor a project goal can introduce an alternative interpretation, including through a JSON cache. Recreate certificates after correcting a predicate that previously depended on a mistaken literal decision.

@@ -1,91 +1,114 @@
 //! Decide only a side-effect-free fragment on literal subjects. Never
 //! interpret arbitrary Perl in the editor or use unknown facts as proof.
 use super::*;
-fn integer(expr: &str, subject: &str) -> Option<i128> {
-    let expr = expr.trim();
-    if expr == "$_" {
-        return subject.parse().ok();
-    }
-    if expr == "length($_)" {
-        let quote = subject.chars().next()?;
-        if !matches!(quote, '\'' | '"') || subject.contains(['\\', '$', '@']) {
-            return None;
-        }
-        return Some(
-            subject
-                .strip_prefix(quote)?
-                .strip_suffix(quote)?
-                .chars()
-                .count() as i128,
-        );
-    }
-    if let Some(n) = expr
-        .strip_prefix("$_")
-        .and_then(|v| v.trim().strip_prefix('%'))
-    {
-        return subject
-            .parse::<i128>()
-            .ok()?
-            .checked_rem(n.trim().parse().ok()?);
-    }
-    expr.parse().ok()
+use crate::syntax::integer_literal;
+use crate::types::reduction::{Action, Primitive, Program as StaticProgram, Value};
+
+// Lower only observed literals, never arbitrary predicate source, to the
+// same checked instructions as def. Do not splice values into expressions.
+enum Subject<'a> {
+    Literal(&'a str),
+    Count(usize),
+    Fields(BTreeMap<&'a str, isize>),
 }
-pub(crate) fn decide(predicate: &str, subject: &str) -> Option<bool> {
-    for clause in predicate.split("&&") {
-        let (l, op, r) = ["<=", ">=", "==", "!=", "<", ">"]
-            .into_iter()
-            .find_map(|op| clause.split_once(op).map(|(a, b)| (a, op, b)))?;
-        let a = integer(l, subject)?;
-        let b = integer(r, subject)?;
-        let holds = match op {
-            "<=" => a <= b,
-            ">=" => a >= b,
-            "==" => a == b,
-            "!=" => a != b,
-            "<" => a < b,
-            _ => a > b,
+
+impl Subject<'_> {
+    fn operand(&self, expr: &str, code: &mut StaticProgram) -> Option<usize> {
+        let literal = |code: &mut StaticProgram, n| {
+            code.emit(Action::Literal(Value::Int(Some(n))), vec![]).ok()
         };
-        if !holds {
-            return Some(false);
+        if let Some(divisor) = expr
+            .strip_prefix("$_")
+            .and_then(|s| s.trim_start().strip_prefix('%'))
+        {
+            let Subject::Literal(text) = self else {
+                return None;
+            };
+            let a = literal(code, integer_literal(text)?)?;
+            let b = literal(code, integer_literal(divisor.trim())?)?;
+            let f = crate::prelude::OPERATORS.get("Kataron::Perl::Scalar::modulo")?;
+            let callee = code
+                .emit(Action::Literal(Value::Function(f.clone())), vec![])
+                .ok()?;
+            return code.emit(Action::Apply, vec![callee, a, b]).ok();
         }
+        let value = match (self, expr) {
+            (Self::Literal(text), "$_") => integer_literal(text)?,
+            (Self::Literal(text), "length($_)") => {
+                let quote = text.chars().next()?;
+                let body = text.strip_prefix(quote)?.strip_suffix(quote)?;
+                if !matches!(quote, '\'' | '"')
+                    || !body.is_ascii()
+                    || body.contains([quote, '\\', '$', '@'])
+                {
+                    return None;
+                }
+                isize::try_from(body.len()).ok()?
+            }
+            (Self::Count(n), "scalar @$_") => isize::try_from(*n).ok()?,
+            (Self::Fields(fields), s) if s.starts_with("$_->{") => {
+                *fields.get(s.strip_prefix("$_->{")?.strip_suffix('}')?)?
+            }
+            _ => integer_literal(expr)?,
+        };
+        literal(code, value)
     }
-    Some(true)
+
+    fn decide(&self, predicate: &str) -> Option<bool> {
+        let mut code = StaticProgram::default();
+        let mut result = None;
+        for clause in predicate.split("&&") {
+            let (left, op, right) = order::comparison(clause)?;
+            let a = self.operand(left, &mut code)?;
+            let b = self.operand(right, &mut code)?;
+            let cmp = Primitive::comparison(op)?;
+            let test = code.emit(Action::Primitive(cmp), vec![a, b]).ok()?;
+            result = Some(match result {
+                Some(prev) => code
+                    .emit(Action::Primitive(Primitive::And), vec![prev, test])
+                    .ok()?,
+                None => test,
+            });
+        }
+        let Value::Bool(value) = code.finish(0, result?).ok()?.run(vec![]).ok()? else {
+            return None;
+        };
+        Some(value)
+    }
+}
+
+pub(crate) fn decide(predicate: &str, subject: &str) -> Option<bool> {
+    Subject::Literal(subject).decide(predicate)
 }
 impl Check<'_> {
-    fn literal_decision(&self, mut n: Expr<'_>, p: &str) -> Option<bool> {
-        if let Some(result) = decide(p, n.text()) {
-            return Some(result);
+    fn literal_decision(&self, n: Expr<'_>, p: &str) -> Option<bool> {
+        if self.out.nonstandard_arithmetic && p.contains('%') {
+            return None;
         }
-        if n.text().starts_with('+') {
-            n = n.first()?;
-        }
-        let instruction = self.program.instruction(n);
-        let mut test = p.to_owned();
-        match instruction.op {
+        let instruction = self.program.instruction(n.without_hashref_plus());
+        let subject = match instruction.op {
             crate::ir::Op::ArrayRef
                 if instruction.inputs.iter().all(|v| {
                     matches!(v.kind(), "number" | "scalar" | "undef")
                         || crate::extension::literal(*v).is_some()
                 }) =>
             {
-                test = test.replace("scalar @$_", &instruction.inputs.len().to_string());
+                Subject::Count(instruction.inputs.len())
             }
             crate::ir::Op::HashRef if instruction.inputs.len().is_multiple_of(2) => {
                 let mut fields = BTreeMap::new();
                 for pair in instruction.inputs.as_chunks::<2>().0 {
                     let key = crate::extension::literal(pair[0])?;
-                    if !crate::source::identifier(key) || pair[1].text().parse::<i128>().is_err() {
+                    if !crate::source::identifier(key) {
                         return None;
                     }
-                    fields.insert(key, pair[1].text());
+                    fields.insert(key, integer_literal(pair[1].text())?);
                 }
-                for (key, v) in fields {
-                    test = test.replace(&format!("$_->{{{key}}}"), v)
-                }
+                Subject::Fields(fields)
             }
-            _ => return None,
-        }
-        decide(&test, "")
+            _ => Subject::Literal(n.text()),
+        };
+        subject.decide(p)
     }
     pub(super) fn refinement(&mut self, n: Expr<'_>, base: &Ty, p: &str, got: &Ty, context: &str) {
         let before = self.out.issues.len();

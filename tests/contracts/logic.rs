@@ -165,3 +165,129 @@ fn proof_cli_replays_without_running_search() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn perl_literal_proofs_agree_with_execution_and_reject_old_decisions() {
+    for (value, expr, answer) in [
+        ("-3", "$n % 2", "1"),
+        ("3", "$n % -2", "-1"),
+        ("-4", "$n % -2", "0"),
+        ("010", "$n", "8"),
+        ("-010", "$n", "-8"),
+        ("7", "$n % 010", "7"),
+    ] {
+        let mut w = Workspace::default();
+        let source = format!(
+            "def R($n: Int): Prop = {expr} == {answer}; def ok: R({value}) = auto_prove();"
+        );
+        w.insert("proof.pl", source.clone());
+        let r = w.analyze();
+        assert!(
+            r["proof.pl"].issues().is_empty(),
+            "{source} {:?}",
+            r["proof.pl"].issues()
+        );
+        let proofs = r
+            .iter()
+            .map(|(p, r)| (p.clone(), r.evidence().to_vec()))
+            .collect();
+        assert!(
+            w.verify_sources(&proofs).unwrap()["proof.pl"]
+                .issues()
+                .is_empty()
+        );
+        let output = Command::new("perl")
+            .args([
+                "-e",
+                &format!("my $n={value}; exit(({expr} == {answer}) ? 0 : 1)"),
+            ])
+            .status()
+            .unwrap();
+        assert!(output.success());
+    }
+    for (value, expr, answer) in [
+        ("-3", "$n % 2", "-1"),
+        ("010", "$n", "10"),
+        ("1", "$n % 0", "0"),
+        ("1", "$n", "08"),
+        ("1", "$n % 2", "1_0"),
+    ] {
+        let mut w = Workspace::default();
+        w.insert(
+            "proof.pl",
+            format!(
+                "def R($n: Int): Prop = {expr} == {answer}; def ok: R({value}) = auto_prove();"
+            ),
+        );
+        let r = w.analyze();
+        assert!(
+            !r["proof.pl"].issues().is_empty(),
+            "{value} {expr} {answer}"
+        );
+        assert!(r["proof.pl"].evidence().is_empty());
+    }
+    let mut w = Workspace::default();
+    w.insert(
+        "proof.pl",
+        "def R($n: Int): Prop = $n % 2 == -1; def ok: R(-3) = auto_prove();".into(),
+    );
+    let goal = "R(-3) [$_ % 2 == -1]";
+    let old=serde_json::from_value(json!({"proof.pl":[{"span":{"start":37,"end":65},"goal":goal,"steps":[{"judgment":[goal],"rule":"literal decision","premises":[]}]}]})).unwrap();
+    assert_eq!(
+        w.verify_sources(&old).unwrap()["proof.pl"].issues()[0].code,
+        "InvalidProof"
+    );
+}
+
+#[test]
+fn reserved_judgments_have_no_open_rule_fallback() {
+    for relation in ["IsEqual", "IsDisjoint", "IsSubtype", "IsSubset"] {
+        let row = json!([relation, "Int", "Str"]);
+        assert!(theory(json!([{"name":"fake","head":row,"body":[]}]), json!([])).is_err());
+        assert!(theory(json!([]), json!([row])).is_err());
+        for constructor in ["rule", "goal"] {
+            let source =
+                format!("package Test; def x = {constructor}(['{relation}', 'Int', 'Str']);");
+            assert!(Rules::parse([source.as_bytes()]).is_err());
+        }
+    }
+    let mut w = Workspace::default();
+    w.insert(
+        "good.pl",
+        "def same: IsEqual<Int,Int> = auto_prove(); def apart: IsDisjoint<Int,Str> = auto_prove();"
+            .into(),
+    );
+    let r = w.analyze();
+    assert_eq!(r["good.pl"].evidence().len(), 2, "{r:?}");
+    for bad in [
+        "IsEqual<Int,Str>",
+        "IsDisjoint<Int,Int>",
+        "IsEqual<Int>",
+        "IsDisjoint<Int,Str,Int>",
+    ] {
+        w.insert("bad.pl", format!("def bad: {bad} = auto_prove();"));
+        assert!(!w.analyze()["bad.pl"].issues().is_empty());
+    }
+}
+
+#[test]
+fn refinements_and_impl_use_the_same_integer_evidence_as_proofs() {
+    for (source, ok) in [
+        ("my $a: Int { $_ == 8 } = 010;", true),
+        ("my $a: Int { $_ == 10 } = 010;", false),
+        (
+            "def R($n: Int): Prop = $n % 2 == 1; impl R(-3) = auto_prove();",
+            true,
+        ),
+        (
+            "use integer; def R($n: Int): Prop = $n % 2 == 1; def p: R(-3) = auto_prove();",
+            false,
+        ),
+        ("use integer; my $a: Int { $_ % 2 == 1 } = -3;", false),
+    ] {
+        let mut w = Workspace::default();
+        w.insert("proof.pl", source.into());
+        let r = w.analyze();
+        assert_eq!(r["proof.pl"].issues().is_empty(), ok, "{source} {r:?}");
+    }
+}

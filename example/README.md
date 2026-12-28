@@ -111,6 +111,7 @@ kataron verify --strict target/logic.json example/proofs/logic.pl
 | --- | --- | --- |
 | [premises.pl](language/premises.pl) | `axiom` で信頼する前提、前置 `where` で共有する規則、後置 `where` を要求する関数、`auto_prove` | `42` |
 | [logic.pl](proofs/logic.pl) | 匿名 `def` による証明項、含意と仮定のスコープ、連言・選言、部分型の変性 | 証明書5件を再検査 |
+| [integers.pl](proofs/integers.pl) | 負数の剰余と八進リテラルを証明し、実行時の判定と比較 | 証明書2件、実行時は `ok` |
 | [Theory.pt](modules/lib/Demo/Theory.pt) | `Meta::Rule` と `Meta::Theory`。都市と列車の事実から訪問可能な都市を導出 | 目標2件 |
 | [Connection.pt](modules/lib/Demo/Connection.pt) | 別パッケージで同じ規則名 `train` を使い、大阪から神戸への列車を追加 | `Theory.pt` と合わせて目標3件 |
 | [adder.json](proofs/adder.json) · [river.json](proofs/river.json) | 既存の配布形式で NAND から4ビット加算器を組み立て、川渡りを7手で解く | 目標2件と1件 |

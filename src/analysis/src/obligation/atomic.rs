@@ -25,18 +25,27 @@ impl Obligation {
                 }
                 leaf("literal decision")
             }
-            Judgment::Predicate(n, args) if n == "IsEqual" && args.len() == 2 => {
-                if args[0].uncertain() || args[0] != args[1] {
+            Judgment::Equal(a, b) => {
+                if a.uncertain() || a != b {
                     return Err("types are not equal".into());
                 }
                 leaf("type equality")
             }
-            Judgment::Predicate(n, args)
-                if n == "IsDisjoint"
-                    && args.len() == 2
-                    && !matches!(args[0], crate::types::Ty::EffectSet(_)) =>
-            {
-                if args[0].clone().meet(args[1].clone()) != crate::types::Ty::Never {
+            Judgment::Disjoint(crate::types::Ty::EffectSet(a), crate::types::Ty::EffectSet(b)) => {
+                if a.clone()
+                    .product(b.clone(), true)
+                    .inclusion(&Default::default(), &self.given)
+                    .is_none()
+                {
+                    return Err("effects are not provably disjoint".into());
+                }
+                leaf("disjoint effect labels")
+            }
+            Judgment::Disjoint(a, b) => {
+                if a.uncertain()
+                    || b.uncertain()
+                    || a.clone().meet(b.clone()) != crate::types::Ty::Never
+                {
                     return Err("types may overlap".into());
                 }
                 leaf("empty intersection")
@@ -55,40 +64,6 @@ impl Obligation {
                 }
                 if proof.is_some_and(|p| p != trace) {
                     return Err("incorrect structural proof".into());
-                }
-                trace
-            }
-            Judgment::Predicate(name, args)
-                if name == "IsDisjoint"
-                    && matches!(
-                        args.as_slice(),
-                        [
-                            crate::types::Ty::EffectSet(_),
-                            crate::types::Ty::EffectSet(_)
-                        ]
-                    ) =>
-            {
-                let [
-                    crate::types::Ty::EffectSet(a),
-                    crate::types::Ty::EffectSet(b),
-                ] = args.as_slice()
-                else {
-                    unreachable!()
-                };
-                if a.clone()
-                    .product(b.clone(), true)
-                    .inclusion(&Default::default(), &self.given)
-                    .is_none()
-                {
-                    return Err("effects are not provably disjoint".into());
-                }
-                let trace = vec![crate::rules::Step {
-                    rule: Some("disjoint effect labels".into()),
-                    premises: vec![],
-                    judgment: vec![goal.as_str().into()],
-                }];
-                if proof.is_some_and(|p| p != trace) {
-                    return Err("incorrect disjointness proof".into());
                 }
                 trace
             }

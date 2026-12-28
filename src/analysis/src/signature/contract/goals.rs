@@ -2,6 +2,27 @@
 //! by their type arguments. Discharge belongs to analysis after inference.
 use super::*;
 
+// Closed judgments never enter the open rule database.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Relation {
+    Subtype,
+    Subset,
+    Equal,
+    Disjoint,
+}
+fn relation(name: &str) -> Option<Relation> {
+    Some(match name {
+        "IsSubtype" => Relation::Subtype,
+        "IsSubset" => Relation::Subset,
+        "IsEqual" => Relation::Equal,
+        "IsDisjoint" => Relation::Disjoint,
+        _ => return None,
+    })
+}
+pub(crate) fn reserved_relation(name: &str) -> bool {
+    relation(name).is_some()
+}
+
 pub(crate) fn goals(s: &str, names: &Names, vars: &[String]) -> Parse<Vec<Judgment>> {
     formula(s, names, vars, 0)
 }
@@ -34,10 +55,17 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
     }
     if let Some((name, v)) = s.strip_suffix(')').and_then(|s| s.split_once('('))
         && let Some(Static(t)) = names.get(name.trim()).map(|d| &d.body)
-        && let Term::Predicate(domain, p) = t.as_ref()
+        && let Term::Predicate {
+            domain,
+            body: p,
+            ordinary_arithmetic,
+        } = t.as_ref()
     {
+        if !ordinary_arithmetic && p.contains('%') {
+            return Err("cannot decide remainder under a numeric pragma".into());
+        }
         let v = v.trim();
-        let literal = if v.parse::<i128>().is_ok() {
+        let literal = if crate::syntax::integer_literal(v).is_some() {
             Int
         } else if v.len() >= 2
             && v.starts_with(['\'', '"'])
@@ -62,13 +90,14 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
     loop {
         let key = p.qualified()?;
         let close = p.arguments()?;
-        let goal = match key.as_str() {
-            "IsSubtype" => {
+        let relation = relation(&key);
+        let goal = match relation {
+            Some(Relation::Subtype) => {
                 let a = p.contract()?;
                 p.need(",")?;
                 Judgment::Subtype(a, p.contract()?)
             }
-            "IsSubset" => {
+            Some(Relation::Subset) => {
                 let a = p.effect_union()?;
                 p.need(",")?;
                 Judgment::Effects(Some(a), Some(p.effect_union()?))
@@ -86,7 +115,9 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
                     });
                     args.push(if ctor {
                         Named(p.name()?)
-                    } else if e || key == "IsDisjoint" && matches!(args.first(), Some(EffectSet(_)))
+                    } else if e
+                        || relation == Some(Relation::Disjoint)
+                            && matches!(args.first(), Some(EffectSet(_)))
                     {
                         EffectSet(p.effect_union()?)
                     } else {
@@ -96,7 +127,21 @@ fn formula(s: &str, names: &Names, vars: &[String], depth: u8) -> Parse<Vec<Judg
                         break;
                     }
                 }
-                Judgment::Predicate(key, args)
+                if let Some(closed) = relation {
+                    let [a, b]: [Ty; 2] = args
+                        .try_into()
+                        .map_err(|_| format!("expected two arguments for {key}"))?;
+                    if matches!(a, EffectSet(_)) != matches!(b, EffectSet(_)) {
+                        return Err(format!("mixed type and effect arguments to {key}"));
+                    }
+                    if closed == Relation::Equal {
+                        Judgment::Equal(a, b)
+                    } else {
+                        Judgment::Disjoint(a, b)
+                    }
+                } else {
+                    Judgment::Predicate(key, args)
+                }
             }
         };
         if let Judgment::Predicate(name, args) = &goal {

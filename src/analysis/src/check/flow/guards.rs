@@ -14,7 +14,7 @@ impl Check<'_> {
         else {
             return None;
         };
-        let crate::types::Static::Predicate(domain, body) = s.as_ref() else {
+        let crate::types::Static::Predicate { domain, body, .. } = s.as_ref() else {
             return None;
         };
         let arg = pred.field("arguments")?;

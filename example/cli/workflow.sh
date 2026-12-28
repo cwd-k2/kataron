@@ -38,6 +38,9 @@ test "$(kataron run --strict "$tmp/formatted.pl")" = 42
 # Source evidence needs the original declarations. Project goals use a rule file.
 kataron prove --strict example/proofs/logic.pl > "$tmp/source.json"
 kataron verify --strict "$tmp/source.json" example/proofs/logic.pl
+kataron prove --strict example/proofs/integers.pl > "$tmp/integers.json"
+kataron verify --strict "$tmp/integers.json" example/proofs/integers.pl
+test "$(kataron run --strict example/proofs/integers.pl)" = ok
 # Both packages define train. Resolve each step again in reverse module order.
 first=example/modules/lib/Demo/Theory.pt
 second=example/modules/lib/Demo/Connection.pt

@@ -64,7 +64,7 @@ impl Emitter<'_> {
             // Only the resolved binding decides whether a sub is emitted.
             if let Some(Static(term)) = binding {
                 return match term.as_ref() {
-                    Term::Predicate(_, p) => Ok(format!(
+                    Term::Predicate { body: p, .. } => Ok(format!(
                         "{prefix}sub {name} ($v) {{local $_=$v; scalar({p})}}"
                     )),
                     Term::Dictionary(_) => Ok(format!(

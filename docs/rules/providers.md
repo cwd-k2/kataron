@@ -28,6 +28,8 @@ conclusion must be bound by a premise. A goal must be ground.
 
 ## Rule identity
 
+See [closed judgments](../reference/constraints.md#literal-decisions-and-closed-judgments) for reserved names in rule heads and goals.
+
 The first module-level `def` that binds a fresh rule gives it a proof
 identifier such as `Demo::Theory::train` or `main::train`. Imports, aliases,
 re-exports and functions returning that bound value preserve its identifier.

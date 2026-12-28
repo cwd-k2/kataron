@@ -39,6 +39,7 @@ pub struct Diagnostic {
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Report {
     pub(crate) incomplete: bool,
+    pub(crate) nonstandard_arithmetic: bool,
     pub(crate) static_heads: BTreeMap<usize, String>,
     /// Function bodies successfully linked to Perl OP/PAD instructions.
     pub(crate) compiled: Vec<String>,

@@ -55,6 +55,21 @@ impl Bindings<'_> {
     }
 }
 
+fn has_numeric_pragma(root: Expr<'_>) -> bool {
+    let modes = ["integer", "bigint", "bignum", "bigrat"];
+    if !modes.iter().any(|m| root.text().contains(m)) {
+        return false;
+    }
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        if node.kind() == "use_statement" && modes.contains(&node.get("module")) {
+            return true;
+        }
+        pending.extend(node.children());
+    }
+    false
+}
+
 pub(crate) fn bind<'a>(
     path: &str,
     root: Expr<'a>,
@@ -63,6 +78,9 @@ pub(crate) fn bind<'a>(
     rules: &crate::rules::Rules,
 ) -> Bindings<'a> {
     root.report_errors(|span, message| out.emit(span, "Syntax", message));
+    // Never assume ordinary Perl arithmetic where lexical pragmas can
+    // change it. The conservative scope includes nested and imported defs.
+    out.nonstandard_arithmetic = has_numeric_pragma(root);
     let statements = root.module_items();
     let items = declarations(root, &statements);
     let mut packages = BTreeMap::new();

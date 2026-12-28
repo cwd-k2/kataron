@@ -215,6 +215,22 @@ pub struct Expr<'a> {
     src: &'a str,
     surface: Option<&'a Surface>,
 }
+/// A signed integer in a Perl expression. Refuse ambiguous spellings and
+/// out-of-range values rather than comparing a rounded or partial literal.
+pub fn integer_literal(text: &str) -> Option<isize> {
+    let (negative, digits) = if let Some(s) = text.strip_prefix('-') {
+        (true, s)
+    } else {
+        (false, text.strip_prefix('+').unwrap_or(text))
+    };
+    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let radix = if digits.starts_with('0') { 8 } else { 10 };
+    let n = isize::from_str_radix(digits, radix).ok()?;
+    Some(if negative { -n } else { n })
+}
+
 // Keep index, slice, guard and splice projections consistent. A leading
 // zero can select Perl octal syntax, so do not treat it as decimal.
 pub fn decimal_offset(text: &str) -> Option<isize> {

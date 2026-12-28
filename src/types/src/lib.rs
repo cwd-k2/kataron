@@ -93,7 +93,11 @@ pub enum Ty {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Static {
     Constant(reduction::Value),
-    Predicate(Ty, String),
+    Predicate {
+        domain: Ty,
+        body: String,
+        ordinary_arithmetic: bool,
+    },
     Proposition(Vec<Judgment>),
     Kind(String, String),
     Evidence(Vec<Judgment>),
@@ -106,6 +110,8 @@ pub enum Judgment {
     Implies(Vec<Judgment>, Vec<Judgment>),
     Decision(String, String, String),
     Condition(String),
+    Equal(Ty, Ty),
+    Disjoint(Ty, Ty),
     Subtype(Ty, Ty),
     Predicate(String, Vec<Ty>),
     Effects(Option<Effects>, Option<Effects>),
@@ -135,6 +141,8 @@ impl Judgment {
                 b.as_ref().and_then(|s| s.subst(m)),
             ),
             Self::Condition(c) => Self::Condition(c.clone()),
+            Self::Equal(a, b) => Self::Equal(a.subst_in(m, state), b.subst_in(m, state)),
+            Self::Disjoint(a, b) => Self::Disjoint(a.subst_in(m, state), b.subst_in(m, state)),
             Self::Subtype(a, b) => Self::Subtype(a.subst_in(m, state), b.subst_in(m, state)),
             Self::Predicate(n, ts) => {
                 Self::Predicate(n.clone(), ts.iter().map(|t| t.subst_in(m, state)).collect())

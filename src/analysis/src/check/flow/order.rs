@@ -1,5 +1,6 @@
 //! Comparison and file-test facts valid along one control-flow path.
 use super::*;
+use crate::syntax::integer_literal;
 #[derive(Default, Clone, PartialEq)]
 pub(in crate::check) struct Facts {
     pub(in crate::check) ambient: BTreeMap<Binding, BTreeSet<String>>,
@@ -7,7 +8,7 @@ pub(in crate::check) struct Facts {
     pub(in crate::check) fields: BTreeMap<(usize, String), Ty>,
     pub(in crate::check) cache: Option<&'static str>,
 }
-fn comparison(s: &str) -> Option<(&str, &str, &str)> {
+pub(in crate::check) fn comparison(s: &str) -> Option<(&str, &str, &str)> {
     ["<=", ">=", "==", "!=", "<", ">"]
         .into_iter()
         .find_map(|op| {
@@ -16,7 +17,7 @@ fn comparison(s: &str) -> Option<(&str, &str, &str)> {
         })
 }
 fn term(s: &str) -> bool {
-    s.parse::<i128>().is_ok() || s.strip_prefix('$').is_some_and(crate::source::identifier)
+    integer_literal(s).is_some() || s.strip_prefix('$').is_some_and(crate::source::identifier)
 }
 impl Facts {
     pub fn add(&mut self, text: &str, truth: bool) {
@@ -91,7 +92,7 @@ impl Facts {
             if node == y && (lt || !strict) {
                 return true;
             }
-            if let (Ok(a), Ok(b)) = (node.parse::<i128>(), y.parse::<i128>())
+            if let (Some(a), Some(b)) = (integer_literal(node), integer_literal(y))
                 && (a < b || a == b && (lt || !strict))
             {
                 return true;
@@ -99,7 +100,7 @@ impl Facts {
             for (src, dst, less) in &self.comparisons {
                 if src == node {
                     pending.push((dst, lt || *less))
-                } else if let (Ok(a), Ok(b)) = (node.parse::<i128>(), src.parse::<i128>())
+                } else if let (Some(a), Some(b)) = (integer_literal(node), integer_literal(src))
                     && a < b
                 {
                     pending.push((dst, true))

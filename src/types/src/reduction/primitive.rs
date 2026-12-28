@@ -74,6 +74,18 @@ fn position(i: isize, len: usize) -> Option<usize> {
 }
 
 impl Primitive {
+    pub fn comparison(token: &str) -> Option<Self> {
+        Some(match token {
+            "==" => Self::Eq,
+            "!=" => Self::Ne,
+            "<=" => Self::Le,
+            ">=" => Self::Ge,
+            "<" => Self::Lt,
+            ">" => Self::Gt,
+            _ => return None,
+        })
+    }
+
     pub(super) fn eval(self, args: Vec<Value>, budget: &mut super::Budget) -> Result<Value> {
         use Primitive::*;
         use Value::{Int, Seq, Str, Type};
