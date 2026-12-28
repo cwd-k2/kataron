@@ -54,17 +54,35 @@ impl Check<'_> {
     }
 
     // List assignment tests the count, not the truth of the key or value.
-    // Consume only evidence from this call. Re-evaluating each advances it.
-    fn refine_each(&mut self, call: Expr<'_>, vars: &[Expr<'_>]) {
-        let Some(&defined) = self.body.tests.each_value_defined.get(&call.span().start) else {
+    // Consume only evidence from this call. Never evaluate the source again.
+    fn refine_success_list(&mut self, rhs: Expr<'_>, target: Expr<'_>, vars: &[Expr<'_>]) {
+        if target.kind() != "array" && vars.is_empty() {
+            return;
+        }
+        let call = crate::ir::ungroup(rhs);
+        let Some(list) = self.body.tests.success_lists.get(&call.id()) else {
             return;
         };
-        for (i, &var) in vars.iter().take(2).enumerate() {
+        if let Some(&key) = self.body.tests.cache_tests.get(&call.id()) {
+            self.body.flow.facts.cache = Some(key);
+        }
+        if target.kind() == "array" {
+            if let Some(slot) = self.env.get_mut(&self.program.binding(target)) {
+                slot.current = list.clone();
+            }
+            return;
+        }
+        let Tuple(items) = list else { return };
+        let key_at = self.standard_plan(call).and_then(|p| p.key_at);
+        for (i, (&var, item)) in vars.iter().zip(items).enumerate() {
             if var.kind() == "undef_expression" {
                 continue;
             }
-            if var.kind() != "scalar" || (i == 1 && !defined) {
+            if var.kind() != "scalar" {
                 break;
+            }
+            if !item.definitely_defined() {
+                continue;
             }
             let key = self.program.binding(var);
             // A subsequent slot can overwrite an earlier binding, even with undef.
@@ -76,7 +94,7 @@ impl Check<'_> {
             }
             if let Some(slot) = self.env.get_mut(&key) {
                 slot.current = slot.current.defined();
-                if i == 0 && slot.current == Str {
+                if key_at == Some(i) && slot.current == Str {
                     slot.relation = Relation::HashKey;
                 }
             }
@@ -243,8 +261,9 @@ impl Check<'_> {
                     "parenthesized_expression" => lhs.list(),
                     _ => vec![],
                 };
+                let var = lhs.field("variable").unwrap_or(lhs);
                 if let Some(rhs) = cond.field("right") {
-                    self.refine_each(rhs, &vars);
+                    self.refine_success_list(rhs, var, &vars);
                 }
                 if let Some(groups) = cond.field("right").and_then(captures::groups) {
                     for (v, group) in vars.into_iter().zip(groups) {
@@ -257,17 +276,6 @@ impl Check<'_> {
                             }
                             slot.numeric = group.numeric;
                         }
-                    }
-                }
-                let var = lhs.field("variable").unwrap_or(lhs);
-                if var.kind() == "array"
-                    && let Some(rhs) = cond.field("right")
-                    && let Some(list) = self.body.tests.success_lists.get(&rhs.id())
-                    && let Some(s) = self.env.get_mut(&self.program.binding(var))
-                {
-                    s.current = list.clone();
-                    if let Some(&key) = self.body.tests.cache_tests.get(&rhs.id()) {
-                        self.body.flow.facts.cache = Some(key);
                     }
                 }
                 if let Some(s) = self.env.get_mut(&self.program.binding(var)) {

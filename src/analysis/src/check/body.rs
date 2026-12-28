@@ -78,8 +78,6 @@ pub(super) struct Predicates {
     // function must never establish a builtin guard by its spelling alone.
     pub(super) standard: BTreeMap<usize, &'static crate::stdlib::Plan>,
     pub(super) evaluated_right: BTreeMap<usize, flow::RightEdge>,
-    // Successful list assignment removes end-of-iteration padding only.
-    pub(super) each_value_defined: BTreeMap<usize, bool>,
     pub(super) initialized: BTreeMap<usize, Vec<Binding>>,
     pub(super) success_lists: BTreeMap<usize, Ty>,
     pub(super) cache_tests: BTreeMap<usize, &'static str>,

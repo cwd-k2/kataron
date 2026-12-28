@@ -57,6 +57,10 @@ impl Check<'_> {
         spec: &'static Builtin,
         args: &[Expr<'_>],
     ) -> Ty {
+        // Loop analysis may visit this site with weaker facts.
+        self.body.tests.success_lists.remove(&site.id());
+        self.body.tests.cache_tests.remove(&site.id());
+        self.body.tests.byte_bounds.remove(&site.id());
         self.body.tests.standard.insert(site.id(), &spec.plan);
         let result = self.standard_result(site, spec, args);
         if !matches!(result, Context(..) | Tuple(_) | Unknown | Never | Void) {

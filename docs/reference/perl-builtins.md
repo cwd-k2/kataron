@@ -123,11 +123,21 @@ def binary_fields: Rule = rule(['builtin', 'unpack'],
 
 ### 成功時の型とキャッシュ
 
+リスト代入を条件にすると、真偽は右辺の項数で決まります。`on_success` の静的関数が返す列を、配列への代入と個々の変数への代入で共有します。右辺は一度だけ評価します。
+
+```perl
+def iterator: Rule = rule(['builtin', 'each'], ['container'],
+    ['bind', 'K', 'key'], ['bind', 'V', 'value'],
+    ['on_success', 'Kataron::Perl::Sequence::entry', 'key', 'value'], ['key_at', '1']);
+```
+
+`each` の成功時はキーと格納値をそのまま使います。`key_at` はキーの位置を1から数えます。`while (my ($k, $v) = each %h)` で、反復終了に由来する `Undef` は取り除けます。格納値が `Str | Undef` なら `$v` は `Str | Undef` のままです。後の代入先が同じ変数なら、先の項の保証を使いません。
+
 ```perl
 def file_metadata: Rule = rule(['builtin', 'stat'], ['sentinel', '_'],
-    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Meta::Seq::map_defined'], ['on_hit', 'success']);
+    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Meta::Seq::map_defined', 'list'], ['on_hit', 'success']);
 def link_metadata: Rule = rule(['builtin', 'lstat'],
-    ['sentinel', '_'], ['on_success', 'Kataron::Meta::Seq::map_defined']);
+    ['sentinel', '_'], ['on_success', 'Kataron::Meta::Seq::map_defined', 'list']);
 ```
 
 `IO.pt` のリスト型は失敗時に欠け得る13項です。`on_success` は `if (my @s=stat($path))` の成功分岐で各項の `Undef` を除きます。`stat(_)` の `_` は引用符なしの特別な引数です。`cache` と `on_hit` は成功が証明された経路でだけこの型を再利用します。通常の関数呼び出しや、証拠の異なる経路の合流では再利用をやめます。`lstat` は同じ成功規則を使い、通常のファイルのキャッシュからは成功を仮定しません。

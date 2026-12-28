@@ -93,29 +93,35 @@ pub(crate) enum SiteInput {
     Fresh(usize),
     Arguments(usize),
     FirstOrTopic,
+    ContainerKey,
+    ContainerValue,
     Result,
     List,
     Integer(usize),
     Minimum(usize),
 }
 pub(crate) type SiteFunction = projection::Application<SiteInput>;
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Destination {
+    Result,
+    CachedResult,
+    List,
+    Success,
+    Minimum,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Step {
-    Project(SiteFunction),
-    ListResult(SiteFunction),
-    Minimum(SiteFunction),
+    Project(Destination, SiteFunction),
     EffectWhen(SiteFunction, Effects, Option<usize>),
     Transform(&'static Function),
     Bind(&'static str, bool),
     PreserveRecords,
-    OnPair,
     Scan(Arc<Alphabet>, usize, usize),
     Context(Projection),
     Singleton,
     TextPath,
     Cache(&'static str, Ty),
-    ProjectOnHit(SiteFunction),
-    SuccessFields(&'static Function),
     SuccessOnHit,
 }
 
@@ -164,6 +170,7 @@ pub(crate) struct Plan {
     pub partition: Option<Partition>,
     pub numeric_literal: Option<(usize, Vec<&'static str>)>,
     pub key_sequence: bool,
+    pub key_at: Option<usize>,
     pub declared_when: Option<SiteFunction>,
     pub terminate: bool,
     pub core_only: bool,

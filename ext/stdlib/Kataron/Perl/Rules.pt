@@ -50,7 +50,8 @@ def binary_fields: Rule = rule(['builtin', 'unpack'],
 def keys: Rule = rule(['builtin', 'keys'], ['container'], ['bind', 'K', 'key'], ['key_sequence']);
 def values: Rule = rule(['builtin', 'values'], ['container'], ['bind', 'V', 'value'], ['preserve_records']);
 def iterator: Rule = rule(['builtin', 'each'], ['container'],
-    ['bind', 'K', 'key'], ['bind', 'V', 'value'], ['on_pair']);
+    ['bind', 'K', 'key'], ['bind', 'V', 'value'],
+    ['on_success', 'Kataron::Perl::Sequence::entry', 'key', 'value'], ['key_at', '1']);
 def remove_slot: Rule = rule(['builtin', 'delete'], ['delete_slot', 'Kataron::Meta::Type::nullable']);
 def append: Rule = rule(['builtin', 'push'], ['insert', 'back', 'Kataron::Meta::Seq::concat']);
 def prepend: Rule = rule(['builtin', 'unshift'], ['insert', 'front', 'Kataron::Perl::Sequence::prepend']);
@@ -81,8 +82,8 @@ def receive_buffers: Rule = rule(['builtin', 'read', 'sysread', 'recv', 'msgrcv'
 # The bare _ refers to the most recent successful test on this path.
 # A fresh lookup is fallible even when its path is unchanged.
 def file_metadata: Rule = rule(['builtin', 'stat'], ['sentinel', '_'],
-    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Meta::Seq::map_defined'], ['on_hit', 'success']);
-def link_metadata: Rule = rule(['builtin', 'lstat'], ['sentinel', '_'], ['on_success', 'Kataron::Meta::Seq::map_defined']);
+    ['cache', 'file', 'Str'], ['on_success', 'Kataron::Meta::Seq::map_defined', 'list'], ['on_hit', 'success']);
+def link_metadata: Rule = rule(['builtin', 'lstat'], ['sentinel', '_'], ['on_success', 'Kataron::Meta::Seq::map_defined', 'list']);
 def boolean_tests: Rule = rule(['declare', 'IO', 'Bool | Undef', '-r', '-w', '-x', '-o', '-R', '-W', '-X', '-O', '-e', '-z', '-f', '-d', '-p', '-S', '-b', '-c', '-t', '-u', '-g', '-k', '-T', '-B', '-l']);
 def size_test: Rule = rule(['declare', 'IO', 'Int | Undef', '-s']);
 def age_tests: Rule = rule(['declare', 'IO', 'Num | Undef', '-M', '-A', '-C']);

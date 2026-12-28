@@ -23,6 +23,7 @@ primitives! {
     EffectUnion "effect_union" (Effect,Effect) -> Effect,
     EffectCommon "effect_common" (Effect,Effect) -> Effect,
     EffectWithout "effect_without" (Effect,Effect) -> Effect,
+    Singleton "singleton" (Type) -> Seq,
     Sequence "sequence" (Type) -> Seq,
     Take "take" (Seq,Int) -> Seq,
     Drop "drop" (Seq,Int) -> Seq,
@@ -106,6 +107,7 @@ impl Primitive {
                     _ => return Err("expected sequence".into()),
                 })
             }
+            (Singleton, Type(t), _) => Seq(Tuple(vec![t])),
             (Sequence, Type(TupleRef(xs) | Tuple(xs)), _) => Seq(Tuple(xs)),
             (Sequence, Type(t @ Array(_)), _) => Seq(t),
             (Take | Drop, Seq(Tuple(mut xs)), Some(Int(i))) => {

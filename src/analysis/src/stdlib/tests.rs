@@ -255,3 +255,18 @@ fn omitted_and_unresolved_counts_have_distinct_evidence() {
     assert_eq!(removed, Str.array());
     assert_eq!(stored, Int.join(Str).array());
 }
+
+#[test]
+fn success_projections_require_the_declared_observations_and_positions() {
+    let mut lib = Library::new();
+    load("package Sample; sub next<K: Type, V: Type>[State]($c: Any): Context<Any, Tuple<K, V>>; sub other[Pure]($c: Any): Context<Any, Tuple<Any, Any>>;", &mut lib).unwrap();
+    for bad in [
+        "package Sample; def no_keys: Rule = rule(['builtin', 'other'], ['on_success', 'Kataron::Perl::Sequence::entry', 'key', 'value']);",
+        "package Sample; def wrong_kind: Rule = rule(['builtin', 'other'], ['on_success', 'Kataron::Meta::Seq::final_item', 'list']);",
+        "package Sample; def off_end: Rule = rule(['builtin', 'next'], ['container'], ['bind', 'K', 'key'], ['bind', 'V', 'value'], ['on_success', 'Kataron::Perl::Sequence::entry', 'key', 'value'], ['key_at', '3']);",
+    ] {
+        assert!(rules::lower(bad, &mut lib.clone()).is_err(), "{bad}");
+    }
+    rules::lower("package Sample; def ok: Rule = rule(['builtin', 'next'], ['container'], ['bind', 'K', 'key'], ['bind', 'V', 'value'], ['on_success', 'Kataron::Perl::Sequence::entry', 'value', 'key'], ['key_at', '2']);", &mut lib).unwrap();
+    assert_eq!(lib["next"].plan.key_at, Some(1));
+}

@@ -26,7 +26,7 @@ impl Check<'_> {
         args: &[Expr<'_>],
         op: &SiteFunction,
         result: &Ty,
-        first: Option<&Ty>,
+        frame: Option<&Frame>,
     ) -> Option<Value> {
         use SiteInput::*;
         op.try_run(|input| {
@@ -45,9 +45,12 @@ impl Check<'_> {
                         "anonymous_hash_expression" | "anonymous_array_expression"
                     )
                 })),
+                ContainerKey => Value::Type(frame?.key.clone()),
+                ContainerValue => Value::Type(frame?.value.clone()),
                 FirstOrTopic => Value::Type(
-                    first
-                        .cloned()
+                    frame?
+                        .first
+                        .clone()
                         .unwrap_or_else(|| self.incoming(&Binding::Named("$_".into()))),
                 ),
                 Result => Value::Type(result.clone()),

@@ -4,7 +4,7 @@ use super::*;
 use crate::types::reduction::Value;
 use crate::{
     extension::literal,
-    stdlib::{Projection, Step},
+    stdlib::{Destination, Projection, Step},
 };
 
 pub(super) struct Frame {
@@ -115,18 +115,6 @@ impl Check<'_> {
                         self.body.values.record_results.insert(site.id());
                     }
                 }
-                Step::OnPair => {
-                    self.body
-                        .tests
-                        .each_value_defined
-                        .insert(site.span().start, frame.value.definitely_defined());
-                }
-                Step::ListResult(ref op) => {
-                    let value = self.site_value(site, args, op, &result, frame.first.as_ref());
-                    if let (Context(_, list), Some(Value::Seq(ty))) = (&mut result, value) {
-                        **list = ty;
-                    }
-                }
                 Step::TextPath => {
                     if let Some(ty) = &frame.first {
                         self.text_operand(args[0], ty, index::TextUse::FileTest);
@@ -138,31 +126,36 @@ impl Check<'_> {
                         self.body.tests.cache_tests.insert(site.id(), key);
                     }
                 }
-                Step::SuccessFields(op) => {
-                    if let Context(_, list) = &result {
-                        let projected = self.transform(site, op, *list.clone());
-                        self.body.tests.success_lists.insert(site.id(), projected);
-                    }
-                }
                 Step::SuccessOnHit => {
-                    if hit && let Context(_, list) = &mut result {
-                        **list = self.body.tests.success_lists[&site.id()].clone();
+                    if hit
+                        && let Context(_, list) = &mut result
+                        && let Some(projected) = self.body.tests.success_lists.get(&site.id())
+                    {
+                        **list = projected.clone();
                     }
                 }
-                Step::Minimum(ref op) => {
-                    if let Some(Value::Int(Some(n))) =
-                        self.site_value(site, args, op, &result, frame.first.as_ref())
-                        && let Ok(n) = usize::try_from(n)
-                    {
-                        self.body.tests.byte_bounds.insert(site.id(), n);
-                    }
-                }
-                Step::ProjectOnHit(_) if !hit => (),
-                Step::ProjectOnHit(ref op) | Step::Project(ref op) => {
-                    if let Some(Value::Type(ty)) =
-                        self.site_value(site, args, op, &result, frame.first.as_ref())
-                    {
-                        result = ty;
+                Step::Project(Destination::CachedResult, _) if !hit => (),
+                Step::Project(target, ref op) => {
+                    let value = self.site_value(site, args, op, &result, Some(&frame));
+                    match (target, value) {
+                        (
+                            Destination::Result | Destination::CachedResult,
+                            Some(Value::Type(ty)),
+                        ) => result = ty,
+                        (Destination::List, Some(Value::Seq(ty))) => {
+                            if let Context(_, list) = &mut result {
+                                **list = ty;
+                            }
+                        }
+                        (Destination::Success, Some(Value::Seq(ty))) => {
+                            self.body.tests.success_lists.insert(site.id(), ty);
+                        }
+                        (Destination::Minimum, Some(Value::Int(Some(n)))) => {
+                            if let Ok(n) = usize::try_from(n) {
+                                self.body.tests.byte_bounds.insert(site.id(), n);
+                            }
+                        }
+                        _ => (),
                     }
                 }
                 Step::EffectWhen(ref op, ref row, escape) => {

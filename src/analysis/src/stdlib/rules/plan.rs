@@ -63,6 +63,8 @@ pub(super) fn compile(
                 _ if guard => return Err(format!("unavailable guard observation {s}")),
                 ("integer", Some(i)) => (Kind::Int, I::Integer(pos(i)?)),
                 ("minimum", Some(i)) => (Kind::Int, I::Minimum(pos(i)?)),
+                ("key", None) if eval == E::Container => (Kind::Type, I::ContainerKey),
+                ("value", None) if eval == E::Container => (Kind::Type, I::ContainerValue),
                 ("result", None) => (Kind::Type, I::Result),
                 ("list", None) if fields.is_some() => (Kind::Seq, I::List),
                 ("first_or_topic", None)
@@ -73,6 +75,14 @@ pub(super) fn compile(
                 _ => return Err(format!("unavailable observation {s}")),
             })
         })
+    };
+    let project = |target, op: &str, args: &[&str]| {
+        let output = match target {
+            Destination::List | Destination::Success => Kind::Seq,
+            Destination::Minimum => Kind::Int,
+            Destination::Result | Destination::CachedResult => Kind::Type,
+        };
+        application(op, args, output, false).map(|f| Project(target, f))
     };
     let mut measured = false;
     let mut cached = false;
@@ -182,12 +192,12 @@ pub(super) fn compile(
                 continue;
             }
             ["result", op, args @ ..] if shape == Shape::Value => {
-                Step::Project(application(op, args, Kind::Type, false)?)
+                project(Destination::Result, op, args)?
             }
             ["list_result", op, args @ ..] if fields.is_some() => {
-                ListResult(application(op, args, Kind::Seq, false)?)
+                project(Destination::List, op, args)?
             }
-            ["minimum", op, args @ ..] => Minimum(application(op, args, Kind::Int, false)?),
+            ["minimum", op, args @ ..] => project(Destination::Minimum, op, args)?,
             ["bind", var, "key" | "value"]
                 if p.eval == E::Container
                     && spec.sig.vars.iter().any(|v| v == var)
@@ -196,16 +206,28 @@ pub(super) fn compile(
                 Bind(var, words[2] == "key")
             }
             ["preserve_records"] if p.eval == E::Container => PreserveRecords,
-            ["on_pair"] if p.eval == E::Container => OnPair,
+            ["key_at", slot]
+                if seen.contains(&"on_success")
+                    && p.steps.iter().any(|s| matches!(s, Bind(_, true))) =>
+            {
+                let index = positive(slot)? - 1;
+                if fields.is_none_or(|len| index >= len) {
+                    return Err("key position outside success list".into());
+                }
+                p.key_at = Some(index);
+                continue;
+            }
             ["text_path"] if matches!(p.eval, E::Sentinel(_)) => TextPath,
             ["cache", key, ty] if matches!(p.eval, E::Sentinel(_)) => {
                 cached = true;
                 Cache(key, signature::value(ty, &Names::new())?)
             }
             ["on_hit", "result", op, args @ ..] if cached => {
-                ProjectOnHit(application(op, args, Kind::Type, false)?)
+                project(Destination::CachedResult, op, args)?
             }
-            ["on_success", op] if fields.is_some() => SuccessFields(transform(op)?),
+            ["on_success", op, args @ ..] if fields.is_some() => {
+                project(Destination::Success, op, args)?
+            }
             ["on_hit", "success"] if cached && seen.contains(&"on_success") => SuccessOnHit,
             ["scan", table, i, input] if shape == Shape::Value && pos(i)? < spec.min => {
                 shape = Shape::Sequence;

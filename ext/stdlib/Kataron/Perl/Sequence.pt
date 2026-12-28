@@ -1,7 +1,8 @@
 package Kataron::Perl::Sequence;
-use Kataron::Meta::Seq qw(concat take drop at elements size final_item range replace map_nullable);
-our @EXPORT_OK = qw(caller_fields prepend remove_first remove_last array_reference splice_result);
+use Kataron::Meta::Seq qw(singleton concat take drop at elements size final_item range replace map_nullable);
+our @EXPORT_OK = qw(entry caller_fields prepend remove_first remove_last array_reference splice_result);
 
+def entry($key: Type, $value: Type): Seq<Type> = concat(singleton($key), singleton($value));
 def prepend($xs: Seq<Type>, $added: Seq<Type>): Seq<Type> = concat($added, $xs);
 def remove_first($xs: Seq<Type>): (Type, Seq<Type>) = (at($xs, 0), drop($xs, 1));
 def remove_last($xs: Seq<Type>): (Type, Seq<Type>) = (final_item($xs), take($xs, -1));

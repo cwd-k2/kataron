@@ -221,6 +221,13 @@ fn successful_lists_follow_the_selected_declaration_and_cache() {
             time(); my @later=stat(_); my $maybe=$later[3];
         }
         if (my @l=lstat('abc')) { my $inode=$l[1]; }
+        if (my ($dev, undef, $bits) = (CORE::stat('abc'))) {
+            my $confirmed = $bits;
+            my @same = stat(_);
+            my $again_mode = $same[2];
+        }
+        my ($left, $right) = stat('abc');
+        my $unproven = $right;
         package Custom;
         use Exporter 'import';
         our @EXPORT=qw(stat);
@@ -234,6 +241,9 @@ fn successful_lists_follow_the_selected_declaration_and_cache() {
             ("$cached", "Int"),
             ("$maybe", "Int | Undef"),
             ("$inode", "Int"),
+            ("$confirmed", "Int"),
+            ("$again_mode", "Int"),
+            ("$unproven", "Int | Undef"),
             ("$word", "Str"),
         ],
     );
